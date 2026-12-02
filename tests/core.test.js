@@ -2211,6 +2211,14 @@ console.log('백업 (backup.js): 내보내기 · 가져오기');
     eq(here.getItem(SET), '{"bpm":120}', '고르면 덮어쓴다');
     eq(BKX.summary(BKX.merge(here, there)), '새로 들어온 게 없어요 (이미 다 있어요)', '두 번 가져와도 그대로');
   });
+  test('가져오기(리뷰 12-02): 시각이 없는 내 드럼은 가져온 쪽으로 · 내 진행 · 내 드럼도 이름이 같으면 같은 것 (이 기기 id 유지)', () => {
+    const DR = 'chordtone-target/drums/v1';
+    const PG = 'chordtone-target/progressions/v1';
+    const here = mem({ [DR]: JSON.stringify([{ id: 'd1', name: '셔플', steps: 'a' }]), [PG]: JSON.stringify([{ id: 'p1', name: '블루스 연습', text: '| C7 |' }]) });
+    BKX.merge(here, { [DR]: JSON.stringify([{ id: 'd1', name: '셔플', steps: 'b' }]), [PG]: JSON.stringify([{ id: 'p9', name: '블루스 연습', text: '| F7 |' }]) });
+    eq(JSON.parse(here.getItem(DR)), [{ id: 'd1', name: '셔플', steps: 'b' }]);
+    eq(JSON.parse(here.getItem(PG)), [{ id: 'p1', name: '블루스 연습', text: '| F7 |' }]);
+  });
   test('가져오기: 연습 기록은 바퀴 수 큰 쪽, 익숙해요는 어느 쪽이든 켜져 있으면', () => {
     const here = mem({ [PROG]: JSON.stringify({ a: { cycles: 5, done: false }, b: { cycles: 1, done: true } }) });
     BKX.merge(here, { [PROG]: JSON.stringify({ a: { cycles: 3, done: true }, b: { cycles: 4, done: false }, c: { cycles: 2, done: false }, bad: 7 }) });

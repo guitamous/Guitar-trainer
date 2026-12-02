@@ -479,6 +479,7 @@
   let lickNext = 0;   // 쉼표일 때 다음에 올 음 번호
   let lickQueue = []; // 재생: 라인 음이 시작·끝나는 시각 (화면을 소리에 맞춘다)
   let lickCycle = -1; // 재생: 바퀴 수를 마지막으로 센 바퀴
+  const lickHeard = new Set(); // 재생: 이번 바퀴에 실제로 울린 넣은 라인 (바퀴가 끝나면 이 라인들만 센다)
   // 내 라인 적기 (프리): 지판을 눌러 음을 끝에 하나씩 붙인다. 적는 동안은 이 초안이 라인 자리를 차지한다 (소리·지판·박자 띠 그대로)
   //  { id: 'mine:…'(고치기) | null(새로), name, memo, text·key(지금 곡의 진행), bars, events: [{ midi(쉼표 null), len }], dur(고른 길이),
   //    rev(바뀔 때마다 +1), prev(적기 전에 켜 둔 라인), arm(모두 지우기를 한 번 눌렀다) }
@@ -533,10 +534,17 @@
       return;
     }
     if (S.lickId && song && !isEmpty() && !lickFit()) { S.lickId = null; save(); lickCache.sig = ''; }
-    if (song && !isEmpty() && placedList().length) { // 곡을 고쳐서 그 마디가 더는 그 진행이 아니면 뺀다
+    // 곡을 고쳤다(곡 모양이 바뀜, 이름은 그대로): 넣은 라인 중 아직 그 자리가 그 진행인 것만 남겨 새 모양으로 옮긴다.
+    // 다른 곡을 불렀으면(이름이 다르다) 그대로 둔다 (그 곡에서는 안 보인다)
+    const P = S.lickPlaced;
+    if (P && song && !isEmpty() && P.list.length && (P.sig === placeSig() || (P.name && P.name === (song.name || '')))) {
       const slots = song.toSlots();
-      const keep = placedList().filter((p) => { const d = LK.get(p.id); return !!d && LK.findIn(d, slots).some((w) => w.bar === p.bar); });
-      if (keep.length !== placedList().length) { S.lickPlaced = { sig: placeSig(), list: keep }; save(); lickCache.sig = ''; }
+      const keep = P.list.filter((p) => { const d = LK.get(p.id); return !!d && LK.findIn(d, slots).some((w) => w.bar === p.bar); });
+      if (P.sig !== placeSig() || keep.length !== P.list.length) {
+        S.lickPlaced = keep.length ? { sig: placeSig(), name: song.name || '', list: keep } : null;
+        save();
+        lickNotesChanged();
+      }
     }
   }
   // ---------- 곡 안에 라인 넣기 (프리): 긴 곡 안에서 라인 진행이 나오는 마디를 찾아 보여 주고, 고른 라인만 그 마디에 넣는다 ----------
@@ -574,7 +582,7 @@
       const f = LK.fit(def, slots.slice(j, j + def.shape.length));
       if (!f) return;
       parts.push({ def, bar: p.bar, bars: def.progBars });
-      f.notes.forEach((n) => base.push(Object.assign({}, n, { bar: n.bar + p.bar })));
+      f.notes.forEach((n) => base.push(Object.assign({}, n, { bar: n.bar + p.bar, pid: def.id }))); // pid: 어느 라인의 음인지 (바퀴 세기)
     });
     if (!parts.length) { lickCache = { sig, res: null }; return null; }
     base.sort((a, b) => a.bar * 16 + a.at - (b.bar * 16 + b.at));
@@ -584,6 +592,13 @@
     const def = { id: '__placed', placed: true, name: '이 곡에 넣은 라인', bpm: S.bpm, notes, parts };
     lickCache = { sig, res: { def, oct, base, notes, semis: 0, shift: 0 } };
     return lickCache.res;
+  }
+  // 라인 음 목록이 바뀌었다 (넣기 · 빼기 · 적기): 캐시와 재생 중 '지금 음' 번호를 비운다 (번호가 새 목록과 어긋나지 않게)
+  function lickNotesChanged() {
+    lickCache.sig = '';
+    lickQueue = [];
+    lickShown = -1;
+    lickNext = 0;
   }
   // 넣기 · 빼기 (같은 마디에 겹치는 라인은 새로 넣은 것으로 바꾼다)
   function togglePlace(id, bar) {
@@ -597,10 +612,10 @@
       list.push({ id, bar });
       list.sort((a, b) => a.bar - b.bar);
     }
-    S.lickPlaced = { sig: placeSig(), list };
+    S.lickPlaced = { sig: placeSig(), name: song.name || '', list };
     if (S.lickId) S.lickId = null; // 곡 전체 라인 대신 넣은 라인으로
     save();
-    lickCache.sig = '';
+    lickNotesChanged();
     renderTimeline();
     renderStep(viewK);
     renderLegend();
@@ -637,10 +652,11 @@
     const at = (n, extra) => lickPlaces(n.midi, bx).map((p) => Object.assign({ string: p.string, fret: p.fret, label: lickLabel(n) }, extra));
     const notes = lk.notes;
     if (playing) {
-      const from = lickShown >= 0 ? lickShown + 1 : lickNext;
+      const cur = lickShown >= 0 ? notes[lickShown] : null; // 재생 중 음 목록이 줄었으면 없을 수 있다
+      const from = cur ? lickShown + 1 : lickNext;
       const next = [];
       for (let q = 0; q < 2 && notes.length; q++) next.push(...at(notes[mod(from + q, notes.length)], { n: q + 1 }));
-      return { now: lickShown >= 0 ? at(notes[lickShown], {}) : [], next };
+      return { now: cur ? at(cur, {}) : [], next };
     }
     const i = mod(k, cycleLen());
     const s0 = slotStart16(i);
@@ -698,7 +714,7 @@
     sched.cyc = cyc;
     const lk = lickNow();
     if (!lk) return;
-    if (S.lickRamp && S.bpm < lk.def.bpm) setBpm(Math.min(lk.def.bpm, S.bpm + RAMP_STEP));
+    if (S.lickRamp && !lk.def.placed && !lk.def.draft && S.bpm < lk.def.bpm) setBpm(Math.min(lk.def.bpm, S.bpm + RAMP_STEP));
     if (S.lickRotate && cyc % S.lickRotate === 0) nextKey(true);
   }
   // 패널에 보일 지금 흐름 (재생 중이면 이번 바퀴 기준)
@@ -711,7 +727,7 @@
       const left = on ? S.lickRotate - mod(lickCycle, S.lickRotate) : S.lickRotate;
       out.push(on ? (left === 1 ? `이번 바퀴가 끝나면 ${nx}로` : `${left}바퀴 뒤 ${nx}로`) : `${S.lickRotate}바퀴마다 다음 키 (${esc(keyLabel(song.key))} → ${nx} …)`);
     }
-    if (S.lickRamp && !lk.def.placed) out.push(S.bpm < lk.def.bpm ? `템포 ${S.bpm} → ${lk.def.bpm} (바퀴마다 +${RAMP_STEP})` : `템포 ${S.bpm} (다 올렸어요)`);
+    if (S.lickRamp && !lk.def.placed && !lk.def.draft) out.push(S.bpm < lk.def.bpm ? `템포 ${S.bpm} → ${lk.def.bpm} (바퀴마다 +${RAMP_STEP})` : `템포 ${S.bpm} (다 올렸어요)`);
     return out.join(' · ');
   }
   // 라인을 골라 시작: 그 진행으로 곡을 시작하고(되돌리기 가능) 라인에 맞는 그루브(템포·드럼)
@@ -932,8 +948,7 @@
     const fl = lickFlowText(lk);
     $('lkFlow').innerHTML = fl;
     $('lkFlow').hidden = !fl;
-    const item = $('lkList').querySelector(`[data-lick="${lk.def.id}"] .lk-i-meta`);
-    if (item && !lk.def.placed) item.textContent = lickMetaText(lk.def);
+    if (!lk.def.placed) $('lkList').querySelectorAll(`[data-lick="${lk.def.id}"] .lk-i-meta`).forEach((el) => { el.textContent = lickMetaText(lk.def); });
     const logSum = $('lkList').querySelector('.lk-log-sum'); // 연습 기록 머리글도 바퀴마다
     if (logSum) logSum.textContent = practiceHead();
   }
@@ -984,7 +999,7 @@
     } else if (act === 'unplaceall') {
       S.lickPlaced = null;
       save();
-      lickCache.sig = '';
+      lickNotesChanged();
       renderTimeline();
       renderStep(viewK);
       renderLegend();
@@ -1096,7 +1111,7 @@
   function editChanged() {
     lkEdit.rev++;
     lkEdit.arm = false;
-    lickCache.sig = '';
+    lickNotesChanged();
     renderTimeline();
     renderStep(playing ? viewK : editCursorSlot());
     renderLegend();
@@ -2195,13 +2210,18 @@
   $('subBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); document.body.classList.toggle('sub-open'); syncSubBtn(); });
   // ---------- 화면 꺼짐 막기: 재생하는 동안 (폰을 보면대에 세워 둘 때). https에서만 되고, 안 되면 그냥 넘어간다 ----------
   let wakeLock = null;
+  let wakePending = false;
   async function keepAwake(on) {
     try {
-      if (on && !wakeLock && navigator.wakeLock && document.visibilityState === 'visible') {
-        wakeLock = await navigator.wakeLock.request('screen');
-        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      if (on && !wakeLock && !wakePending && navigator.wakeLock && document.visibilityState === 'visible') {
+        wakePending = true;
+        const w = await navigator.wakeLock.request('screen');
+        wakePending = false;
+        if (!playing) { await w.release(); return; } // 기다리는 사이에 멈췄다
+        wakeLock = w;
+        w.addEventListener('release', () => { if (wakeLock === w) wakeLock = null; });
       } else if (!on && wakeLock) { const w = wakeLock; wakeLock = null; await w.release(); }
-    } catch (e) { wakeLock = null; }
+    } catch (e) { wakePending = false; wakeLock = null; }
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && playing) keepAwake(true); });
   // ---------- 백업 (backup.js): 파일로 내보내기 · 파일에서 가져와 합치기 ----------
@@ -2453,6 +2473,7 @@
     lickShown = -1;
     lickNext = 0;
     lickCycle = -1;
+    lickHeard.clear();
     bandLast = null;
     bandSt = null;
     if (isLine()) { sel = start; song.selectIndex(sel); }
@@ -2610,7 +2631,13 @@
     let lickMoved = false;
     while (lickQueue.length && lickQueue[0].t <= now) {
       const e = lickQueue.shift();
-      if (!e.off) { lickShown = e.i; lickMoved = true; } else if (lickShown === e.i) { lickShown = -1; lickNext = e.i + 1; lickMoved = true; }
+      if (!e.off) {
+        lickShown = e.i;
+        lickMoved = true;
+        const lk = lickNow();
+        const n = lk && lk.def.placed ? lk.notes[e.i] : null;
+        if (n && n.pid) lickHeard.add(n.pid);
+      } else if (lickShown === e.i) { lickShown = -1; lickNext = e.i + 1; lickMoved = true; }
     }
     if (lickMoved) { renderBoard(viewK); markLickStrip(); }
     if (sched.endTime && !queue.length && now >= sched.endTime) { // 한 번: 끝나면 멈추고 시작한 칸으로
@@ -2639,7 +2666,7 @@
         if (lickCycle < 0) { lickCycle = cyc; renderLickMeta(); }
         else if (cyc > lickCycle) {
           lickCycle = cyc;
-          if (lk.def.placed) lk.def.parts.forEach((p) => LK.progress.addCycle(p.def.id)); // 곡 안에 넣은 라인: 곡 한 바퀴에 라인마다 한 바퀴
+          if (lk.def.placed) { lickHeard.forEach((id) => LK.progress.addCycle(id)); lickHeard.clear(); } // 곡 안에 넣은 라인: 그 바퀴에 울린 라인마다 한 바퀴
           else if (!lk.def.draft) LK.progress.addCycle(lk.def.id);
           renderLickMeta();
         }

@@ -2,7 +2,8 @@
  * backup.js — 내보내기 · 가져오기: 이 브라우저에 저장된 것을 파일 하나로 옮긴다 (회사 PC ↔ 집 ↔ 폰)
  *  - 파일: { app: 'chordtone-target', format: 1, exported: ISO 시각, data: { 저장 키: 저장된 글 그대로 } }
  *  - 가져오기는 합친다 (지우지 않는다)
- *    목록(내 곡 · 내 진행 · 내 드럼 · 내 라인): id가 같으면 더 최근 것(updated·made)을, 내 곡은 이름이 같아도 같은 곡으로 본다
+ *    목록(내 곡 · 내 진행 · 내 드럼 · 내 라인): id가 같으면 더 최근 것(updated·made)을. 둘 다 시각이 없으면(내 드럼) 가져온 쪽을.
+ *      내 곡 · 내 진행 · 내 드럼은 이름이 같아도 같은 것으로 본다 (저장할 때 이름이 같으면 덮어쓰니까. id는 이 기기 것을 남긴다)
  *    연습 기록(라인 바퀴 수 · 익숙해요): 바퀴 수는 큰 쪽, 익숙해요는 어느 한쪽이라도 켜져 있으면
  *    설정·지금 곡: 고른 때만 덮어쓴다
  *  - 화면 없음. 단추·파일 읽기는 app.js
@@ -18,8 +19,8 @@
   // 목록 저장소: 키 → 이름 · 같은 것으로 볼 기준
   const LISTS = Object.freeze([
     { key: 'chordtone-target/songs/v1', name: '내 곡', sameName: true },
-    { key: 'chordtone-target/progressions/v1', name: '내 진행', sameName: false },
-    { key: 'chordtone-target/drums/v1', name: '내 드럼', sameName: false },
+    { key: 'chordtone-target/progressions/v1', name: '내 진행', sameName: true }, // 내 진행 · 내 드럼도 저장할 때 이름이 같으면 덮어쓴다
+    { key: 'chordtone-target/drums/v1', name: '내 드럼', sameName: true },
     { key: 'chordtone-target/licks/mine/v1', name: '내 라인', sameName: false },
   ]);
   const KEYS = Object.freeze([SETTINGS, PROGRESS, DAYS].concat(LISTS.map((l) => l.key)));
@@ -66,7 +67,10 @@
       if (i < 0 && sameName && typeof x.name === 'string') i = list.findIndex((y) => isObj(y) && y.name === x.name);
       if (i < 0) { list.push(x); added++; return; }
       if (JSON.stringify(list[i]) === JSON.stringify(x)) return;
-      if (stamp(x) > stamp(list[i])) { list[i] = sameName ? Object.assign({}, x, { id: list[i].id }) : x; updated++; }
+      // 더 최근 것으로. 둘 다 시각이 없으면(내 드럼) 가져온 파일 쪽으로 (가져오기는 그 기기 것을 들여오려고 하는 일)
+      const sx = stamp(x);
+      const sy = stamp(list[i]);
+      if (sx > sy || (!sx && !sy)) { list[i] = sameName ? Object.assign({}, x, { id: list[i].id }) : x; updated++; }
     });
     return { list, added, updated };
   }
