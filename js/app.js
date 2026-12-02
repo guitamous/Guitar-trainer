@@ -739,6 +739,45 @@
     return [x.mine ? `${x.progBars}마디 · ${keyLabel(x.key)}` : '', p.done ? '✓ 익숙해요' : '', p.cycles ? `${p.cycles}바퀴` : ''].filter(Boolean).join(' · ');
   }
   let delArm = null; // 내 라인 지우기: 한 번 누른 라인 id (한 번 더 누르면 지운다)
+  // ---------- 실제 재즈 솔로에서 (jazzstats.js: Weimar Jazz Database를 센 숫자, docs/jazz-stats.md) ----------
+  //  ii–V–I 라인 → ii–V–I 숫자, 마이너 ii–V–i 라인 → 마이너 숫자, 나머지 → 그 진행에 나오는 코드 종류별 첫 음
+  const JZ = window.TT.jazzStats || null;
+  const JZ_IIVI = new Set(['ii-v-i', 'ii-v-i-short', 'ii-v-12keys', 'ii-v-whole-down', 'thirds-ii-v', 'ii-v-chromatic']);
+  const JZ_IIVI_MIN = new Set(['ii-v-i-minor', 'bossa-minor', 'minor-turn', 'ii-v-minor-chain']);
+  const JZ_FAM = { maj: 'maj7·6', min7: 'm7', dom: '도미넌트 7', hdim: 'm7♭5', min: '마이너', min6: 'm6', dim: 'dim7', sus: 'sus' };
+  const jzFam = (q) => ({ maj7: 'maj', 6: 'maj', maj: 'maj', 'maj7#5': 'maj', m7: 'min7', m7b5: 'hdim', m: 'min', mMaj7: 'min', m6: 'min6', dim7: 'dim', dim: 'dim', sus4: 'sus', '7sus4': 'sus' }[q] || (/^7/.test(q) ? 'dom' : null));
+  const jzDeg = (d) => (d === 'R' ? '근음' : /^\d+$/.test(d) ? `${d}도` : d);
+  const jzTop = (t, k) => t.top.slice(0, k).map(([d, v]) => `${jzDeg(d)} ${v}%`).join(' · ');
+  function jazzHTML(def) {
+    if (!JZ) return '';
+    let head = '';
+    const rows = [];
+    if (JZ_IIVI.has(def.prog)) {
+      const o = JZ.iiVI;
+      head = `ii–V–I의 I 첫 음은 ${jzTop(o.onI, 3)}`;
+      rows.push(`I 코드 첫 박 음 (${o.onI.n}번): ${jzTop(o.onI, 6)}`);
+      rows.push(`V7 첫 박 음: ${jzTop(o.onV, 6)}. ♭9는 ${JZ.vTens.maj['♭9']}%, ♭13은 ${JZ.vTens.maj['♭13']}%뿐이에요 (마이너 ii–V–i에서는 ${JZ.vTens.min['♭9']}% · ${JZ.vTens.min['♭13']}%)`);
+      rows.push(`V7 → I로 넘어가는 음정: ${jzTop(o.into, 3)}, 한 걸음(반음·온음)이 ${o.into.step}%`);
+      rows.push(`V7의 마지막 음이 ♭7이면 ${o.from7.pct}%가 I의 3도로 내려가요 (${o.from7.n}번 중 ${o.from7.to3}번)`);
+    } else if (JZ_IIVI_MIN.has(def.prog)) {
+      const o = JZ.iiVImin;
+      head = `마이너 V7 첫 음에 ♭9 ${JZ.vTens.min['♭9']}% · ♭13 ${JZ.vTens.min['♭13']}%`;
+      rows.push(`i 코드 첫 박 음 (${o.onI.n}번): ${jzTop(o.onI, 6)}`);
+      rows.push(`V7 첫 박 음: ${jzTop(o.onV, 6)}. 메이저 ii–V–I의 V7은 반대로 13도 ${JZ.vTens.maj['13']}% · 9도 ${JZ.vTens.maj['9']}%가 많고 ♭9는 ${JZ.vTens.maj['♭9']}%예요`);
+      rows.push(`V7 → i로 넘어갈 때 한 걸음(반음·온음)이 ${o.into.step}%`);
+    } else {
+      const fams = [];
+      TH.parseProgression(def.text).slots.forEach((x) => { const f = jzFam(x.chord.quality); if (f && JZ.first[f] && !fams.includes(f)) fams.push(f); });
+      if (!fams.length) return '';
+      head = `${JZ_FAM[fams[0]]} 코드 첫 음은 ${jzTop(JZ.first[fams[0]], 3)}`;
+      fams.slice(0, 3).forEach((f) => rows.push(`${JZ_FAM[f]} 코드 첫 박 음 (${JZ.first[f].n}번): ${jzTop(JZ.first[f], 6)}`));
+      rows.push(`새 코드의 첫 음으로 들어갈 때: 한 걸음(반음·온음) ${JZ.approach.step}% · 3도 ${(JZ.approach.top.find((x) => x[0] === '3도') || [0, 0])[1]}%`);
+      const s = JZ.strong[fams[0]];
+      if (s) rows.push(`${JZ_FAM[fams[0]]} 위 1·3박 음 중 코드톤은 ${s[0]}% (약박 ${s[1]}%). 센 박에도 텐션이 꽤 많아요`);
+    }
+    return `<details class="lk-stats"><summary><b>실제 재즈 솔로에서</b> ${esc(head)}</summary><ul>${rows.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>`
+      + `<p class="lk-st-src">바이마르 재즈 데이터베이스(솔로 ${JZ.solos}개)에서 코드가 바뀐 첫 박 안에 처음 시작한 음을 세었어요. 리드 시트 코드 기준이라 반주가 실제로 친 코드와 조금 다를 수 있어요. Contains information from the Weimar Jazz Database (ODbL).</p></details>`;
+  }
   // 라인 카드: 내장 라인은 들어 볼 소리·해 볼 것, 내 라인은 메모. 단추·연습 흐름은 같이
   // 넣은 라인 카드: 자리마다 [빼기], 소리 · 다음 키 · 옥타브 · 연습 흐름(느리게 시작은 빼고)
   function placedCardHTML(lk) {
@@ -774,7 +813,7 @@
       : (song.key.pc !== def.key.pc ? `<p class="lk-keynote">설명의 음이름은 ${esc(keyLabel(def.key))} 기준이에요. 도수(3도·♭7 …)는 지금 키에서도 같아요.</p>` : '')
         + `<p class="lk-label">들어 볼 소리</p><p class="lk-focus">${esc(def.focus)}</p>`
         + `<p class="lk-label">해 볼 것</p><ol class="lk-coach">${def.coach.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>`;
-    return head + `<h3 class="lk-name">${esc(def.name)}</h3>` + body
+    return head + `<h3 class="lk-name">${esc(def.name)}</h3>` + body + jazzHTML(def)
       + '<div class="lk-ctrl">'
       + `<label class="lt-check"><input type="checkbox" id="lkSound"${S.lickSound ? ' checked' : ''}> 라인 소리</label>`
       + `<input type="range" class="lk-vol" id="lkVol" min="0" max="1" step="0.05" value="${S.lickVol}" aria-label="라인 소리 음량">`

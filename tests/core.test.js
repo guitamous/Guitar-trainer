@@ -2013,9 +2013,10 @@ console.log('라인 맛보기 (licks.js)');
     ok(LKX.parseNotes('C4:8 | D4:16').errors.length === 1, '1마디가 8칸');
     ok(LKX.parseNotes('C4:14 ~D4:2').errors.length === 1, '다른 음은 이어 끌 수 없다');
   });
-  test('내장 라인 44개: 모두 읽히고, 마디 수가 진행과 같고, id가 겹치지 않는다', () => {
+  test('내장 라인 65개: 모두 읽히고, 마디 수가 진행과 같고, id가 겹치지 않는다 · 레벨 1~8의 진행마다 라인이 있다 (12-02)', () => {
     const all = LKX.all();
-    eq(all.length, 44);
+    eq(all.length, 65);
+    eq(PR.LEVEL_LIST.filter(([n]) => n <= 8).flatMap(([, ids]) => ids).filter((id) => !LKX.inProg(id).length), [], '라인 없는 진행');
     eq(new Set(all.map((l) => l.id)).size, all.length, 'id 겹침');
     all.forEach((l) => { eq(l.errors, [], l.id); eq(l.bars, l.progBars, l.id + ' 마디 수'); ok(LKX.inProg(l.prog).includes(l), l.id); ok(l.focus && l.coach.length === 3, l.id + ' 설명'); });
   });

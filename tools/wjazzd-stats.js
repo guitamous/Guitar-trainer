@@ -1,0 +1,188 @@
+// Weimar Jazz Database → 코드가 바뀐 첫 박의 음 · ii–V–I 착지 · 센 박 코드톤 통계
+// 사용: node tools/wjazzd-stats.js <wjazzd.db> <out.json> [js/jazzstats.js]
+//  - wjazzd.db: https://jazzomat.hfm-weimar.de/download/downloads/wjazzd.db (ODbL 1.0, 저장소에는 넣지 않는다)
+//  - 셋째 인자를 주면 앱이 읽는 작은 데이터 파일(TT.jazzStats)도 쓴다. 방법과 한계는 docs/jazz-stats.md
+//  - node 22.5 이상 (node:sqlite)
+'use strict';
+const fs = require('fs');
+const { DatabaseSync } = require('node:sqlite');
+const db = new DatabaseSync(process.argv[2], { readOnly: true });
+const mod = (n, m) => ((n % m) + m) % m;
+const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+// 코드 글 → { root, fam, q } (fam: maj · min · dom · hdim · dim · sus · aug · null)
+function parseChord(s) {
+  if (!s || s === 'NC') return null;
+  const m = /^([A-G])([b#]?)([^/]*)/.exec(s);
+  if (!m) return null;
+  const root = mod(PC[m[1]] + (m[2] === 'b' ? -1 : m[2] === '#' ? 1 : 0), 12);
+  const q = m[3];
+  let fam = null;
+  if (/^m7b5/.test(q)) fam = 'hdim';
+  else if (/^o/.test(q)) fam = 'dim';
+  else if (/^sus/.test(q)) fam = 'sus';
+  else if (/^\+/.test(q) && !/7/.test(q)) fam = 'aug';
+  else if (/^-/.test(q)) fam = /^-j/.test(q) ? 'minmaj' : /^-6/.test(q) ? 'min6' : /^-7|^-9|^-11/.test(q) ? 'min7' : 'min';
+  else if (/^j/.test(q) || /^6/.test(q) || q === '' || /^69/.test(q)) fam = 'maj';
+  else if (/^\+?7|^9|^13|^alt/.test(q)) fam = 'dom';
+  return fam ? { root, fam, q } : null;
+}
+const isMinTonic = (f) => f === 'min' || f === 'min6' || f === 'min7' || f === 'minmaj';
+// 반음 거리 → 도수 이름 (코드 종류에 맞춰)
+function degree(semis, fam) {
+  switch (semis) {
+    case 0: return 'R';
+    case 1: return '♭9';
+    case 2: return '9';
+    case 3: return fam === 'dom' || fam === 'maj' || fam === 'sus' ? '♯9' : '♭3';
+    case 4: return '3';
+    case 5: return '11';
+    case 6: return fam === 'hdim' || fam === 'dim' ? '♭5' : '♯11';
+    case 7: return '5';
+    case 8: return fam === 'aug' ? '♯5' : '♭13';
+    case 9: return fam === 'maj' || fam === 'min6' ? '6' : '13';
+    case 10: return '♭7';
+    default: return '7';
+  }
+}
+const chordTone = (semis, fam) => ({
+  maj: [0, 4, 7, 9, 11], min: [0, 3, 7, 10], min7: [0, 3, 7, 10], min6: [0, 3, 7, 9], minmaj: [0, 3, 7, 11],
+  dom: [0, 4, 7, 10], hdim: [0, 3, 6, 10], dim: [0, 3, 6, 9], sus: [0, 5, 7, 10], aug: [0, 4, 8, 10],
+}[fam] || []).includes(semis);
+
+const solos = db.prepare('select melid, signature, style from solo_info').all();
+const beatsQ = db.prepare('select bar, beat, onset, chord from beats where melid = ? order by onset');
+const notesQ = db.prepare('select onset, pitch, duration, bar, beat from melody where melid = ? order by onset');
+
+const count = (o, k) => { o[k] = (o[k] || 0) + 1; };
+const st = {
+  solos: 0, notes: 0, segs: 0,
+  firstByFam: {}, // fam → { 도수: 횟수 } (코드가 바뀐 첫 박 안에 처음 시작한 음)
+  strong: {}, // fam → { ct, all } (4/4 1·3박 박 위 음)
+  weak: {},
+  approach: {}, // 첫 음으로 들어간 음정 (앞 음 → 첫 음): 반음 아래에서/위에서, 온음, 같은 음, 도약
+  iiVI: { n: 0, onV: {}, onI: {}, into: {}, from7to3: 0, last7: 0 },
+  iiVImin: { n: 0, onV: {}, onI: {}, into: {} },
+};
+for (const s of solos) {
+  const beats = beatsQ.all(s.melid);
+  const notes = notesQ.all(s.melid);
+  if (!beats.length || !notes.length) continue;
+  st.solos++;
+  st.notes += notes.length;
+  // 코드 구간: 코드 글이 바뀌는 박마다
+  const segs = [];
+  let cur = null;
+  beats.forEach((b, i) => {
+    if (b.chord) { cur = parseChord(b.chord); segs.push({ start: b.onset, chord: cur, b0: i }); }
+  });
+  for (let i = 0; i < segs.length; i++) segs[i].end = i + 1 < segs.length ? segs[i + 1].start : Infinity;
+  const beatDur = (t) => { // 그 시각의 한 박 길이
+    let i = beats.findIndex((b) => b.onset > t);
+    if (i <= 0) i = beats.length - 1;
+    return Math.max(0.1, beats[i].onset - beats[i - 1].onset);
+  };
+  // 음 → 구간
+  let k = 0;
+  const segOf = (t) => { while (k + 1 < segs.length && segs[k + 1].start <= t + 0.02) k++; return segs[k] && segs[k].start <= t + 0.02 ? k : -1; };
+  const firstOf = new Map(); // 구간 → 첫 박 안에 처음 시작한 음 번호
+  const lastOf = new Map(); // 구간 → 구간 안 마지막 음 번호
+  notes.forEach((n, i) => {
+    const j = segOf(n.onset);
+    if (j < 0 || !segs[j].chord) return;
+    const sg = segs[j];
+    const ch = sg.chord;
+    const semis = mod(Math.round(n.pitch) - ch.root, 12);
+    lastOf.set(j, i);
+    if (!firstOf.has(j) && n.onset < sg.start + beatDur(sg.start) * 0.98 && n.onset >= sg.start - 0.05) firstOf.set(j, i);
+    // 센 박 (4/4의 1·3박, 박에 맞춘 음) / 약박
+    if (s.signature === '4/4') {
+      const onBeat = beats.some((b) => Math.abs(b.onset - n.onset) < 0.04 && b.bar === n.bar && b.beat === n.beat);
+      const strong = onBeat && (n.beat === 1 || n.beat === 3);
+      const o = strong ? st.strong : st.weak;
+      o[ch.fam] = o[ch.fam] || { ct: 0, all: 0 };
+      o[ch.fam].all++;
+      if (chordTone(semis, ch.fam)) o[ch.fam].ct++;
+    }
+  });
+  st.segs += segs.length;
+  firstOf.forEach((i, j) => {
+    const ch = segs[j].chord;
+    const n = notes[i];
+    const semis = mod(Math.round(n.pitch) - ch.root, 12);
+    st.firstByFam[ch.fam] = st.firstByFam[ch.fam] || {};
+    count(st.firstByFam[ch.fam], degree(semis, ch.fam));
+    if (i > 0 && n.onset - notes[i - 1].onset < beatDur(n.onset) * 1.6) { // 바로 앞 음에서 이어 들어왔을 때
+      const d = Math.round(n.pitch - notes[i - 1].pitch);
+      count(st.approach, d === 0 ? '같은 음' : d === -1 ? '반음 위에서' : d === 1 ? '반음 아래에서' : Math.abs(d) === 2 ? '온음' : Math.abs(d) <= 4 ? '3도' : '더 멀리');
+    }
+  });
+  // ii–V–I: 구간 셋이 m7 → 7 → maj (근음 4도씩 위)
+  for (let j = 0; j + 2 < segs.length; j++) {
+    const [a, b, c] = [segs[j].chord, segs[j + 1].chord, segs[j + 2].chord];
+    if (!a || !b || !c) continue;
+    const up4 = mod(b.root - a.root, 12) === 5 && mod(c.root - b.root, 12) === 5;
+    if (!up4 || b.fam !== 'dom') continue;
+    const major = a.fam === 'min7' && c.fam === 'maj';
+    const minor = a.fam === 'hdim' && isMinTonic(c.fam);
+    if (!major && !minor) continue;
+    const o = major ? st.iiVI : st.iiVImin;
+    o.n++;
+    const fV = firstOf.get(j + 1);
+    const fI = firstOf.get(j + 2);
+    if (fV != null) count(o.onV, degree(mod(Math.round(notes[fV].pitch) - b.root, 12), b.fam));
+    if (fI != null) {
+      count(o.onI, degree(mod(Math.round(notes[fI].pitch) - c.root, 12), c.fam));
+      const lv = lastOf.get(j + 1);
+      if (lv != null && lv === fI - 1 && notes[fI].onset - notes[lv].onset < beatDur(notes[fI].onset) * 1.6) {
+        const d = Math.round(notes[fI].pitch - notes[lv].pitch);
+        count(o.into, d === 0 ? '같은 음' : Math.abs(d) === 1 ? '반음' : Math.abs(d) === 2 ? '온음' : '도약');
+        if (major) {
+          const lastSemis = mod(Math.round(notes[lv].pitch) - b.root, 12);
+          if (lastSemis === 10) { o.last7++; if (mod(Math.round(notes[fI].pitch) - c.root, 12) === 4) o.from7to3++; }
+        }
+      }
+    }
+  }
+}
+// 횟수 → 퍼센트 (큰 차례)
+const pct = (o) => { const t = Object.values(o).reduce((a, b) => a + b, 0); return { total: t, share: Object.entries(o).sort((x, y) => y[1] - x[1]).map(([k, v]) => [k, Math.round((v / t) * 1000) / 10]) }; };
+const out = {
+  source: 'Weimar Jazz Database (WJazzD) 2.1, Jazzomat Research Project, HfM Franz Liszt Weimar — ODbL 1.0',
+  solos: st.solos, notes: st.notes, chordSegments: st.segs,
+  firstByFam: Object.fromEntries(Object.entries(st.firstByFam).map(([k, v]) => [k, pct(v)])),
+  strongChordTone: Object.fromEntries(Object.entries(st.strong).map(([k, v]) => [k, { n: v.all, pct: Math.round((v.ct / v.all) * 1000) / 10, weakPct: st.weak[k] ? Math.round((st.weak[k].ct / st.weak[k].all) * 1000) / 10 : null }])),
+  approach: pct(st.approach),
+  iiVI: { n: st.iiVI.n, onV: pct(st.iiVI.onV), onI: pct(st.iiVI.onI), into: pct(st.iiVI.into), from7: { last7: st.iiVI.last7, to3: st.iiVI.from7to3 } },
+  iiVImin: { n: st.iiVImin.n, onV: pct(st.iiVImin.onV), onI: pct(st.iiVImin.onI), into: pct(st.iiVImin.into) },
+};
+fs.writeFileSync(process.argv[3], JSON.stringify(out, null, 1));
+// 앱용: 도수마다 반올림 퍼센트, 위에서 몇 개만
+if (process.argv[4]) {
+  const top = (p, k = 7) => ({ n: p.total, top: p.share.slice(0, k).map(([d, v]) => [d, Math.round(v)]) });
+  const tens = (p) => Object.fromEntries(['9', '13', '♭9', '♭13'].map((d) => [d, Math.round((p.share.find((x) => x[0] === d) || [d, 0])[1])])); // V7 위 텐션 넷
+  const step = (p) => Math.round(p.share.filter(([k]) => k === '반음' || k === '온음' || k === '반음 위에서' || k === '반음 아래에서').reduce((a, [, v]) => a + v, 0));
+  const app = {
+    source: 'Weimar Jazz Database (WJazzD) · Jazzomat Research Project, HfM Franz Liszt Weimar · ODbL 1.0',
+    solos: out.solos, notes: out.notes,
+    first: Object.fromEntries(['maj', 'min7', 'dom', 'hdim', 'min', 'min6', 'dim', 'sus'].filter((f) => out.firstByFam[f]).map((f) => [f, top(out.firstByFam[f])])),
+    approach: Object.assign(top(out.approach, 6), { step: step(out.approach) }),
+    strong: Object.fromEntries(Object.entries(out.strongChordTone).filter(([, v]) => v.n >= 300).map(([f, v]) => [f, [Math.round(v.pct), Math.round(v.weakPct)]])),
+    vTens: { maj: tens(out.iiVI.onV), min: tens(out.iiVImin.onV) },
+    iiVI: { n: out.iiVI.n, onI: top(out.iiVI.onI), onV: top(out.iiVI.onV), into: Object.assign(top(out.iiVI.into, 4), { step: step(out.iiVI.into) }), from7: { n: out.iiVI.from7.last7, to3: out.iiVI.from7.to3, pct: Math.round((out.iiVI.from7.to3 / out.iiVI.from7.last7) * 100) } },
+    iiVImin: { n: out.iiVImin.n, onI: top(out.iiVImin.onI), onV: top(out.iiVImin.onV), into: Object.assign(top(out.iiVImin.into, 4), { step: step(out.iiVImin.into) }) },
+  };
+  fs.writeFileSync(process.argv[4], `/*
+ * jazzstats.js — 실제 재즈 솔로에서 센 숫자 (tools/wjazzd-stats.js가 만든다. 손으로 고치지 않는다)
+ *  자료: Weimar Jazz Database (WJazzD), Jazzomat Research Project, HfM Franz Liszt Weimar. ODbL 1.0
+ *  Contains information from the Weimar Jazz Database, which is made available under the Open Database License (ODbL).
+ *  방법과 한계: docs/jazz-stats.md
+ */
+(function (root) {
+  'use strict';
+  const TT = (root.TT = root.TT || {});
+  TT.jazzStats = Object.freeze(${JSON.stringify(app, null, 1)});
+})(typeof window !== 'undefined' ? window : globalThis);
+`);
+}
+console.log(JSON.stringify(out, null, 1).slice(0, 3000));
