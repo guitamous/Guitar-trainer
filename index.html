@@ -304,6 +304,19 @@
             </details>
           </fieldset>
 
+          <fieldset class="bk-set">
+            <legend>백업 · 다른 기기로 옮기기</legend>
+            <p class="hint">내 곡 · 내 진행 · 내 드럼 · 내 라인 · 연습 기록(바퀴 수 · 익숙해요)은 이 브라우저에만 저장돼요. 파일로 내보내서 다른 기기(집 PC · 폰)에서 가져오면 합쳐져요. 가져오기는 아무것도 지우지 않아요.</p>
+            <p class="hint bk-now" id="bkNow"></p>
+            <div class="bk-row">
+              <button type="button" class="btn small" id="bkExport">파일로 내보내기</button>
+              <button type="button" class="btn small" id="bkImport">파일에서 가져오기</button>
+              <input type="file" id="bkFile" accept=".json,application/json" hidden>
+            </div>
+            <label class="lt-check bk-opt"><input type="checkbox" id="bkSettings"> 설정 · 지금 곡도 가져오기 (이 기기 것을 덮어써요)</label>
+            <p class="hint bk-msg" id="bkMsg" role="status" aria-live="polite"></p>
+          </fieldset>
+
           <p class="hint">예전 버전(코치·규칙·탐구 모드)은 <a href="archive/v1/index.html">archive/v1/index.html</a>에 그대로 있어요.</p>
         </form>
       </div>
@@ -492,6 +505,7 @@
   <script src="js/band.js"></script>
   <script src="js/shapes.js"></script>
   <script src="js/licks.js"></script>
+  <script src="js/backup.js"></script>
   <script src="js/draft.js"></script>
   <script src="js/song.js"></script>
   <script src="js/audio.js"></script>

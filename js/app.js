@@ -1963,10 +1963,50 @@
     settingsByKeyboard = byKeyboard(e);
     if (!settingsByKeyboard && e && e.currentTarget) e.currentTarget.blur();
     syncForm();
+    renderBackup();
     $('settingsDlg').showModal();
     if (settingsByKeyboard) $('drawerClose').focus({ preventScroll: true });
   }
   $('settingsBtn').addEventListener('click', openSettings);
+  // ---------- 백업 (backup.js): 파일로 내보내기 · 파일에서 가져와 합치기 ----------
+  const BK = window.TT.backup;
+  const BK_NOTICE = 'chordtone-target/after-import'; // 가져온 뒤 새로 열 때 보일 알림 (sessionStorage)
+  function renderBackup() {
+    let c = {};
+    try { c = BK.count(localStorage); } catch (e) { c = {}; }
+    $('bkNow').textContent = '이 브라우저: ' + Object.keys(c).map((k) => `${k} ${c[k]}`).join(' · ');
+  }
+  $('bkExport').addEventListener('click', () => {
+    let text;
+    try { text = BK.make(localStorage); } catch (e) { $('bkMsg').textContent = '저장된 것을 읽지 못했어요.'; return; }
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = BK.fileName();
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    $('bkMsg').textContent = `‘${a.download}’로 내보냈어요. 다른 기기의 [파일에서 가져오기]로 열어요.`;
+  });
+  $('bkImport').addEventListener('click', () => { $('bkFile').value = ''; $('bkFile').click(); });
+  $('bkFile').addEventListener('change', () => {
+    const f = $('bkFile').files && $('bkFile').files[0];
+    if (!f) return;
+    const rd = new FileReader();
+    rd.onerror = () => { $('bkMsg').textContent = '파일을 읽지 못했어요.'; };
+    rd.onload = () => {
+      const r = BK.read(String(rd.result || ''));
+      if (!r.ok) { $('bkMsg').textContent = r.error; return; }
+      let report;
+      try { report = BK.merge(localStorage, r.data, { withSettings: $('bkSettings').checked }); } catch (e) { $('bkMsg').textContent = '저장 공간에 쓰지 못했어요.'; return; }
+      const msg = `가져왔어요${r.exported ? ` (${r.exported.slice(0, 10)}에 내보낸 파일)` : ''}: ${BK.summary(report)}.`;
+      stop();
+      try { sessionStorage.setItem(BK_NOTICE, msg); } catch (e) { /* 알림만 못 보인다 */ }
+      location.reload(); // 다시 열어서 모든 목록·설정을 새로 읽는다
+    };
+    rd.readAsText(f);
+  });
   $('drawerClose').addEventListener('click', () => $('settingsDlg').close());
   $('settingsDlg').addEventListener('close', () => { if (settingsByKeyboard) $('settingsBtn').focus({ preventScroll: true }); });
   $('settingsDlg').addEventListener('click', (e) => { if (e.target === $('settingsDlg')) $('settingsDlg').close(); }); // 바깥(어두운 곳)을 누르면 닫기
@@ -2478,6 +2518,7 @@
   syncLick(); // 지난번에 켠 라인: 곡이 아직 그 진행이면 그대로
   renderAll();
   keepSong();
+  try { const m = sessionStorage.getItem(BK_NOTICE); if (m) { sessionStorage.removeItem(BK_NOTICE); startNotice = m; } } catch (e) { /* 없으면 그만 */ }
   if (startNotice) notice(startNotice, 0);
   window.TT.app = { get S() { return S; }, get song() { return song; }, get range() { return range; }, get viewK() { return viewK; }, get sel() { return sel; }, get playing() { return playing; }, get lkEdit() { return lkEdit; } }; // 점검용
 })();

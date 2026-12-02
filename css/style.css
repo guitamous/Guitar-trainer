@@ -746,7 +746,12 @@ body.is-line .free-only { display: none !important; } /* 프리에서만 보이�
 .lk-meta { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; }
 /* 목록: 내 라인 → 레벨 → 진행 → 라인 */
 .lk-list { display: flex; flex-direction: column; gap: 14px; }
-.lk-list[hidden] { display: none; } /* 내 라인을 적는 동안 (display:flex가 hidden을 덮지 않게) */
+.lk-list[hidden] { display: none; }
+/* 설정: 백업 */
+.bk-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.bk-opt { margin: 4px 0; }
+.bk-now { color: var(--ink); }
+.bk-msg:empty { display: none; } /* 내 라인을 적는 동안 (display:flex가 hidden을 덮지 않게) */
 .lk-lv h4 { margin: 0 0 6px; color: #ff9a80; font-size: 12.5px; font-weight: 700; }
 .lk-lv-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
 .lk-lv-head h4 { margin: 0; }

@@ -2131,6 +2131,53 @@ console.log('라인 맛보기 (licks.js)');
   });
 }
 
+console.log('백업 (backup.js): 내보내기 · 가져오기');
+{
+  require(path.join(__dirname, '..', 'js', 'backup.js'));
+  const BKX = globalThis.TT.backup;
+  const mem = (o = {}) => { const m = new Map(Object.entries(o)); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m }; };
+  const SONGS = 'chordtone-target/songs/v1';
+  const MINE = 'chordtone-target/licks/mine/v1';
+  const PROG = 'chordtone-target/licks/v1';
+  const SET = 'chordtone-target/v2';
+  test('내보내기: 저장된 키만 글 그대로 · 다시 읽으면 같다 · 다른 파일은 거절', () => {
+    const a = mem({ [SONGS]: '[{"id":"s1","name":"a"}]', [SET]: '{"bpm":90}', 'other/key': 'x' });
+    const text = BKX.make(a, new Date('2026-12-02T03:00:00Z'));
+    const r = BKX.read(text);
+    eq([r.ok, Object.keys(r.data).sort(), r.data[SONGS], r.exported], [true, [SONGS, SET].sort(), '[{"id":"s1","name":"a"}]', '2026-12-02T03:00:00.000Z']);
+    eq(BKX.read('{"app":"x","data":{}}').ok, false);
+    eq(BKX.read('그냥 글').ok, false);
+    eq(BKX.read(JSON.stringify({ app: 'chordtone-target', format: 99, data: {} })).ok, false, '새 버전 파일');
+    ok(/^chordtone-backup-2026-12-0\d\.json$/.test(BKX.fileName(new Date('2026-12-02T03:00:00Z'))));
+  });
+  test('가져오기: 목록은 합친다 (새 것 추가 · 같은 id는 최근 것 · 내 곡은 이름이 같으면 같은 곡) · 아무것도 지우지 않는다', () => {
+    const here = mem({
+      [SONGS]: JSON.stringify([{ id: 's1', name: '가', updated: 5 }, { id: 's2', name: '나', updated: 9 }]),
+      [MINE]: JSON.stringify([{ id: 'mine:a', name: 'A', made: 1 }]),
+      [SET]: '{"bpm":90}',
+    });
+    const there = {
+      [SONGS]: JSON.stringify([{ id: 'zz', name: '가', updated: 7 }, { id: 's2', name: '나', updated: 3 }, { id: 's3', name: '다', updated: 1 }]),
+      [MINE]: JSON.stringify([{ id: 'mine:a', name: 'A2', made: 2 }, { id: 'mine:b', name: 'B', made: 1 }]),
+      [SET]: '{"bpm":120}',
+    };
+    const rep = BKX.merge(here, there);
+    const songs = JSON.parse(here.getItem(SONGS));
+    eq(songs.map((x) => [x.id, x.name, x.updated]), [['s1', '가', 7], ['s2', '나', 9], ['s3', '다', 1]], '같은 이름은 최근 것으로(id는 이 기기 것), 오래된 건 그대로');
+    eq(JSON.parse(here.getItem(MINE)).map((x) => x.name), ['A2', 'B']);
+    eq(here.getItem(SET), '{"bpm":90}', '설정은 고르지 않으면 그대로');
+    eq(rep.filter((r) => r.name === '내 곡')[0], { name: '내 곡', added: 1, updated: 1 });
+    BKX.merge(here, there, { withSettings: true });
+    eq(here.getItem(SET), '{"bpm":120}', '고르면 덮어쓴다');
+    eq(BKX.summary(BKX.merge(here, there)), '새로 들어온 게 없어요 (이미 다 있어요)', '두 번 가져와도 그대로');
+  });
+  test('가져오기: 연습 기록은 바퀴 수 큰 쪽, 익숙해요는 어느 쪽이든 켜져 있으면', () => {
+    const here = mem({ [PROG]: JSON.stringify({ a: { cycles: 5, done: false }, b: { cycles: 1, done: true } }) });
+    BKX.merge(here, { [PROG]: JSON.stringify({ a: { cycles: 3, done: true }, b: { cycles: 4, done: false }, c: { cycles: 2, done: false }, bad: 7 }) });
+    eq(JSON.parse(here.getItem(PROG)), { a: { cycles: 5, done: true }, b: { cycles: 4, done: true }, c: { cycles: 2, done: false } });
+  });
+}
+
 console.log('반주 소리 (audio.js)');
 test('소리 함수가 부르는 Backing 메서드가 다 있다 (목표음 소리 _target이 빠졌던 일 다시 없게)', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'js', 'audio.js'), 'utf8');
