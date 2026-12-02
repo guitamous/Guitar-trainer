@@ -2044,6 +2044,19 @@ console.log('라인 맛보기 (licks.js)');
     });
     eq(LKX.shiftText('r:4 C4:4 ~C4:4 Bb3:4', 1), 'r:4 Db4:4 ~Db4:4 B3:4', '쉼표·붙임줄은 그대로');
   });
+  test('곡 안에서 찾기(2026-12-02): 마디 처음에서 시작해 마디 끝에서 끝나는 자리만, 옮긴 키까지 · B♭6 = Cmaj7 계열', () => {
+    const slots = (t) => TH.parseProgression(t).slots;
+    const aaba = PR.byId('aaba-standard');
+    const song = slots(PR.textIn(aaba, 0));
+    const at = (id) => LKX.findIn(LKX.get(id), song).map((w) => [w.bar, w.semis]);
+    eq(at('iiVI-arp'), [[16, 5]], '17–20마디 Gm7 C7 Fmaj7 Fmaj7 = F 키 ii–V–I');
+    eq(at('fast-guide'), [[6, 0], [14, 0], [28, 0]].filter((x) => LKX.findIn(LKX.get('fast-guide'), song).some((w) => w.bar === x[0])), '턴어라운드');
+    ok(at('fast-guide').some((x) => x[0] === 6), '7–8마디 Cmaj7 A7 | Dm7 G7');
+    eq(LKX.findIn(LKX.get('iiv-guide'), slots('| C Dm7 | G7 | Dm7 | G7 |')).map((w) => w.bar), [2], '마디 가운데서 시작하는 Dm7은 빼고');
+    eq(LKX.findIn(LKX.get('fast-guide'), slots('| Bb6 G7 | Cm7 F7 |')).map((w) => w.semis), [10], 'B♭6 G7을 Cmaj7 A7처럼');
+    eq(LKX.shapeShift([[0, 'maj7', 4]], [[2, 'm7', 4]]), null);
+    eq(LKX.fit(LKX.get('fast-guide'), slots('| Bb6 G7 | Cm7 F7 |')).semis, 10, '곡 전체도 같은 기준');
+  });
   test('내 라인 적기: 차례 ↔ 글 (마디를 넘는 음은 붙임줄로 나누고 남는 칸은 쉼표, 다시 읽으면 같은 차례)', () => {
     const ev = [{ midi: 62, len: 2 }, { midi: null, len: 4 }, { midi: 65, len: 12 }, { midi: 69, len: 3 }];
     const txt = LKX.textOf(ev, 3);

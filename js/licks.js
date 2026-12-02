@@ -606,8 +606,33 @@
 
   /* 곡이 이 라인의 진행인가: 진행 모양(근음·코드 종류·박)이 같은 것을 몇 반음 옮긴 것인지 (아니면 null).
    * 옮긴 만큼 라인을 가까운 쪽으로 옮긴다(−5~+6). 지판 밖으로 나가는 음이 생기면 옥타브째 옮긴다 */
+  // 진행 모양 비교: 근음 간격 · 코드 종류 · 박이 같으면 몇 반음 옮긴 것인지 (아니면 null).
+  // 으뜸 화음 계열(maj7 · 6 · 6/9 · maj9)은 같은 것으로 본다 (리듬 체인지의 B♭6 = 라인의 Cmaj7)
+  const QFAM = { 6: 'maj7' };
+  const fam = (q) => QFAM[q] || q;
+  function shapeShift(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length || !a.length) return null;
+    const s = mod(b[0][0] - a[0][0], 12);
+    return a.every((x, i) => mod(b[i][0] - x[0], 12) === s && fam(b[i][1]) === fam(x[1]) && b[i][2] === x[2]) ? s : null;
+  }
+  /* 곡 안에서 이 라인의 진행이 나오는 자리 (마디 처음에서 시작해 마디 끝에서 끝나는 것만)
+   * slots: 곡 칸 [{ chord, beats, bar }] → [{ bar(시작 마디), bars, slot(시작 칸), semis }] */
+  function findIn(lick, slots) {
+    const out = [];
+    const L = lick.shape.length;
+    if (!L) return out;
+    for (let j = 0; j + L <= slots.length; j++) {
+      if (j > 0 && slots[j - 1].bar === slots[j].bar) continue;
+      if (j + L < slots.length && slots[j + L].bar === slots[j + L - 1].bar) continue;
+      const win = slots.slice(j, j + L);
+      if (win[L - 1].bar - win[0].bar + 1 !== lick.progBars) continue;
+      const semis = shapeShift(lick.shape, LN().chordShape(win));
+      if (semis != null) out.push({ bar: win[0].bar, bars: lick.progBars, slot: j, semis });
+    }
+    return out;
+  }
   function fit(lick, slots) {
-    const semis = LN().chordShape.shift(lick.shape, LN().chordShape(slots));
+    const semis = shapeShift(lick.shape, LN().chordShape(slots));
     if (semis == null) return null;
     if (!lick.notes.length) return { semis, shift: 0, notes: [] };
     const ms = lick.notes.map((n) => n.midi);
@@ -704,7 +729,7 @@
   const get = (id) => all().find((x) => x.id === id) || (typeof id === 'string' && id.startsWith('mine:') ? mine.get(id) : null);
 
   TT.licks = {
-    LO, HI, all, get, inProg, index, parseNotes, midiOfName, nameOf, shiftText, seq, eventsOf, textOf, fit, subTime, beatTime, noteAt,
+    LO, HI, all, get, inProg, index, parseNotes, midiOfName, nameOf, shiftText, seq, eventsOf, textOf, fit, shapeShift, findIn, subTime, beatTime, noteAt,
     progress, mine, STORE, MINE,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

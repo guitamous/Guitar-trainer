@@ -51,6 +51,8 @@
     lickId: null, lickSound: true, lickVol: 0.8, lickOpen: true, lickOct: 0, // lickOct: 라인 전체 옥타브 (−2 ~ +2, 지판 안에서만)
     // 라인 연습 흐름: 키 돌기(0 끔 · N바퀴마다 4도 위 키로), 느리게 시작(라인 템포 −20에서 바퀴마다 +4), 한 바퀴씩 혼자(라인 소리 켜고 끄고)
     lickRotate: 0, lickRamp: false, lickAlt: false,
+    // 곡 안에 넣은 라인 (프리): 긴 곡의 마디에 골라 넣은 라인 { sig: 곡 진행 모양(키 기준), list: [{ id, bar }] }
+    lickPlaced: null,
   };
   const STORE = 'chordtone-target/v2';
   const OLD_STORE = 'chordtone-target/v1'; // 예전 버전 설정: 처음 한 번 템포·반주·드럼·진행을 옮겨 온다
@@ -95,6 +97,8 @@
   if (typeof S.lickId !== 'string' || !LK.get(S.lickId)) S.lickId = null;
   ['lickSound', 'lickOpen', 'lickRamp', 'lickAlt'].forEach((k) => { if (typeof S[k] !== 'boolean') S[k] = DEFAULTS[k]; });
   if (![0, 1, 2, 4].includes(S.lickRotate)) S.lickRotate = 0;
+  if (!(S.lickPlaced && typeof S.lickPlaced.sig === 'string' && Array.isArray(S.lickPlaced.list))) S.lickPlaced = null;
+  else S.lickPlaced.list = S.lickPlaced.list.filter((p) => p && typeof p.id === 'string' && Number.isInteger(p.bar) && p.bar >= 0);
   S.lickVol = clampNum(S.lickVol, 0, 1, DEFAULTS.lickVol);
   S.lickOct = clampNum(S.lickOct, -2, 2, 0, true);
   if (!DR.FILLS.includes(S.drumFill)) S.drumFill = DEFAULTS.drumFill;
@@ -278,7 +282,7 @@
     // 라인(프리): 같은 모양을 라인이 사는 옥타브로. 라인을 적는 중에는 보통 상자 (자리를 고르는 데 쓰니까)
     const lk0 = S.boxRange !== 'all' && !lkEdit ? lickNow() : null;
     const lk = lk0 && lk0.notes.length ? lk0 : null;
-    const sig = [key.pc, key.mode, S.boxShape, S.boxFamily, S.boxString, S.boxRange, lk ? `${lk.def.id}:${lk.notes[0].midi}` : ''].join('|');
+    const sig = [key.pc, key.mode, S.boxShape, S.boxFamily, S.boxString, S.boxRange, lk ? `${lk.def.id}:${lk.notes[0].midi}:${lk.notes.length}` : ''].join('|');
     if (boxCache.sig !== sig) boxCache = { sig, res: lk ? lickBoxes(lk, key) : SH.boxesFor({ key, shape: S.boxShape, family: S.boxFamily, string: S.boxString, range: S.boxRange }) };
     return boxCache.res && boxCache.res.boxes.length ? boxCache.res : null;
   }
@@ -499,7 +503,7 @@
       }
       return lickCache.res;
     }
-    if (!S.lickId) return null;
+    if (!S.lickId) return placedFit();
     const def = LK.get(S.lickId);
     if (!def) return null;
     const sig = `${def.id}|${song.toText()}|${song.key.pc}:${song.key.mode}|${S.lickOct}`;
@@ -529,6 +533,79 @@
       return;
     }
     if (S.lickId && song && !isEmpty() && !lickFit()) { S.lickId = null; save(); lickCache.sig = ''; }
+    if (song && !isEmpty() && placedList().length) { // 곡을 고쳐서 그 마디가 더는 그 진행이 아니면 뺀다
+      const slots = song.toSlots();
+      const keep = placedList().filter((p) => { const d = LK.get(p.id); return !!d && LK.findIn(d, slots).some((w) => w.bar === p.bar); });
+      if (keep.length !== placedList().length) { S.lickPlaced = { sig: placeSig(), list: keep }; save(); lickCache.sig = ''; }
+    }
+  }
+  // ---------- 곡 안에 라인 넣기 (프리): 긴 곡 안에서 라인 진행이 나오는 마디를 찾아 보여 주고, 고른 라인만 그 마디에 넣는다 ----------
+  //  앱이 고르지 않는다: 들어맞는 자리와 라인을 늘어놓고, 넣을지는 사용자가 정한다. 넣지 않은 마디는 비어 있다(직접 이어 치는 자리)
+  const placeSig = () => song.toSlots().map((x) => `${mod(x.chord.rootPc - song.key.pc, 12)}${x.chord.quality}:${x.beats}:${x.bar}`).join(' ');
+  const placedList = () => (S.lickPlaced && song && !isEmpty() && S.lickPlaced.sig === placeSig() ? S.lickPlaced.list : []);
+  let matchCache = { sig: '', res: [] };
+  // 이 곡 안에서 들어맞는 [{ def, bar, bars, slot, semis }] (곡 전체가 그 진행인 것은 빼고: 그건 위 목록에서 고른다)
+  function lickMatches() {
+    if (!song || isEmpty() || song.barsTotal < 8) return []; // 긴 곡(8마디 이상)에서만: 짧은 진행은 위 목록에서 고른다
+    const mine = LK.mine.list();
+    const sig = `${placeSig()}|${mine.map((x) => x.id + x.notesText).join(',')}`;
+    if (matchCache.sig !== sig) {
+      const slots = song.toSlots();
+      const total = song.barsTotal;
+      const res = [];
+      mine.concat(LK.all()).forEach((def) => LK.findIn(def, slots).forEach((w) => { if (w.bars < total) res.push(Object.assign({ def }, w)); }));
+      matchCache = { sig, res };
+    }
+    return matchCache.res;
+  }
+  // 넣은 라인들을 한 줄로 (마디를 곡 기준으로 옮기고, 자리마다 키를 맞춘다)
+  function placedFit() {
+    const list = placedList();
+    if (!list.length) return null;
+    const sig = `place|${placeSig()}|${song.key.pc}|${JSON.stringify(list)}|${S.lickOct}|${LK.mine.list().map((x) => x.id + x.notesText).join(',')}`;
+    if (lickCache.sig === sig) return lickCache.res;
+    const slots = song.toSlots();
+    const base = [];
+    const parts = [];
+    list.forEach((p) => {
+      const def = LK.get(p.id);
+      const j = slots.findIndex((x) => x.bar === p.bar);
+      if (!def || j < 0) return;
+      const f = LK.fit(def, slots.slice(j, j + def.shape.length));
+      if (!f) return;
+      parts.push({ def, bar: p.bar, bars: def.progBars });
+      f.notes.forEach((n) => base.push(Object.assign({}, n, { bar: n.bar + p.bar })));
+    });
+    if (!parts.length) { lickCache = { sig, res: null }; return null; }
+    base.sort((a, b) => a.bar * 16 + a.at - (b.bar * 16 + b.at));
+    base.forEach((n, i) => { n.i = i; });
+    const oct = S.lickOct && octOk(base, S.lickOct) ? S.lickOct : 0;
+    const notes = oct ? base.map((n) => Object.assign({}, n, { midi: n.midi + 12 * oct })) : base;
+    const def = { id: '__placed', placed: true, name: '이 곡에 넣은 라인', bpm: S.bpm, notes, parts };
+    lickCache = { sig, res: { def, oct, base, notes, semis: 0, shift: 0 } };
+    return lickCache.res;
+  }
+  // 넣기 · 빼기 (같은 마디에 겹치는 라인은 새로 넣은 것으로 바꾼다)
+  function togglePlace(id, bar) {
+    const def = LK.get(id);
+    if (!def || !song || isEmpty()) return;
+    let list = placedList().slice();
+    const i = list.findIndex((p) => p.id === id && p.bar === bar);
+    if (i >= 0) list.splice(i, 1);
+    else {
+      list = list.filter((p) => { const d = LK.get(p.id); const pb = d ? d.progBars : 0; return p.bar + pb <= bar || bar + def.progBars <= p.bar; });
+      list.push({ id, bar });
+      list.sort((a, b) => a.bar - b.bar);
+    }
+    S.lickPlaced = { sig: placeSig(), list };
+    if (S.lickId) S.lickId = null; // 곡 전체 라인 대신 넣은 라인으로
+    save();
+    lickCache.sig = '';
+    renderTimeline();
+    renderStep(viewK);
+    renderLegend();
+    renderLickPanel();
+    notice(i >= 0 ? `${bar + 1}마디의 ‘${def.name}’을(를) 뺐어요.` : `‘${def.name}’을(를) ${bar + 1}–${bar + def.progBars}마디에 넣었어요. 나머지 마디는 직접 이어 쳐 봐요.`, 4000);
   }
   // 칸 i가 곡 처음부터 몇 번째 16분에서 시작하는지 (4/4: 마디마다 16칸)
   function slotStart16(i) {
@@ -634,7 +711,7 @@
       const left = on ? S.lickRotate - mod(lickCycle, S.lickRotate) : S.lickRotate;
       out.push(on ? (left === 1 ? `이번 바퀴가 끝나면 ${nx}로` : `${left}바퀴 뒤 ${nx}로`) : `${S.lickRotate}바퀴마다 다음 키 (${esc(keyLabel(song.key))} → ${nx} …)`);
     }
-    if (S.lickRamp) out.push(S.bpm < lk.def.bpm ? `템포 ${S.bpm} → ${lk.def.bpm} (바퀴마다 +${RAMP_STEP})` : `템포 ${S.bpm} (다 올렸어요)`);
+    if (S.lickRamp && !lk.def.placed) out.push(S.bpm < lk.def.bpm ? `템포 ${S.bpm} → ${lk.def.bpm} (바퀴마다 +${RAMP_STEP})` : `템포 ${S.bpm} (다 올렸어요)`);
     return out.join(' · ');
   }
   // 라인을 골라 시작: 그 진행으로 곡을 시작하고(되돌리기 가능) 라인에 맞는 그루브(템포·드럼)
@@ -663,7 +740,30 @@
   }
   let delArm = null; // 내 라인 지우기: 한 번 누른 라인 id (한 번 더 누르면 지운다)
   // 라인 카드: 내장 라인은 들어 볼 소리·해 볼 것, 내 라인은 메모. 단추·연습 흐름은 같이
+  // 넣은 라인 카드: 자리마다 [빼기], 소리 · 다음 키 · 옥타브 · 연습 흐름(느리게 시작은 빼고)
+  function placedCardHTML(lk) {
+    const parts = lk.def.parts;
+    return `<p class="lk-group">이 곡에 넣은 라인 · ${esc(keyLabel(song.key))}</p>`
+      + `<h3 class="lk-name">라인 ${parts.length}개를 넣었어요</h3>`
+      + '<ul class="lk-placed">' + parts.map((p) => `<li><span class="lk-pl-bars">${p.bar + 1}–${p.bar + p.bars}마디</span> <span class="lk-pl-name">${esc(p.def.name)}</span>`
+        + `<button type="button" class="btn small" data-lk="unplace" data-id="${esc(p.def.id)}" data-bar="${p.bar}" title="이 자리에서 빼요">빼기</button></li>`).join('') + '</ul>'
+      + '<p class="lk-keynote">넣지 않은 마디는 비어 있어요. 익힌 라인 사이를 직접 이어 쳐 보는 자리예요.</p>'
+      + '<div class="lk-ctrl">'
+      + `<label class="lt-check"><input type="checkbox" id="lkSound"${S.lickSound ? ' checked' : ''}> 라인 소리</label>`
+      + `<input type="range" class="lk-vol" id="lkVol" min="0" max="1" step="0.05" value="${S.lickVol}" aria-label="라인 소리 음량">`
+      + '<button type="button" class="btn small" data-lk="key" title="곡과 라인을 4도 위 키로 옮겨요 (C → F → B♭ …)">다음 키 ▸</button>'
+      + `<span class="lk-oct" role="group" aria-label="라인 옥타브"><button type="button" class="btn small" data-lk="oct-"${octOk(lk.base, lk.oct - 1) ? '' : ' disabled'} title="라인 전체를 한 옥타브 아래로">옥타브 ▼</button>`
+      + `<button type="button" class="btn small" data-lk="oct+"${octOk(lk.base, lk.oct + 1) ? '' : ' disabled'} title="라인 전체를 한 옥타브 위로">▲</button></span>`
+      + '<button type="button" class="btn small" data-lk="unplaceall" title="넣은 라인을 모두 빼요 (곡은 그대로)">모두 빼기</button>'
+      + '</div>'
+      + '<p class="lk-label">연습 흐름</p><div class="lk-flow">'
+      + `<label class="lk-rot" title="정한 바퀴 수를 칠 때마다 곡과 라인이 4도 위 키로 옮겨 가요">키 돌기 <select id="lkRotate">${[[0, '끔'], [1, '1바퀴마다'], [2, '2바퀴마다'], [4, '4바퀴마다']].map(([v, t]) => `<option value="${v}"${S.lickRotate === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`
+      + `<label class="lt-check" title="한 바퀴는 라인 소리와 같이, 다음 바퀴는 소리 없이 혼자 쳐요"><input type="checkbox" id="lkAlt"${S.lickAlt ? ' checked' : ''}> 한 바퀴씩 혼자</label>`
+      + '</div><p class="lk-flow-now" id="lkFlow"></p>'
+      + '<p class="lk-meta" id="lkMeta"></p>';
+  }
   function lickCardHTML(lk) {
+    if (lk.def.placed) return placedCardHTML(lk);
     const def = lk.def;
     const p = LK.progress.get(def.id);
     const head = def.mine
@@ -714,7 +814,7 @@
         + `<span class="lk-i-name">${esc(x.name)}</span><span class="lk-i-meta">${esc(lickMetaText(x))}</span></button>`;
     };
     const mine = LK.mine.list();
-    $('lkList').innerHTML = '<section class="lk-lv lk-mine"><div class="lk-lv-head"><h4>내 라인</h4>'
+    $('lkList').innerHTML = matchesHTML() + '<section class="lk-lv lk-mine"><div class="lk-lv-head"><h4>내 라인</h4>'
       + `<button type="button" class="btn small" data-lk-new${isEmpty() ? ' disabled' : ''} title="지금 곡의 진행 위에 지판을 눌러 라인을 직접 적어요">+ 이 진행에 적기</button></div>`
       + (mine.length ? mine.map(item).join('') : '<p class="lk-empty">아직 없어요. 지금 곡의 진행 위에 직접 적거나, 아래 라인을 골라 [복사해서 고쳐 쓰기]로 시작해요.</p>')
       + '</section>'
@@ -723,19 +823,46 @@
         + '</section>').join('');
     renderLickMeta();
   }
+  // '이 곡 안에서': 자리(마디)마다 들어맞는 라인. 익힌 라인(익숙해요 · 쳐 본 바퀴)이 먼저
+  function matchesHTML() {
+    const ms = lickMatches();
+    if (!ms.length) return '';
+    const placed = placedList();
+    const learned = (d) => { const p = LK.progress.get(d.id); return (p.done ? 1000 : 0) + p.cycles; };
+    const groups = new Map();
+    ms.forEach((m) => { const k = `${m.bar}:${m.bars}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m); });
+    const slots = song.toSlots();
+    const rows = [...groups.values()].sort((a, b) => a[0].bar - b[0].bar || a[0].bars - b[0].bars).map((g) => {
+      const m0 = g[0];
+      const chords = slots.slice(m0.slot, m0.slot + m0.def.shape.length).map((x) => x.chord.symbol).join(' ');
+      g.sort((a, b) => learned(b.def) - learned(a.def) || (a.def.level || 0) - (b.def.level || 0));
+      return `<div class="lk-grp"><h5>${m0.bar + 1}–${m0.bar + m0.bars}마디 · ${esc(chords)}</h5>` + g.map((m) => {
+        const on = placed.some((p) => p.id === m.def.id && p.bar === m.bar);
+        const meta = [m.def.mine ? '내 라인' : m.def.progName, lickMetaText(m.def)].filter(Boolean).join(' · ');
+        return `<button type="button" class="lk-item lk-place${on ? ' is-on' : ''}" data-place-id="${esc(m.def.id)}" data-place-bar="${m.bar}" aria-pressed="${on}">`
+          + `<span class="lk-i-name">${on ? '✓ ' : '+ '}${esc(m.def.name)}</span><span class="lk-i-meta">${esc(meta)}</span></button>`;
+      }).join('') + '</div>';
+    });
+    return `<details class="lk-lv lk-here" open><summary><h4>이 곡 안에서 (${groups.size}곳)</h4></summary>`
+      + '<p class="lk-empty">이 곡의 마디 중에 아래 라인의 진행과 같은 곳이에요. 눌러서 그 마디에만 넣어요(다시 누르면 빼기). 익힌 라인이 먼저 나와요.</p>'
+      + rows.join('') + '</details>';
+  }
   function renderLickMeta() {
     const lk = lickFit();
     if (!lk || !$('lkMeta')) return;
     const p = LK.progress.get(lk.def.id);
-    $('lkMeta').textContent = `처음 템포 ${lk.def.bpm} BPM부터 (익숙해지면 올려요) · 지금까지 ${p.cycles}바퀴`;
+    $('lkMeta').textContent = lk.def.placed ? `${song.barsTotal}마디 중 ${lk.def.parts.reduce((a, x) => a + x.bars, 0)}마디에 라인이 있어요.`
+      : `처음 템포 ${lk.def.bpm} BPM부터 (익숙해지면 올려요) · 지금까지 ${p.cycles}바퀴`;
     const fl = lickFlowText(lk);
     $('lkFlow').innerHTML = fl;
     $('lkFlow').hidden = !fl;
     const item = $('lkList').querySelector(`[data-lick="${lk.def.id}"] .lk-i-meta`);
-    if (item) item.textContent = lickMetaText(lk.def);
+    if (item && !lk.def.placed) item.textContent = lickMetaText(lk.def);
   }
   $('lkList').addEventListener('click', (e) => {
     if (e.target.closest('[data-lk-new]')) { startEdit(null); return; }
+    const pl = e.target.closest('[data-place-id]');
+    if (pl) { togglePlace(pl.dataset.placeId, Number(pl.dataset.placeBar)); return; }
     const b = e.target.closest('[data-lick]');
     if (b) startLick(LK.get(b.dataset.lick));
   });
@@ -774,6 +901,17 @@
       renderLegend();
       renderLickPanel();
       notice('라인을 껐어요. 곡은 그대로예요.', 3000);
+    } else if (act === 'unplace') {
+      togglePlace(b.dataset.id, Number(b.dataset.bar));
+    } else if (act === 'unplaceall') {
+      S.lickPlaced = null;
+      save();
+      lickCache.sig = '';
+      renderTimeline();
+      renderStep(viewK);
+      renderLegend();
+      renderLickPanel();
+      notice('넣은 라인을 모두 뺐어요. 곡은 그대로예요.', 3000);
     } else if (act === 'copy' || act === 'edit') {
       startEdit(lk);
     } else if (act === 'del') {
@@ -2399,7 +2537,7 @@
       if (lk) { // 라인: 한 바퀴를 다 돌 때마다 센다 (패널의 'N바퀴')
         const cyc = Math.floor(ev.k / cycleLen());
         if (lickCycle < 0) { lickCycle = cyc; renderLickMeta(); }
-        else if (cyc > lickCycle) { lickCycle = cyc; if (!lk.def.draft) LK.progress.addCycle(lk.def.id); renderLickMeta(); }
+        else if (cyc > lickCycle) { lickCycle = cyc; if (!lk.def.draft && !lk.def.placed) LK.progress.addCycle(lk.def.id); renderLickMeta(); }
         markLickStrip();
       }
     }

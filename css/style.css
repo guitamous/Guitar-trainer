@@ -747,6 +747,15 @@ body.is-line .free-only { display: none !important; } /* 프리에서만 보이�
 /* 목록: 내 라인 → 레벨 → 진행 → 라인 */
 .lk-list { display: flex; flex-direction: column; gap: 14px; }
 .lk-list[hidden] { display: none; }
+/* 이 곡 안에서: 긴 곡의 마디에 들어맞는 라인 · 넣은 라인 카드 */
+.lk-here summary { cursor: pointer; list-style-position: inside; color: #ff9a80; }
+.lk-here summary h4 { display: inline; }
+.lk-here > .lk-empty { margin: 4px 0 6px; }
+.lk-place .lk-i-name { color: var(--ink); }
+.lk-placed { margin: 6px 0; padding: 0; list-style: none; }
+.lk-placed li { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; color: var(--ink); }
+.lk-pl-bars { flex: none; min-width: 5.5em; color: #ff9a80; font-weight: 700; }
+.lk-pl-name { flex: 1; min-width: 0; }
 /* 설정: 백업 */
 .bk-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .bk-opt { margin: 4px 0; }
