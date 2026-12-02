@@ -2637,7 +2637,12 @@
       if (lk) { // 라인: 한 바퀴를 다 돌 때마다 센다 (패널의 'N바퀴')
         const cyc = Math.floor(ev.k / cycleLen());
         if (lickCycle < 0) { lickCycle = cyc; renderLickMeta(); }
-        else if (cyc > lickCycle) { lickCycle = cyc; if (!lk.def.draft && !lk.def.placed) LK.progress.addCycle(lk.def.id); renderLickMeta(); }
+        else if (cyc > lickCycle) {
+          lickCycle = cyc;
+          if (lk.def.placed) lk.def.parts.forEach((p) => LK.progress.addCycle(p.def.id)); // 곡 안에 넣은 라인: 곡 한 바퀴에 라인마다 한 바퀴
+          else if (!lk.def.draft) LK.progress.addCycle(lk.def.id);
+          renderLickMeta();
+        }
         markLickStrip();
       }
     }
