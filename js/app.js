@@ -759,6 +759,10 @@
       rows.push(`V7 첫 박 음: ${jzTop(o.onV, 6)}. ♭9는 ${JZ.vTens.maj['♭9']}%, ♭13은 ${JZ.vTens.maj['♭13']}%뿐이에요 (마이너 ii–V–i에서는 ${JZ.vTens.min['♭9']}% · ${JZ.vTens.min['♭13']}%)`);
       rows.push(`V7 → I로 넘어가는 음정: ${jzTop(o.into, 3)}, 한 걸음(반음·온음)이 ${o.into.step}%`);
       rows.push(`V7의 마지막 음이 ♭7이면 ${o.from7.pct}%가 I의 3도로 내려가요 (${o.from7.n}번 중 ${o.from7.to3}번)`);
+      if (JZ.ends) {
+        rows.push(`V7 마지막 음 → I 첫 음, 많았던 순서 (C 키로 옮겨서, ${JZ.ends.n}번 중): ${JZ.ends.one.slice(0, 5).map(([t, p]) => `${t} ${p}%`).join(' · ')}`);
+        rows.push(`V7 마지막 세 음 → I 첫 음, 많았던 모양: ${JZ.ends.four.slice(0, 5).map(([t, d, n]) => `${t} (${d}, ${n}번)`).join(' · ')}. 거의 다 한 걸음씩 내려와 I의 코드톤에 닿아요`);
+      }
     } else if (JZ_IIVI_MIN.has(def.prog)) {
       const o = JZ.iiVImin;
       head = `마이너 V7 첫 음에 ♭9 ${JZ.vTens.min['♭9']}% · ♭13 ${JZ.vTens.min['♭13']}%`;
@@ -2037,6 +2041,7 @@
   function syncTop() {
     $('bpm').value = String(S.bpm);
     $('bpmOut').textContent = `${S.bpm} BPM`;
+    syncSubBtn();
     $('bpm').setAttribute('aria-valuetext', `${S.bpm} BPM`);
     document.querySelectorAll('.tog').forEach((b) => b.setAttribute('aria-pressed', String(!!S[b.dataset.key])));
     document.querySelectorAll('.mix-vol').forEach((r) => {
@@ -2145,6 +2150,25 @@
     if (settingsByKeyboard) $('drawerClose').focus({ preventScroll: true });
   }
   $('settingsBtn').addEventListener('click', openSettings);
+  // ---------- 폰 · 낮은 화면: 템포·반주 줄 접기 (CSS가 좁은 화면에서만 단추를 보이고 줄을 숨긴다) ----------
+  function syncSubBtn() {
+    $('subBpm').textContent = `${S.bpm} BPM`;
+    const open = document.body.classList.contains('sub-open');
+    $('subBtn').setAttribute('aria-expanded', String(open));
+    $('subBtn').lastChild.textContent = open ? ' ▴' : ' ▾';
+  }
+  $('subBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); document.body.classList.toggle('sub-open'); syncSubBtn(); });
+  // ---------- 화면 꺼짐 막기: 재생하는 동안 (폰을 보면대에 세워 둘 때). https에서만 되고, 안 되면 그냥 넘어간다 ----------
+  let wakeLock = null;
+  async function keepAwake(on) {
+    try {
+      if (on && !wakeLock && navigator.wakeLock && document.visibilityState === 'visible') {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      } else if (!on && wakeLock) { const w = wakeLock; wakeLock = null; await w.release(); }
+    } catch (e) { wakeLock = null; }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && playing) keepAwake(true); });
   // ---------- 백업 (backup.js): 파일로 내보내기 · 파일에서 가져와 합치기 ----------
   const BK = window.TT.backup;
   const BK_NOTICE = 'chordtone-target/after-import'; // 가져온 뒤 새로 열 때 보일 알림 (sessionStorage)
@@ -2368,6 +2392,7 @@
     if (cancelStart) { backing.stop(bus); $('playText').textContent = '시작'; return; }
     backing.setVolume(S.volume);
     playing = true;
+    keepAwake(true);
     document.body.classList.add('is-playing');
     $('playText').textContent = '정지';
     const n = cycleLen();
@@ -2409,6 +2434,7 @@
     if (starting) { cancelStart = true; return; }
     if (!playing) return;
     playing = false;
+    keepAwake(false);
     clearInterval(sched.timer);
     backing.stop();
     queue = [];

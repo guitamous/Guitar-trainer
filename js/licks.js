@@ -194,6 +194,16 @@
       ],
     },
     {
+      id: 'iiVI-data', prog: 'ii-v-i', name: '실제 솔로에서 많은 마무리: A–A♭–G–F → E', bpm: 90, drum: 'swing',
+      notes: 'D5:2 C5:2 A4:2 F4:2 E4:2 F4:2 A4:2 C5:2 | B4:2 G4:2 D5:2 B4:2 A4:2 Ab4:2 G4:2 F4:2 | E4:6 G4:2 B4:4 D5:4 | C5:8 r:8',
+      focus: '재즈 솔로 456개(바이마르 재즈 DB)의 ii–V–I에서 V7 마지막 세 음 → I 첫 음으로 가장 많이 나온 모양이 A♭ G F → E(♭9 근음 ♭7 → 3)와 A G F → E(9 근음 ♭7 → 3)였어요. 이 라인은 둘을 이어 A–A♭–G–F로 반음·온음씩 내려와 Cmaj7의 3도 E에 닿아요.',
+      coach: [
+        'G7 마디 뒤 네 음(A A♭ G F)과 다음 E만 떼어 여러 번 쳐요.',
+        'A♭을 빼고 A G F → E로도, A를 빼고 A♭ G F → E로도 쳐 봐요. 둘 다 실제로 많이 쓰는 모양이에요.',
+        '같은 내려오기를 다른 목표로: C B A → G(I의 5도), F E D → C(I의 근음).',
+      ],
+    },
+    {
       id: 'short-up', prog: 'ii-v-i-short', name: 'G7을 7도까지 올라가 반음 내려 착지', bpm: 96, drum: 'swing',
       notes: IIVI_CELL,
       focus: '2박짜리 ii–V에서 Dm7은 내려오고 G7은 올라가요. 꼭대기 F(G7의 ♭7)가 반음 내려 Cmaj7의 E(3도)에 닿아요.',

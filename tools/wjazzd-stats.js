@@ -145,6 +145,43 @@ for (const s of solos) {
     }
   }
 }
+// ---------- ii–V–I 마무리 모양: V7의 마지막 세 음 + I의 첫 음 (도수 · 방향). C 키 음이름으로도 ----------
+const V_DEG = ['R', '♭9', '9', '♯9', '3', '11', '♯11', '5', '♭13', '13', '♭7', '7'];
+const I_DEG = ['R', '♭9', '9', '♭3', '3', '11', '♯11', '5', '♭13', '6', '♭7', '7'];
+const C_NAME = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+const ends1 = new Map();
+const ends4 = new Map();
+let endsN = 0;
+for (const s of solos) {
+  const beats = beatsQ.all(s.melid);
+  const notes = notesQ.all(s.melid);
+  const segs = [];
+  beats.forEach((b) => { if (b.chord) segs.push({ start: b.onset, chord: parseChord(b.chord) }); });
+  for (let j = 0; j + 2 < segs.length; j++) {
+    const [a, b, c] = [segs[j].chord, segs[j + 1].chord, segs[j + 2].chord];
+    if (!a || !b || !c || a.fam !== 'min7' || b.fam !== 'dom' || c.fam !== 'maj') continue;
+    if (mod(b.root - a.root, 12) !== 5 || mod(c.root - b.root, 12) !== 5) continue;
+    const vS = segs[j + 1].start;
+    const iS = segs[j + 2].start;
+    const inV = notes.filter((n) => n.onset >= vS - 0.02 && n.onset < iS - 0.02);
+    const firstI = notes.find((n) => n.onset >= iS - 0.02 && n.onset < iS + 0.6);
+    if (inV.length < 3 || !firstI) continue;
+    const last3 = inV.slice(-3);
+    if (firstI.onset - last3[2].onset > 0.8) continue; // 바로 이어진 것만
+    const seq = last3.concat([firstI]);
+    const vd = last3.map((n) => mod(Math.round(n.pitch) - b.root, 12));
+    const id = mod(Math.round(firstI.pitch) - c.root, 12);
+    const dir = seq.slice(1).map((n, k) => (n.pitch > seq[k].pitch ? '↑' : n.pitch < seq[k].pitch ? '↓' : '='));
+    // C 키(G7 → Cmaj7)로 옮긴 음이름
+    const nm = vd.map((d) => C_NAME[mod(7 + d, 12)]).concat([C_NAME[id]]);
+    const k1 = JSON.stringify([V_DEG[vd[2]], I_DEG[id], `${nm[2]} ${dir[2]} ${nm[3]}`]);
+    const k4 = JSON.stringify([`${V_DEG[vd[0]]} ${V_DEG[vd[1]]} ${V_DEG[vd[2]]} → ${I_DEG[id]}`, `${nm[0]} ${nm[1]} ${nm[2]} → ${nm[3]}`, dir.join('')]);
+    ends1.set(k1, (ends1.get(k1) || 0) + 1);
+    ends4.set(k4, (ends4.get(k4) || 0) + 1);
+    endsN++;
+  }
+}
+const topEnds = (m, k) => [...m.entries()].sort((x, y) => y[1] - x[1]).slice(0, k).map(([key, v]) => JSON.parse(key).concat([v, Math.round((v / endsN) * 1000) / 10]));
 // 횟수 → 퍼센트 (큰 차례)
 const pct = (o) => { const t = Object.values(o).reduce((a, b) => a + b, 0); return { total: t, share: Object.entries(o).sort((x, y) => y[1] - x[1]).map(([k, v]) => [k, Math.round((v / t) * 1000) / 10]) }; };
 const out = {
@@ -155,6 +192,8 @@ const out = {
   approach: pct(st.approach),
   iiVI: { n: st.iiVI.n, onV: pct(st.iiVI.onV), onI: pct(st.iiVI.onI), into: pct(st.iiVI.into), from7: { last7: st.iiVI.last7, to3: st.iiVI.from7to3 } },
   iiVImin: { n: st.iiVImin.n, onV: pct(st.iiVImin.onV), onI: pct(st.iiVImin.onI), into: pct(st.iiVImin.into) },
+  // [V7 도수, I 도수, 'F ↓ E', 횟수, %] · [도수 모양, C 키 음이름, 방향, 횟수, %]
+  ends: { n: endsN, one: topEnds(ends1, 6), four: topEnds(ends4, 6) },
 };
 fs.writeFileSync(process.argv[3], JSON.stringify(out, null, 1));
 // 앱용: 도수마다 반올림 퍼센트, 위에서 몇 개만
@@ -169,6 +208,7 @@ if (process.argv[4]) {
     approach: Object.assign(top(out.approach, 6), { step: step(out.approach) }),
     strong: Object.fromEntries(Object.entries(out.strongChordTone).filter(([, v]) => v.n >= 300).map(([f, v]) => [f, [Math.round(v.pct), Math.round(v.weakPct)]])),
     vTens: { maj: tens(out.iiVI.onV), min: tens(out.iiVImin.onV) },
+    ends: { n: out.ends.n, one: out.ends.one.map((x) => [x[2], Math.round(x[4])]), four: out.ends.four.map((x) => [x[1], x[0], x[3]]) },
     iiVI: { n: out.iiVI.n, onI: top(out.iiVI.onI), onV: top(out.iiVI.onV), into: Object.assign(top(out.iiVI.into, 4), { step: step(out.iiVI.into) }), from7: { n: out.iiVI.from7.last7, to3: out.iiVI.from7.to3, pct: Math.round((out.iiVI.from7.to3 / out.iiVI.from7.last7) * 100) } },
     iiVImin: { n: out.iiVImin.n, onI: top(out.iiVImin.onI), onV: top(out.iiVImin.onV), into: Object.assign(top(out.iiVImin.into, 4), { step: step(out.iiVImin.into) }) },
   };

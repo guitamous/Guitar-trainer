@@ -30,8 +30,9 @@
         <label class="tb-field"><span>키</span><select id="key"></select></label>
         <button id="saveBtn" class="btn small save-btn line-only" type="button" title="지금 곡을 내 곡에 저장 (Ctrl+S). 처음 저장할 때 이름을 물어요">저장</button>
         <button id="settingsBtn" class="btn small settings-btn" type="button" aria-haspopup="dialog">설정</button>
+        <button id="subBtn" class="btn small sub-btn" type="button" aria-controls="tbSub" aria-expanded="false" title="템포 · 반주 줄 펼치기 (좁은 화면)"><span id="subBpm"></span> ▾</button>
       </div>
-      <div class="tb-row tb-sub">
+      <div class="tb-row tb-sub" id="tbSub">
         <div class="tempo" role="group" aria-label="템포">
           <button type="button" class="step" id="tempoDown" aria-label="템포 1 내리기">−</button>
           <input type="range" id="bpm" min="40" max="240" step="1" aria-label="템포">

@@ -93,6 +93,7 @@ input[type="range"] { accent-color: var(--brass); }
 }
 .tb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .tb-sub { margin-top: 8px; }
+.sub-btn { display: none; } /* 좁은 · 낮은 화면에서만 (아래) */
 .brand { margin: 0 6px 0 0; font: 700 13px/1.2 var(--ui); color: var(--muted); }
 .play { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 108px; padding: 10px 16px; }
 .play-ico::before { content: "▶"; font-size: 12px; }
@@ -551,6 +552,33 @@ tr.used .dm-inst { color: var(--ink); font-weight: 600; }
   .side-panel { position: static; width: auto; box-shadow: none; border-left: 0; border-top: 1px solid var(--line); }
 }
 
+/* ---------- 폰 · 낮은 화면: 템포·반주 줄은 접어 두고 [90 BPM ▾]로 펼친다 ---------- */
+@media (max-width: 760px), (max-height: 500px) {
+  .sub-btn { display: inline-flex; order: 4; font-variant-numeric: tabular-nums; }
+  body:not(.sub-open) .tb-sub { display: none; }
+}
+/* 가로로 눕힌 폰 · 낮은 창: 위쪽 막대는 붙이지 않고, 지금 코드 표시를 작게 해서 지판이 첫 화면에 들어오게 */
+@media (max-height: 500px) {
+  .topbar { position: static; padding: 6px 16px 4px; }
+  .brand { display: none; }
+  .tb-row { gap: 6px 10px; }
+  .notice { margin-top: 4px; font-size: 12px; }
+  .stage { padding-top: 8px; }
+  .now { gap: 10px; }
+  .now-label, .roman, .nt-label, .next-label { margin-bottom: 2px; font-size: 12px; }
+  .chord-big .cs { font-size: 48px; }
+  .gt .nt { font-size: 36px; }
+  .note-big .nt { font-size: 40px; }
+  .chord-next .cs { font-size: 30px; }
+  .next-target .nt { font-size: 22px; }
+  .links, .motion { display: none; }
+  /* 한 줄에 들어가게: 재생 방식 · 위치 글은 숨긴다(설정 · 지금 코드 표시에 같은 정보) */
+  .repeat-seg, .pos { display: none; }
+  .prog-btn { max-width: 230px; }
+  .roman, .now-label, .nt-label, .next-label { display: none; }
+  .status { min-height: 0; }
+}
+
 /* ---------- 좁은 화면 ---------- */
 @media (max-width: 760px) {
   /* 좁은 화면에서는 위쪽 막대가 화면을 많이 가리니 붙여 두지 않는다. 줄 순서: 시작·박·위치·설정 / 방식·키·반복 / 진행 / 템포·반주 */
@@ -587,6 +615,8 @@ tr.used .dm-inst { color: var(--ink); font-weight: 600; }
   .next-label { margin: 0; }
   .chord-next .cs { font-size: 34px; }
   .gt .nt { font-size: 40px; }
+  .chord-big .cs { font-size: 56px; }
+  .roman { margin-top: 2px; }
   .board { min-width: 900px; }
   .tl-bars { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tl-bar:nth-child(4n) { border-right: 0; }
