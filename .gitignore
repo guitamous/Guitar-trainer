@@ -1,0 +1,5 @@
+# 앱 파일이 아닌 것
+Claude outputs/
+*.log
+.DS_Store
+Thumbs.db

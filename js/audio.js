@@ -1,0 +1,269 @@
+/*
+ * audio.js — 반주
+ *  - Web Audio로 코드(패드), 베이스(1·3박), 메트로놈, 목표음 소리를 낸다
+ *  - 언제 칠지는 app.js의 스케줄러가 정하고, 여기서는 정해진 시각에 소리만 예약한다
+ */
+(function (root) {
+  'use strict';
+  const TT = (root.TT = root.TT || {});
+  const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  /* 소프트 클리퍼 곡선: 입력을 SAFE_PRE배로 줄여 넣고 곡선에서 되돌린다 → |x| ≤ 0.85는 그대로(1배), 그 위는 tanh로 1에 다가간다.
+   * 곡선이 다루는 입력은 ±1/SAFE_PRE(약 ±1.43)까지라 그보다 큰 소리도 1을 넘지 않는다 */
+  const SAFE_PRE = 0.7;
+  function softClipCurve() {
+    const n = 2048;
+    const c = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const u = ((i / (n - 1)) * 2 - 1) / SAFE_PRE;
+      const a = Math.abs(u);
+      c[i] = Math.sign(u) * (a <= 0.85 ? a : 0.85 + 0.15 * Math.tanh((a - 0.85) / 0.15));
+    }
+    return c;
+  }
+
+  class Backing {
+    constructor() {
+      this.ctx = null;
+      this.master = null;
+      this.bus = null; // 재생 한 번마다 새로 만드는 출력. 정지하면 이것만 끊는다
+      this.volume = 0.8;
+    }
+
+    async _ensure() {
+      if (!this.ctx) {
+        const AC = root.AudioContext || root.webkitAudioContext;
+        if (!AC) throw new Error('이 브라우저에서는 반주를 재생할 수 없어요. (Web Audio 미지원)');
+        this.ctx = new AC({ latencyHint: 'interactive' });
+        this.comp = this.ctx.createDynamicsCompressor();
+        this.post = this.ctx.createGain(); // 조용히 듣기에서 눌러 준 만큼 다시 올리는 단
+        this.master = this.ctx.createGain();
+        this.master.gain.value = this.volume;
+        this.master.connect(this.comp);
+        this.comp.connect(this.post);
+        // 맨 끝 안전장치: 음량 100%에 필인·크래시·코드가 겹치면 0 dBFS를 조금 넘었다(+1 dB). 0.85까지는 그대로 두고
+        // 그 위는 부드럽게 눌러 1을 넘지 않게 한다 (평소 소리에는 손대지 않는다)
+        this.limitIn = this.ctx.createGain();
+        this.limitIn.gain.value = SAFE_PRE;
+        this.limiter = this.ctx.createWaveShaper();
+        this.limiter.curve = softClipCurve();
+        this.limiter.oversample = '2x';
+        this.post.connect(this.limitIn);
+        this.limitIn.connect(this.limiter);
+        this.limiter.connect(this.ctx.destination);
+        this._applyQuiet();
+      }
+      if (this.ctx.state !== 'running') await this.ctx.resume();
+    }
+
+    async start() {
+      await this._ensure();
+      this.bus = this.ctx.createGain();
+      this.bus.connect(this.master);
+      return this.bus; // 이 재생의 출력. stop(bus)로 이것만 끊을 수 있다
+    }
+
+    // bus를 주면 그 재생만 끊는다 (늦게 온 타이머가 그 뒤에 시작한 다른 재생을 끊지 않게). 없으면 지금 재생
+    stop(bus = this.bus) {
+      if (!bus || !this.ctx) return;
+      const t = this.ctx.currentTime;
+      bus.gain.cancelScheduledValues(t);
+      bus.gain.setValueAtTime(bus.gain.value, t);
+      bus.gain.linearRampToValueAtTime(0, t + 0.05);
+      setTimeout(() => bus.disconnect(), 250);
+      if (bus === this.bus) this.bus = null;
+    }
+
+    get now() { return this.ctx ? this.ctx.currentTime : 0; }
+    get latency() { return this.ctx ? this.ctx.outputLatency || this.ctx.baseLatency || 0 : 0; }
+
+    /* 조용히 듣기: 압축을 세게 걸어 큰 소리는 누르고 작은 소리는 올린다 (작게 틀어도 저음·약한 음이 들리게) */
+    setQuiet(on) { this.quiet = !!on; this._applyQuiet(); }
+    _applyQuiet() {
+      if (!this.comp) return;
+      const q = !!this.quiet;
+      this.comp.threshold.value = q ? -34 : -16;
+      this.comp.knee.value = q ? 18 : 30;
+      this.comp.ratio.value = q ? 8 : 3;
+      this.comp.attack.value = q ? 0.002 : 0.003;
+      this.comp.release.value = q ? 0.2 : 0.25;
+      this.post.gain.value = q ? 2.2 : 1;
+    }
+
+    setVolume(v) {
+      this.volume = v;
+      if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02);
+    }
+
+    // 목표음 고를 때 미리 듣기: 재생 버스와 따로 낸다 (멈춰 있어도 들리고, 새로 고르면 앞 소리는 끊는다)
+    //  chord: 코드 보이싱 MIDI 배열(없으면 생략), bass: 베이스 MIDI, target: 목표음 MIDI(없으면 코드만)
+    //  chordVol·bassVol·targetVol: 파트 음량 (위쪽 게이지. 0이면 그 파트는 소리 내지 않는다)
+    async preview({ chord = null, bass = null, target = null, dur = 1.4, chordVol = 1, bassVol = 1, targetVol = 1 }) {
+      return this.previewSeq([{ chord, bass, target, dur, at: 0 }], { chordVol, bassVol, targetVol });
+    }
+    // 여러 개를 차례로 미리 듣기 (진행 후보 한 줄). items = [{ chord, bass, target, dur, at(처음부터 초) }]. 새로 부르면 앞 소리는 끊는다
+    async previewSeq(items, { chordVol = 1, bassVol = 1, targetVol = 1 } = {}) {
+      await this._ensure();
+      const ctx = this.ctx;
+      if (this.pbus) { const old = this.pbus; const t0 = ctx.currentTime; old.gain.setTargetAtTime(0, t0, 0.02); setTimeout(() => old.disconnect(), 200); }
+      const bus = (this.pbus = ctx.createGain());
+      bus.connect(this.master);
+      const t0 = ctx.currentTime + 0.02;
+      items.forEach(({ chord = null, bass = null, target = null, dur = 1.4, at = 0 }) => {
+        const t = t0 + at;
+        if (chord && chord.length && chordVol > 0) {
+          const peak = 0.13 / Math.sqrt(chord.length) * chordVol;
+          chord.forEach((m) => this._voice('triangle', m, t, dur, { peak, attack: 0.012, sustain: 0.4, decay: 0.5, release: 0.15, cutoff: 2200 }, bus));
+        }
+        if (bass != null && bassVol > 0) this._voice('triangle', bass, t, dur, { peak: 0.3 * bassVol, attack: 0.006, sustain: 0.4, decay: 0.3, release: 0.1, cutoff: 900 }, bus);
+        // 목표음은 코드보다 또렷하게 (어울리는지 귀로 판단하라고)
+        if (target != null && targetVol > 0) this._target(target, t, dur, 0.3 * targetVol, bus);
+      });
+    }
+
+    /* 목표음 소리: 음높이에 따라 고르게 들리게
+     *  - 크기: E4 기준으로 옥타브당 4.5dB씩 고음은 줄이고 저음은 키운다 (-6 ~ +8dB). 귀는 고음을 더 크게 듣는다
+     *  - 음색: 낮을수록 톱니파 배음을 섞는다. 노트북·휴대폰 스피커는 200Hz 아래를 거의 못 내지만
+     *    배음(2·3·4배)이 들리면 귀가 그 음높이로 알아듣는다. 높을수록 고음을 깎아 쨍하지 않게 */
+    _target(midi, t, dur, peak, out = this.bus) {
+      const db = Math.max(-6, Math.min(8, ((64 - midi) / 12) * 4.5));
+      const g = peak * Math.pow(10, db / 20);
+      const f = mtof(midi);
+      const low = Math.max(0, Math.min(1, (60 - midi) / 18));  // C4 아래로 갈수록 1에 가깝게
+      const high = Math.max(0, Math.min(1, (midi - 69) / 12)); // A4 위로 갈수록
+      const env = { attack: 0.008, sustain: 0.55, decay: 0.5, release: 0.15 };
+      this._voice('triangle', midi, t, dur, Object.assign({}, env, { peak: g * 0.8, cutoff: f * (8 - 5 * high) }), out);
+      this._voice('sine', midi, t, dur, Object.assign({}, env, { peak: g * 0.4 * (1 - 0.6 * low), sustain: 0.6, decay: 0.6 }), out);
+      if (low > 0) this._voice('sawtooth', midi, t, dur, Object.assign({}, env, { peak: g * 0.5 * low, cutoff: Math.min(2400, f * 6) }), out);
+    }
+
+    _voice(type, midi, t, dur, env, out = this.bus) {
+      if (!out) return;
+      const { peak, attack = 0.01, sustain = 0.4, decay = 0.25, release = 0.08, cutoff = 0, detune = 0 } = env;
+      const ctx = this.ctx;
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.value = mtof(midi);
+      osc.detune.value = detune;
+      const g = ctx.createGain();
+      const end = t + Math.max(0.05, dur);
+      const rel = Math.min(release, (end - t) * 0.4);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(peak, t + attack);
+      g.gain.setTargetAtTime(peak * sustain, t + attack, decay);
+      g.gain.setTargetAtTime(0, end - rel, rel / 3);
+      let node = osc;
+      if (cutoff) {
+        const f = ctx.createBiquadFilter();
+        f.type = 'lowpass';
+        f.frequency.value = cutoff;
+        f.Q.value = 0.4;
+        osc.connect(f);
+        node = f;
+      }
+      node.connect(g);
+      g.connect(out);
+      osc.start(t);
+      osc.stop(end + 0.3);
+    }
+
+    // vol: 파트 음량 (위쪽 게이지, 0~1. 1이 예전 크기)
+    click(t, accent, vol = 1) {
+      this._voice('sine', accent ? 96 : 89, t, 0.04, { peak: (accent ? 0.3 : 0.17) * vol, attack: 0.001, sustain: 0.001, decay: 0.012, release: 0.02 });
+    }
+    chord(t, dur, midis, vol = 1) {
+      const peak = 0.15 / Math.sqrt(midis.length) * vol;
+      midis.forEach((m) => {
+        this._voice('triangle', m, t, dur, { peak, attack: 0.012, sustain: 0.35, decay: 0.35, release: 0.12, cutoff: 2200 });
+        this._voice('sine', m, t, dur, { peak: peak * 0.5, attack: 0.02, sustain: 0.5, decay: 0.6, release: 0.12, detune: 6 });
+      });
+    }
+    bass(t, dur, midi, vol = 1) {
+      this._voice('triangle', midi, t, dur, { peak: 0.42 * vol, attack: 0.006, sustain: 0.35, decay: 0.18, release: 0.06, cutoff: 900 });
+    }
+    /* 워킹 베이스 소리 (밴드 1·2단계): 4분음표가 한 음씩 들리게
+     *  - 음 머리에 짧은 '툭'(손가락이 줄을 튕기는 소리), 톱니파를 조금 섞고 로우패스가 열렸다 닫힌다
+     *  - 낮은 음일수록 크게(E2 기준 옥타브당 3dB, -1 ~ +3dB): 작은 스피커에서도 음높이가 들리게 (목표음 소리와 같은 생각).
+     *    오프라인 렌더로 잰 RMS: E2 근처는 단순 베이스와 비슷, E1은 2dB쯤 크게, D3은 2dB쯤 작게
+     *  귀로 맞춘 값이 아니라 처음 값이다. 단순 베이스(bass)는 그대로 둔다 */
+    bassPluck(t, dur, midi, vol = 1) {
+      const out = this.bus;
+      if (!out || vol <= 0) return;
+      const ctx = this.ctx;
+      const f = mtof(midi);
+      const db = Math.max(-1, Math.min(3, ((40 - midi) / 12) * 3));
+      const peak = 0.29 * vol * Math.pow(10, db / 20);
+      const end = t + Math.max(0.06, dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(peak, t + 0.004);
+      g.gain.setTargetAtTime(peak * 0.55, t + 0.004, 0.09);
+      g.gain.setTargetAtTime(0, end - 0.03, 0.02);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 0.7;
+      lp.frequency.setValueAtTime(Math.min(1600, f * 9), t);
+      lp.frequency.setTargetAtTime(Math.max(260, f * 3), t + 0.01, 0.08);
+      lp.connect(g);
+      g.connect(out);
+      [['triangle', 1], ['sawtooth', 0.35]].forEach(([type, lv]) => {
+        const o = ctx.createOscillator();
+        o.type = type;
+        o.frequency.value = f;
+        const og = ctx.createGain();
+        og.gain.value = lv;
+        o.connect(og);
+        og.connect(lp);
+        o.start(t);
+        o.stop(end + 0.1);
+      });
+      // 튕기는 소리: 아주 짧은 잡음
+      if (!this.noise) {
+        const n = Math.floor(ctx.sampleRate * 0.03);
+        this.noise = ctx.createBuffer(1, n, ctx.sampleRate);
+        const d = this.noise.getChannelData(0);
+        for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1100;
+      bp.Q.value = 1.2;
+      const ng = ctx.createGain();
+      ng.gain.value = 0.05 * vol;
+      src.connect(bp);
+      bp.connect(ng);
+      ng.connect(out);
+      src.start(t);
+    }
+    guide(t, dur, midi, vol = 1) {
+      this._target(midi, t, dur, 0.16 * vol);
+    }
+    /* 라인 소리 (licks.js): 목표음 소리보다 짧고 또렷하게 — 줄을 튕긴 것처럼 빨리 올라가서 조금 줄어든다.
+     * 삼각파 몸통 + 걸러 낸 사각파 조금(소리가 패드에 묻히지 않게), 음높이별 크기는 목표음 소리와 같은 식 */
+    lead(t, dur, midi, vol = 1) {
+      if (!this.bus) return;
+      const db = Math.max(-6, Math.min(6, ((64 - midi) / 12) * 4));
+      const g = 0.15 * vol * Math.pow(10, db / 20);
+      const f = mtof(midi);
+      const env = { attack: 0.006, sustain: 0.45, decay: 0.35, release: 0.06 };
+      this._voice('triangle', midi, t, dur, Object.assign({}, env, { peak: g, cutoff: f * 6 }));
+      this._voice('square', midi, t, dur, Object.assign({}, env, { peak: g * 0.18, sustain: 0.3, decay: 0.2, cutoff: Math.min(4000, f * 3) }));
+    }
+  }
+
+  // 반주 보이싱: 코드톤을 F3~E4(MIDI 53~64) 안에 촘촘히
+  const padVoicing = (chord) => chord.tones.map((t) => 53 + TT.theory.mod(t.pc - 53, 12)).sort((a, b) => a - b);
+
+  // 베이스: 근음은 C2~B2, 3박째는 5도 (5도가 없는 코드는 근음). C/E처럼 베이스음을 적었으면 1박은 그 음
+  function bassNotes(chord) {
+    const rootMidi = 36 + TT.theory.mod(chord.rootPc - 36, 12);
+    const fifthTone = chord.tones.find((t) => t.role === 'fifth');
+    let fifth = fifthTone ? rootMidi + fifthTone.semis : rootMidi;
+    if (fifth > 50) fifth -= 12;
+    const first = chord.bass ? 36 + TT.theory.mod(TT.theory.pcOf(chord.bass) - 36, 12) : rootMidi;
+    return { root: first, fifth };
+  }
+
+  TT.audio = { Backing, padVoicing, bassNotes, mtof, softClipCurve, SAFE_PRE };
+})(typeof window !== 'undefined' ? window : globalThis);

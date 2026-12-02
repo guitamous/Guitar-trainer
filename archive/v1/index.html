@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>코드톤 타겟 트레이너</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="masthead">
+      <h1 class="brand">코드톤 타겟 트레이너</h1>
+      <p class="context" id="context"></p>
+    </header>
+
+    <main class="stage">
+      <p class="sr-only" id="srNow" aria-live="polite"></p>
+      <section class="now" aria-label="지금 코드와 목표음">
+        <div class="now-chord">
+          <div class="chord-big" id="chordNow"></div>
+          <div class="beats" id="beats" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <p class="status" id="status" aria-live="polite"></p>
+          <p class="howto" id="howto">[시작]을 누르면 한 마디 카운트 뒤 반주가 나와요. 코드가 바뀌는 1박에 금색 음을 치세요. 악보의 코드를 누르면 거기서부터 시작해요.</p>
+        </div>
+        <div class="now-target">
+          <div class="note-big" id="targetNote"></div>
+          <div class="target-meta">
+            <span class="deg" id="targetDeg"></span>
+            <span class="ivl" id="targetIvl"></span>
+          </div>
+          <p class="place" id="targetPlace"></p>
+          <p class="motion" id="targetMotion"></p>
+        </div>
+        <div class="now-next">
+          <p class="next-label">다음</p>
+          <div class="chord-next" id="nextChord"></div>
+          <p class="next-target" id="nextTarget"></p>
+          <p class="next-rule" id="nextRule"></p>
+        </div>
+      </section>
+
+      <section class="coach" id="coach" aria-label="플레잉 코치"></section>
+
+      <div class="board-scroll" id="boardScroll">
+        <svg id="board" class="board" role="img" aria-label="기타 지판. 연습 범위와 지금·다음 목표음 자리"></svg>
+      </div>
+      <ul class="coach-legend board-legend" id="boardLegend" aria-label="지판 표시"></ul>
+
+      <div class="rulebar" id="ruleBar"></div>
+      <section class="sheet" id="sheet" aria-label="진행과 목표음"></section>
+
+      <div class="transport">
+        <button id="playBtn" class="btn primary" type="button">시작</button>
+        <button id="prevBtn" class="btn" type="button">이전 코드</button>
+        <button id="nextBtn" class="btn" type="button">다음 코드</button>
+        <button id="rerollBtn" class="btn" type="button">목표음 새로 뽑기</button>
+        <span class="loop-count" id="loopCount"></span>
+        <p class="keys"><kbd>Space</kbd> 시작/정지 <kbd>←</kbd><kbd>→</kbd> 코드 넘기기 <span class="random-only"><kbd>R</kbd> 새로 뽑기</span></p>
+      </div>
+
+      <details class="inspector" id="inspector">
+        <summary>이 음을 고른 이유</summary>
+        <div id="inspectBody"></div>
+      </details>
+    </main>
+
+    <aside class="panel" aria-label="연습 설정">
+      <form id="settings" autocomplete="off">
+        <fieldset>
+          <legend>진행</legend>
+          <div class="field">
+            <label for="progSelect">코드 진행</label>
+            <select id="progSelect"></select>
+          </div>
+          <div class="field">
+            <label for="key">키 <span class="label-note">바꾸면 조옮김</span></label>
+            <select id="key"></select>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn small" id="editProg">진행 편집…</button>
+            <button type="button" class="btn small" id="openExplore">탐구: 멜로디로 코드 고르기…</button>
+          </div>
+          <p class="prog-info" id="progInfo"></p>
+          <p class="error" id="progError" role="alert"></p>
+        </fieldset>
+
+        <fieldset>
+          <legend>포지션</legend>
+          <div class="field">
+            <label for="position">프렛 범위</label>
+            <select id="position"></select>
+          </div>
+          <div class="field">
+            <span class="field-title" id="stringsTitle">줄 범위</span>
+            <div class="string-range" role="group" aria-labelledby="stringsTitle">
+              <select id="stringTop" aria-label="위쪽 줄 (가는 줄)"></select>
+              <span aria-hidden="true">~</span>
+              <select id="stringBottom" aria-label="아래쪽 줄 (굵은 줄)"></select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="move">한 바퀴 돌 때마다</label>
+            <select id="move">
+              <option value="fixed">같은 범위에서</option>
+              <option value="up">2프렛씩 위로 이동</option>
+              <option value="random">무작위 범위로 이동</option>
+            </select>
+          </div>
+          <div class="checks col">
+            <label><input type="checkbox" id="outside"> 범위 밖 음도 흐리게 보기</label>
+          </div>
+          <p class="hint">4프렛 범위 안에서는 같은 음높이가 한 자리에만 나와요. 프렛 범위를 '전체 지판'으로 두고 줄 범위를 좁히면(예: 1~2번줄) 지판을 가로로 훑는 연습이 돼요. 목표음은 범위 안에서 골라요(범위에 코드톤(멜로디 방식은 그 음)이 없을 때와 멜로디 방식의 1프렛 벌림만 예외). '범위 밖 음도 흐리게 보기'를 켜면 범위 밖의 코드톤·스케일 음은 흐린 점으로, 같은 목표음의 다른 자리는 고리로 보여 줘요.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>목표음 고르기</legend>
+          <div class="mode-switch" role="radiogroup" aria-label="고르는 방식">
+            <label><input type="radio" name="genMode" value="random"><span>무작위</span></label>
+            <label><input type="radio" name="genMode" value="rule"><span>규칙</span></label>
+            <label><input type="radio" name="genMode" value="coach"><span>코치</span></label>
+            <label id="melodyModeLabel"><input type="radio" name="genMode" value="melody" aria-describedby="melodyWhy"><span>멜로디</span></label>
+          </div>
+          <p class="hint mode-why" id="melodyWhy">멜로디는 탐구 창에서 만든 진행에서 쓸 수 있어요.</p>
+
+          <div class="melody-only">
+            <div class="rule-count" id="melodyInfo"></div>
+          </div>
+
+          <div class="coach-only">
+            <div class="field">
+              <label for="coachStage">단계</label>
+              <select id="coachStage"></select>
+            </div>
+            <div class="field">
+              <label for="coachBars">단계 하나를</label>
+              <select id="coachBars">
+                <option value="2">2마디씩</option>
+                <option value="4">4마디씩</option>
+                <option value="8">8마디씩</option>
+              </select>
+            </div>
+            <div class="rule-count" id="coachPlan"></div>
+          </div>
+
+          <div class="random-only">
+            <div class="field range">
+              <label for="guideWeight">가이드톤 비중</label>
+              <input id="guideWeight" type="range" min="0" max="4" step="0.1">
+              <output class="outcome" id="guideWeightOut" for="guideWeight"></output>
+            </div>
+            <div class="field range">
+              <label for="closeWeight">가까운 음 선호</label>
+              <input id="closeWeight" type="range" min="0" max="2" step="0.1">
+              <output class="outcome" id="closeWeightOut" for="closeWeight"></output>
+            </div>
+            <div class="field range">
+              <label for="temperature">다양성</label>
+              <input id="temperature" type="range" min="0.2" max="2" step="0.1">
+              <output class="outcome" id="temperatureOut" for="temperature"></output>
+            </div>
+          </div>
+
+          <div class="rule-only">
+            <div class="field">
+              <span class="field-title" id="ruleTonesTitle">쓸 음</span>
+              <div class="chips" role="group" aria-labelledby="ruleTonesTitle">
+                <label class="chip"><input type="checkbox" name="ruleTones" value="guide"><span>가이드톤</span></label>
+                <label class="chip"><input type="checkbox" name="ruleTones" value="all"><span>모든 코드톤</span></label>
+                <label class="chip"><input type="checkbox" name="ruleTones" value="root"><span>근음</span></label>
+                <label class="chip"><input type="checkbox" name="ruleTones" value="third"><span>3도</span></label>
+                <label class="chip"><input type="checkbox" name="ruleTones" value="seventh"><span>7도</span></label>
+              </div>
+            </div>
+            <div class="field">
+              <span class="field-title" id="ruleMotionsTitle">움직임</span>
+              <div class="chips" role="group" aria-labelledby="ruleMotionsTitle">
+                <label class="chip"><input type="checkbox" name="ruleMotions" value="up"><span>상행</span></label>
+                <label class="chip"><input type="checkbox" name="ruleMotions" value="down"><span>하행</span></label>
+                <label class="chip"><input type="checkbox" name="ruleMotions" value="updown"><span>왕복</span></label>
+                <label class="chip"><input type="checkbox" name="ruleMotions" value="near"><span>가까운 음</span></label>
+              </div>
+            </div>
+            <div class="rule-count" id="ruleCount"></div>
+            <div class="field">
+              <label for="ruleLoops">경우 하나를</label>
+              <select id="ruleLoops">
+                <option value="1">1바퀴씩</option>
+                <option value="2">2바퀴씩</option>
+                <option value="4">4바퀴씩</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field range not-melody">
+            <label for="maxRepeat">같은 음 연속</label>
+            <input id="maxRepeat" type="range" min="1" max="4" step="1">
+            <output id="maxRepeatOut" for="maxRepeat"></output>
+          </div>
+          <div class="field not-melody">
+            <label for="maxLeap">한 번에 최대 도약</label>
+            <select id="maxLeap">
+              <option value="3">단3도 (3반음)</option>
+              <option value="5">완전4도 (5반음)</option>
+              <option value="7">완전5도 (7반음)</option>
+              <option value="12">옥타브 (12반음)</option>
+              <option value="0">제한 없음</option>
+            </select>
+          </div>
+          <p class="hint not-melody">목표음은 가까이 모여 있는 게 좋아요. 한도 안에 다른 음이 없으면 멀리 뛰지 않고 같은 음을 한 번 더 쳐요.</p>
+          <p class="hint rule-only">상행·하행·왕복과 근음·3도·7도만 쓰는 규칙에는 이 한도가 걸리지 않아요.</p>
+          <p class="hint melody-only">탐구 창에서 만든 멜로디를 그대로 목표음으로 써요. 마디마다 1박 음(앞 코드에서 넘어온 음)이 목표음이고, 높이는 앞 목표음에 가깝게 골라요. 진행 편집의 단추로 고치면 멜로디도 함께 맞춰지고, 글 칸에서 코드 수가 달라지면 빠져요.</p>
+          <p class="hint random-only">슬라이더 옆 숫자는 그 설정으로 지금 진행·범위에서 실제로 뽑아 본 결과예요: 목표음 가운데 가이드톤(3도·7도) 비율, 한 번에 평균 몇 반음 움직이는지, 같은 코드 자리에서 8바퀴 동안 평균 몇 가지 음이 나오는지. 오른쪽으로 밀수록 가이드톤이 많아지고, 더 가까이 움직이고, 더 여러 음이 나와요. 가이드톤만 치려면 [코치]나 [규칙]의 가이드톤 · 가까운 음을 고르세요.</p>
+          <p class="hint rule-only">상행은 앞 음보다 높은 음 중 가장 낮은 음, 하행은 그 반대예요. 범위 끝에 닿으면 상행·하행은 반대쪽 끝에서 다시 시작하고, 왕복은 방향을 바꿔요. 가까운 음은 공통음까지 쳐서 가장 가까운 음이고, 같은 음 연속은 여기에만 쓰여요.</p>
+          <p class="hint rule-only">규칙대로라 다음 음이 정해져 있어요. 미리 보기를 끄고 먼저 찾아보세요.</p>
+          <p class="hint coach-only">코치는 1박에 칠 목표음(뼈대: 가이드톤 라인)만 정해 줘요. 나머지 박은 단계마다 지판에 보여 주는 재료로 자유롭게 채우세요. 정해진 음을 그대로 칠 필요는 없어요.</p>
+          <button type="button" class="btn small not-melody" id="engineReset">이 방식 기본값으로</button>
+        </fieldset>
+
+        <fieldset>
+          <legend>템포와 반주</legend>
+          <div class="field range">
+            <label for="bpm">템포</label>
+            <input id="bpm" type="range" min="40" max="220" step="1">
+            <output id="bpmOut" for="bpm"></output>
+          </div>
+          <div class="checks">
+            <label><input type="checkbox" id="chords"> 코드</label>
+            <label><input type="checkbox" id="bass"> 베이스</label>
+            <label><input type="checkbox" id="click"> 메트로놈</label>
+            <label><input type="checkbox" id="guide"> 목표음 소리</label>
+          </div>
+          <div class="field range">
+            <label for="volume">음량</label>
+            <input id="volume" type="range" min="0" max="1" step="0.05">
+            <output id="volumeOut" for="volume"></output>
+          </div>
+          <p class="hint">목표음 소리를 켜면 코드가 바뀔 때 목표음을 작게 들려줘요. 내가 친 음과 같은지 귀로 확인할 때 써요.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>드럼</legend>
+          <div class="checks col">
+            <label><input type="checkbox" id="drums"> 드럼 치기</label>
+          </div>
+          <p class="hint drum-note" id="drumNote" role="status"></p>
+          <div class="field">
+            <label for="drumPattern">패턴</label>
+            <select id="drumPattern"></select>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn small" id="openDrums">드럼머신: 패턴 만들기…</button>
+          </div>
+          <div class="field range">
+            <label for="drumSwing">스윙</label>
+            <input id="drumSwing" type="range" min="50" max="75" step="1">
+            <output id="drumSwingOut" for="drumSwing"></output>
+          </div>
+          <div class="field">
+            <label for="drumFill">필인</label>
+            <select id="drumFill">
+              <option value="none">없음</option>
+              <option value="4">4마디마다</option>
+              <option value="8">8마디마다</option>
+              <option value="loop">진행 끝마다 (한 바퀴마다)</option>
+            </select>
+          </div>
+          <div class="checks col">
+            <label><input type="checkbox" id="drumComp"> 변주 (스윙에서 가끔 스네어·킥 콤핑)</label>
+            <label><input type="checkbox" id="drumHuman"> 사람처럼 (박과 세기를 조금씩 흔들기)</label>
+          </div>
+          <div class="field range">
+            <label for="drumVolume">드럼 음량</label>
+            <input id="drumVolume" type="range" min="0" max="1" step="0.05">
+            <output id="drumVolumeOut" for="drumVolume"></output>
+          </div>
+          <p class="hint">메트로놈 대신 그루브 위에서 연습해요. 드럼을 켜면 메트로놈은 꺼지고(다시 켤 수 있어요) 카운트인은 스틱 소리로 나와요. 스윙은 8분음표 뒷박을 얼마나 늦출지예요(50% 스트레이트, 67% 셋잇단). '하이햇 2·4'는 2·4박만 치는 재즈식 메트로놈이에요.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>표시</legend>
+          <div class="field">
+            <label for="showSet">목표음 둘레에 보여 줄 음</label>
+            <select id="showSet">
+              <option value="scale">스케일 (키 기준, 코드톤 강조)</option>
+              <option value="chord">코드톤만</option>
+              <option value="none">목표음만</option>
+            </select>
+          </div>
+          <div class="checks col">
+            <label><input type="checkbox" id="preview"> 다음 목표음 미리 보기</label>
+          </div>
+          <div class="seg" role="radiogroup" aria-labelledby="labelModeTitle">
+            <span class="seg-title" id="labelModeTitle">점 안 글자</span>
+            <label><input type="radio" name="labelMode" value="degree"> 도수</label>
+            <label><input type="radio" name="labelMode" value="note"> 음이름</label>
+          </div>
+          <p class="hint">스케일은 키 스케일 하나를 코드에 맞춘 거예요(C 키의 A7이면 C만 C♯으로). 밝은 점은 코드톤(가이드톤이 더 밝게), 청록 점은 텐션, 작은 점은 지나가는 음(어보이드)이에요. 코치 방식에서는 단계마다 정한 재료를 보여 줘요.</p>
+        </fieldset>
+
+      </form>
+    </aside>
+  </div>
+
+  <!-- 진행 편집 창: 마디 차트를 가운데 두고 단추 입력과 글 입력이 같은 차트를 고친다 -->
+  <dialog class="editor" id="progEditor" aria-labelledby="edTitle" tabindex="-1">
+    <div class="ed-wrap">
+      <header class="ed-head">
+        <h2 class="ed-title" id="edTitle">진행 편집</h2>
+        <input class="ed-name" id="edName" type="text" maxlength="40" placeholder="진행 이름" aria-label="진행 이름" autocomplete="off">
+        <div class="ed-keybox">
+          <label for="edKey">기준 키 <span class="label-note">도수 기준 · 조옮김 아님</span></label>
+          <select id="edKey"></select>
+          <button type="button" class="btn small" id="edDown" title="모든 코드를 반음 내려요">전체 ♭ 반음</button>
+          <button type="button" class="btn small" id="edUp" title="모든 코드를 반음 올려요">전체 ♯ 반음</button>
+        </div>
+        <button type="button" class="ed-x" id="edClose" aria-label="닫기">×</button>
+      </header>
+
+      <div class="ed-body">
+        <section class="ed-chart" id="edChart" aria-label="마디 차트. 칸을 누르면 그 칸을 고쳐요"></section>
+
+        <div class="ed-tools">
+          <div class="ed-pattern" id="edPattern" role="group" aria-label="고른 마디의 박 나누기"></div>
+          <button type="button" class="btn small" id="edDup">마디 복제</button>
+          <button type="button" class="btn small" id="edDelSlot">칸 지우기</button>
+          <button type="button" class="btn small" id="edDelBar">마디 지우기</button>
+          <button type="button" class="btn small" id="edUndo">되돌리기</button>
+          <button type="button" class="btn small" id="edRedo">다시 실행</button>
+          <button type="button" class="btn small" id="edClear">모두 지우기</button>
+        </div>
+
+        <div class="ed-pads">
+          <section class="ed-roots" aria-labelledby="edRootsTitle">
+            <div class="ed-pad-head">
+              <span class="ed-pad-title" id="edRootsTitle">근음</span>
+              <div class="ed-toggle" role="group" aria-label="근음 단추에 적을 것">
+                <button type="button" id="edLetters" aria-pressed="true">음이름</button>
+                <button type="button" id="edDegrees" aria-pressed="false">도수</button>
+              </div>
+            </div>
+            <div class="ed-keys" id="edRoots"></div>
+            <label class="ed-auto"><input type="checkbox" id="edAuto" checked> 근음만 누르면 키에 맞는 4화음으로 (C 키의 D → Dm7)</label>
+          </section>
+          <section class="ed-quals" id="edQuals" aria-label="코드 종류"></section>
+        </div>
+
+        <div class="ed-textbox">
+          <label for="edText">글로 입력</label>
+          <textarea id="edText" rows="2" spellcheck="false" autocomplete="off" placeholder="| Dm7 G7 | Cmaj7 | Cmaj7 |"></textarea>
+          <p class="error" id="edError" role="alert"></p>
+          <p class="hint">마디는 | 로 나눠요. 한 마디에 코드 2개면 2박씩, 3개면 2·1·1박, 4개면 1박씩. '/'는 앞 코드를 한 박 더(Dm7 / / G7 = 3박 + 1박). 앞 마디 반복은 %. 여러 줄로 써도 돼요. 마디줄 없이 쓰면 코드 하나가 한 마디. 텐션·베이스음(G7(b9), C/E)은 적은 그대로 남고, 목표음은 코드 종류로 골라요.</p>
+        </div>
+
+        <div class="ed-lib">
+          <select id="edPreset" aria-label="프리셋에서 시작"></select>
+          <select id="edSaved" aria-label="내 진행"></select>
+          <button type="button" class="btn small" id="edLoad">불러오기</button>
+          <button type="button" class="btn small" id="edRemove">지우기</button>
+          <button type="button" class="btn small" id="edSave">이 이름으로 저장</button>
+          <span class="ed-status" id="edStatus" role="status"></span>
+        </div>
+      </div>
+
+      <footer class="ed-foot">
+        <span class="ed-summary" id="edSummary"></span>
+        <button type="button" class="btn" id="edCancel">취소</button>
+        <button type="button" class="btn primary" id="edApply">적용</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- 탐구 창: 멜로디 음을 다음 코드의 무엇(1·3·5·7도·텐션)으로 들을지 골라 진행을 잇는다. 지난 마디는 눌러서 코드만 바꾼다 -->
+  <dialog class="editor explore" id="exploreDlg" aria-labelledby="exTitle" tabindex="-1">
+    <div class="ed-wrap">
+      <header class="ed-head">
+        <h2 class="ed-title" id="exTitle">탐구: 멜로디로 코드 고르기</h2>
+        <div class="ed-keybox">
+          <label for="exKey">키</label>
+          <select id="exKey"></select>
+        </div>
+        <div class="ed-keybox">
+          <label for="exStart">시작 코드</label>
+          <select id="exStart"></select>
+          <button type="button" class="btn small" id="exRestart" title="이은 마디를 모두 지우고 시작 코드부터">처음부터</button>
+        </div>
+        <label class="ex-check"><input type="checkbox" id="exAudition" checked> 고를 때 들려주기</label>
+        <button type="button" class="ed-x" id="exClose" aria-label="닫기">×</button>
+      </header>
+
+      <div class="ed-body">
+        <p class="ex-intro">가이드톤 연습이 기본이고, 여기는 연구실이에요. ① 지금 코드에서 끝낼 음을 고르고, ② 그 음을 다음 코드의 1·3·5·7도나 텐션(9·11·13) 중 무엇으로 들을지 고르면 다음 코드가 정해져요. 같은 음이 코드마다 다른 색으로 들려요. 지난 마디를 누르면 멜로디는 그대로 두고 코드만 바꿀 수 있어요.</p>
+        <p class="ex-key-line" aria-hidden="true">● 시작 음 · ▶ 넘어온 음(1박) · ■ 끝낸 음(3박) — 지판: 금색 점 = 1박 음, 점선 고리 = 끝낼 음</p>
+        <section class="ex-chain" id="exChain" aria-label="지금까지 이은 마디. 누르면 그 마디 코드를 바꿔요"></section>
+        <div class="board-scroll"><svg id="exBoard" class="board" role="img" aria-label="지판. 고른 마디 코드의 스케일과 멜로디 음 자리"></svg></div>
+        <section class="ex-step" id="exPanel" aria-label="음과 코드 고르기"></section>
+      </div>
+
+      <footer class="ed-foot">
+        <span class="ed-summary" id="exSummary" role="status"></span>
+        <button type="button" class="btn" id="exPlay">들어 보기</button>
+        <button type="button" class="btn" id="exUndo">되돌리기</button>
+        <button type="button" class="btn" id="exSave">내 진행에 저장</button>
+        <label class="ex-check"><input type="checkbox" id="exWithMelody" checked> 멜로디를 목표음으로</label>
+        <button type="button" class="btn primary" id="exUse">이 진행으로 연습</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- 드럼머신 창: 줄 = 악기, 칸 = 16분음표. 기본 리듬과 필인 마디를 찍어 만든다 -->
+  <dialog class="editor drums" id="drumDlg" aria-labelledby="dmTitle" tabindex="-1">
+    <div class="ed-wrap">
+      <header class="ed-head">
+        <h2 class="ed-title" id="dmTitle">드럼머신</h2>
+        <input class="ed-name" id="dmName" type="text" maxlength="40" placeholder="패턴 이름" aria-label="패턴 이름" autocomplete="off">
+        <div class="ed-keybox" id="dmBarsField">
+          <label for="dmBars">길이</label>
+          <select id="dmBars"><option value="1">1마디</option><option value="2">2마디</option></select>
+        </div>
+        <div class="ed-keybox">
+          <label for="dmFeel">느낌</label>
+          <select id="dmFeel"><option value="swing">스윙</option><option value="straight">스트레이트</option></select>
+        </div>
+        <div class="ed-keybox dm-swing">
+          <label for="dmSwing">스윙</label>
+          <input id="dmSwing" type="range" min="50" max="75" step="1">
+          <output id="dmSwingOut" for="dmSwing"></output>
+        </div>
+        <button type="button" class="ed-x" id="dmClose" aria-label="닫기">×</button>
+      </header>
+
+      <div class="ed-body">
+        <div class="dm-tools">
+          <div class="ed-toggle" id="dmPage" role="group" aria-label="고칠 쪽">
+            <button type="button" data-page="grid" aria-pressed="true">기본 리듬</button>
+            <button type="button" data-page="fill" aria-pressed="false">필인 마디</button>
+          </div>
+          <button type="button" class="btn small" id="dmPlay" aria-pressed="false">미리 듣기</button>
+          <button type="button" class="btn small" id="dmClear">이 쪽 지우기</button>
+          <button type="button" class="btn small" id="dmUndo">되돌리기</button>
+          <button type="button" class="btn small" id="dmRedo">다시 실행</button>
+          <select id="dmLoad" aria-label="패턴 불러오기"></select>
+        </div>
+        <div class="dm-grid" id="dmGrid" aria-label="스텝 시퀀서. 화살표로 칸을 옮기고 Space나 Enter로 세기를 바꿔요"></div>
+        <div class="checks dm-opts">
+          <label><input type="checkbox" id="dmCrash"> 필인 다음 마디 1박에 크래시</label>
+          <label><input type="checkbox" id="dmComp"> 스윙 변주를 쓸 수 있는 패턴</label>
+        </div>
+        <p class="hint">칸을 누르면 끔 → 보통 → 세게 → 약하게 → 끔 차례로 바뀌어요(Shift를 누르고 누르면 바로 끔). 악기 이름을 누르면 그 소리만 들려요. 필인 마디는 설정의 '필인'에서 고른 마디(4·8마디마다·진행 끝)에 기본 리듬 대신 쳐요. 스윙은 3번째 칸(&)을 늦추고, 2·4번째 칸(e·a)도 그에 맞춰 옮겨요.</p>
+      </div>
+
+      <footer class="ed-foot">
+        <span class="ed-summary" id="dmSummary"></span>
+        <span class="ed-status" id="dmStatus" role="status"></span>
+        <button type="button" class="btn" id="dmCancel">취소</button>
+        <button type="button" class="btn" id="dmSave">내 패턴에 저장</button>
+        <button type="button" class="btn primary" id="dmApply">이 패턴으로 연습</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <script src="js/theory.js"></script>
+  <script src="js/fretboard.js"></script>
+  <script src="js/positions.js"></script>
+  <script src="js/coach.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/draft.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/drums.js"></script>
+  <script src="js/board.js"></script>
+  <script src="js/prog-editor.js"></script>
+  <script src="js/explore.js"></script>
+  <script src="js/drum-editor.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

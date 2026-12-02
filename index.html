@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>코드톤 타겟 트레이너</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="is-free">
+  <div class="app">
+    <!-- 연주하면서 만지는 것: 시작, 재생 방식, 방식, 진행(곡), 키, 템포, 반주 켜고 끄기 -->
+    <header class="topbar">
+      <div class="tb-row tb-main">
+        <h1 class="brand">코드톤 타겟 트레이너</h1>
+        <button id="playBtn" class="btn primary play" type="button"><span class="play-ico" aria-hidden="true"></span><span id="playText">시작</span></button>
+        <div class="beats" id="beats" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <span class="pos" id="posText" aria-live="off"></span>
+        <div class="seg-btns repeat-seg" id="repeatSeg" role="group" aria-label="재생 방식">
+          <button type="button" data-repeat="all" aria-pressed="true" title="곡(진행) 끝에서 처음으로 계속">전체 반복</button>
+          <button type="button" data-repeat="range" aria-pressed="false">구간 반복</button>
+          <button type="button" data-repeat="once" aria-pressed="false" title="고른 칸부터 끝까지 한 번 치고 멈춰요">한 번</button>
+        </div>
+        <div class="mode-switch" role="radiogroup" aria-label="연습 방식">
+          <label title="지판 전체에서 지금 코드의 3·7도를 보며 자유롭게"><input type="radio" name="mode" value="free"><span>프리</span></label>
+          <label title="코드를 붙여 나가며 곡을 만들고, 칸마다 목표음을 정해 라인을 다듬어요"><input type="radio" name="mode" value="line"><span>작곡</span></label>
+        </div>
+        <button id="progBtn" class="prog-btn" type="button" aria-haspopup="dialog" title="진행 고르기">
+          <span class="pb-name" id="progName"></span><span class="pb-meta" id="progMeta"></span><span class="pb-caret" aria-hidden="true">▾</span>
+        </button>
+        <label class="tb-field"><span>키</span><select id="key"></select></label>
+        <button id="saveBtn" class="btn small save-btn line-only" type="button" title="지금 곡을 내 곡에 저장 (Ctrl+S). 처음 저장할 때 이름을 물어요">저장</button>
+        <button id="settingsBtn" class="btn small settings-btn" type="button" aria-haspopup="dialog">설정</button>
+      </div>
+      <div class="tb-row tb-sub">
+        <div class="tempo" role="group" aria-label="템포">
+          <button type="button" class="step" id="tempoDown" aria-label="템포 1 내리기">−</button>
+          <input type="range" id="bpm" min="40" max="240" step="1" aria-label="템포">
+          <button type="button" class="step" id="tempoUp" aria-label="템포 1 올리기">+</button>
+          <output id="bpmOut" for="bpm"></output>
+        </div>
+        <div class="toggles" role="group" aria-label="반주 켜고 끄기">
+          <!-- 반주 게이지: 이름을 누르면 켜고 끄기(음량은 그대로), 게이지로 음량. 0까지 내리면 꺼진다 -->
+          <div class="mix"><button type="button" class="tog" data-key="chords" aria-pressed="true">코드</button><input type="range" class="mix-vol" data-vol="chordVol" min="0" max="1" step="0.05" aria-label="코드 음량"></div>
+          <div class="mix"><button type="button" class="tog" data-key="bass" aria-pressed="true">베이스</button><input type="range" class="mix-vol" data-vol="bassVol" min="0" max="1" step="0.05" aria-label="베이스 음량"><select class="mix-more mix-sel" id="bassStyleTop" aria-label="베이스 리듬" title="베이스 리듬. 단순: 1박 근음 · 3박 5도. 드럼 따라: 드럼 패턴에 맞춰 (스윙이면 워킹, 투필 · 셔플 부기 · 발라드 · 보사 · 8비트 · 펑크). 드럼 소리를 꺼도 고른 패턴을 따라요"><option value="simple">단순</option><option value="auto">드럼 따라</option></select></div>
+          <div class="mix"><button type="button" class="tog" data-key="click" aria-pressed="true">메트로놈</button><input type="range" class="mix-vol" data-vol="clickVol" min="0" max="1" step="0.05" aria-label="메트로놈 음량"></div>
+          <div class="mix"><button type="button" class="tog" data-key="drums" aria-pressed="false">드럼</button><input type="range" class="mix-vol" data-vol="drumVolume" min="0" max="1" step="0.05" aria-label="드럼 음량"><button type="button" class="mix-more" id="openDrumsTop" title="드럼머신 열기 (패턴 만들고 고치기)">드럼머신…</button></div>
+          <div class="mix line-only"><button type="button" class="tog" data-key="targetSound" aria-pressed="false" title="코드가 바뀔 때 내가 정한 목표음을 들려줘요">목표음 소리</button><input type="range" class="mix-vol" data-vol="targetVol" min="0" max="1" step="0.05" aria-label="목표음 소리 음량"></div>
+        </div>
+      </div>
+      <p class="notice" id="notice" role="status"></p>
+    </header>
+
+    <main class="stage">
+      <p class="sr-only" id="srNow" aria-live="polite"></p>
+      <!-- 연주하면서 보는 것: 지금 코드·타겟, 다음 코드·타겟 -->
+      <section class="now" aria-label="지금 코드와 타겟">
+        <div class="now-chord">
+          <p class="now-label"><span id="nowBar"></span><span class="tag" id="nowTag"></span></p>
+          <div class="chord-big" id="chordNow"></div>
+          <p class="roman" id="romanNow"></p>
+          <p class="status" id="status" aria-live="polite"></p>
+        </div>
+        <div class="now-target" id="nowTarget"></div>
+        <div class="now-next" id="nowNext"></div>
+      </section>
+
+      <div class="board-scroll" id="boardScroll">
+        <svg id="board" class="board" role="img" aria-label="기타 지판 전체"></svg>
+      </div>
+      <!-- 지판 아래: 범례와, 연주하면서 바꾸는 지판 표시 -->
+      <div class="board-foot">
+        <ul class="legend" id="legend" aria-label="지판 표시"></ul>
+        <div class="view-tools">
+          <div class="seg-btns" id="viewSeg" role="group" aria-label="지판에 보일 음">
+            <button type="button" data-view="scale" aria-pressed="true" title="키 기준 스케일 전체">스케일</button>
+            <button type="button" data-view="penta" aria-pressed="false" title="코드에 맞춘 펜타토닉 5음 (장3도 코드 메이저 펜타, 단3도 코드 마이너 펜타)">펜타</button>
+            <button type="button" data-view="chord" aria-pressed="false" title="코드톤만">코드톤</button>
+            <button type="button" data-view="guide" aria-pressed="false" title="타겟(3·7도)만">3·7도</button>
+          </div>
+          <div class="seg-btns" id="labelSeg" role="group" aria-label="점 안 글자">
+            <button type="button" data-label="degree" aria-pressed="true" title="코드 기준 도수 (G7의 F는 ♭7)">코드 도수</button>
+            <button type="button" data-label="key" aria-pressed="false" title="키 기준 도수 (상자를 켜면 상자의 1도 기준. C 키의 F는 4)">키 도수</button>
+            <button type="button" data-label="note" aria-pressed="false">음이름</button>
+          </div>
+          <div class="seg-btns" id="pearlSeg" role="group" aria-label="고른 목표음 (작곡)" hidden>
+            <button type="button" data-pearl="one" aria-pressed="true" title="고른 자리 하나만 진주로">진주 하나</button>
+            <button type="button" data-pearl="all" aria-pressed="false" title="고른 목표음과 같은 음을 지판 전체(모든 옥타브)에 진주로. 고른 음을 따라가되 옥타브·자리는 치면서 자유롭게. 누르면 그 자리로 옮겨 찍혀요">같은 음 전부</button>
+          </div>
+          <div class="seg-btns" id="boxSeg" role="group" aria-label="모양 상자 (타겟이 나오는 자리)">
+            <button type="button" data-box="off" aria-pressed="true" title="상자 끄기: 타겟이 지판 전체에 (키보드 B로 끔 → 1번 → 2번 → 1+2 → 2+1)">상자 끔</button>
+            <button type="button" data-box="1" aria-pressed="false" title="1번 모양: 3줄, 옥타브가 오른쪽으로">1번</button>
+            <button type="button" data-box="2" aria-pressed="false" title="2번 모양: 4줄, 왼쪽 대각으로 올라감">2번</button>
+            <button type="button" data-box="12" aria-pressed="false" title="1번부터 2번과 번갈아 잇기 (옥타브 제한 없음이면 1+2+1)">1+2</button>
+            <button type="button" data-box="21" aria-pressed="false" title="2번부터 1번과 번갈아 잇기 (옥타브 제한 없음이면 2+1+2)">2+1</button>
+          </div>
+          <div class="seg-btns" id="boxToneSeg" role="group" aria-label="상자 안 타겟" hidden>
+            <button type="button" data-tones="guide" aria-pressed="true" title="상자 안 타겟을 3·7도로">타겟 3·7</button>
+            <button type="button" data-tones="chord" aria-pressed="false" title="상자 안 타겟을 코드톤 전부(1·3·5·7)로">1·3·5·7</button>
+          </div>
+          <div class="seg-btns" id="boxStrSeg" role="group" aria-label="상자의 1도 줄" hidden>
+            <button type="button" data-str="6" aria-pressed="true" title="1도가 6번줄에 오는 상자 (키보드 6)">6번줄</button>
+            <button type="button" data-str="5" aria-pressed="false" title="1도가 5번줄에 오는 상자 (키보드 5)">5번줄</button>
+            <button type="button" data-str="4" aria-pressed="false" title="1도가 4번줄에 오는 상자 (키보드 4)">4번줄</button>
+            <button type="button" data-str="3" aria-pressed="false" title="1도가 3번줄에 오는 상자 (키보드 3)">3번줄</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="work">
+        <section class="timeline" id="timeline" aria-label="진행"></section>
+
+      </div>
+      <p class="howto" id="howto"></p>
+    </main>
+
+    <!-- 왔다 갔다 하며 정하는 것: 소리·드럼·지판 표시·진행 편집 -->
+    <!-- 접은 작곡 패널을 다시 여는 손잡이: 위쪽 막대 밑, 오른쪽 끝 (위쪽 단추들과 떨어뜨려 둔다) -->
+    <button id="panelBtn" class="panel-btn line-only" type="button" title="오른쪽 작곡 패널 열기" aria-controls="lineTools">◀ 작곡 패널</button>
+    <!-- 작곡 패널: 오른쪽에 붙어 있다 (모달이 아니다: 열어 둔 채 연주). 고른 칸의 코드·박, 마디 범위 복사·붙이기. 목표음은 지판을 눌러서 -->
+    <aside class="drawer side-panel line-only" id="lineTools" aria-labelledby="ltTitle">
+      <div class="dr-head">
+        <h2 class="dr-title" id="ltTitle">작곡</h2>
+        <button type="button" class="panel-close" id="panelClose" aria-label="작곡 패널 접기" title="접기 (오른쪽 [◀ 작곡 패널]로 다시 열어요)">접기 ▶</button>
+      </div>
+      <div class="dr-body line-tools">
+          <p class="lt-status" id="ltStatus" role="status"></p>
+        <div class="lt-row lt-moves">
+          <span class="cm-where" id="cmWhere"></span>
+          <label class="lt-check"><input type="checkbox" id="autoAdvance"> 목표음 고르면 다음 칸으로</label>
+        </div>
+        <!-- 목표음 먼저 → 코드: 끝 자리에서 지판을 누르면 그 음이 들어가는 코드 후보, 목표음이 있는 칸이면 그 음을 다르게 듣는 코드 -->
+        <section class="cm-cands" id="cmCands" hidden aria-labelledby="cmCandsHead">
+          <p class="cm-cands-head" id="cmCandsHead"></p>
+          <div class="cm-cands-tools">
+            <div class="seg-btns cm-level" id="cmLevel" role="group" aria-label="후보 코드 범위 (안정 ↔ 모험)">
+              <button type="button" data-level="0" aria-pressed="false" title="뼈대만 (I·IV·V)">I·IV·V</button>
+              <button type="button" data-level="1" aria-pressed="false" title="키 안의 4화음 7개">키 안</button>
+              <button type="button" data-level="2" aria-pressed="true" title="+ 세컨더리 도미넌트와 그 앞의 키 밖 ii (A7 앞 Em7♭5 같은)">세컨더리</button>
+              <button type="button" data-level="3" aria-pressed="false" title="+ 트라이톤 대리 (D♭7 같은)">대리</button>
+            </div>
+            <label class="lt-check cm-score"><input type="checkbox" id="cmScore"> 점수 보기</label>
+            <span class="cm-legend" id="cmLegend" title="이 자리에서 얼마나 흔한 선택인지예요 (진짜 확률이 아니라 화성 이론의 경향). 칩에 마우스를 올리면 이유가 보여요"><i class="lg common"></i>흔함<i class="lg rare"></i>희귀</span>
+          </div>
+          <div class="cm-cands-list" id="cmCandsList"></div>
+        </section>
+        <div class="lt-row cm-edit">
+          <div class="ed-pattern" id="cmPattern" role="group" aria-label="고른 마디의 박 나누기"></div>
+          <button type="button" class="btn small" id="cmDelSlot">칸 지우기</button>
+          <button type="button" class="btn small" id="cmDelBar">마디 지우기</button>
+          <span class="cm-sep" aria-hidden="true"></span>
+          <button type="button" class="btn small" id="cmCopy" title="범위(없으면 고른 마디)를 복사 (Ctrl+C)">복사</button>
+          <button type="button" class="btn small" id="cmPaste">끼워넣기</button>
+          <button type="button" class="btn small" id="cmPasteOver" title="복사한 마디로 범위(없으면 고른 마디)부터 덮어쓰기 (Ctrl+Shift+V)">덮어쓰기</button>
+          <span class="cm-sep" aria-hidden="true"></span>
+          <button type="button" class="btn small" id="cmClearT" title="범위(없으면 고른 마디)의 목표음만 지우기 (Delete)">이 마디 목표음 지우기</button>
+          <button type="button" class="btn small" id="cmDown" title="범위(없으면 고른 마디)를 반음 내리기 (코드·목표음)">♭ 반음</button>
+          <button type="button" class="btn small" id="cmUp" title="범위(없으면 고른 마디)를 반음 올리기 (코드·목표음)">♯ 반음</button>
+        </div>
+        <div class="ed-pads cm-pads">
+          <section class="ed-roots" aria-labelledby="cmRootsTitle">
+            <div class="ed-pad-head">
+              <span class="ed-pad-title" id="cmRootsTitle">근음</span>
+              <div class="ed-toggle" role="group" aria-label="근음 단추에 적을 것">
+                <button type="button" id="cmLetters" aria-pressed="true">음이름</button>
+                <button type="button" id="cmDegrees" aria-pressed="false">도수</button>
+              </div>
+            </div>
+            <div class="ed-keys" id="cmRoots"></div>
+            <label class="ed-auto"><input type="checkbox" id="cmAuto" checked> 근음만 누르면 키에 맞는 4화음으로 (C 키의 D → Dm7)</label>
+          </section>
+          <section class="ed-quals" id="cmQuals" aria-label="코드 종류"></section>
+        </div>
+        <details class="cm-text" id="cmTextBox">
+          <summary>글로 입력</summary>
+          <textarea id="cmText" rows="2" spellcheck="false" autocomplete="off" aria-label="곡 전체를 글로" placeholder="| Dm7 G7 | Cmaj7 | Cmaj7 |"></textarea>
+          <div class="btn-row"><button type="button" class="btn small" id="cmTextApply">적용 (Ctrl+Enter)</button></div>
+          <p class="error" id="cmTextErr" role="alert"></p>
+          <p class="hint">곡 전체를 글로 고쳐요. 마디는 | 로 나눠요. 한 마디에 코드 2개면 2박씩, 3개면 2·1·1박, 4개면 1박씩. '/'는 앞 코드를 한 박 더. 목표음은 칸 순서대로 그대로 남아요.</p>
+        </details>
+        <div class="lt-row lt-misc">
+          <button type="button" class="btn small" id="ltUndo">되돌리기</button>
+          <button type="button" class="btn small" id="ltRedo">다시 실행</button>
+          <button type="button" class="btn small" id="ltClearAll">목표음 모두 비우기</button>
+          <button type="button" class="btn small" id="ltNew">새 빈 곡</button>
+        </div>
+      </div>
+    </aside>
+    <!-- 라인 패널 (프리): 진행 위에 박자까지 적어 둔 라인을 골라 금색 점을 보며 따라 친다 (licks.js). 작곡 패널과 같은 자리 -->
+    <button id="lickBtn" class="panel-btn free-only" type="button" title="오른쪽 라인 패널 열기" aria-controls="lickPanel" hidden>◀ 라인</button>
+    <aside class="drawer side-panel free-only" id="lickPanel" aria-labelledby="lkTitle" hidden>
+      <div class="dr-head">
+        <h2 class="dr-title" id="lkTitle">라인</h2>
+        <button type="button" class="panel-close" id="lickClose" aria-label="라인 패널 접기" title="접기 (오른쪽 [◀ 라인]으로 다시 열어요)">접기 ▶</button>
+      </div>
+      <div class="dr-body line-tools lk-body">
+        <div class="lk-card" id="lkCard" aria-live="polite"></div>
+        <div class="lk-list" id="lkList"></div>
+        <p class="hint">라인은 음높이와 박자만 정해 두고, 그 음을 칠 수 있는 자리를 지판에 다 보여 줘요. 모양 상자를 켜면 상자 안 자리로 좁혀요. 재생 중에는 지금 음이 밝은 진주로, 다음 음이 점선으로 나오고, 진행 줄 칸 아래 띠에 박자가 보여요. 멈추면 지금 칸의 음들이 차례 번호와 같이 나와요.</p>
+      </div>
+    </aside>
+    <!-- 설정: 가끔 정하는 것 (모달) -->
+    <dialog class="editor settings-dlg" id="settingsDlg" aria-labelledby="drawerTitle" tabindex="-1">
+      <div class="ed-wrap">
+        <header class="ed-head">
+          <h2 class="ed-title" id="drawerTitle">설정</h2>
+          <button type="button" class="ed-x" id="drawerClose" aria-label="설정 닫기">×</button>
+        </header>
+        <form id="settings" class="dr-body settings-body" autocomplete="off">
+          <fieldset>
+            <legend>소리</legend>
+            <div class="field range">
+              <label for="volume">전체 음량</label>
+              <input id="volume" type="range" min="0" max="1" step="0.05">
+              <output id="volumeOut" for="volume"></output>
+            </div>
+            <div class="checks col">
+              <label><input type="checkbox" id="countIn"> 시작할 때 한 마디 카운트인</label>
+              <label><input type="checkbox" id="quiet"> 조용히 듣기 (작게 틀어도 약한 음·저음이 들리게 압축)</label>
+            </div>
+            <div class="field">
+              <label for="targetOct">목표음 소리 높이</label>
+              <select id="targetOct">
+                <option value="off">친 그대로</option>
+                <option value="low">낮은 음(G3 아래)만 한 옥타브 위로</option>
+                <option value="always">늘 한 옥타브 위로</option>
+              </select>
+            </div>
+            <p class="hint">코드·베이스·메트로놈·드럼·목표음 소리는 위쪽 게이지로, 드럼 패턴·필인은 [드럼머신…]에서.</p>
+          </fieldset>
+
+          <fieldset>
+            <legend>지판 표시</legend>
+            <div class="checks col">
+              <label><input type="checkbox" id="showNow"> 큰 코드 칸 보이기 (위쪽 막대와 지판 사이: 지금 코드·목표음·다음 코드)</label>
+              <label><input type="checkbox" id="showNext"> 다음 코드 타겟 미리 보기 (점선 고리)</label>
+              <label><input type="checkbox" id="showLinks"> 다음 코드로 잇는 길 보여 주기</label>
+              <label><input type="checkbox" id="showPrev"> 앞 목표음에서 오는 길도 보여 주기 (끄면 다음 코드로 가는 길만)</label>
+              <label><input type="checkbox" id="pearlAll"> 작곡: 고른 목표음과 같은 음을 지판 전체에 진주로 (모든 옥타브. 지판 아래 [진주 하나 | 같은 음 전부]와 같아요)</label>
+            </div>
+            <div class="field">
+              <label for="cellTarget">진행 줄 칸의 목표음 (작곡)</label>
+              <select id="cellTarget">
+                <option value="degree">도수만 (♭3, 7 …)</option>
+                <option value="both">음이름 + 도수 (F4 ♭3)</option>
+                <option value="note">음이름만 (F4)</option>
+              </select>
+            </div>
+            <p class="hint">지판에 보일 음(스케일·펜타·코드톤·3·7도), 점 안 글자(코드 도수·키 도수·음이름), 모양 상자와 그 1도 줄은 지판 바로 아래 단추로 바꿔요. 스케일은 키 스케일 하나를 코드에 맞춘 거예요(C 키의 A7이면 C를 C♯으로. 다음이 Dm7이면 D 마이너 기준이라 B도 B♭으로). 진행이 잠깐 다른 키로 가면(ii–V–I으로 옮겨 가는 곳) 그 키를 기준으로 해요. 금색 점이 지금 코드의 타겟(3·7도), 흰 점은 나머지 코드톤, 청록 점은 텐션, 작은 점은 지나가는 음(어보이드), 점선 고리는 다음 코드의 3·7도예요. 코드가 바뀌기 한 박 전에 고리가 밝아져요.</p>
+          </fieldset>
+
+
+          <fieldset>
+            <legend>모양 상자 (타겟이 나오는 자리)</legend>
+            <div class="field">
+              <label for="boxShape">모양</label>
+              <select id="boxShape">
+                <option value="off">끄기 (타겟이 지판 전체에)</option>
+                <option value="1">1번 (3줄 · 옥타브가 오른쪽으로)</option>
+                <option value="2">2번 (4줄 · 왼쪽 대각으로 올라감)</option>
+                <option value="12">1+2 (1번부터 2번과 번갈아 · 제한 없음이면 1+2+1)</option>
+                <option value="21">2+1 (2번부터 1번과 번갈아 · 제한 없음이면 2+1+2)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="boxFamily">메이저 · 마이너 모양</label>
+              <select id="boxFamily">
+                <option value="auto">키 따라 (메이저 키는 메이저, 마이너 키는 마이너)</option>
+                <option value="major">메이저 모양 (마이너 키면 관계 메이저 1도에)</option>
+                <option value="minor">마이너 모양 (메이저 키면 관계 마이너 1도에)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="boxString">1도가 있는 줄 (상자가 시작하는 줄)</label>
+              <select id="boxString">
+                <option value="6">6번줄</option>
+                <option value="5">5번줄</option>
+                <option value="4">4번줄</option>
+                <option value="3">3번줄</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="boxTones">상자 안 타겟</label>
+              <select id="boxTones">
+                <option value="guide">3·7도 (가이드톤)</option>
+                <option value="chord">코드톤 전부 (1·3·5·7)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="boxRange">옥타브</label>
+              <select id="boxRange">
+                <option value="1">1옥타브 (상자 하나)</option>
+                <option value="2">2옥타브 (위 옥타브 1도에서 같은 모양 하나 더)</option>
+                <option value="all">제한 없음 (같은 줄 계열의 상자 전부)</option>
+              </select>
+            </div>
+            <p class="hint box-now" id="boxNow" aria-live="polite"></p>
+            <p class="hint">상자 하나는 한 옥타브예요. 켜면 지금 코드의 타겟(금색)과 다음 코드 고리가 상자 안에서만 나오고, 나머지 점은 그대로 있어요. 1번은 상아색, 2번은 분홍이에요. 키보드: B 모양 바꾸기(끔 → 1번 → 2번 → 1+2 → 2+1), 3~6 1도 줄.</p>
+            <details class="hint-more">
+              <summary>자세히</summary>
+              <p class="hint">1도가 처음, 7도가 끝이라 상자 바로 밑의 7도와 바로 위의 1도는 상자 밖이에요. 상자 안 타겟은 3·7도(가이드톤)나 코드톤 전부(1·3·5·7) 중에 골라요(지판 아래 '타겟 3·7 | 1·3·5·7' 단추도 같아요).</p>
+              <p class="hint">키 밖 음(C 키 A7의 C♯ 같은)은 반음 옆 키 음 칸에서 한 칸 옮긴 자리에 나와요. 줄을 넘어가는 곳이면 같은 음 두 자리를 다 보여 줘요(치면서 편한 쪽으로). 옥타브 안 자리가 16프렛에 걸리면(목 위쪽 상자의 마이너 이끎음) 1도 바로 아래 칸에 나와요.</p>
+              <p class="hint">자리는 고른 줄에서 상자가 다 들어가는 가장 낮은 곳이에요(개방현이 나와도 그대로). 제한 없음은 1번이면 두 줄씩(6·4·2번줄 = a형, 5·3·1번줄 = b형), 2번이면 세 줄씩(6·3 / 5·2 / 4·1번줄) 1도마다 상자를 놓고, 줄이 모자라 잘린 상자는 점선이에요. 3번→2번줄을 지날 때 한 칸 밀리는 것도 그대로 그려요.</p>
+              <p class="hint">번갈아(1+2 · 2+1)는 고른 1도 줄의 모양부터 위 옥타브 1도마다 다른 모양으로 이어요(6번줄 C면 1+2+1은 7~10프렛 자리, 2+1+2는 4~8프렛 자리).</p>
+            </details>
+          </fieldset>
+
+          <p class="hint">예전 버전(코치·규칙·탐구 모드)은 <a href="archive/v1/index.html">archive/v1/index.html</a>에 그대로 있어요.</p>
+        </form>
+      </div>
+    </dialog>
+  </div>
+
+  <!-- 진행 고르기: 레벨별 / 연습용 / 음악용 / 내 진행 / 내 곡. 태그(레벨·장르·리듬)로 거르기. 왼쪽 목록에서 고르면 오른쪽에 차트 -->
+  <dialog class="editor picker" id="pickDlg" aria-labelledby="pkTitle" tabindex="-1">
+    <div class="ed-wrap">
+      <header class="ed-head">
+        <h2 class="ed-title" id="pkTitle">진행 고르기</h2>
+        <div class="pk-tabs" id="pkTabs" role="group" aria-label="진행 묶음">
+          <button type="button" data-cat="level" aria-pressed="true">레벨별</button>
+          <button type="button" data-cat="practice" aria-pressed="false">연습용</button>
+          <button type="button" data-cat="music" aria-pressed="false">음악용</button>
+          <button type="button" data-cat="mine" aria-pressed="false">내 진행</button>
+          <button type="button" data-cat="songs" aria-pressed="false">내 곡</button>
+        </div>
+        <input class="pk-search" id="pkSearch" type="search" placeholder="찾기: ii–V, 블루스, Dm7…" aria-label="진행 찾기" autocomplete="off" spellcheck="false">
+        <button type="button" class="ed-x" id="pkClose" aria-label="닫기">×</button>
+      </header>
+      <div class="pk-filters" id="pkFilters" aria-label="태그로 거르기"></div>
+      <div class="pk-body">
+        <div class="pk-list" id="pkList" aria-label="진행 목록. 위아래 화살표로 옮기고 Enter로 골라요"></div>
+        <section class="pk-preview" id="pkPreview" aria-label="고른 진행 미리 보기"></section>
+      </div>
+      <footer class="ed-foot">
+        <span class="ed-summary" id="pkSummary"></span>
+        <button type="button" class="btn" id="pkEdit">편집해서 쓰기…</button>
+        <button type="button" class="btn primary" id="pkUse">이 진행으로</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- 진행 편집 창: 마디 차트를 가운데 두고 단추 입력과 글 입력이 같은 차트를 고친다 -->
+  <dialog class="editor" id="progEditor" aria-labelledby="edTitle" tabindex="-1">
+    <div class="ed-wrap">
+      <header class="ed-head">
+        <h2 class="ed-title" id="edTitle">진행 편집</h2>
+        <input class="ed-name" id="edName" type="text" maxlength="40" placeholder="진행 이름" aria-label="진행 이름" autocomplete="off">
+        <div class="ed-keybox">
+          <label for="edKey">기준 키 <span class="label-note">도수 기준 · 조옮김 아님</span></label>
+          <select id="edKey"></select>
+          <button type="button" class="btn small" id="edDown" title="모든 코드를 반음 내려요">전체 ♭ 반음</button>
+          <button type="button" class="btn small" id="edUp" title="모든 코드를 반음 올려요">전체 ♯ 반음</button>
+        </div>
+        <button type="button" class="ed-x" id="edClose" aria-label="닫기">×</button>
+      </header>
+
+      <div class="ed-body">
+        <section class="ed-chart" id="edChart" aria-label="마디 차트. 칸을 누르면 그 칸을 고쳐요"></section>
+
+        <div class="ed-tools">
+          <div class="ed-pattern" id="edPattern" role="group" aria-label="고른 마디의 박 나누기"></div>
+          <button type="button" class="btn small" id="edDup">마디 복제</button>
+          <button type="button" class="btn small" id="edDelSlot">칸 지우기</button>
+          <button type="button" class="btn small" id="edDelBar">마디 지우기</button>
+          <button type="button" class="btn small" id="edUndo">되돌리기</button>
+          <button type="button" class="btn small" id="edRedo">다시 실행</button>
+          <button type="button" class="btn small" id="edClear">모두 지우기</button>
+        </div>
+
+        <div class="ed-pads">
+          <section class="ed-roots" aria-labelledby="edRootsTitle">
+            <div class="ed-pad-head">
+              <span class="ed-pad-title" id="edRootsTitle">근음</span>
+              <div class="ed-toggle" role="group" aria-label="근음 단추에 적을 것">
+                <button type="button" id="edLetters" aria-pressed="true">음이름</button>
+                <button type="button" id="edDegrees" aria-pressed="false">도수</button>
+              </div>
+            </div>
+            <div class="ed-keys" id="edRoots"></div>
+            <label class="ed-auto"><input type="checkbox" id="edAuto" checked> 근음만 누르면 키에 맞는 4화음으로 (C 키의 D → Dm7)</label>
+          </section>
+          <section class="ed-quals" id="edQuals" aria-label="코드 종류"></section>
+        </div>
+
+        <div class="ed-textbox">
+          <label for="edText">글로 입력</label>
+          <textarea id="edText" rows="2" spellcheck="false" autocomplete="off" placeholder="| Dm7 G7 | Cmaj7 | Cmaj7 |"></textarea>
+          <p class="error" id="edError" role="alert"></p>
+          <p class="hint">마디는 | 로 나눠요. 한 마디에 코드 2개면 2박씩, 3개면 2·1·1박, 4개면 1박씩. '/'는 앞 코드를 한 박 더(Dm7 / / G7 = 3박 + 1박). 앞 마디 반복은 %. 여러 줄로 써도 돼요. 마디줄 없이 쓰면 코드 하나가 한 마디. 텐션·베이스음(G7(b9), C/E)은 적은 그대로 남고, 타겟은 코드 종류로 정해요.</p>
+        </div>
+
+        <div class="ed-lib">
+          <select id="edPreset" aria-label="내장 진행에서 시작"></select>
+          <select id="edSaved" aria-label="내 진행"></select>
+          <button type="button" class="btn small" id="edLoad">불러오기</button>
+          <button type="button" class="btn small" id="edRemove">지우기</button>
+          <button type="button" class="btn small" id="edSave">이 이름으로 저장</button>
+          <span class="ed-status" id="edStatus" role="status"></span>
+        </div>
+      </div>
+
+      <footer class="ed-foot">
+        <span class="ed-summary" id="edSummary"></span>
+        <button type="button" class="btn" id="edCancel">취소</button>
+        <button type="button" class="btn primary" id="edApply">적용</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- 드럼머신 창: 줄 = 악기, 칸 = 16분음표. 기본 리듬과 필인 마디를 찍어 만든다 -->
+  <dialog class="editor drums" id="drumDlg" aria-labelledby="dmTitle" tabindex="-1">
+    <div class="ed-wrap">
+      <header class="ed-head">
+        <h2 class="ed-title" id="dmTitle">드럼머신</h2>
+        <input class="ed-name" id="dmName" type="text" maxlength="40" placeholder="패턴 이름" aria-label="패턴 이름" autocomplete="off">
+        <div class="ed-keybox" id="dmBarsField">
+          <label for="dmBars">길이</label>
+          <select id="dmBars"><option value="1">1마디</option><option value="2">2마디</option></select>
+        </div>
+        <div class="ed-keybox">
+          <label for="dmFeel">느낌</label>
+          <select id="dmFeel"><option value="swing">스윙</option><option value="straight">스트레이트</option></select>
+        </div>
+        <div class="ed-keybox dm-swing">
+          <label for="dmSwing">스윙</label>
+          <input id="dmSwing" type="range" min="50" max="75" step="1">
+          <output id="dmSwingOut" for="dmSwing"></output>
+        </div>
+        <button type="button" class="ed-x" id="dmClose" aria-label="닫기">×</button>
+      </header>
+
+      <div class="ed-body">
+        <div class="dm-tools">
+          <div class="ed-toggle" id="dmPage" role="group" aria-label="고칠 쪽">
+            <button type="button" data-page="grid" aria-pressed="true">기본 리듬</button>
+            <button type="button" data-page="fill" aria-pressed="false">필인 마디</button>
+          </div>
+          <button type="button" class="btn small" id="dmPlay" aria-pressed="false">미리 듣기</button>
+          <button type="button" class="btn small" id="dmClear">이 쪽 지우기</button>
+          <button type="button" class="btn small" id="dmUndo">되돌리기</button>
+          <button type="button" class="btn small" id="dmRedo">다시 실행</button>
+          <select id="dmLoad" aria-label="패턴 불러오기"></select>
+        </div>
+        <div class="dm-grid" id="dmGrid" aria-label="스텝 시퀀서. 화살표로 칸을 옮기고 Space나 Enter로 세기를 바꿔요"></div>
+        <div class="checks dm-opts">
+          <label><input type="checkbox" id="dmCrash"> 필인 다음 마디 1박에 크래시</label>
+          <label><input type="checkbox" id="dmComp"> 스윙 변주를 쓸 수 있는 패턴</label>
+        </div>
+        <!-- 연습할 때 드럼을 어떻게 칠지: 패턴과 상관없이 바로 적용된다 (곡마다 기억) -->
+        <section class="dm-live" id="dmLive" aria-labelledby="dmLiveTitle">
+          <h3 class="ed-pad-title" id="dmLiveTitle">연습할 때 <span>(바로 적용 · 곡마다 기억)</span></h3>
+          <p class="dm-now" id="dmNow"></p>
+          <div class="dm-live-row">
+            <label class="ed-keybox"><span>필인</span>
+              <select id="drumFill">
+                <option value="none">없음</option>
+                <option value="4">4마디마다</option>
+                <option value="8">8마디마다</option>
+                <option value="loop">곡(구간) 끝마다</option>
+              </select>
+            </label>
+            <label class="lt-check"><input type="checkbox" id="drumComp"> 변주 (스윙에서 가끔 스네어·킥 콤핑)</label>
+            <label class="lt-check"><input type="checkbox" id="drumHuman"> 사람처럼 (박과 세기를 조금씩 흔들기)</label>
+            <label class="ed-keybox"><span>베이스</span>
+              <select id="bassStyle" title="드럼 소리를 꺼도 고른 패턴을 따라요">
+                <option value="simple">단순 (1박 근음 · 3박 5도)</option>
+                <option value="auto">드럼 따라 (스윙 워킹 · 투필 · 셔플 부기 · 발라드 · 보사 · 8비트 · 펑크)</option>
+              </select>
+            </label>
+            <label class="lt-check" title="작곡에서 목표음이 있을 때: 베이스가 목표음과 같은 음높이를 피하고, 목표음 칸 바로 앞 음을 짧게 끊어요"><input type="checkbox" id="bandReact"> 목표음에 반응 (작곡)</label>
+          </div>
+          <p class="hint">베이스가 '드럼 따라'면 필인 마디 끝에서 다음 코드 근음으로 올라가는 필을 치고, '한 번' 재생의 마지막 코드는 근음을 길게 쳐요. 드럼 소리를 꺼도 고른 패턴과 필인을 따라요.</p>
+          <p class="hint">드럼을 켜면 메트로놈은 꺼지고(다시 켤 수 있어요) 카운트인은 스틱 소리로 나와요. 패턴을 바꾸려면 위쪽 [불러오기…]로 고르고 [이 패턴으로 연습]. 켜고 끄기와 음량은 위쪽 드럼 게이지에서.</p>
+        </section>
+        <p class="hint">칸을 누르면 끔 → 보통 → 세게 → 약하게 → 끔 차례로 바뀌어요(Shift를 누르고 누르면 바로 끔). 악기 이름을 누르면 그 소리만 들려요. 필인 마디는 아래 '연습할 때'의 필인에서 고른 마디(4·8마디마다·곡 끝)에 기본 리듬 대신 쳐요. 스윙은 3번째 칸(&)을 늦추고, 2·4번째 칸(e·a)도 그에 맞춰 옮겨요.</p>
+      </div>
+
+      <footer class="ed-foot">
+        <span class="ed-summary" id="dmSummary"></span>
+        <span class="ed-status" id="dmStatus" role="status"></span>
+        <button type="button" class="btn" id="dmCancel">취소</button>
+        <button type="button" class="btn" id="dmSave">내 패턴에 저장</button>
+        <button type="button" class="btn primary" id="dmApply">이 패턴으로 연습</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <script src="js/theory.js"></script>
+  <script src="js/fretboard.js"></script>
+  <script src="js/presets.js"></script>
+  <script src="js/lines.js"></script>
+  <script src="js/harmony.js"></script>
+  <script src="js/band.js"></script>
+  <script src="js/shapes.js"></script>
+  <script src="js/licks.js"></script>
+  <script src="js/draft.js"></script>
+  <script src="js/song.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/drums.js"></script>
+  <script src="js/board.js"></script>
+  <script src="js/prog-editor.js"></script>
+  <script src="js/picker.js"></script>
+  <script src="js/drum-editor.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
