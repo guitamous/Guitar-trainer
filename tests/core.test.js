@@ -2013,9 +2013,9 @@ console.log('라인 맛보기 (licks.js)');
     ok(LKX.parseNotes('C4:8 | D4:16').errors.length === 1, '1마디가 8칸');
     ok(LKX.parseNotes('C4:14 ~D4:2').errors.length === 1, '다른 음은 이어 끌 수 없다');
   });
-  test('내장 라인 66개: 모두 읽히고, 마디 수가 진행과 같고, id가 겹치지 않는다 · 레벨 1~8의 진행마다 라인이 있다 (12-02)', () => {
+  test('내장 라인 67개: 모두 읽히고, 마디 수가 진행과 같고, id가 겹치지 않는다 · 레벨 1~8의 진행마다 라인이 있다 (12-02)', () => {
     const all = LKX.all();
-    eq(all.length, 66);
+    eq(all.length, 67);
     eq(PR.LEVEL_LIST.filter(([n]) => n <= 8).flatMap(([, ids]) => ids).filter((id) => !LKX.inProg(id).length), [], '라인 없는 진행');
     eq(new Set(all.map((l) => l.id)).size, all.length, 'id 겹침');
     all.forEach((l) => { eq(l.errors, [], l.id); eq(l.bars, l.progBars, l.id + ' 마디 수'); ok(LKX.inProg(l.prog).includes(l), l.id); ok(l.focus && l.coach.length === 3, l.id + ' 설명'); });
@@ -2057,6 +2057,32 @@ console.log('라인 맛보기 (licks.js)');
     eq(LKX.findIn(LKX.get('fast-guide'), slots('| Bb6 G7 | Cm7 F7 |')).map((w) => w.semis), [10], 'B♭6 G7을 Cmaj7 A7처럼');
     eq(LKX.shapeShift([[0, 'maj7', 4]], [[2, 'm7', 4]]), null);
     eq(LKX.fit(LKX.get('fast-guide'), slots('| Bb6 G7 | Cm7 F7 |')).semis, 10, '곡 전체도 같은 기준');
+  });
+  test('연습 기록(12-02): 바퀴마다 그날에 쌓이고, 최근 n일 합 · 마지막으로 친 날 · 90일만 남긴다 · 지우면 같이', () => {
+    const mem = new Map();
+    globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) };
+    try {
+      const day = (s) => new Date(s + 'T12:00:00').getTime();
+      LKX.log.add('a', day('2026-12-01'));
+      LKX.log.add('a', day('2026-12-02'));
+      LKX.log.add('a', day('2026-12-02'));
+      LKX.log.add('b', day('2026-11-20'));
+      eq(LKX.log.since(1, day('2026-12-02')), { a: 2 });
+      eq(LKX.log.since(7, day('2026-12-02')), { a: 3 });
+      eq(LKX.log.since(30, day('2026-12-02')), { a: 3, b: 1 });
+      eq([LKX.log.lastDay('a'), LKX.log.lastDay('b'), LKX.log.lastDay('c')], ['2026-12-02', '2026-11-20', null]);
+      for (let i = 0; i < 100; i++) LKX.log.add('z', day('2026-01-01') + i * 864e5);
+      ok(Object.keys(JSON.parse(mem.get(LKX.DAYS))).length === 90, '90일만');
+      LKX.progress.addCycle('q');
+      eq(LKX.log.since(1)['q'], 1, '바퀴를 세면 오늘에');
+      LKX.progress.forget('q');
+      eq(LKX.log.since(1)['q'], undefined, '지우면 기록도');
+      require(path.join(__dirname, '..', 'js', 'backup.js'));
+      const BKY = globalThis.TT.backup;
+      const here = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) };
+      BKY.merge(here, { [BKY.DAYS]: JSON.stringify({ '2026-12-02': { a: 1, c: 4 }, 'bad': { a: 9 } }) });
+      eq(JSON.parse(mem.get(LKX.DAYS))['2026-12-02'], { a: 2, c: 4 }, '백업 합치기: 같은 날 같은 라인은 큰 쪽');
+    } finally { delete globalThis.localStorage; }
   });
   test('내 라인 적기: 차례 ↔ 글 (마디를 넘는 음은 붙임줄로 나누고 남는 칸은 쉼표, 다시 읽으면 같은 차례)', () => {
     const ev = [{ midi: 62, len: 2 }, { midi: null, len: 4 }, { midi: 65, len: 12 }, { midi: 69, len: 3 }];

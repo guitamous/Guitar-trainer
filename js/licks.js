@@ -299,6 +299,16 @@
       ],
     },
     {
+      id: 'minor-data', prog: 'ii-v-i-minor', name: '실제 솔로에서 많은 마이너 마무리: A♭–G–F → E♭', bpm: 90, drum: 'swing',
+      notes: 'F4:2 Ab4:2 C5:2 Eb5:2 D5:2 Ab4:2 F4:2 C5:2 | B4:2 D5:2 F5:2 D5:2 B4:2 Ab4:2 G4:2 F4:2 | Eb4:6 G4:2 Bb4:4 D5:4 | C5:8 r:8',
+      focus: '재즈 솔로 456개(바이마르 재즈 DB)의 마이너 ii–V–i에서 V7 마지막 세 음 → i 첫 음으로 가장 많이 나온 모양이 A♭ G F → E♭(♭9 근음 ♭7 → ♭3)이었어요. 메이저 ii–V–I에서 1위였던 A♭ G F → E와 같은 모양이 i의 ♭3에 닿아요.',
+      coach: [
+        'G7 마디 끝 세 음(A♭ G F)과 다음 E♭만 떼어 여러 번 쳐요.',
+        '메이저의 같은 마무리(A♭ G F → E)와 번갈아 쳐 보고, 마지막 한 음만 반음 다른 걸 들어요.',
+        'G7 마디 앞부분(B D F D)을 B D F A♭(디미니시 모양)으로 바꿔 이어 봐요.',
+      ],
+    },
+    {
       id: 'bossam-long', prog: 'bossa-minor', name: '보사노바: 길게 끄는 3도·7도, 이끎음 G♯', bpm: 110, drum: 'bossa',
       notes: 'C5:6 B4:2 A4:4 E4:4 | G4:8 r:4 A4:2 C5:2 | F5:6 E5:2 D5:4 A4:4 | C5:8 r:4 B4:2 D5:2 | D5:6 C5:2 B4:4 F4:4 | G#4:6 A4:2 B4:4 D5:4 | C5:8 B4:4 A4:4 | A4:4 D5:4 G#4:4 B4:4',
       focus: '긴 음은 거의 다 3도·7도예요 (C · G · F · C · D · G♯ · C). E7에서만 G♯(이끎음)이 나와 Am7의 A·C로 풀려요.',
@@ -890,6 +900,41 @@
     return -1;
   }
 
+  // ---------- 날마다 친 바퀴 수 (연습 기록, 이 브라우저에): { 'YYYY-MM-DD': { 라인 id: 바퀴 수 } }, 최근 90일만 ----------
+  const DAYS = 'chordtone-target/licks/days/v1';
+  const dayKey = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const log = {
+    _read() {
+      try { const o = JSON.parse(root.localStorage.getItem(DAYS) || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; }
+    },
+    _write(o) { try { root.localStorage.setItem(DAYS, JSON.stringify(o)); return true; } catch (e) { return false; } },
+    add(id, t = Date.now()) {
+      const o = this._read();
+      const k = dayKey(t);
+      o[k] = o[k] && typeof o[k] === 'object' ? o[k] : {};
+      o[k][id] = (Number.isInteger(o[k][id]) ? o[k][id] : 0) + 1;
+      const keys = Object.keys(o).sort();
+      while (keys.length > 90) delete o[keys.shift()];
+      this._write(o);
+    },
+    // 오늘부터 n일 (오늘 포함) 동안 라인마다 바퀴 수
+    since(n, t = Date.now()) {
+      const o = this._read();
+      const out = {};
+      for (let i = 0; i < n; i++) {
+        const d = o[dayKey(t - i * 864e5)];
+        if (d && typeof d === 'object') Object.keys(d).forEach((id) => { if (Number.isInteger(d[id]) && d[id] > 0) out[id] = (out[id] || 0) + d[id]; });
+      }
+      return out;
+    },
+    // 그 라인을 마지막으로 친 날 (없으면 null)
+    lastDay(id) {
+      const o = this._read();
+      return Object.keys(o).sort().reverse().find((k) => o[k] && Number.isInteger(o[k][id]) && o[k][id] > 0) || null;
+    },
+    forget(id) { const o = this._read(); Object.keys(o).forEach((k) => { if (o[k]) delete o[k][id]; }); this._write(o); },
+  };
+
   // ---------- 쳐 본 바퀴 수 · 익숙해요 (이 브라우저에) ----------
   const STORE = 'chordtone-target/licks/v1';
   const progress = {
@@ -901,10 +946,10 @@
       const x = this._read()[id];
       return { cycles: x && Number.isInteger(x.cycles) && x.cycles > 0 ? x.cycles : 0, done: !!(x && x.done) };
     },
-    addCycle(id) { const o = this._read(); const x = this.get(id); o[id] = { cycles: x.cycles + 1, done: x.done }; this._write(o); return x.cycles + 1; },
+    addCycle(id) { const o = this._read(); const x = this.get(id); o[id] = { cycles: x.cycles + 1, done: x.done }; this._write(o); log.add(id); return x.cycles + 1; },
     setDone(id, on) { const o = this._read(); const x = this.get(id); o[id] = { cycles: x.cycles, done: !!on }; this._write(o); },
-    forget(id) { const o = this._read(); delete o[id]; this._write(o); },
-    clear() { this._write({}); },
+    forget(id) { const o = this._read(); delete o[id]; this._write(o); log.forget(id); },
+    clear() { this._write({}); log._write({}); },
   };
 
   // ---------- 내 라인 (이 브라우저에) ----------
@@ -960,6 +1005,6 @@
 
   TT.licks = {
     LO, HI, all, get, inProg, index, parseNotes, midiOfName, nameOf, shiftText, seq, eventsOf, textOf, fit, shapeShift, findIn, subTime, beatTime, noteAt,
-    progress, mine, STORE, MINE,
+    progress, mine, log, dayKey, STORE, MINE, DAYS,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

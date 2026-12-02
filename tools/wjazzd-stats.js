@@ -149,18 +149,29 @@ for (const s of solos) {
 const V_DEG = ['R', '♭9', '9', '♯9', '3', '11', '♯11', '5', '♭13', '13', '♭7', '7'];
 const I_DEG = ['R', '♭9', '9', '♭3', '3', '11', '♯11', '5', '♭13', '6', '♭7', '7'];
 const C_NAME = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
-const ends1 = new Map();
-const ends4 = new Map();
-let endsN = 0;
+// 마무리 모양: 메이저(m7 → 7 → maj) · 마이너(m7♭5 → 7 → 마이너)
+const END = { maj: { one: new Map(), four: new Map(), n: 0 }, min: { one: new Map(), four: new Map(), n: 0 } };
+// 도미넌트 위 모든 음의 도수: 다음 코드(4도 위)가 마이너인 것(VI7 → ii, V7 → i …) · 메이저인 것(V7 → I)
+const domTo = { min: {}, maj: {} };
 for (const s of solos) {
   const beats = beatsQ.all(s.melid);
   const notes = notesQ.all(s.melid);
   const segs = [];
   beats.forEach((b) => { if (b.chord) segs.push({ start: b.onset, chord: parseChord(b.chord) }); });
+  for (let j = 0; j + 1 < segs.length; j++) {
+    const [b0, c0] = [segs[j].chord, segs[j + 1].chord];
+    if (!b0 || !c0 || b0.fam !== 'dom' || mod(c0.root - b0.root, 12) !== 5) continue;
+    const to = isMinTonic(c0.fam) || c0.fam === 'hdim' ? 'min' : c0.fam === 'maj' ? 'maj' : null;
+    if (!to) continue;
+    notes.forEach((n) => { if (n.onset >= segs[j].start - 0.02 && n.onset < segs[j + 1].start - 0.02) count(domTo[to], V_DEG[mod(Math.round(n.pitch) - b0.root, 12)]); });
+  }
   for (let j = 0; j + 2 < segs.length; j++) {
     const [a, b, c] = [segs[j].chord, segs[j + 1].chord, segs[j + 2].chord];
-    if (!a || !b || !c || a.fam !== 'min7' || b.fam !== 'dom' || c.fam !== 'maj') continue;
+    if (!a || !b || !c || b.fam !== 'dom') continue;
     if (mod(b.root - a.root, 12) !== 5 || mod(c.root - b.root, 12) !== 5) continue;
+    const kind = a.fam === 'min7' && c.fam === 'maj' ? 'maj' : a.fam === 'hdim' && isMinTonic(c.fam) ? 'min' : null;
+    if (!kind) continue;
+    const E = END[kind];
     const vS = segs[j + 1].start;
     const iS = segs[j + 2].start;
     const inV = notes.filter((n) => n.onset >= vS - 0.02 && n.onset < iS - 0.02);
@@ -176,12 +187,13 @@ for (const s of solos) {
     const nm = vd.map((d) => C_NAME[mod(7 + d, 12)]).concat([C_NAME[id]]);
     const k1 = JSON.stringify([V_DEG[vd[2]], I_DEG[id], `${nm[2]} ${dir[2]} ${nm[3]}`]);
     const k4 = JSON.stringify([`${V_DEG[vd[0]]} ${V_DEG[vd[1]]} ${V_DEG[vd[2]]} → ${I_DEG[id]}`, `${nm[0]} ${nm[1]} ${nm[2]} → ${nm[3]}`, dir.join('')]);
-    ends1.set(k1, (ends1.get(k1) || 0) + 1);
-    ends4.set(k4, (ends4.get(k4) || 0) + 1);
-    endsN++;
+    E.one.set(k1, (E.one.get(k1) || 0) + 1);
+    E.four.set(k4, (E.four.get(k4) || 0) + 1);
+    E.n++;
   }
 }
-const topEnds = (m, k) => [...m.entries()].sort((x, y) => y[1] - x[1]).slice(0, k).map(([key, v]) => JSON.parse(key).concat([v, Math.round((v / endsN) * 1000) / 10]));
+const topEnds = (E, m, k) => [...m.entries()].sort((x, y) => y[1] - x[1]).slice(0, k).map(([key, v]) => JSON.parse(key).concat([v, Math.round((v / E.n) * 1000) / 10]));
+const endsOf = (E) => ({ n: E.n, one: topEnds(E, E.one, 6), four: topEnds(E, E.four, 6) });
 // 횟수 → 퍼센트 (큰 차례)
 const pct = (o) => { const t = Object.values(o).reduce((a, b) => a + b, 0); return { total: t, share: Object.entries(o).sort((x, y) => y[1] - x[1]).map(([k, v]) => [k, Math.round((v / t) * 1000) / 10]) }; };
 const out = {
@@ -193,7 +205,9 @@ const out = {
   iiVI: { n: st.iiVI.n, onV: pct(st.iiVI.onV), onI: pct(st.iiVI.onI), into: pct(st.iiVI.into), from7: { last7: st.iiVI.last7, to3: st.iiVI.from7to3 } },
   iiVImin: { n: st.iiVImin.n, onV: pct(st.iiVImin.onV), onI: pct(st.iiVImin.onI), into: pct(st.iiVImin.into) },
   // [V7 도수, I 도수, 'F ↓ E', 횟수, %] · [도수 모양, C 키 음이름, 방향, 횟수, %]
-  ends: { n: endsN, one: topEnds(ends1, 6), four: topEnds(ends4, 6) },
+  ends: endsOf(END.maj),
+  endsMin: endsOf(END.min),
+  domTo: { min: pct(domTo.min), maj: pct(domTo.maj) },
 };
 fs.writeFileSync(process.argv[3], JSON.stringify(out, null, 1));
 // 앱용: 도수마다 반올림 퍼센트, 위에서 몇 개만
@@ -209,6 +223,8 @@ if (process.argv[4]) {
     strong: Object.fromEntries(Object.entries(out.strongChordTone).filter(([, v]) => v.n >= 300).map(([f, v]) => [f, [Math.round(v.pct), Math.round(v.weakPct)]])),
     vTens: { maj: tens(out.iiVI.onV), min: tens(out.iiVImin.onV) },
     ends: { n: out.ends.n, one: out.ends.one.map((x) => [x[2], Math.round(x[4])]), four: out.ends.four.map((x) => [x[1], x[0], x[3]]) },
+    endsMin: { n: out.endsMin.n, one: out.endsMin.one.map((x) => [x[2], Math.round(x[4])]), four: out.endsMin.four.map((x) => [x[1], x[0], x[3]]) },
+    domTo: { min: Object.assign(tens(out.domTo.min), { n: out.domTo.min.total }), maj: Object.assign(tens(out.domTo.maj), { n: out.domTo.maj.total }) },
     iiVI: { n: out.iiVI.n, onI: top(out.iiVI.onI), onV: top(out.iiVI.onV), into: Object.assign(top(out.iiVI.into, 4), { step: step(out.iiVI.into) }), from7: { n: out.iiVI.from7.last7, to3: out.iiVI.from7.to3, pct: Math.round((out.iiVI.from7.to3 / out.iiVI.from7.last7) * 100) } },
     iiVImin: { n: out.iiVImin.n, onI: top(out.iiVImin.onI), onV: top(out.iiVImin.onV), into: Object.assign(top(out.iiVImin.into, 4), { step: step(out.iiVImin.into) }) },
   };

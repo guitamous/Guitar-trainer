@@ -769,9 +769,19 @@
       rows.push(`i 코드 첫 박 음 (${o.onI.n}번): ${jzTop(o.onI, 6)}`);
       rows.push(`V7 첫 박 음: ${jzTop(o.onV, 6)}. 메이저 ii–V–I의 V7은 반대로 13도 ${JZ.vTens.maj['13']}% · 9도 ${JZ.vTens.maj['9']}%가 많고 ♭9는 ${JZ.vTens.maj['♭9']}%예요`);
       rows.push(`V7 → i로 넘어갈 때 한 걸음(반음·온음)이 ${o.into.step}%`);
+      if (JZ.endsMin) {
+        rows.push(`V7 마지막 음 → i 첫 음, 많았던 순서 (C 마이너로 옮겨서, ${JZ.endsMin.n}번 중): ${JZ.endsMin.one.slice(0, 4).map(([t, p]) => `${t} ${p}%`).join(' · ')}`);
+        rows.push(`V7 마지막 세 음 → i 첫 음, 가장 많았던 모양: ${JZ.endsMin.four.slice(0, 2).map(([t, d, n]) => `${t} (${d}, ${n}번)`).join(' · ')}`);
+      }
     } else {
       const fams = [];
-      TH.parseProgression(def.text).slots.forEach((x) => { const f = jzFam(x.chord.quality); if (f && JZ.first[f] && !fams.includes(f)) fams.push(f); });
+      const slots = TH.parseProgression(def.text).slots;
+      slots.forEach((x) => { const f = jzFam(x.chord.quality); if (f && JZ.first[f] && !fams.includes(f)) fams.push(f); });
+      // 다음 코드가 4도 위 마이너인 도미넌트(VI7 → ii, III7 → vi, V7 → i …)가 있으면: ♭9 · ♭13
+      const domMin = JZ.domTo && slots.some((x, i) => { const y = slots[(i + 1) % slots.length]; return jzFam(x.chord.quality) === 'dom' && ['min7', 'min', 'min6', 'hdim'].includes(jzFam(y.chord.quality)) && mod(y.chord.rootPc - x.chord.rootPc, 12) === 5; });
+      if (domMin) {
+        rows.push(`다음 코드가 마이너인 도미넌트(A7 → Dm7 같은) 위 모든 음: ♭9 ${JZ.domTo.min['♭9']}% · ♭13 ${JZ.domTo.min['♭13']}% · 9도 ${JZ.domTo.min['9']}% · 13도 ${JZ.domTo.min['13']}%. 메이저로 가는 V7은 반대로 9도 ${JZ.domTo.maj['9']}% · 13도 ${JZ.domTo.maj['13']}% · ♭9 ${JZ.domTo.maj['♭9']}% · ♭13 ${JZ.domTo.maj['♭13']}%`);
+      }
       if (!fams.length) return '';
       head = `${JZ_FAM[fams[0]]} 코드 첫 음은 ${jzTop(JZ.first[fams[0]], 3)}`;
       fams.slice(0, 3).forEach((f) => rows.push(`${JZ_FAM[f]} 코드 첫 박 음 (${JZ.first[f].n}번): ${jzTop(JZ.first[f], 6)}`));
@@ -857,7 +867,7 @@
         + `<span class="lk-i-name">${esc(x.name)}</span><span class="lk-i-meta">${esc(lickMetaText(x))}</span></button>`;
     };
     const mine = LK.mine.list();
-    $('lkList').innerHTML = matchesHTML() + '<section class="lk-lv lk-mine"><div class="lk-lv-head"><h4>내 라인</h4>'
+    $('lkList').innerHTML = practiceHTML(item) + matchesHTML() + '<section class="lk-lv lk-mine"><div class="lk-lv-head"><h4>내 라인</h4>'
       + `<button type="button" class="btn small" data-lk-new${isEmpty() ? ' disabled' : ''} title="지금 곡의 진행 위에 지판을 눌러 라인을 직접 적어요">+ 이 진행에 적기</button></div>`
       + (mine.length ? mine.map(item).join('') : '<p class="lk-empty">아직 없어요. 지금 곡의 진행 위에 직접 적거나, 아래 라인을 골라 [복사해서 고쳐 쓰기]로 시작해요.</p>')
       + '</section>'
@@ -865,6 +875,29 @@
         + lv.progs.map((g) => `<div class="lk-grp"><h5>${esc(g.name)}</h5>${g.lines.map(item).join('')}</div>`).join('')
         + '</section>').join('');
     renderLickMeta();
+  }
+  /* 연습 기록: 오늘 · 최근 7일 바퀴 수, 오늘 친 라인, 다시 꺼내 볼 라인(익숙해요 표시 후 7일 넘게 안 친 것)
+   *  시험이 아니라 다시 손에 올려 볼 목록. 누르면 그 라인으로 (item: 목록 단추 만드는 함수) */
+  const REVISIT_DAYS = 7;
+  function practiceHead() {
+    const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+    const today = LK.log.since(1);
+    const week = sum(LK.log.since(7));
+    const any = sum(today) || week || Object.keys(LK.log.since(90)).length; // 오래된 기록만 있어도 숫자로
+    return any ? `오늘 ${sum(today)}바퀴 (라인 ${Object.keys(today).length}개) · 최근 7일 ${week}바퀴` : '아직 기록이 없어요';
+  }
+  function practiceHTML(item) {
+    const today = LK.log.since(1);
+    const todayIds = Object.keys(today).filter((id) => LK.get(id)).sort((a, b) => today[b] - today[a]);
+    const cutoff = LK.dayKey(Date.now() - (REVISIT_DAYS - 1) * 864e5);
+    const revisit = LK.all().concat(LK.mine.list()).filter((d) => LK.progress.get(d.id).done)
+      .map((d) => ({ d, last: LK.log.lastDay(d.id) })).filter((x) => x.last && x.last < cutoff) // 기록이 없는 라인은 모른다 (기록은 12-02부터)
+      .sort((a, b) => a.last.localeCompare(b.last)).slice(0, 6);
+    const head = practiceHead();
+    const body = (todayIds.length ? `<div class="lk-grp"><h5>오늘 친 라인</h5>${todayIds.map((id) => item(LK.get(id))).join('')}</div>` : '')
+      + (revisit.length ? `<div class="lk-grp"><h5>다시 꺼내 볼 라인 (익숙해요 표시한 라인 중 마지막으로 친 지 ${REVISIT_DAYS}일 넘은 것)</h5>${revisit.map((x) => item(x.d)).join('')}</div>` : '')
+      + (!todayIds.length && !revisit.length ? '<p class="lk-empty">라인을 고르고 [시작]으로 한 바퀴를 돌면 날마다 여기에 쌓여요. 익숙해요로 표시한 라인은 한동안 안 치면 다시 꺼내 볼 라인으로 올라와요.</p>' : '');
+    return `<details class="lk-lv lk-log"><summary><h4>연습 기록</h4> <span class="lk-log-sum">${esc(head)}</span></summary>${body}</details>`;
   }
   // '이 곡 안에서': 자리(마디)마다 들어맞는 라인. 익힌 라인(익숙해요 · 쳐 본 바퀴)이 먼저
   function matchesHTML() {
@@ -901,6 +934,8 @@
     $('lkFlow').hidden = !fl;
     const item = $('lkList').querySelector(`[data-lick="${lk.def.id}"] .lk-i-meta`);
     if (item && !lk.def.placed) item.textContent = lickMetaText(lk.def);
+    const logSum = $('lkList').querySelector('.lk-log-sum'); // 연습 기록 머리글도 바퀴마다
+    if (logSum) logSum.textContent = practiceHead();
   }
   $('lkList').addEventListener('click', (e) => {
     if (e.target.closest('[data-lk-new]')) { startEdit(null); return; }

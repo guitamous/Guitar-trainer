@@ -14,6 +14,7 @@
   const FORMAT = 1;
   const SETTINGS = 'chordtone-target/v2';
   const PROGRESS = 'chordtone-target/licks/v1';
+  const DAYS = 'chordtone-target/licks/days/v1'; // 날마다 친 바퀴 수 (연습 기록)
   // 목록 저장소: 키 → 이름 · 같은 것으로 볼 기준
   const LISTS = Object.freeze([
     { key: 'chordtone-target/songs/v1', name: '내 곡', sameName: true },
@@ -21,7 +22,7 @@
     { key: 'chordtone-target/drums/v1', name: '내 드럼', sameName: false },
     { key: 'chordtone-target/licks/mine/v1', name: '내 라인', sameName: false },
   ]);
-  const KEYS = Object.freeze([SETTINGS, PROGRESS].concat(LISTS.map((l) => l.key)));
+  const KEYS = Object.freeze([SETTINGS, PROGRESS, DAYS].concat(LISTS.map((l) => l.key)));
 
   const parse = (s, def) => { try { const v = JSON.parse(s); return v == null ? def : v; } catch (e) { return def; } };
   const stamp = (x) => Number(x && (x.updated || x.made)) || 0;
@@ -101,6 +102,25 @@
       if (changed) storage.setItem(PROGRESS, JSON.stringify(out));
       report.push({ name: '연습 기록', added: 0, updated: changed });
     }
+    if (typeof data[DAYS] === 'string') { // 날마다 기록: 같은 날 같은 라인은 큰 쪽
+      const theirs = parse(data[DAYS], {});
+      const out = isObj(parse(storage.getItem(DAYS), {})) ? parse(storage.getItem(DAYS), {}) : {};
+      let changed = 0;
+      if (isObj(theirs)) {
+        Object.keys(theirs).forEach((day) => {
+          if (!/^\d{4}-\d\d-\d\d$/.test(day) || !isObj(theirs[day])) return;
+          out[day] = isObj(out[day]) ? out[day] : {};
+          Object.keys(theirs[day]).forEach((id) => {
+            const t = theirs[day][id];
+            if (!Number.isInteger(t) || t <= 0) return;
+            const m = Number.isInteger(out[day][id]) ? out[day][id] : 0;
+            if (t > m) { out[day][id] = t; changed++; }
+          });
+        });
+      }
+      if (changed) storage.setItem(DAYS, JSON.stringify(out));
+      report.push({ name: '날마다 기록', added: 0, updated: changed });
+    }
     if (withSettings && typeof data[SETTINGS] === 'string' && isObj(parse(data[SETTINGS], null))) {
       storage.setItem(SETTINGS, data[SETTINGS]);
       report.push({ name: '설정·지금 곡', replaced: true });
@@ -115,5 +135,5 @@
     return parts.length ? parts.join(', ') : '새로 들어온 게 없어요 (이미 다 있어요)';
   }
 
-  TT.backup = { APP, FORMAT, KEYS, LISTS, SETTINGS, PROGRESS, count, make, fileName, read, mergeList, merge, summary };
+  TT.backup = { APP, FORMAT, KEYS, LISTS, SETTINGS, PROGRESS, DAYS, count, make, fileName, read, mergeList, merge, summary };
 })(typeof window !== 'undefined' ? window : globalThis);

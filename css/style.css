@@ -786,6 +786,10 @@ body.is-line .free-only { display: none !important; } /* 프리에서만 보이�
 .lk-placed li { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; color: var(--ink); }
 .lk-pl-bars { flex: none; min-width: 5.5em; color: #ff9a80; font-weight: 700; }
 .lk-pl-name { flex: 1; min-width: 0; }
+/* 연습 기록 */
+.lk-log summary { cursor: pointer; list-style-position: inside; color: #ff9a80; }
+.lk-log summary h4 { display: inline; }
+.lk-log-sum { color: var(--ink); font-size: 12.5px; }
 /* 실제 재즈 솔로에서 (통계) */
 .lk-stats { margin: 10px 0 0; padding: 8px 10px; border: 1px solid rgba(255, 122, 89, .35); border-radius: 8px; background: rgba(255, 122, 89, .06); }
 .lk-stats summary { cursor: pointer; color: var(--ink); font-size: 13px; line-height: 1.5; }
