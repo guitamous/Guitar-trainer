@@ -23,6 +23,7 @@
         <div class="mode-switch" role="radiogroup" aria-label="연습 방식">
           <label title="지판 전체에서 지금 코드의 3·7도를 보며 자유롭게"><input type="radio" name="mode" value="free"><span>프리</span></label>
           <label title="코드를 붙여 나가며 곡을 만들고, 칸마다 목표음을 정해 라인을 다듬어요"><input type="radio" name="mode" value="line"><span>작곡</span></label>
+          <label title="클리셰 라인을 레벨 차례(코스)로 익혀요"><input type="radio" name="mode" value="learn"><span>학습</span></label>
         </div>
         <button id="progBtn" class="prog-btn" type="button" aria-haspopup="dialog" title="진행 고르기">
           <span class="pb-name" id="progName"></span><span class="pb-meta" id="progMeta"></span><span class="pb-caret" aria-hidden="true">▾</span>
@@ -187,13 +188,14 @@
       </div>
     </aside>
     <!-- 라인 패널 (프리): 진행 위에 박자까지 적어 둔 라인을 골라 금색 점을 보며 따라 친다 (licks.js). 작곡 패널과 같은 자리 -->
-    <button id="lickBtn" class="panel-btn free-only" type="button" title="오른쪽 라인 패널 열기" aria-controls="lickPanel" hidden>◀ 라인</button>
-    <aside class="drawer side-panel free-only" id="lickPanel" aria-labelledby="lkTitle" hidden>
+    <button id="lickBtn" class="panel-btn learn-only" type="button" title="오른쪽 학습 패널 열기" aria-controls="lickPanel" hidden>◀ 학습</button>
+    <aside class="drawer side-panel learn-only" id="lickPanel" aria-labelledby="lkTitle" hidden>
       <div class="dr-head">
-        <h2 class="dr-title" id="lkTitle">라인</h2>
-        <button type="button" class="panel-close" id="lickClose" aria-label="라인 패널 접기" title="접기 (오른쪽 [◀ 라인]으로 다시 열어요)">접기 ▶</button>
+        <h2 class="dr-title" id="lkTitle">학습</h2>
+        <button type="button" class="panel-close" id="lickClose" aria-label="학습 패널 접기" title="접기 (오른쪽 [◀ 학습]으로 다시 열어요)">접기 ▶</button>
       </div>
       <div class="dr-body line-tools lk-body">
+        <div class="lk-course" id="lkCourse"></div>
         <div class="lk-card" id="lkCard" aria-live="polite"></div>
         <div class="lk-list" id="lkList"></div>
         <p class="hint">라인은 음높이와 박자만 정해 두고, 그 음을 칠 수 있는 자리를 지판에 다 보여 줘요. 모양 상자를 켜면 상자 안 자리로 좁혀요. 재생 중에는 지금 음이 밝은 진주로, 다음 음이 점선으로 나오고, 진행 줄 칸 아래 띠에 박자가 보여요. 멈추면 지금 칸의 음들이 차례 번호와 같이 나와요.</p>
@@ -330,8 +332,7 @@
       <header class="ed-head">
         <h2 class="ed-title" id="pkTitle">진행 고르기</h2>
         <div class="pk-tabs" id="pkTabs" role="group" aria-label="진행 묶음">
-          <button type="button" data-cat="level" aria-pressed="true">레벨별</button>
-          <button type="button" data-cat="practice" aria-pressed="false">연습용</button>
+          <button type="button" data-cat="practice" aria-pressed="true">연습용</button>
           <button type="button" data-cat="music" aria-pressed="false">음악용</button>
           <button type="button" data-cat="mine" aria-pressed="false">내 진행</button>
           <button type="button" data-cat="songs" aria-pressed="false">내 곡</button>

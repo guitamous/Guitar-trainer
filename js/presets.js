@@ -394,12 +394,13 @@
   }
   const barCount = (p) => TH().parseProgression(p.text).barCount;
 
-  // 찾기: 이름·설명·묶음 이름·코드(기본 키 글)에서. 띄어쓰기·대시·대소문자는 무시
+  // 찾기: 이름·설명·묶음 이름·코드(기본 키 글)·장르·리듬에서. 띄어쓰기·대시·대소문자는 무시
+  //  (레벨 이름은 빼고 찾는다: 고르기 창에서 레벨을 뺐다, 2026-12-03)
   const fold = (s) => String(s).toLowerCase().replace(/[\s–—\-·()]/g, '').replace(/♭/g, 'b').replace(/♯/g, '#');
   function search(q) {
     const f = fold(q);
     if (!f) return LIST.slice();
-    return LIST.filter((p) => [p.name, p.desc, groupOf(p).name, groupOf(p).tags || '', p.text, tagsOf(p).map((t) => t.name).join(' ')].some((s) => fold(s).includes(f)));
+    return LIST.filter((p) => [p.name, p.desc, groupOf(p).name, groupOf(p).tags || '', p.text, tagsOf(p).filter((t) => t.group !== 'level').map((t) => t.name).join(' ')].some((s) => fold(s).includes(f)));
   }
 
   TT.presets = {

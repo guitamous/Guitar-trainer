@@ -53,6 +53,8 @@
     lickRotate: 0, lickRamp: false, lickAlt: false,
     // 곡 안에 넣은 라인 (프리): 긴 곡의 마디에 골라 넣은 라인 { sig: 곡 진행 모양(키 기준), list: [{ id, bar }] }
     lickPlaced: null,
+    // 학습 코스 (2026-12-03): 지금 몇 번째 걸음(0부터), N바퀴 치면 다음 걸음으로 (0 = 직접)
+    learnPos: 0, learnAuto: 0,
   };
   const STORE = 'chordtone-target/v2';
   const OLD_STORE = 'chordtone-target/v1'; // 예전 버전 설정: 처음 한 번 템포·반주·드럼·진행을 옮겨 온다
@@ -73,7 +75,7 @@
   // 내장 진행의 드럼 스타일마다 처음 템포 (곡에서 바꾸면 그 곡에 남는다)
   const STYLE_BPM = { swing: 120, two: 120, hat24: 120, ballad: 66, bossa: 130, shuffle: 100, rock8: 100, funk16: 96 };
   const clampNum = (v, lo, hi, def, int) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, int ? Math.round(n) : n)) : def; };
-  if (!['free', 'line'].includes(S.mode)) S.mode = DEFAULTS.mode;
+  if (!['free', 'line', 'learn'].includes(S.mode)) S.mode = DEFAULTS.mode;
   S.bpm = clampNum(S.bpm, 40, 240, DEFAULTS.bpm, true);
   S.volume = clampNum(S.volume, 0, 1, DEFAULTS.volume);
   if (!['scale', 'penta', 'chord', 'guide'].includes(S.scaleView)) S.scaleView = DEFAULTS.scaleView;
@@ -97,6 +99,8 @@
   if (typeof S.lickId !== 'string' || !LK.get(S.lickId)) S.lickId = null;
   ['lickSound', 'lickOpen', 'lickRamp', 'lickAlt'].forEach((k) => { if (typeof S[k] !== 'boolean') S[k] = DEFAULTS[k]; });
   if (![0, 1, 2, 4].includes(S.lickRotate)) S.lickRotate = 0;
+  S.learnPos = clampNum(S.learnPos, 0, 9999, 0, true);
+  if (![0, 4, 8].includes(S.learnAuto)) S.learnAuto = 0;
   if (!(S.lickPlaced && typeof S.lickPlaced.sig === 'string' && Array.isArray(S.lickPlaced.list))) S.lickPlaced = null;
   else S.lickPlaced.list = S.lickPlaced.list.filter((p) => p && typeof p.id === 'string' && Number.isInteger(p.bar) && p.bar >= 0);
   S.lickVol = clampNum(S.lickVol, 0, 1, DEFAULTS.lickVol);
@@ -142,6 +146,7 @@
   const board = new Fretboard($('board'));
   const backing = new AU.Backing();
   let song = null;      // 작곡 모드의 곡 (TT.Song). 고른 칸은 song.cur (끝 자리 = '코드 붙이기')
+  let songAway = null;  // 학습 ↔ 프리·작곡: 지금 안 쓰는 쪽의 곡 (TT.Song, 되돌리기째로). 처음에는 S.songAway(JSON)에서 읽는다
   let pendingNotes = []; // 작곡: 끝 자리에서 먼저 찍은 목표음들 (하나면 코드 후보, 둘 이상이면 진행 후보. 고르면 한 마디씩 붙는다)
   const MAX_SET = 4;     // 한 번에 찍어 둘 수 있는 음 (= 한 번에 붙일 수 있는 칸)
   let pendingJoin = [];  // 찍은 음 사이 i(i번째와 다음 음)를 한 마디에 묶었는지 (묶으면 2박씩)
@@ -158,6 +163,7 @@
   let sched = null;
   let queue = [];
   const isLine = () => S.mode === 'line';
+  const isLearn = () => S.mode === 'learn'; // 학습: 프리처럼 반주하며, 라인 패널 · 코스가 있다
   // 프리와 작곡은 지금 연 곡 하나를 같이 쓴다 (프리는 목표음 없이 코드만)
   const cycleLen = () => song.length;
   const barsPerCycle = () => song.barsTotal;
@@ -518,9 +524,10 @@
     return lickCache.res;
   }
   const octOk = (notes, oct) => notes.every((n) => n.midi + 12 * oct >= LK.LO && n.midi + 12 * oct <= LK.HI);
-  const lickNow = () => (isLine() ? null : lickFit());
+  const lickNow = () => (isLearn() ? lickFit() : null); // 라인은 학습 모드에서만 보이고 들린다
   // 곡이 라인의 진행이 아니게 되면(다른 진행·내 곡을 불렀다, 코드를 고쳤다) 라인을 끈다
   function syncLick() {
+    if (!isLearn()) return; // 라인 · 넣은 라인 · 적는 초안은 학습 곡에만 붙어 있다 (프리·작곡 곡을 고쳐도 그대로)
     if (lkEdit) { // 적는 중: 키만 옮겼으면 초안도 같이 옮기고, 진행이 바뀌었으면 적기를 끝낸다 (음이 있으면 저장해 둔다)
       const f = song && !isEmpty() ? LK.fit(draftDef(), song.toSlots()) : null;
       if (!f) { endEdit('song'); return; }
@@ -715,7 +722,7 @@
     const lk = lickNow();
     if (!lk) return;
     if (S.lickRamp && !lk.def.placed && !lk.def.draft && S.bpm < lk.def.bpm) setBpm(Math.min(lk.def.bpm, S.bpm + RAMP_STEP));
-    if (S.lickRotate && cyc % S.lickRotate === 0) nextKey(true);
+    if (S.lickRotate && cyc % S.lickRotate === 0 && !learnAdvancing(lk)) nextKey(true); // 이 경계에서 다음 라인으로 넘어가면 키는 그대로
   }
   // 패널에 보일 지금 흐름 (재생 중이면 이번 바퀴 기준)
   function lickFlowText(lk) {
@@ -730,15 +737,135 @@
     if (S.lickRamp && !lk.def.placed && !lk.def.draft) out.push(S.bpm < lk.def.bpm ? `템포 ${S.bpm} → ${lk.def.bpm} (바퀴마다 +${RAMP_STEP})` : `템포 ${S.bpm} (다 올렸어요)`);
     return out.join(' · ');
   }
+  // ---------- 학습 코스 (2026-12-03): 레벨 1~8의 라인을 차례로, 마지막은 레벨 9 '곡 안에서' ----------
+  //  사용자가 정한 것: 프리 · 작곡처럼 학습 모드에 들어가 순서대로. [◀ 이전] [다음 ▶], 원하면 N바퀴 치면 다음으로.
+  //  익숙해요 표시한 라인도 건너뛰지 않는다(✓만). 목록에서 아무 라인이나 골라도 되고, 그러면 코스 자리가 그 라인으로
+  const FORMS = ['aaba-standard', 'minor-16', 'blues-bird', 'rhythm-changes']; // 레벨 9 곡 (곡 안에서 꺼내 쓰기)
+  let courseCache = null;
+  function course() {
+    if (!courseCache) {
+      courseCache = LK.index().flatMap((lv) => lv.progs.flatMap((g) => g.lines.map((l) => ({ type: 'line', id: l.id, level: lv.level, levelName: lv.name, progName: g.name }))));
+      courseCache.push({ type: 'forms', level: 9, levelName: (PR.levelInfo(9) || {}).name || '곡 형식', progName: '곡 안에서 꺼내 쓰기' });
+    }
+    return courseCache;
+  }
+  const courseStep = () => course()[Math.min(S.learnPos, course().length - 1)];
+  S.learnPos = Math.min(S.learnPos, course().length - 1); // 예전 백업 등으로 코스보다 큰 자리면 마지막으로
+  let learnCycles = 0; // 지금 코스 라인을 이번에 친 바퀴 (N바퀴 치면 다음으로)
+  // 이번 바퀴가 끝나면 코스가 다음 라인으로 넘어가나 (그 경계에서는 키 돌기를 하지 않는다)
+  function learnAdvancing(lk) {
+    if (!isLearn() || !S.learnAuto || !lk || lk.def.placed || lk.def.draft) return false;
+    const st = courseStep();
+    return st.type === 'line' && st.id === lk.def.id && learnCycles + 1 >= S.learnAuto && S.learnPos + 1 < course().length;
+  }
+  // 코스의 pos번째로 간다: 라인이면 그 라인으로 곡을 시작하고, 마지막(곡 안에서)이면 레벨 9 곡을 고르게 한다
+  //  템포: 지금 라인을 라인 템포보다 느리게(빠르게) 치고 있었으면 다음 라인도 같은 비율로 (느리게 시작을 켰으면 그쪽대로)
+  function learnGo(pos, { auto = false } = {}) {
+    const n = course().length;
+    const prev = song && !isEmpty() ? lickFit() : null;
+    const ratio = prev && !prev.def.placed && !prev.def.draft && !S.lickRamp && prev.def.bpm > 0 ? S.bpm / prev.def.bpm : 1;
+    S.learnPos = Math.max(0, Math.min(n - 1, pos));
+    learnCycles = 0;
+    save();
+    const st = courseStep();
+    if (st.type === 'line') {
+      startLick(LK.get(st.id), { ratio });
+      if (auto) notice(`${S.learnAuto}바퀴를 쳤어요. 코스 ${S.learnPos + 1}/${n}: ‘${LK.get(st.id).name}’로 넘어갔어요.`, 5000);
+      return;
+    }
+    // 곡 안에서: 라인을 끄고 (넣은 라인은 곡마다 그대로) 곡을 고르게
+    if (S.lickId) { S.lickId = null; lickNotesChanged(); }
+    save();
+    renderTimeline();
+    renderStep(viewK);
+    renderLegend();
+    renderLickPanel();
+    notice('마지막 단계: 긴 곡을 골라 익힌 라인을 그 안에 넣어 쳐 봐요.', 5000);
+  }
+  // 학습에 들어왔을 때: 켜진 라인이 코스 라인이면 코스 자리를 그 라인으로.
+  //  학습 곡이 비었으면(처음 들어옴) 코스의 지금 라인을 연다. 열었으면 true (학습에서 고른 곡은 그대로 둔다)
+  function learnEnsure() {
+    if (!isLearn() || lkEdit) return false;
+    const lk = song && !isEmpty() ? lickFit() : null;
+    if (lk && !lk.def.placed && !lk.def.draft) {
+      const ci = course().findIndex((x) => x.id === lk.def.id);
+      if (ci >= 0 && ci !== S.learnPos) { S.learnPos = ci; learnCycles = 0; save(); renderCourse(); }
+    }
+    if (song && !isEmpty()) return false;
+    const st = courseStep();
+    if (st.type !== 'line') return false;
+    learnGo(S.learnPos);
+    return true;
+  }
+  // 바퀴를 하나 다 쳤다 (apply에서): 코스 라인이면 세고, N바퀴면 다음으로
+  function learnCycleDone(lk) {
+    if (!isLearn() || !S.learnAuto || !lk || lk.def.placed || lk.def.draft) return;
+    const st = courseStep();
+    if (st.type !== 'line' || st.id !== lk.def.id) return;
+    learnCycles++;
+    renderCourse();
+    if (learnCycles >= S.learnAuto && S.learnPos + 1 < course().length) setTimeout(() => learnGo(S.learnPos + 1, { auto: true }), 0);
+  }
+  function renderCourse() {
+    const box = $('lkCourse');
+    if (!isLearn() || lkEdit) { box.innerHTML = ''; return; }
+    const n = course().length;
+    const st = courseStep();
+    const lk = lickFit();
+    const here = st.type === 'line' ? !!lk && lk.def.id === st.id : !(lk && !lk.def.placed);
+    const done = course().filter((x) => x.type === 'line' && LK.progress.get(x.id).done).length;
+    const lines = n - 1;
+    let note = '';
+    if (!here && lk && !lk.def.placed) note = `<p class="lk-c-note">지금 라인(‘${esc(lk.def.name)}’)은 코스 밖이에요. <button type="button" class="btn small" data-learn="here">코스 ${S.learnPos + 1}번으로</button></p>`;
+    else if (!here && st.type === 'line') note = `<p class="lk-c-note">코스 ${S.learnPos + 1}번은 ‘${esc((LK.get(st.id) || {}).name || '')}’이에요. <button type="button" class="btn small" data-learn="here">이 라인 열기</button></p>`;
+    else if (st.type === 'line' && S.learnAuto) note = `<p class="lk-c-note">${S.learnAuto}바퀴 치면 다음 라인으로 넘어가요 (이번에 ${learnCycles}바퀴).</p>`;
+    const songs = st.type === 'forms'
+      ? '<p class="lk-c-note">지금까지 익힌 라인을 긴 곡 안에서 써 봐요. 곡을 고르면 아래 ‘이 곡 안에서’에 라인이 들어맞는 마디가 나와요. 넣고 싶은 라인을 눌러 그 마디에 넣고, 나머지 마디는 직접 이어 쳐요.</p>'
+        + `<div class="lk-c-songs">${FORMS.map((id) => { const p = PR.byId(id); return p ? `<button type="button" class="btn small" data-learn-song="${esc(id)}">${esc(p.name)}</button>` : ''; }).join('')}<button type="button" class="btn small" data-learn="pick">다른 곡 ▾</button></div>`
+      : '';
+    box.innerHTML = `<p class="lk-c-top"><b>코스 ${S.learnPos + 1}/${n}</b> <span class="lk-c-lv">레벨 ${st.level} · ${esc(st.levelName)} · ${esc(st.progName)}</span></p>`
+      + `<div class="lk-c-bar" title="익숙해요 ${done}/${lines}"><i style="width:${Math.round(((S.learnPos + 1) / n) * 100)}%"></i></div>`
+      + '<div class="lk-c-ctrl">'
+      + `<button type="button" class="btn small" data-learn="prev"${S.learnPos > 0 ? '' : ' disabled'}>◀ 이전</button>`
+      + `<button type="button" class="btn small" data-learn="next"${S.learnPos + 1 < n ? '' : ' disabled'}>다음 ▶</button>`
+      + `<span class="lk-c-lv">익숙해요 ${done}/${lines}</span>`
+      + `<label title="코스 라인을 정한 바퀴만큼 치면 저절로 다음 라인으로 넘어가요">다음으로 <select id="learnAuto">${[[0, '직접'], [4, '4바퀴 치면'], [8, '8바퀴 치면']].map(([v, t]) => `<option value="${v}"${S.learnAuto === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`
+      + '</div>' + note + songs;
+  }
+  $('lkCourse').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-learn], [data-learn-song]');
+    if (!b || b.disabled) return;
+    if (b.dataset.learnSong) { const p = PR.byId(b.dataset.learnSong); if (p) startSongFrom(presetProg(p.id, p.key.pc)); return; }
+    const act = b.dataset.learn;
+    if (act === 'pick') { openPicker({ currentTarget: b, detail: e.detail }); return; }
+    if (act === 'prev') learnGo(S.learnPos - 1);
+    else if (act === 'next') learnGo(S.learnPos + 1);
+    else if (act === 'here') learnGo(S.learnPos);
+    if (byKeyboard(e)) { // 키보드로 눌렀으면 다시 그린 막대에서 같은 단추(못 쓰면 옆 단추)에 초점
+      const box = $('lkCourse');
+      const nb = box.querySelector(`[data-learn="${act}"]:not([disabled])`) || box.querySelector('[data-learn="prev"]:not([disabled]), [data-learn="next"]:not([disabled])');
+      if (nb) nb.focus();
+    }
+  });
+  $('lkCourse').addEventListener('change', (e) => {
+    if (e.target.id !== 'learnAuto') return;
+    S.learnAuto = [0, 4, 8].includes(Number(e.target.value)) ? Number(e.target.value) : 0;
+    learnCycles = 0;
+    save();
+    renderCourse();
+    notice(S.learnAuto ? `코스 라인을 ${S.learnAuto}바퀴 치면 다음 라인으로 넘어가요.` : '다음 라인으로는 [다음 ▶]을 눌러 넘어가요.', 3500);
+  });
   // 라인을 골라 시작: 그 진행으로 곡을 시작하고(되돌리기 가능) 라인에 맞는 그루브(템포·드럼)
-  function startLick(def) {
+  function startLick(def, { ratio = 1 } = {}) {
     if (!def) return;
     if (!startSongFrom({ source: 'lick', id: def.id, name: `${def.progName} · ${def.name}`, text: def.text, key: def.key })) return;
+    const ci = course().findIndex((x) => x.id === def.id); // 목록에서 골라도 코스 자리를 그 라인으로 (다음 ▶이 거기서 이어진다)
+    if (ci >= 0 && ci !== S.learnPos) { S.learnPos = ci; learnCycles = 0; }
     S.lickId = def.id;
     S.lickOct = 0;
     lickCache.sig = '';
     const pat = DR.presetById(def.drum);
-    const bpm = S.lickRamp ? rampStart(def) : def.bpm; // 느리게 시작이면 라인 템포보다 느리게
+    const bpm = S.lickRamp ? rampStart(def) : clampNum(def.bpm * ratio, 40, 240, def.bpm, true); // 느리게 시작이면 라인 템포보다 느리게
     if (pat) applyGroove({ bpm, drums: true, click: false, drumPattern: def.drum, drumSwing: Math.round(pat.swing * 100), drumFill: S.drumFill, drumComp: !!pat.comp, drumHuman: S.drumHuman });
     else setBpm(bpm);
     song.groove = grooveNow();
@@ -865,7 +992,8 @@
       + '<p class="lk-meta" id="lkMeta"></p>';
   }
   function renderLickPanel() {
-    if (isLine() || !S.lickOpen) return;
+    if (!isLearn() || !S.lickOpen) return;
+    renderCourse();
     $('lkList').hidden = !!lkEdit;
     if (lkEdit) { // 적는 중: 카드가 적는 칸이 되고 목록은 숨긴다
       if (!$('lkEdPos')) $('lkCard').innerHTML = editorHTML();
@@ -1057,7 +1185,7 @@
   // 16분 위치 → '2마디 3박' (뒷박이면 '&', 16분이면 'e'·'a')
   const posLabel = (t) => `${Math.floor(t / 16) + 1}마디 ${Math.floor((t % 16) / 4) + 1}박${['', ' e', ' &', ' a'][t % 4]}`;
   function startEdit(from) { // from: null(지금 진행에 새로) | 지금 켠 라인(복사해서 고쳐 쓰기 · 내 라인 고치기)
-    if (!song || isEmpty() || isLine()) return;
+    if (!song || isEmpty() || !isLearn()) return;
     const def = from ? from.def : null;
     lkEdit = {
       id: def && def.mine ? def.id : null,
@@ -1302,6 +1430,7 @@
   function renderAll() {
     document.body.classList.toggle('is-line', isLine());
     document.body.classList.toggle('is-free', !isLine());
+    document.body.classList.toggle('is-learn', isLearn());
     document.querySelectorAll('input[name="mode"]').forEach((r) => { r.checked = r.value === S.mode; });
     renderProgBits();
     renderTimeline();
@@ -1494,19 +1623,46 @@
   }
 
   // ---------- 방식 ----------
+  // 학습의 곡과 프리·작곡의 곡은 따로 (2026-12-03): 학습에서 라인을 열어도 작곡하던 곡은 그대로 남는다.
+  //  쪽을 건너가면 지금 곡과 그루브(템포·드럼)를 넣어 두고 다른 쪽 것을 꺼낸다. 되돌리기 기록도 곡마다 (다시 열면 없다)
+  const sideOf = (m) => (m === 'learn' ? 'learn' : 'main');
+  function swapSong(to) {
+    let other = songAway || (S.songAway ? Song.fromJSON(S.songAway) : null);
+    if (!other && to === 'learn' && !isEmpty() && lickFit()) other = Song.fromJSON(song.toJSON()); // 예전 프리에서 켜 둔 라인 · 넣은 라인은 학습으로 따라온다
+    if (!other && to === 'learn') other = new Song({ key: { pc: song.key.pc, mode: song.key.mode } }); // 빈 곡 → 코스의 지금 라인
+    if (!other) { other = Song.fromProgression(S.prog) || new Song({ key: S.prog.key }); if (!other.name) other.name = S.prog.name; }
+    const g = S.grooveAway;
+    S.grooveAway = grooveNow();
+    songAway = song;
+    S.songAway = song.toJSON();
+    song = other;
+    if (!applyGroove(g) && song.groove) applyGroove(song.groove);
+    if (!song.groove) song.groove = grooveNow();
+    song.select(0, 0);
+    sel = 0;
+    pendingNotes = [];
+    pendingJoin = [];
+    lastBeatSig = beatSig();
+    lickCache.sig = '';
+    keepSong();
+  }
   function setMode(m) {
-    if (!['free', 'line'].includes(m) || m === S.mode) return;
+    if (!['free', 'line', 'learn'].includes(m) || m === S.mode) return;
     const was = playing;
-    const at = isLine() ? Math.min(sel, Math.max(0, song.length - 1)) : mod(viewK, Math.max(1, song.length));
+    const cross = sideOf(m) !== sideOf(S.mode);
+    let at = isLine() ? Math.min(sel, Math.max(0, song.length - 1)) : mod(viewK, Math.max(1, song.length));
     if (playing) stop();
     S.mode = m;
     save();
+    if (cross) { swapSong(sideOf(m)); at = 0; setRange(null, { quiet: true, restart: false }); }
     if (m === 'line') { sel = Math.min(at, song.length); song.selectIndex(sel); if (song.groove) applyGroove(song.groove); }
     else setRange(null, { quiet: true, restart: false });
     viewK = at;
     timeline = makeTimeline();
+    if (cross) { syncLick(); lickNotesChanged(); }
     renderAll();
-    if (was && !isEmpty()) play({ countIn: false, from: at });
+    if (m === 'learn' && learnEnsure()) return; // 학습 곡이 비었으면(처음) 코스의 지금 라인을 연다
+    if (was && !cross && !isEmpty()) play({ countIn: false, from: at }); // 다른 곡으로 건너갔으면 [시작]을 다시 누른다
   }
   document.querySelectorAll('input[name="mode"]').forEach((r) => r.addEventListener('change', () => { if (r.checked) setMode(r.value); }));
 
@@ -1736,8 +1892,8 @@
   // 지판 누르기: 고치는 칸(재생 중이면 지금 마디)의 목표음. 이미 그 자리면 비운다
   // 끝 자리(빈 곡 포함)에서는 음을 먼저 찍는다 → 작곡 패널에 그 음이 들어가는 코드 후보
   $('board').addEventListener('click', (e) => {
-    if (!isLine()) { // 프리: 내 라인을 적는 중이면 누른 음을 끝에 붙인다
-      if (lkEdit && !isEmpty()) { const c = board.cellAt(e.clientX, e.clientY); if (c) editAdd(FB.midiAt(c.string, c.fret)); }
+    if (!isLine()) { // 학습: 내 라인을 적는 중이면 누른 음을 끝에 붙인다
+      if (isLearn() && lkEdit && !isEmpty()) { const c = board.cellAt(e.clientX, e.clientY); if (c) editAdd(FB.midiAt(c.string, c.fret)); }
       return;
     }
     const cell = board.cellAt(e.clientX, e.clientY);
@@ -2015,7 +2171,7 @@
   $('cmScore').addEventListener('change', () => { S.harmScore = $('cmScore').checked; save(); renderCands(); renderTimeline(); });
   let hoverRaf = 0;
   $('board').addEventListener('mousemove', (e) => {
-    const editing = !isLine() && !!lkEdit && !isEmpty(); // 프리에서 내 라인을 적는 중: 다음 음이 들어갈 칸의 코드로
+    const editing = isLearn() && !!lkEdit && !isEmpty(); // 학습에서 내 라인을 적는 중: 다음 음이 들어갈 칸의 코드로
     if (!editing && (!isLine() || isEmpty() || atEnd())) return;
     const { clientX, clientY } = e;
     cancelAnimationFrame(hoverRaf);
@@ -2271,12 +2427,12 @@
   //  프리에서는 같은 자리에 라인 패널 (손잡이 [◀ 라인])
   function renderPanel() {
     const open = isLine() && S.panelOpen;
-    const lickOpen = !isLine() && S.lickOpen;
+    const lickOpen = isLearn() && S.lickOpen;
     document.body.classList.toggle('panel-open', open || lickOpen);
     $('lineTools').hidden = !open;
     $('panelBtn').hidden = !isLine() || S.panelOpen;
     $('lickPanel').hidden = !lickOpen;
-    $('lickBtn').hidden = isLine() || S.lickOpen;
+    $('lickBtn').hidden = !isLearn() || S.lickOpen;
     if (lickOpen) renderLickPanel();
   }
   // 패널은 위쪽 막대 아래부터 (막대 높이는 화면 폭에 따라 바뀐다)
@@ -2451,7 +2607,7 @@
     document.body.classList.add('is-playing');
     $('playText').textContent = '정지';
     const n = cycleLen();
-    let start = mod(from != null ? from : isLine() ? Math.min(sel, n - 1) : lkEdit ? 0 : viewK, n); // 내 라인을 적는 중이면 라인 처음부터 듣는다
+    let start = mod(from != null ? from : isLine() ? Math.min(sel, n - 1) : isLearn() && lkEdit ? 0 : viewK, n); // 학습에서 내 라인을 적는 중이면 라인 처음부터 듣는다
     const win = playWindow();
     if (start < win.first || start > win.last) start = win.first; // 구간 밖에서 시작하면 구간 처음부터
     const bar = slotAt(start).bar;
@@ -2669,6 +2825,7 @@
           if (lk.def.placed) { lickHeard.forEach((id) => LK.progress.addCycle(id)); lickHeard.clear(); } // 곡 안에 넣은 라인: 그 바퀴에 울린 라인마다 한 바퀴
           else if (!lk.def.draft) LK.progress.addCycle(lk.def.id);
           renderLickMeta();
+          learnCycleDone(lk);
         }
         markLickStrip();
       }
@@ -2692,7 +2849,7 @@
     if (e.key === 'Escape' && isLine() && !field && !range && atEnd() && pendingNotes.length) { e.preventDefault(); clearPending(); return; }
     if (e.key === 'Escape' && isLine() && range && !field) { e.preventDefault(); setRange(null); ltStatus('범위를 풀었어요.'); return; }
     const mod2 = e.ctrlKey || e.metaKey;
-    if (lkEdit && !isLine() && !field && !mod2 && !e.altKey && e.key === 'Backspace') { e.preventDefault(); editAct('back'); return; } // 내 라인 적기: 마지막 음 지우기
+    if (lkEdit && isLearn() && !field && !mod2 && !e.altKey && e.key === 'Backspace') { e.preventDefault(); editAct('back'); return; } // 내 라인 적기: 마지막 음 지우기
     if (mod2 && !e.altKey && e.key.toLowerCase() === 's') { // 글 칸에서도: 브라우저의 '페이지 저장' 대신
       e.preventDefault();
       if (isLine()) saveSong({ ask: e.shiftKey }); else notice('내 곡 저장은 작곡에서 해요 (작곡으로 바꾼 뒤 Ctrl+S).', 3500);
@@ -2787,6 +2944,7 @@
   timeline = makeTimeline();
   syncLick(); // 지난번에 켠 라인: 곡이 아직 그 진행이면 그대로
   renderAll();
+  learnEnsure(); // 학습으로 열었는데 곡이 코스 라인이 아니면 코스의 지금 라인을
   keepSong();
   try { const m = sessionStorage.getItem(BK_NOTICE); if (m) { sessionStorage.removeItem(BK_NOTICE); startNotice = m; } } catch (e) { /* 없으면 그만 */ }
   if (startNotice) notice(startNotice, 0);

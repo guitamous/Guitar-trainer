@@ -645,11 +645,12 @@ console.log('진행 라이브러리 (presets.js)');
     eq(t('rock-mixo'), 'level:2 genre:pop rhythm:rock8', 'I–♭VII–IV 록은 레벨 2 (2026-12-01)');
     eq(PRL.usedTags('rhythm').map((x) => x.id), ['swing', 'shuffle', 'bossa', 'ballad', 'rock8']);
   });
-  test('거르기와 찾기: 재즈+스윙 3개, 레벨 2는 팝 5개(록 포함), "레벨 3"·"셔플"로도 찾는다', () => {
+  test('거르기와 찾기: 재즈+스윙 3개, 레벨 2는 팝 5개(록 포함), "셔플"로 찾고 "레벨 3"으로는 안 찾는다(고르기 창에 레벨이 없다)', () => {
     eq(PRL.LIST.filter((p) => PRL.matches(p, { genre: 'jazz', rhythm: 'swing' })).map((p) => p.id), ['rhythm-changes', 'aaba-standard', 'minor-16']);
     eq(PRL.LIST.filter((p) => PRL.matches(p, { level: '2' })).length, 5);
     eq(PRL.LIST.filter((p) => PRL.matches(p, { level: null, genre: null })).length, PRL.LIST.length);
-    eq(PRL.search('레벨 3').map((p) => p.id), ['ii-v-i', 'ii-v-i-short']);
+    eq(PRL.search('레벨 3').length, 0);
+    eq(PRL.search('세컨더리').map((p) => p.id), ['dom-cycle', 'dom-chromatic', 'secondary'], '레벨 이름으로만 걸리던 진행(기본 블루스 등)은 안 나온다');
     eq(PRL.search('셔플').map((p) => p.id), ['blues-basic']);
   });
 }

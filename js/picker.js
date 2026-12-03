@@ -6,8 +6,8 @@
  *    at: 처음 고를 칸(지금 곡이 시작한 진행). 그 칸이 보이는 탭으로 열고 '지금 곡' 표시. current와 달리 [이 진행으로]는 그대로 곡을 새로 시작
  *    prog = { source: 'preset'|'saved'|'custom'|'song', id, name, text, key }
  *  - 탭: 연습용 / 음악용 / 내 진행 / 내 곡 (작곡에서 저장한 곡. 프리에서는 그 곡의 코드로 반주)
- *  - 레벨별 탭(처음 탭): 내장 진행을 레벨 1~9 제목 아래 쉬운 것부터. 잠그지 않고 보여 주기만 한다
- *  - 태그(레벨·장르·리듬) 단추로 내장 진행을 거른다. 묶음마다 하나, 다시 누르면 풀린다. 내 진행·내 곡에는 태그가 없다
+ *  - 레벨은 여기서 고르지 않는다 (2026-12-03: 레벨은 학습 모드의 코스 순서). 탭은 연습용 · 음악용 · 내 진행 · 내 곡
+ *  - 태그(장르·리듬) 단추로 내장 진행을 거른다. 묶음마다 하나, 다시 누르면 풀린다. 내 진행·내 곡에는 태그가 없다
  */
 (function (root) {
   'use strict';
@@ -33,8 +33,9 @@
   }
 
   let opts = {};
-  let cat = 'level';
-  const filter = { level: null, genre: null, rhythm: null }; // 태그 거르기 (창을 열 때마다 풀린다)
+  let cat = 'practice';
+  const filter = { genre: null, rhythm: null }; // 태그 거르기 (창을 열 때마다 풀린다)
+  const TAGS = () => PR.TAG_GROUPS.filter((g) => g.id !== 'level'); // 레벨 태그는 쓰지 않는다
   const filtering = () => Object.values(filter).some(Boolean);
   let selId = null;  // 'preset:<id>' | 'saved:<id>' | 'custom' | 'song:<id>'
   let nowSel = null; // 지금 곡이 시작한 칸 (목록에 '지금 곡')
@@ -57,13 +58,8 @@
     const g = TT.Song.fromJSON(e.data);
     return g && g.barsTotal ? { type: 'song', sel: `song:${e.id}`, e, name: e.name, group: '내 곡', text: g.toText() } : null;
   }).filter(Boolean);
-  // 내장 진행 한 줄. byLevel이면 레벨 제목 아래로 (설명은 제목 밑에 작게)
-  const presetItem = (p, byLevel) => {
-    const lv = PR.levelInfo(PR.levelOf(p));
-    return byLevel && lv
-      ? { type: 'preset', sel: `preset:${p.id}`, p, name: p.name, group: `레벨 ${lv.n} · ${lv.name}`, groupSub: lv.desc }
-      : { type: 'preset', sel: `preset:${p.id}`, p, name: p.name, group: PR.groupOf(p).name };
-  };
+  // 내장 진행 한 줄 (묶음 제목 아래로)
+  const presetItem = (p) => ({ type: 'preset', sel: `preset:${p.id}`, p, name: p.name, group: PR.groupOf(p).name });
 
   function collect() {
     const q = $('pkSearch').value.trim();
@@ -76,7 +72,6 @@
     }
     if (cat === 'mine') return mineItems();
     if (cat === 'songs') return songItems();
-    if (cat === 'level') return PR.byLevel().filter((p) => PR.matches(p, filter)).map((p) => presetItem(p, true));
     return PR.inCat(cat).filter((p) => PR.matches(p, filter)).map((p) => presetItem(p));
   }
   // 태그 단추 줄: 내장 진행이 보일 때만 (내 진행·내 곡 탭에서는 숨김, 찾는 중이면 보임)
@@ -85,14 +80,14 @@
     const show = !!$('pkSearch').value.trim() || !['mine', 'songs'].includes(cat);
     box.hidden = !show;
     if (!show) return;
-    box.innerHTML = PR.TAG_GROUPS.map((g) => `<span class="pk-fgroup" role="group" aria-label="${esc(g.name)}"><span class="pk-fname">${esc(g.name)}</span>`
+    box.innerHTML = TAGS().map((g) => `<span class="pk-fgroup" role="group" aria-label="${esc(g.name)}"><span class="pk-fname">${esc(g.name)}</span>`
       + PR.usedTags(g.id).map((v) => `<button type="button" class="pk-chip pk-${g.id}" data-fg="${g.id}" data-fv="${esc(v.id)}" aria-pressed="${filter[g.id] === v.id}" title="${esc(g.id === 'level' ? `레벨 ${v.name}` : v.name)}">${esc(g.id === 'level' ? v.id : v.name)}</button>`).join('')
       + '</span>').join('')
       + (filtering() ? '<button type="button" class="pk-chip pk-clear" data-fclear="1">태그 풀기</button>' : '');
   }
-  // 목록 한 줄의 태그 (레벨별 탭에서는 레벨 제목이 있으니 레벨은 빼고)
+  // 목록 한 줄의 태그 (장르 · 리듬)
   function tagChips(p, lead = '') {
-    const tags = PR.tagsOf(p).filter((t) => !(cat === 'level' && !$('pkSearch').value.trim() && t.group === 'level'));
+    const tags = PR.tagsOf(p).filter((t) => t.group !== 'level');
     return `<span class="pk-tags">${lead}${tags.map((t) => `<span class="pk-tag pk-${t.group}">${esc(t.group === 'level' ? `레벨 ${t.id}` : t.name)}</span>`).join('')}</span>`;
   }
   // 목록 한 줄: 이름, 마디 수, 앞 코드 몇 개
@@ -146,8 +141,7 @@
       ? (opts.songMode ? '작곡에서 저장한 곡이에요. 목표음까지 그대로 불러와요.' : '작곡에서 저장한 곡이에요. 프리에서는 이 곡의 코드로 반주해요 (목표음은 안 보여요).')
       : '진행 편집 창에서 마지막으로 적용한 진행이에요.';
     const drum = it.type === 'preset' && it.p.drum && it.p.drum !== 'swing' ? `<p class="pk-drum">드럼은 ‘${esc(DRUM_NAMES[it.p.drum] || it.p.drum)}’ 패턴이 잘 맞아요. 이 진행으로 곡을 시작하면 그 드럼으로 켜져요 (바꾸려면 드럼 게이지 옆 [드럼머신…]).</p>` : '';
-    const lv = it.type === 'preset' ? PR.levelInfo(PR.levelOf(it.p)) : null;
-    const tags = it.type === 'preset' ? `<p class="pk-tags pk-ptags">${PR.tagsOf(it.p).map((t) => `<span class="pk-tag pk-${t.group}">${esc(t.name)}</span>`).join('')}</p>` : '';
+    const tags = it.type === 'preset' ? `<p class="pk-tags pk-ptags">${PR.tagsOf(it.p).filter((t) => t.group !== 'level').map((t) => `<span class="pk-tag pk-${t.group}">${esc(t.name)}</span>`).join('')}</p>` : '';
     box.innerHTML = `<p class="pk-kicker">${esc(g ? `${PR.CATS.find((c) => c.id === g.cat).name} · ${g.name}` : it.group)}</p>`
       + `<h3 class="pk-title">${esc(it.name)}</h3>`
       + tags
@@ -157,7 +151,6 @@
       + (it.type === 'preset' && prog.key.pc !== it.p.key.pc ? `<p class="pk-keynote">설명의 음이름은 기본 키(${esc(keyLabel(it.p.key))}) 기준이에요. 차트는 지금 키로 보여 줘요.</p>` : '')
       + drum
       + `<div class="pk-chart">${chart}</div>`
-      + (lv ? `<p class="pk-gdesc">레벨 ${lv.n} · ${esc(lv.name)}: ${esc(lv.desc)}</p>` : '')
       + (g ? `<p class="pk-gdesc">${esc(g.desc)}</p>` : '');
     if (it.type === 'song') box.innerHTML += `<p class="pk-del"><button type="button" class="btn small" data-del-song="${esc(it.e.id)}">이 곡 지우기</button></p>`;
     const current = opts.current && it.sel === opts.current;
@@ -196,10 +189,10 @@
     selId = opts.at || opts.current || null;
     nowSel = opts.at || opts.current || null;
     const cur = selId && selId.startsWith('preset:') ? PR.byId(selId.slice(7)) : null;
-    if (cur) cat = cat === 'level' || (['practice', 'music'].includes(cat) && PR.catOf(cur) === cat) ? cat : 'level';
+    if (cur) cat = PR.catOf(cur); // 지금 진행이 든 탭으로
     else if (selId && selId.startsWith('song:')) cat = 'songs';
     else if (selId && (selId.startsWith('saved:') || selId === 'custom')) cat = 'mine';
-    else if (!opts.songMode) cat = 'level';
+    else if (!opts.songMode && !['practice', 'music'].includes(cat)) cat = 'practice';
     Object.keys(filter).forEach((k) => { filter[k] = null; });
     $('pkSearch').value = '';
     $('pkTitle').textContent = opts.songMode ? '곡 시작 · 불러오기' : '진행 고르기';

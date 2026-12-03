@@ -575,11 +575,14 @@ tr.used .dm-inst { color: var(--ink); font-weight: 600; }
   /* 한 줄에 들어가게: 위치 글은 숨기고(지금 코드 표시에 같은 정보) 재생 방식 · 곡 이름은 작게 */
   .pos { display: none; }
   .repeat-seg button { padding: 5px 7px; font-size: 12px; }
-  .mode-switch span { padding: 5px 8px; font-size: 13px; }
-  .prog-btn { max-width: 170px; }
+  .mode-switch span { padding: 5px 7px; font-size: 13px; }
+  .prog-btn { max-width: 130px; }
+  .tb-field > span { display: none; } /* '키' 글자: 고르기 상자에 키 이름이 보인다 (방식이 셋이 되면서 한 줄에 넣으려고) */
   .roman, .now-label, .nt-label, .next-label { display: none; }
   .status { min-height: 0; }
 }
+/* 가운데 너비 창: 앱 이름을 숨겨서 위 막대 첫 줄이 한 줄에 들어가게 (방식이 셋이 되면서 1280에서 넘쳤다, 2026-12-03) */
+@media (max-width: 1500px) { .brand { display: none; } }
 /* 낮고 좁은 화면(가로 폰)만 위쪽 막대를 붙이지 않는다. 넓은 창은 오른쪽 패널이 막대 높이에 맞춰 붙어 있어서 그대로 */
 @media (max-height: 500px) and (max-width: 1100px) { .topbar { position: static; } }
 
@@ -761,7 +764,20 @@ tr.used .dm-inst { color: var(--ink); font-weight: 600; }
 .pk-tag.pk-now { background: var(--brass); color: var(--brass-ink); font-weight: 700; }
 
 /* ---------- 라인 (프리, licks.js): 진행 위에 박자까지 적어 둔 라인을 따라 친다 ---------- */
-body.is-line .free-only { display: none !important; } /* 프리에서만 보이는 것 (라인 패널과 손잡이) */
+body:not(.is-learn) .learn-only { display: none !important; } /* 학습에서만 보이는 것 (학습 패널과 손잡이) */
+/* 학습 코스 막대: 지금 몇 번째 · 레벨 · [◀ 이전] [다음 ▶] · N바퀴 치면 다음으로 */
+.lk-course { padding: 10px 14px; border: 1px solid rgba(255, 122, 89, .45); border-radius: 10px; background: rgba(255, 122, 89, .08); }
+.lk-course:empty { display: none; }
+.lk-c-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; color: var(--ink); font-size: 13.5px; }
+.lk-c-top b { color: #ff9a80; font-variant-numeric: tabular-nums; }
+.lk-c-lv { color: var(--muted); font-size: 12.5px; }
+.lk-c-bar { position: relative; height: 5px; margin: 8px 0; border-radius: 3px; background: rgba(232, 239, 238, .12); overflow: hidden; }
+.lk-c-bar i { position: absolute; inset: 0 auto 0 0; background: #ff7a59; border-radius: 3px; }
+.lk-c-ctrl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.lk-c-ctrl label { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--ink); font-size: 13px; }
+.lk-c-ctrl select { width: auto; padding: 3px 6px; }
+.lk-c-note { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.lk-c-songs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .lk-body { display: flex; flex-direction: column; gap: 14px; }
 .lk-card { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: rgba(15, 47, 57, .55); }
 .lk-intro { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.65; }
