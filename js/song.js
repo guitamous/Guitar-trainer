@@ -9,7 +9,7 @@
  *    되돌리기에는 들어가지 않는다 (코드·목표음만)
  *  - 내 곡은 이 브라우저에 (예전 '내 라인'은 처음 한 번 곡으로 옮긴다)
  *  - 솔로 잇기 (2026-12-03, solo.js): 칸에 solo = { p, a, r, x, v } (예비 동작 · 착지 · 리듬 · 앞당김 · 몇 번째 모양).
- *    그 칸 목표음에서 다음 목표음까지 잇는 방법. 목표음을 지워도 남아 있다가 다시 찍으면 그대로 쓴다. 곡 JSON에는 칸마다 o
+ *    그 칸 목표음에서 다음 목표음까지 잇는 방법. 목표음을 지우면 같이 지운다(다른 자리로 바꿔 찍으면 그대로). 곡 JSON에는 칸마다 o
  */
 (function (root) {
   'use strict';
@@ -55,12 +55,14 @@
     /* 되돌리기에는 곡 이름과 '내 곡에 저장한 곡인가'도 넣는다: 내 곡을 불러오거나 새 곡을 시작한 뒤 되돌리면
      * 내용만 앞 곡으로 돌아가고 이름은 불러온 곡으로 남아서, 저장(Ctrl+S)하면 불러온 곡을 앞 곡 내용으로 덮어썼다 */
     // 지판 기준 자리(anchor: 다음 목표음 · 목표음 도우미가 가까운 자리를 찾는 곳)도 같이: 되돌린 목표음 자리에서 이어 가지 않게
-    _state() { return Object.assign(super._state(), { name: this.name, saved: !!this.saved, anchor: copyPlace(this.anchor) }); }
+    // 곡의 표(sid: app이 곡을 새로 시작하거나 불러올 때 붙인다)도 같이: 불러오기 너머로 되돌린 곡의 솔로를 저장할 때 다른 곡의 라인을 고치지 않게
+    _state() { return Object.assign(super._state(), { name: this.name, saved: !!this.saved, anchor: copyPlace(this.anchor), sid: this.sid }); }
     _load(st) {
       super._load(st);
       if ('name' in st) this.name = st.name;
       if ('saved' in st) this.saved = st.saved;
       if (st.anchor) this.anchor = copyPlace(st.anchor);
+      if ('sid' in st) this.sid = st.sid;
     }
 
     // ---------- 칸 번호 ----------

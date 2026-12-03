@@ -94,6 +94,18 @@
       if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02);
     }
 
+    // 미리 듣기를 끊는다: 재생을 시작하거나 멈출 때 (솔로 만들기의 잇기 듣기는 몇 마디일 수 있어서 곡 위에 겹치거나 멈춘 뒤에 남는다)
+    stopPreview() {
+      const bus = this.pbus;
+      if (!bus || !this.ctx) return;
+      this.pbus = null;
+      const t = this.ctx.currentTime;
+      bus.gain.cancelScheduledValues(t);
+      bus.gain.setValueAtTime(bus.gain.value, t);
+      bus.gain.linearRampToValueAtTime(0, t + 0.05);
+      setTimeout(() => bus.disconnect(), 250);
+    }
+
     // 목표음 고를 때 미리 듣기: 재생 버스와 따로 낸다 (멈춰 있어도 들리고, 새로 고르면 앞 소리는 끊는다)
     //  chord: 코드 보이싱 MIDI 배열(없으면 생략), bass: 베이스 MIDI, target: 목표음 MIDI(없으면 코드만)
     //  chordVol·bassVol·targetVol: 파트 음량 (위쪽 게이지. 0이면 그 파트는 소리 내지 않는다)

@@ -152,7 +152,7 @@
   let song = null;      // 작곡 모드의 곡 (TT.Song). 고른 칸은 song.cur (끝 자리 = '코드 붙이기')
   let soloAt = null;    // 솔로 만들기: 고치는 잇기 = 이 칸이 든 잇기 (칸을 고르거나 ◀ ▶로 옮긴다. 재생 중에는 따라가지 않는다)
   let soloShown = '';   // 솔로 패널을 그린 상태 (같으면 다시 그리지 않는다: 재생 중 칸마다 다시 그리지 않게)
-  let soloSaved = null; // 솔로를 이번에 내 라인으로 저장한 것 { id, sid: 그 곡의 표 } (같은 곡을 또 저장하면 그 라인을 고친다. 이름이 같은 다른 곡은 새로)
+  const soloSaved = new Map(); // 솔로를 이번에 내 라인으로 저장한 것: 곡의 표(sid) → 라인 id (같은 곡을 또 저장하면 그 라인을 고친다. 이름이 같은 다른 곡은 새로)
   // 곡 표(sid): 새 빈 곡 · 곡 고르기 · 내 곡 불러오기는 같은 Song을 통째로 바꿔 쓰므로, 그때마다 새 표를 붙여 '다른 곡'으로 친다
   let sidSeq = 0;
   const songSid = () => song.sid || (song.sid = ++sidSeq);
@@ -1758,16 +1758,18 @@
    *  advance: 다음 칸으로 (끝 자리까지) · select: 그 칸을 고른다 (없으면 곡이 고른 칸)
    *  칸·박이 바뀌었으면 시간표를 다시 만든다. 재생 중이면 그 자리에서 이어서 */
   // fromTop: 다른 곡으로 바꿨다 — 재생 중이었으면 새 곡 처음부터 (카운트인 설정대로)
-  function afterSongEdit({ advance = false, select: at = null, structural = false, fromTop = false } = {}) {
+  //  resync: 솔로 만들기의 고치는 잇기를 고른 칸으로 다시 맞춘다 (되돌리기: 되돌린 자리로. 재생 중이면 그대로)
+  function afterSongEdit({ advance = false, select: at = null, structural = false, fromTop = false, resync = false } = {}) {
     keepSong();
     syncLick(); // 곡이 켜 둔 라인의 진행이 아니게 됐으면 라인을 끈다 (키만 옮긴 건 그대로 따라 옮긴다)
     renderLickPanel();
     // 곡의 고른 칸은 동작이 옮겨 둔 그대로 (select()를 다시 부르면 '방금 채운 칸' 표시가 풀려서 근음을 이어 누를 수 없다)
-    if (advance) song.selectIndex(Math.min(song.length, sel + 1));
+    if (advance) song.selectIndex(Math.min(soloOn() ? Math.max(0, song.length - 1) : song.length, sel + 1)); // 솔로 탭: 끝 자리(코드 붙이기)로는 안 간다
     else if (at != null) song.selectIndex(Math.min(song.length, at));
     if (fromTop) { pendingNotes = []; pendingJoin = []; }
     if (playing && isLine() && !fromTop && song.length) { sel = Math.min(mod(viewK, song.length), song.length - 1); song.selectIndex(sel); }
     else sel = song.curIndex;
+    if (fromTop || (resync && !playing)) soloAt = null; // 다른 곡 · 되돌리기: 고른 칸이 든 잇기로
     const sig = beatSig();
     if (structural || sig !== lastBeatSig) {
       lastBeatSig = sig;
@@ -1887,6 +1889,12 @@
     if (!['chords', 'solo'].includes(t) || t === S.composeTab) return;
     S.composeTab = t;
     save();
+    if (t === 'solo' && song.length && sel >= song.length && !playing) { // 솔로 탭에는 끝 자리(코드 붙이기)가 없다: 마지막 칸으로
+      sel = song.length - 1;
+      song.selectIndex(sel);
+      pendingNotes = [];
+      pendingJoin = [];
+    }
     soloAt = sel;
     soloShown = '';
     lickQueue = [];
@@ -2109,7 +2117,8 @@
     const ev = g.res ? g.res.option.events : [{ midi: g.a, len: g.span }];
     const items = [];
     let t = 0;
-    ev.forEach((e) => { if (e.midi != null) items.push({ lead: e.midi, at: at(t), dur: Math.max(0.06, (at(t + e.len) - at(t)) * 0.92) }); t += e.len; });
+    // 앞당겨 도착한 B는 붙임줄로 B 자리를 넘어 끌린다 (곡에서처럼): 그 8분 + B 길이
+    ev.forEach((e) => { if (e.midi != null) items.push({ lead: e.midi, at: at(t), dur: e.antic ? at(t + e.len) - at(t) + spb * 1.5 : Math.max(0.06, (at(t + e.len) - at(t)) * 0.92) }); t += e.len; });
     if (!(g.res && g.res.option.antic)) items.push({ lead: g.b, at: at(g.span), dur: spb * 1.5 });
     for (let t16 = 0; t16 <= g.span;) { // 코드: 잇기 안에서 칸이 바뀌는 자리마다, B 칸 코드까지
       const c = g.ctx(t16);
@@ -2173,17 +2182,41 @@
     const what = kind === '3' ? '3도' : kind === '7' ? '7도' : '가이드톤(3·7도 중 가까운 쪽)';
     if (!songAct(() => song.setTargets(list), { msg: (r) => `목표음이 없던 칸 ${r}개에 ${what}을 찍었어요. 되돌리기 한 번이면 다 지워져요.` })) ltStatus('목표음이 없는 칸이 없어요.');
   }
+  // 내 라인 메모: 잇기마다 고른 것. 같은 것이 이어지면 묶고(1–4. …), 메모 칸(400자)을 넘으면 잇기 경계에서 자르고 몇 개 남았는지 적는다
+  const SOLO_MEMO_MAX = 400;
+  function soloMemo(gaps) {
+    const items = [];
+    gaps.forEach((g, k) => {
+      const d = g.res ? SO.describe(g.res.combo) : '길게 끌기';
+      const last = items[items.length - 1];
+      if (last && last.d === d) last.to = k + 1;
+      else items.push({ from: k + 1, to: k + 1, d });
+    });
+    const parts = items.map((x) => `${x.from === x.to ? x.from : `${x.from}–${x.to}`}. ${x.d}`);
+    const full = parts.join(' / ');
+    if (full.length <= SOLO_MEMO_MAX) return full;
+    let out = '';
+    for (let k = 0; k < parts.length; k++) {
+      const more = ` / … 잇기 ${gaps.length - items[k].from + 1}개 더 (솔로 만들기에서)`;
+      const next = out ? `${out} / ${parts[k]}` : parts[k];
+      if (next.length + more.length > SOLO_MEMO_MAX) return out + more;
+      out = next;
+    }
+    return out;
+  }
   // 내 라인으로 저장 (진행 글 · 키 · 템포 · 드럼과 같이). learn이면 학습 모드로 가서 그 라인을 켠다
   function soloSave({ learn = false } = {}) {
     const so = soloFit();
     if (!so || !so.notes.length) { ltStatus('저장할 솔로가 없어요. 목표음을 먼저 찍어요.'); return; }
     const notes = LK.textOf(LK.eventsOf(so.notes), song.barsTotal);
     const name = `${song.name || '내 곡'} 솔로`;
-    const memo = so.gaps.map((g, k) => `${k + 1}. ${g.res ? SO.describe(g.res.combo, g.res.option) : '길게 끌기'}`).join(' / ');
-    const again = !!soloSaved && soloSaved.sid === songSid() && !!LK.mine.get(soloSaved.id); // 같은 곡(이름이 아니라 이번에 열린 그 곡)일 때만 고쳐 저장
-    const id = LK.mine.save({ id: again ? soloSaved.id : null, name, memo, text: song.toText(), key: { pc: song.key.pc, mode: song.key.mode }, notes, bpm: S.bpm, drum: S.drums ? S.drumPattern : null });
+    const memo = soloMemo(so.gaps);
+    const sid = songSid();
+    const was = soloSaved.get(sid);
+    const again = !!was && !!LK.mine.get(was); // 같은 곡(이름이 아니라 이번에 열린 그 곡: 되돌려 돌아온 곡도 그 곡)일 때만 고쳐 저장
+    const id = LK.mine.save({ id: again ? was : null, name, memo, text: song.toText(), key: { pc: song.key.pc, mode: song.key.mode }, notes, bpm: S.bpm, drum: S.drums ? S.drumPattern : null });
     if (!id) { ltStatus('내 라인에 저장하지 못했어요 (저장 공간이 가득 찼거나 곡을 읽지 못했어요).'); return; }
-    soloSaved = { id, sid: songSid() };
+    soloSaved.set(sid, id);
     if (!learn) { ltStatus(`내 라인 ‘${name}’${again ? '을(를) 지금 솔로로 고쳐 저장했어요' : '(으)로 저장했어요'}. 학습 모드의 내 라인에서 연습해요.`); return; }
     setMode('learn');
     startLick(LK.get(id));
@@ -2642,7 +2675,7 @@
   $('ltRedo').addEventListener('click', () => songUndo(true));
   function songUndo(redo) {
     if (!(redo ? song.redo() : song.undo())) return;
-    afterSongEdit();
+    afterSongEdit({ resync: true });
   }
   $('ltClearAll').addEventListener('click', () => {
     const so = song.soloCount;
@@ -3046,6 +3079,7 @@
   // 보던 칸(작곡은 고른 칸, from을 주면 그 칸)이 든 마디의 처음부터. countIn: false면 바로 (재생 중에 바꿔서 이어 칠 때)
   async function play({ countIn = S.countIn, from = null } = {}) {
     if (playing || starting || isEmpty()) return;
+    backing.stopPreview(); // 잇기 듣기 · 후보 듣기가 곡 위에 겹치지 않게
     starting = true;
     const pgen = ++playGen;
     $('playText').textContent = '준비 중…';
@@ -3105,6 +3139,7 @@
     keepAwake(false);
     clearInterval(sched.timer);
     backing.stop();
+    backing.stopPreview(); // 재생 중에 찍은 목표음 미리 듣기도
     queue = [];
     lickQueue = [];
     lickShown = -1;

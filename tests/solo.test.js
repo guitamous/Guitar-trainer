@@ -462,5 +462,32 @@ test('섞기: 이 잇기만 (지금 조합과 다르게) · 빈 잇기만 (고�
   eq(echo.map((x) => x.i), [2, 3], '앞 잇기 따라도 고른 것');
 });
 
+test('길게 끌기 · 쉬었다 들어가기 + 바로: A → B도 7반음 안 · 같은 음이 아님 (앞당겨 도착도)', () => {
+  const far = SO.prepSlots(slotsOf(IIVI, C, [77, 59, null, null]));
+  const gf = SO.gapsOf(far)[0];
+  const cf = SO.ctxFor(far, 64, gf.start);
+  ['hold', 'rest'].forEach((p) => [0, 1].forEach((x) => SO.RHYTHMS.forEach((r) => eq(SO.variants(gf, cf, { p, a: 'direct', r: r.id, x }).length, 0, `${p} 바로 ${r.id} x${x}: 18반음`))));
+  const same = SO.prepSlots(slotsOf(IIVI, C, [65, 65, null, null]));
+  const gs = SO.gapsOf(same)[0];
+  const cs = SO.ctxFor(same, 64, gs.start);
+  ['hold', 'rest'].forEach((p) => [0, 1].forEach((x) => eq(SO.variants(gs, cs, { p, a: 'direct', r: 'e8', x }).length, 0, `${p} 바로 x${x}: 같은 음`)));
+  const near = SO.prepSlots(slotsOf(IIVI, C, [65, 71, null, null]));
+  const gn = SO.gapsOf(near)[0];
+  ok(SO.variants(gn, SO.ctxFor(near, 64, gn.start), { p: 'hold', a: 'direct', r: 'e8', x: 0 }).length > 0, '6반음이면 된다');
+});
+test('섞기는 짧은 잇기(1박)에서도 맞는 조합이 있으면 꼭 고른다 · 가까운 조합 찾기는 앞당김을 끄고 리듬부터 (착지는 그대로)', () => {
+  const ps = TH.parseProgression('| Dm7 G7 C6 F | Em7 A7 Dm7 G7 |').slots;
+  ok(ps.length === 8 && ps[0].beats === 1, '한 박 칸');
+  const slots = slotsOf('| Dm7 G7 C6 F | Em7 A7 Dm7 G7 |', C, [65, 64, 64, 65, 64, 64, 65, 65]);
+  let seed = 3;
+  const rng = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  for (let k = 0; k < 60; k++) SO.shuffle(slots, rng).forEach((x) => ok(x.pick, `잇기 ${x.i}: 비었다`));
+  // 감싸기 + 엇박 4분 + 앞당김 → 2박 잇기에서는 앞당김을 끄고 리듬만 바꾼다
+  const s2 = SO.prepSlots(slotsOf('| Dm7 G7 | Cmaj7 | Cmaj7 |', C, [65, 71, 64, null]));
+  const g2 = SO.gapsOf(s2)[0];
+  const r2 = SO.resolve(g2, SO.ctxFor(s2, 48, g2.start), { p: 'scale', a: 'enclose', r: 'sy', x: 1, v: 0 });
+  ok(r2 && !r2.exact && r2.combo.a === 'enclose' && r2.combo.p === 'scale', JSON.stringify(r2 && r2.combo));
+});
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

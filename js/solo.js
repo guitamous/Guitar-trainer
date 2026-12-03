@@ -399,8 +399,8 @@
           score += jumpCost(d);
         }
         if (!ok) continue;
-        if (seq.length) {
-          const last = seq[seq.length - 1];
+        { // 마지막 음 → B (길게 끌기 · 쉬었다 들어가기 + 바로는 음이 A뿐: A → B로 본다. 앞당겨 도착한 B도 같은 음높이)
+          const last = seq.length ? seq[seq.length - 1] : A;
           const dB = Math.abs(B - last);
           if (combo.a === 'direct' ? dB === 0 || dB > 7 : dB > 2 || dB === 0) continue;
           score += jumpCost(B - last);
@@ -458,8 +458,9 @@
     const exact = tryCombo(p);
     if (exact) return Object.assign(exact, { exact: true });
     const tries = [];
-    RHYTHMS.forEach((r) => tries.push(Object.assign({}, p, { r: r.id, v: 0 })));
-    tries.push(Object.assign({}, p, { x: 0, v: 0 }));
+    RHYTHMS.forEach((r) => tries.push(Object.assign({}, p, { r: r.id, v: 0 }))); // 리듬 (앞당김 그대로)
+    tries.push(Object.assign({}, p, { x: 0, v: 0 })); // 앞당김 끄기
+    RHYTHMS.forEach((r) => tries.push(Object.assign({}, p, { r: r.id, x: 0, v: 0 }))); // 앞당김 끄고 리듬 (착지는 그대로)
     APPROACHES.forEach((a) => RHYTHMS.forEach((r) => tries.push(Object.assign({}, p, { a: a.id, r: r.id, x: 0, v: 0 }))));
     FALLBACK_P.forEach((pid) => tries.push({ p: pid, a: p.a, r: p.r, x: 0, v: 0 }));
     FALLBACK_P.forEach((pid) => APPROACHES.forEach((a) => RHYTHMS.forEach((r) => tries.push({ p: pid, a: a.id, r: r.id, x: 0, v: 0 }))));
@@ -478,15 +479,29 @@
     };
   }
   // 섞어서: 이 잇기에 맞는 조합 하나를 아무렇게나 (rng: 0~1)
-  //  avoid: 이것과 같은 조합(예비 동작 · 착지 · 리듬 · 앞당김)은 고르지 않는다 (다시 섞으면 바뀌게)
+  //  avoid: 이 조합(들)과 같은 것(예비 동작 · 착지 · 리듬 · 앞당김)은 고르지 않는다 (다시 섞으면 바뀌게)
   function randomPick(g, ctx, rng, avoid = null) {
+    const avoids = (Array.isArray(avoid) ? avoid : [avoid]).filter(Boolean);
+    const same = (c) => avoids.some((v) => c.p === v.p && c.a === v.a && c.r === v.r && !!c.x === !!v.x);
     for (let i = 0; i < 80; i++) {
       const c = { p: weighted(PREPS, W_P, rng), a: weighted(APPROACHES, W_A, rng), r: weighted(RHYTHMS, W_R, rng), x: rng() < 0.2 ? 1 : 0 };
-      if (avoid && c.p === avoid.p && c.a === avoid.a && c.r === avoid.r && !!c.x === !!avoid.x) continue;
+      if (same(c)) continue;
       const list = variants(g, ctx, c);
       if (list.length) return Object.assign(c, { v: Math.floor(rng() * Math.min(3, list.length)) });
     }
-    return null;
+    // 짧은 잇기(맞는 조합이 적다)에서 80번 안에 못 찾았으면: 맞는 조합을 다 모아 그 안에서 무게대로 (한 마디 넘는 잇기는 오래 걸려서 하지 않는다)
+    if (g.span > 16) return null;
+    const fit = [];
+    PREPS.forEach((p) => APPROACHES.forEach((a) => RHYTHMS.forEach((r) => [0, 1].forEach((x) => {
+      const c = { p: p.id, a: a.id, r: r.id, x };
+      if (same(c)) return;
+      const n = variants(g, ctx, c).length;
+      if (n) fit.push({ c, n, w: W_P[p.id] * W_A[a.id] * W_R[r.id] * (x ? 0.25 : 1) });
+    }))));
+    if (!fit.length) return null;
+    let left = rng() * fit.reduce((s, y) => s + y.w, 0);
+    const hit = fit.find((y) => (left -= y.w) < 0) || fit[fit.length - 1];
+    return Object.assign(hit.c, { v: Math.floor(rng() * Math.min(3, hit.n)) });
   }
 
   // 곡 전체를 섞어서: 앞 잇기부터 차례로 골라서 바로 쳐 본다 (앞 잇기 따라가 새로 고른 앞 잇기를 보게). [{ i, pick }]
@@ -499,8 +514,9 @@
     const out = [];
     gaps.forEach((g, gi) => {
       g.prev = gi > 0 ? gaps[gi - 1] : null;
-      if (only && !only(g)) { g.res = g.pick ? resolve(g, g.ctx, g.pick) : null; return; }
-      const pick = randomPick(g, g.ctx, rng, g.pick);
+      const shown = g.pick ? resolve(g, g.ctx, g.pick) : null; // 지금 들리는 것 (고른 것이 안 맞으면 가까운 조합)
+      if (only && !only(g)) { g.res = shown; return; }
+      const pick = randomPick(g, g.ctx, rng, [g.pick, shown && shown.combo]);
       g.res = pick ? resolve(g, g.ctx, pick) : null;
       out.push({ i: g.i, pick });
     });
