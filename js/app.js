@@ -2051,6 +2051,7 @@
     return '<section class="so-sec"><h4>저장 · 연습</h4><div class="so-acts">'
       + soloBtn('save', '내 라인으로 저장', { off: !song.filled, title: '진행 · 키와 같이 내 라인에 저장해요. 학습 모드의 내 라인에서 박자 띠 · 연습 흐름 · 바퀴 수로 연습해요' })
       + soloBtn('learn', '학습에서 연습 ▸', { off: !song.filled, title: '내 라인으로 저장하고 학습 모드로 가서 그 라인을 켜요' })
+      + soloBtn('share', '링크로 보내기', { off: !song.barsTotal, title: '이 곡(목표음 · 솔로 · 템포 · 드럼까지)을 링크 하나로. 카톡 나와의 채팅 등에 보내 두고 다른 기기에서 열면 그대로 열려요 (저장은 기기마다 따로예요)' })
       + '</div><div class="so-acts">'
       + `<label class="lt-check"><input type="checkbox" data-so="sound" data-so-key="sound"${S.soloSound ? ' checked' : ''}> 솔로 소리</label>`
       + soloBtn('undo', '되돌리기', { off: !song.canUndo })
@@ -2265,6 +2266,7 @@
     } else if (act === 'clearall') songAct(() => song.clearSolos(), { msg: '모든 잇기를 비웠어요.' });
     else if (act === 'fill3' || act === 'fill7' || act === 'fillg') soloFillTargets(act.slice(4));
     else if (act === 'save' || act === 'learn') soloSave({ learn: act === 'learn' });
+    else if (act === 'share') shareSong();
     else if (act === 'undo' || act === 'redo') songUndo(act === 'redo');
   });
   $('soBody').addEventListener('change', (e) => {
@@ -2714,24 +2716,63 @@
   }
   $('saveBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); saveSong({ ask: e.shiftKey }); });
   // 불러오기: 지금 곡과 바꾼다. 되돌리기로 방금 곡으로 돌아가 비교할 수 있다
-  function loadSongEntry(e) {
+  //  saved: 내 곡에 있는 곡인가 (링크로 받은 곡은 아니다: [저장]하면 이름을 묻는다) · quiet: 불러왔다는 안내를 따로 한다
+  function loadSongEntry(e, { saved = true, quiet = false } = {}) {
     const g = Song.fromJSON(e.data);
-    if (!g) { ltStatus('이 곡을 읽지 못했어요.'); return; }
+    if (!g) { ltStatus('이 곡을 읽지 못했어요.'); return false; }
     song._record();
     newSongSid();
     song.bars = g.bars;
     song.key = g.key;
     song.name = e.name;
-    song.saved = true;
+    song.saved = saved;
     song.anchor = g.anchor;
     if (g.groove) applyGroove(g.groove);
     song.groove = grooveNow();
     song.select(0, 0);
     setRange(null, { quiet: true, restart: false });
     afterSongEdit({ structural: true, select: 0, fromTop: true });
+    if (quiet) return true;
     const loaded = `‘${e.name}’을(를) 불러왔어요 (${grooveText()}). 되돌리기로 방금 곡으로 돌아갈 수 있어요.`;
     if (isLine()) ltStatus(loaded); else notice(loaded, 4000);
+    return true;
   }
+
+  // ---------- 링크로 보내기 · 받기 (share.js) ----------
+  // 저장은 기기 · 브라우저마다 따로: 밖에서 짠 곡(목표음 · 솔로 · 템포 · 드럼)을 링크 하나로 다른 기기에 옮긴다
+  async function shareSong() {
+    if (!song.barsTotal) { ltStatus('코드를 하나 이상 넣은 다음 보내요.'); return; }
+    song.groove = grooveNow();
+    let url = null;
+    try { url = await TT.share.songLink(song.toJSON(), location.href.split('#')[0]); } catch (err) { url = null; }
+    if (!url) { ltStatus('링크를 만들지 못했어요.'); return; }
+    const name = songName();
+    const sent = '다른 기기에서 열면 솔로까지 그대로 열려요 (카톡 안 브라우저로 열리면 ⋮ → 다른 브라우저로 열기: 평소 쓰는 브라우저에 남게).';
+    const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    if (touch && navigator.share) { // 폰: 공유 창 (카톡 나와의 채팅 등)
+      try { await navigator.share({ title: `${name} · 기타 목표음 트레이너`, url }); ltStatus(`‘${name}’ 링크를 보냈어요. ${sent}`); return; }
+      catch (err) { if (err && err.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(url); ltStatus(`‘${name}’ 링크를 복사했어요. 카톡 나와의 채팅 등에 붙여 넣어 두고 ${sent}`); }
+    catch (err) { window.prompt('이 링크를 복사해서 보내요 (다른 기기에서 열면 이 곡이 솔로까지 그대로 열려요)', url); }
+  }
+  $('ltShare').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); shareSong(); });
+  // 링크로 받은 곡 (#song=…): 작곡 모드에서 지금 곡과 바꾼다 (되돌리기로 앞 곡으로). 주소의 # 부분은 지운다 (새로고침해도 또 열리지 않게)
+  async function openSongLink() {
+    if (!TT.share || !/^#song=/.test(location.hash)) return;
+    let d = null;
+    try { d = await TT.share.songFromHash(location.hash); } catch (err) { d = null; }
+    try { history.replaceState(null, '', location.href.split('#')[0]); } catch (err) { /* 그대로 */ }
+    if (!d || !Song.fromJSON(d)) { notice('링크의 곡을 읽지 못했어요. 링크가 중간에 잘렸을 수 있어요.', 0); return; }
+    if (playing || starting) stopNow();
+    if (!isLine()) setMode('line');
+    if (!loadSongEntry({ name: String(d.name || ''), data: d }, { saved: false, quiet: true })) return;
+    if (song.soloCount) setComposeTab('solo');
+    const msg = `링크로 받은 ‘${songName()}’을(를) 열었어요${song.soloCount ? ' (솔로 잇기까지)' : ''}. 위쪽 [저장]을 누르면 이 기기의 내 곡에 남아요. 되돌리기로 앞 곡으로 돌아갈 수 있어요.`;
+    ltStatus(msg);
+    notice(msg, 0);
+  }
+  window.addEventListener('hashchange', openSongLink);
   // ---------- 위쪽: 템포·반주 단추 ----------
   function syncTop() {
     $('bpm').value = String(S.bpm);
@@ -3439,5 +3480,6 @@
   keepSong();
   try { const m = sessionStorage.getItem(BK_NOTICE); if (m) { sessionStorage.removeItem(BK_NOTICE); startNotice = m; } } catch (e) { /* 없으면 그만 */ }
   if (startNotice) notice(startNotice, 0);
+  openSongLink(); // 링크로 받은 곡 (#song=…)
   window.TT.app = { get S() { return S; }, get song() { return song; }, get range() { return range; }, get viewK() { return viewK; }, get sel() { return sel; }, get playing() { return playing; }, get lkEdit() { return lkEdit; } }; // 점검용
 })();
