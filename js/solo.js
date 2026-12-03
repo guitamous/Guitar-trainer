@@ -1,0 +1,573 @@
+/*
+ * solo.js — 솔로 만들기 (작곡의 [솔로 만들기] 탭, docs/solo-maker.md): 목표음과 다음 목표음 사이를 '어떻게' 갈지 경우의 수를 만든다
+ *  - 목표음은 사용자가 작곡에서 찍은 것이다 (앱이 고르지 않는다). 여기서는 그 사이를 잇는 방법을 말 세 줄로 나눠 만든다
+ *      예비 동작: 길게 끌기 · 쉬었다 들어가기 · 코드톤 훑기 · 스케일로 · 펜타토닉 · 블루스 음계 · 비밥 경과음 · 이웃음 돌기 · 1·2·3·5 · 3·5·7·9 · 앞 잇기 따라
+ *      착지: 한 걸음 · 반음 아래 · 반음 위 · 감싸기 · 반음 계단 · 바로
+ *      리듬: 8분 · 4분 · 길게+8분 · 점4분+8분 · 숨 쉬고 8분 · 엇박 4분 · 16분 몰아서 (+ 앞당겨 도착)
+ *  - 잇기 = 목표음 A(그 칸 첫 박)부터 다음 목표음 B 직전까지 [{ midi(쉼표 null), len(16분) }]. A가 첫 음, B는 다음 잇기의 첫 음
+ *  - 같은 조합에서도 방향 · 꺾는 자리 · 착지 쪽에 따라 모양이 여럿이다 (덜 뛰고 센 박에 코드톤이 오는 것부터)
+ *  - 검사: 지판(E2~G5) 안 · 한 번에 9반음 넘게 뛰지 않음 · 착지는 B로 2반음 안(바로는 7반음 안) · 센 박(칸 안 1·3박)에 스케일 밖 음 없음
+ *  - 곡과는 칸 목록으로만 이야기한다: [{ chord, key, start(곡 처음부터 16분), len(16분), target(midi | null), pick({ p, a, r, x, v } | null) }]
+ *  - 화면 · 소리 없음 (app.js)
+ */
+(function (root) {
+  'use strict';
+  const TT = (root.TT = root.TT || {});
+  const TH = () => TT.theory;
+  const mod = (n, m) => ((n % m) + m) % m;
+  const LO = 40; // 6번줄 개방 E2
+  const HI = 79; // 1번줄 15프렛 G5
+
+  // ---------- 어휘 (화면에 이 차례로) ----------
+  const PREPS = Object.freeze([
+    { id: 'hold', name: '길게 끌기', desc: 'A를 끌다가 착지만 해요' },
+    { id: 'rest', name: '쉬었다 들어가기', desc: 'A를 8분음표로 짧게 치고 쉬다가 착지만 해요 (숨 쉬는 자리)' },
+    { id: 'arp', name: '코드톤 훑기', desc: '그 순간 코드의 코드톤을 한 칸씩 지나가요' },
+    { id: 'scale', name: '스케일로', desc: '코드 스케일을 한 칸씩 지나가요' },
+    { id: 'pent', name: '펜타토닉', desc: '그 순간 코드의 펜타토닉을 한 칸씩 지나가요 (장 1·2·3·5·6 · 단 1·♭3·4·5·♭7 · sus 1·2·4·5·♭7)' },
+    { id: 'blues', name: '블루스 음계', desc: '그 순간 코드의 블루스 음계를 한 칸씩 지나가요 (마이너 · 도미넌트 1·♭3·4·♭5·5·♭7 · 메이저 1·2·♭3·3·5·6). 1 · 3박에는 스케일 밖 음이 안 와요' },
+    { id: 'bebop', name: '비밥 경과음', desc: '스케일에 반음 경과음 하나를 더해 지나가요 (도미넌트 7 · 메이저 ♯5 · 마이너 3): 박마다 코드톤이 오게' },
+    { id: 'turn', name: '이웃음 돌기', desc: 'A의 윗음 · A · 반음 아랫음을 돌아요' },
+    { id: 'cell', name: '1·2·3·5', desc: '그 코드 근음에서 1 · 9 · 3 · 5 모양 (내려가면 5 · 3 · 9 · 1)' },
+    { id: 'up39', name: '3·5·7·9', desc: '그 코드 3도에서 9도까지 아르페지오 (내려가면 9 · 7 · 5 · 3)' },
+    { id: 'echo', name: '앞 잇기 따라', desc: '앞 잇기의 예비 동작 모양을 이 목표음에서 다시 해요 (같은 말을 옮기기: 스케일 따라 · 반음 그대로)' },
+  ]);
+  // 안 맞을 때 예비 동작을 바꿔 볼 차례 (움직이는 것부터, 앞 잇기 따라는 빼고)
+  const FALLBACK_P = ['scale', 'arp', 'pent', 'bebop', 'turn', 'cell', 'up39', 'blues', 'rest', 'hold'];
+  const APPROACHES = Object.freeze([
+    { id: 'step', name: '한 걸음', desc: 'B 바로 옆 스케일 음에서 들어가요' },
+    { id: 'below', name: '반음 아래', desc: 'B 반음 아래에서 들어가요' },
+    { id: 'above', name: '반음 위', desc: 'B 반음 위에서 들어가요' },
+    { id: 'enclose', name: '감싸기', desc: 'B 윗음과 반음 아랫음으로 감싸고 들어가요' },
+    { id: 'chrom', name: '반음 계단', desc: '반음 2~3개로 미끄러져 들어가요' },
+    { id: 'direct', name: '바로', desc: '마지막 음에서 B로 뛰어요 (7반음 안)' },
+  ]);
+  const RHYTHMS = Object.freeze([
+    { id: 'e8', name: '8분음표', unit: 2 },
+    { id: 'q4', name: '4분음표', unit: 4 },
+    { id: 'h8', name: '길게 + 8분', unit: 2 },
+    { id: 'd8', name: '점4분 + 8분', unit: 2 },
+    { id: 'br', name: '숨 쉬고 8분', unit: 2 },
+    { id: 'sy', name: '엇박 4분', unit: 2 },
+    { id: 's16', name: '16분 몰아서', unit: 1 },
+  ]);
+  // 아주 작은 버릇 값 (같은 모양 점수일 때): 실제 솔로에서 새 코드 첫 음으로는 한 걸음이 가장 많았다 (docs/jazz-stats.md)
+  const PRIOR_A = { step: 0, below: 0.15, above: 0.25, enclose: 0.4, chrom: 0.6, direct: 0.8 };
+  const PRIOR_R = { e8: 0, h8: 0.1, q4: 0.2, d8: 0.25, br: 0.3, sy: 0.3, s16: 0.4 };
+  // 섞기에서 고를 무게 (누를 때만 쓰는 무작위): 비밥 솔로에서 많은 것(8분음표 · 스케일 · 코드톤 · 한 걸음 · 반음 아래 · 감싸기)을 더 자주.
+  //  드문 것(16분 몰아서 · 길게 끌기 · 바로)도 나오지만 덜. 앞 잇기 따라는 시퀀스가 되게 꽤 자주
+  const W_P = { hold: 0.5, rest: 0.8, arp: 1.3, scale: 1.4, pent: 0.8, blues: 0.6, bebop: 1, turn: 0.8, cell: 0.8, up39: 0.8, echo: 1 };
+  const W_A = { step: 1.4, below: 1.2, above: 1, enclose: 1.2, chrom: 0.8, direct: 0.6 };
+  const W_R = { e8: 2, q4: 0.8, h8: 0.8, d8: 0.8, br: 1, sy: 0.6, s16: 0.4 };
+  const weighted = (list, w, rng) => {
+    const sum = list.reduce((s, x) => s + w[x.id], 0);
+    let r = rng() * sum;
+    for (const x of list) { r -= w[x.id]; if (r < 0) return x.id; }
+    return list[list.length - 1].id;
+  };
+  const okPick = (x) => !!x && PREPS.some((p) => p.id === x.p) && APPROACHES.some((a) => a.id === x.a) && RHYTHMS.some((r) => r.id === x.r);
+  const cleanPick = (x) => (okPick(x) ? { p: x.p, a: x.a, r: x.r, x: x.x ? 1 : 0, v: Number.isInteger(x.v) && x.v >= 0 ? x.v : 0 } : null);
+
+  // ---------- 칸 준비: 코드톤 · 스케일 음 · 펜타토닉 · 비밥 음 · 음마다 종류 (chord · tension · scale · out) ----------
+  const semisOf = (chord) => chord.tones.map((t) => mod(t.pc - chord.rootPc, 12));
+  // 그 코드의 펜타토닉: 장 1 2 3 5 6 · 단 1 ♭3 4 5 ♭7 · sus 1 2 4 5 ♭7 · dim7은 코드톤 넷. 스케일(키를 따라 굽은)에 없는 음은 옆 후보로
+  function pentOf(chord, scalePcs) {
+    const r = chord.rootPc;
+    const has = semisOf(chord);
+    const ok = (x) => has.includes(x) || scalePcs.includes(mod(r + x, 12));
+    const fifth = [7, 6, 8].find((x) => has.includes(x)) ?? 7;
+    let want;
+    if (has.includes(4)) want = [0, [2, 3, 1], 4, fifth, [9, 10]];
+    else if (has.includes(3) && has.includes(6) && has.includes(9)) want = [0, 3, 6, 9];
+    else if (has.includes(3)) want = [0, 3, [5], fifth, [10, 9, 11]];
+    else want = [0, [2], 5, fifth, [10, 9]];
+    const out = [];
+    want.forEach((w) => { const x = (Array.isArray(w) ? w : [w]).find(ok); if (x != null && !out.includes(mod(r + x, 12))) out.push(mod(r + x, 12)); });
+    return out.sort((a, b) => a - b);
+  }
+  // 비밥 스케일: 스케일 + 반음 경과음 하나 (도미넌트 ♭7–1 사이 7 · 메이저 5–6 사이 ♯5 · m7♭5 · dim ♭5–♭6 사이 5 · 마이너 ♭3–4 사이 3)
+  function bebopOf(chord, scalePcs) {
+    const has = semisOf(chord);
+    const pass = has.includes(4) && has.includes(10) ? 11 : has.includes(4) ? 8 : has.includes(3) && has.includes(6) ? 7 : has.includes(3) ? 4 : null;
+    const pcs = scalePcs.slice();
+    if (pass != null && !pcs.includes(mod(chord.rootPc + pass, 12))) pcs.push(mod(chord.rootPc + pass, 12));
+    return pcs.sort((a, b) => a - b);
+  }
+  // 블루스 음계: 마이너 · 도미넌트 · 그 밖은 근음의 1 ♭3 4 ♭5 5 ♭7 · 메이저(♭7 없는 장3화음)는 1 2 ♭3 3 5 6
+  const majorBlues = (chord) => { const has = semisOf(chord); return has.includes(4) && !has.includes(10); };
+  function bluesOf(chord) {
+    return (majorBlues(chord) ? [0, 2, 3, 4, 7, 9] : [0, 3, 5, 6, 7, 10]).map((x) => mod(chord.rootPc + x, 12)).sort((a, b) => a - b);
+  }
+  function prepSlots(slots) {
+    return slots.map((s) => {
+      const kind = [];
+      for (let pc = 0; pc < 12; pc++) kind.push(TH().toneOf(s.chord, pc, s.key).kind);
+      const chordPcs = s.chord.tones.map((t) => t.pc);
+      const scalePcs = [];
+      for (let pc = 0; pc < 12; pc++) if (kind[pc] !== 'out') scalePcs.push(pc);
+      return Object.assign({}, s, { kind, chordPcs, scalePcs, pentPcs: pentOf(s.chord, scalePcs), bebopPcs: bebopOf(s.chord, scalePcs), bluesPcs: bluesOf(s.chord) });
+    });
+  }
+  // 잇기 안의 시각 t(잇기 처음부터 16분) → 그 순간의 칸 (곡 끝을 넘으면 처음으로). 16분마다 한 번만 만들어 둔다 (고치지 말 것)
+  function ctxFor(ps, total, start) {
+    const memo = new Array(total);
+    return (t) => {
+      const abs = mod(start + t, total);
+      let o = memo[abs];
+      if (!o) {
+        let i = ps.length - 1;
+        while (i > 0 && ps[i].start > abs) i--;
+        o = memo[abs] = Object.assign({ abs, rel: abs - ps[i].start }, ps[i]);
+      }
+      return o;
+    };
+  }
+  // p에서 dir 쪽으로 가장 가까운, pcs에 든 음
+  function stepBy(p, dir, pcs) {
+    for (let d = 1; d <= 12; d++) { const q = p + dir * d; if (pcs.includes(mod(q, 12))) return q; }
+    return null;
+  }
+  // p → q가 스케일(pcs)로 몇 칸인가: { s: 칸 수(부호는 방향), c: 남은 반음 } (q가 스케일 밖이면 그 앞 스케일 음까지 칸 수 + 반음)
+  function scaleSteps(p, q, pcs) {
+    if (q === p) return { s: 0, c: 0 };
+    const dir = q > p ? 1 : -1;
+    let s = 0;
+    let cur = p;
+    for (let guard = 0; guard < 24; guard++) {
+      const nx = stepBy(cur, dir, pcs);
+      if (nx == null || (nx - q) * dir > 0) return { s: s * dir, c: q - cur };
+      s++;
+      cur = nx;
+      if (nx === q) return { s: s * dir, c: 0 };
+    }
+    return null;
+  }
+  function applySteps(p, st, pcs) {
+    let cur = p;
+    for (let i = 0; i < Math.abs(st.s); i++) { cur = stepBy(cur, Math.sign(st.s), pcs); if (cur == null) return null; }
+    return cur + st.c;
+  }
+
+  // ---------- 리듬 틀: 잇기 길이 S → { a: A 길이, items: [{ len, rest, antic }] } (안 되면 null) ----------
+  //  m: 착지 음 수 (길게 끌기는 착지 음만 끝에 놓는다), x: 앞당겨 도착 (마지막 8분이 B, 다음 잇기 A에 붙임줄)
+  const rep = (n, len) => Array.from({ length: Math.max(0, n) }, () => ({ len }));
+  function frame(rid, S, hold, m, x) {
+    const R = RHYTHMS.find((r) => r.id === rid);
+    if (!R || !(S >= 4) || S % 2) return null;
+    let a;
+    let items;
+    if (hold) {
+      if (x && R.unit === 4) return null; // 4분음표 착지에 앞당겨 도착을 붙이면 착지 음이 엇박으로 밀려 센 박을 지나 울린다
+      const tail = m * R.unit + (x ? 2 : 0);
+      a = S - tail;
+      if (a < 2) return null;
+      items = rep(m, R.unit);
+      if (x) items.push({ len: 2, antic: true });
+      return { a, items };
+    }
+    if (rid === 'e8') { a = 2; items = rep((S - 2) / 2, 2); }
+    else if (rid === 'q4') { if (S < 8 || S % 4) return null; a = 4; items = rep((S - 4) / 4, 4); }
+    else if (rid === 'h8') { if (S < 8 || S % 4) return null; a = S / 2; items = rep(S / 4, 2); }
+    else if (rid === 'd8') { if (S % 8) return null; a = 6; items = [{ len: 2 }]; for (let sum = 8; sum < S; sum += 8) items.push({ len: 6 }, { len: 2 }); }
+    else if (rid === 'br') { if (S < 8) return null; a = 4; items = [{ len: 2, rest: true }].concat(rep((S - 6) / 2, 2)); }
+    else if (rid === 'sy') { if (S < 8 || S % 4) return null; a = 2; items = rep((S - 4) / 4, 4).concat([{ len: 2 }]); }
+    else if (rid === 's16') { if (S < 8) return null; a = S - 4; items = rep(4, 1); }
+    else return null;
+    if (x) {
+      const last = items[items.length - 1];
+      if (!last || last.len !== 2 || last.rest) return null;
+      last.antic = true;
+    }
+    return { a, items };
+  }
+  const approachCount = (aid, n) => (aid === 'direct' ? 0 : aid === 'enclose' ? 2 : aid === 'chrom' ? (n >= 4 ? 3 : 2) : 1);
+
+  // ---------- 착지 음 (B로 들어가는 마지막 음들) ----------
+  function approachSeqs(aid, B, times, ctx) {
+    const nb = (t, side) => { // B의 위(1) · 아래(-1) 1~2반음 안 스케일 음
+      const pcs = ctx(t).scalePcs;
+      for (const d of [1, 2]) { const q = B + side * d; if (pcs.includes(mod(q, 12))) return q; }
+      return null;
+    };
+    const out = [];
+    if (aid === 'direct') out.push({ seq: [], side: 0 });
+    else if (aid === 'step') [1, -1].forEach((side) => { const q = nb(times[0], side); if (q != null) out.push({ seq: [q], side }); });
+    else if (aid === 'below') out.push({ seq: [B - 1], side: -1 });
+    else if (aid === 'above') out.push({ seq: [B + 1], side: 1 });
+    else if (aid === 'enclose') {
+      const up = nb(times[0], 1);
+      if (up != null) out.push({ seq: [up, B - 1], side: 1 });
+      const up2 = nb(times[1], 1);
+      if (up2 != null) out.push({ seq: [B - 1, up2], side: -1 });
+    } else if (aid === 'chrom') {
+      const m = times.length;
+      [1, -1].forEach((side) => out.push({ seq: Array.from({ length: m }, (_, i) => B + side * (m - i)), side }));
+    }
+    return out;
+  }
+
+  // ---------- 예비 동작 (A에서 착지 쪽 Y로) ----------
+  //  코드톤 · 스케일: dir 쪽으로 out음만큼 나갔다가(예비 동작) 나머지는 Y 쪽으로 한 칸씩 돌아온다. out = k면 끝까지 한 방향
+  //  Y 근처(2반음 안)에 너무 일찍 닿으면 남은 음의 절반만큼(5음까지) Y 반대쪽으로 한 번 더 나갔다 온다 (물결: 두 음 왔다 갔다 하지 않게. 긴 잇기는 물결이 여러 번)
+  //  win: [낮은 끝, 높은 끝] 두 목표음 둘레. 나가다가 둘레 끝에 닿으면 거기서 돌아선다 (긴 잇기에서도 둘레 안에서 물결)
+  function homeward(A, times, setAt, dir, out, Y, startAt = 0, start = A, win = null) {
+    const seq = [];
+    let p = start;
+    let d = dir;
+    let exc = out;
+    for (let i = startAt; i < times.length; i++) {
+      const rem = times.length - i;
+      if (exc > 0) exc--;
+      else {
+        const dist = Y - p;
+        if (Math.abs(dist) <= 2 && rem > 2) { d = dist >= 0 ? -1 : 1; exc = Math.min(5, Math.ceil(rem / 2) - 1); }
+        else d = dist > 0 ? 1 : dist < 0 ? -1 : -d;
+      }
+      let q = stepBy(p, d, setAt(times[i]));
+      if (q != null && win && (q < win[0] || q > win[1])) { d = -d; exc = 0; q = stepBy(p, d, setAt(times[i])); }
+      if (q == null) return null;
+      if (rem === 1 && q === Y) { const q2 = stepBy(q, d, setAt(times[i])); if (q2 != null) q = q2; } // 마지막 음이 착지 첫 음과 같으면 한 칸 지나서 (같은 음 되풀이 없게)
+      seq.push(q);
+      p = q;
+    }
+    return seq;
+  }
+  //  펜타토닉 · 블루스 음계 · 비밥 경과음도 같은 방법으로 (지나가는 음 모음만 다르다)
+  //  1·2·3·5 · 3·5·7·9: 그 코드에서 모양을 되풀이한다 (A가 모양의 첫 음이면 A를 첫 음으로 치고 그다음부터)
+  //  앞 잇기 따라: 앞 잇기 예비 동작의 걸음을 이 A에서 (스케일 따라: 스케일 칸 수 · 반음 그대로: 반음 수). 남는 음은 스케일로 착지 쪽
+  function prepSeqs(pid, A, times, ctx, Y, g, win = null) {
+    const k = times.length;
+    const out = [];
+    const scaleAt = (t) => ctx(t).scalePcs;
+    // 블루스 음계 · 비밥 경과음: 센 박(칸 안 1·3박)에서는 스케일 밖 음(블루 노트 · 경과음)을 건너뛴다 (경과음은 뒷박에)
+    const strongSafe = (f) => (t) => { const c = ctx(t); const pcs = f(c); return c.rel % 8 === 0 ? pcs.filter((pc) => c.kind[pc] !== 'out') : pcs; };
+    const SETS = { arp: (t) => ctx(t).chordPcs, scale: scaleAt, pent: (t) => ctx(t).pentPcs, blues: strongSafe((c) => c.bluesPcs), bebop: strongSafe((c) => c.bebopPcs) };
+    if (SETS[pid]) {
+      const setAt = SETS[pid];
+      [1, -1].forEach((dir) => {
+        for (let o = Math.min(k, 12); o >= 0; o--) { // 한 방향으로 12음 넘게는 두 목표음 둘레(±9반음)를 벗어난다
+          const seq = homeward(A, times, setAt, dir, o, Y, 0, A, win);
+          if (seq) out.push({ seq, dir, turn: o < k ? (o === 0 ? -1 : o) : 0 }); // turn: 0 한 방향 · n 꺾음 · -1 곧장 착지 쪽으로
+        }
+      });
+    } else if (pid === 'turn') {
+      [1, -1].forEach((first) => { // 윗음부터 · 아랫음부터: A 윗음 · A · A 반음 아래 · A 한 번 돌고, 나머지는 스케일로 착지 쪽
+        const fig = (t, ph) => (ph === 1 || ph === 3 ? A : ((ph === 0) === (first === 1) ? stepBy(A, 1, scaleAt(t)) : A - 1));
+        const n = Math.min(4, k);
+        const head = times.slice(0, n).map((t, i) => fig(t, i));
+        if (head.some((q) => q == null)) return;
+        const tail = k > n ? homeward(A, times, scaleAt, first, 0, Y, n, head[n - 1], win) : [];
+        if (tail) out.push({ seq: head.concat(tail), dir: first, turn: 0 });
+      });
+    } else if (pid === 'cell' || pid === 'up39') {
+      const c = ctx(times[0]);
+      const r = c.chord.rootPc;
+      const sh = shapeOf(c, pid);
+      if (!sh) return out;
+      const [a, b2, c3, d4] = sh; // 근음에서 반음 수 (9도는 +12)
+      // 위로: 1 · 2 · 3 · 4 · 3 · 2 … / 아래로: 4 · 3 · 2 · 1 · 2 · 3 … (1·2·3·5 아래로는 5 · 3 · 9 · 1, 3·5·7·9 아래로는 9 · 7 · 5 · 3)
+      const shapes = [[1, [a, b2, c3, d4, c3, b2]], [-1, [d4, c3, b2, a, b2, c3]]];
+      // 모양은 그 코드가 울리는 동안만: 잇기 안에서 코드가 바뀌면 거기서부터는 스케일로 착지 쪽
+      const end0 = times[0] - c.rel + c.len;
+      const n0 = Math.max(1, times.filter((t) => t < end0).length);
+      shapes.forEach(([dir, cyc]) => {
+        let base = A - mod(A - (r + cyc[0]), 12); // 모양의 첫 음: A 아래 가장 가까운 (6반음 넘게 멀면 위)
+        if (A - base > 6) base += 12;
+        const off = base === A ? 1 : 0;
+        const r0 = base - cyc[0];
+        const head = [];
+        for (let i = 0; i < n0; i++) head.push(r0 + cyc[(i + off) % 6]);
+        const tail = k > n0 ? homeward(A, times, scaleAt, dir, 0, Y, n0, head[n0 - 1], win) : [];
+        if (tail) out.push({ seq: head.concat(tail), dir, turn: 0 });
+      });
+    } else if (pid === 'echo') {
+      const pg = g && g.prev;
+      const pv = pg && pg.res && pg.res.option;
+      if (!pv || !pv.prep || !pv.prep.length || !k) return out;
+      const n = Math.min(k, pv.prep.length);
+      const pn = [pg.a].concat(pv.prep);
+      const dia = [];
+      let p = A;
+      for (let i = 1; i <= n; i++) {
+        const st = scaleSteps(pn[i - 1], pn[i], pg.ctx(pv.prepT[i - 1]).scalePcs);
+        const q = st && applySteps(p, st, scaleAt(times[i - 1]));
+        if (q == null) break;
+        dia.push(q);
+        p = q;
+      }
+      const exact = pv.prep.slice(0, n).map((q) => q - pg.a + A);
+      // 따라 한 모양이 착지에서 멀어지면 앞부분만 따라 하고(3음까지) 나머지는 스케일로 착지 쪽: 덜 따라 할수록 조금 뒤로
+      [{ head: dia, how: 'dia' }, { head: exact, how: 'exact' }].forEach(({ head, how }) => {
+        for (let nn = head.length; nn >= 1 && nn >= Math.min(head.length, 3); nn--) {
+          const h = head.slice(0, nn);
+          const tail = k > nn ? homeward(A, times, scaleAt, 1, 0, Y, nn, h[nn - 1], win) : [];
+          if (tail) out.push({ seq: h.concat(tail), dir: Math.sign(h[0] - A) || 1, turn: 0, how, cost: (n - nn) * 0.4 + (how === 'exact' ? 0.8 : 0) }); // 반음 그대로는 스케일 밖 음이 생기기 쉬워 스케일 따라 다음에
+        }
+      });
+    }
+    return out;
+  }
+  // 모양 음: 1·2·3·5 → [1, 9, 3, 5] · 3·5·7·9 → [3, 5, 7, 9(+12)] (근음에서 반음 수). 칸 c(코드 · 스케일)마다. 안 되면 null
+  //  3도: sus면 4도 · 5도: ♭5 · ♯5도 · 9도: 스케일에 ♭9가 있으면 ♭9 · 7도: 6화음은 6도, 3화음은 스케일의 7도
+  function shapeOf(c, pid) {
+    const r = c.chord.rootPc;
+    const has = semisOf(c.chord);
+    const tone = (list, def) => { const x = list.find((y) => has.includes(y)); return x != null ? x : def; };
+    const third = tone([4, 3], 5);
+    const fifth = tone([7, 6, 8], 7);
+    let nine = 2;
+    for (const d of [1, 2]) if (c.scalePcs.includes(mod(r + d, 12))) { nine = d; break; }
+    if (pid === 'cell') return [0, nine, third, fifth];
+    const seventh = tone([10, 11, 9], [11, 10].find((y) => c.scalePcs.includes(mod(r + y, 12))));
+    return seventh == null ? null : [third, fifth, seventh, nine + 12];
+  }
+  // 앞 잇기 따라가 안 되는 까닭 (화면 안내): null이면 된다
+  function echoWhy(g) {
+    if (!g || !g.prev) return '첫 잇기에는 따라 할 앞 잇기가 없어요';
+    const pv = g.prev.res && g.prev.res.option;
+    if (!pv) return '앞 잇기를 먼저 골라요';
+    if (!pv.prep || !pv.prep.length) return '앞 잇기에 따라 할 예비 동작이 없어요 (길게 끌기 · 쉬었다 들어가기)';
+    return null;
+  }
+
+  // ---------- 조합 하나의 모양들: 잇기 g({ span, a, b, wrap }) · 칸 ctx · 조합 { p, a, r, x } ----------
+  const jumpCost = (d) => { const x = Math.abs(d); return x <= 2 ? 0 : x <= 4 ? 0.3 : x <= 7 ? 1 : 2; };
+  // 같은 잇기 · 같은 조합은 한 번만 만든다 (칩 흐리게 · 가까운 조합 찾기 · 고른 것 치기가 같은 목록을 여러 번 묻는다). 목록은 고치지 말 것
+  function variants(g, ctx, combo) {
+    const memo = ctx === g.ctx ? (g.memo || (g.memo = new Map())) : null;
+    const key = `${combo.p}|${combo.a}|${combo.r}|${combo.x ? 1 : 0}`;
+    if (memo && memo.has(key)) return memo.get(key);
+    const out = makeVariants(g, ctx, combo);
+    if (memo) memo.set(key, out);
+    return out;
+  }
+  function makeVariants(g, ctx, combo) {
+    const S = g.span;
+    const x = !!combo.x && !g.wrap; // 곡 끝을 넘는 잇기는 앞당겨 도착을 하지 않는다
+    if (combo.x && g.wrap) return [];
+    const hold = combo.p === 'hold' || combo.p === 'rest';
+    let fr;
+    let m;
+    if (hold) {
+      m = combo.a === 'chrom' || combo.a === 'enclose' ? 2 : combo.a === 'direct' ? 0 : 1;
+      fr = frame(combo.r, S, true, m, x);
+      if (fr && combo.p === 'rest') { // A는 8분음표, 나머지는 쉼표
+        if (fr.a < 4) fr = null;
+        else { fr.items.unshift({ len: fr.a - 2, rest: true }); fr.a = 2; }
+      }
+    } else {
+      fr = frame(combo.r, S, false, 0, x);
+      if (fr) {
+        const n = fr.items.filter((it) => !it.rest && !it.antic).length;
+        m = approachCount(combo.a, n);
+        if (n - m < 1) fr = null; // 예비 동작이 들어갈 자리가 없다 (길게 끌기와 같은 것)
+      }
+    }
+    if (!fr) return [];
+    let t = fr.a;
+    const places = fr.items.map((it) => { const p = { t, len: it.len, rest: !!it.rest, antic: !!it.antic }; t += it.len; return p; });
+    const noteAt = places.filter((p) => !p.rest && !p.antic);
+    const k = noteAt.length - m;
+    const prepT = noteAt.slice(0, k).map((p) => p.t);
+    const appT = noteAt.slice(k).map((p) => p.t);
+    const A = g.a;
+    const B = g.b;
+    const Qs = approachSeqs(combo.a, B, appT, ctx);
+    const winLo = Math.max(LO, Math.min(A, B) - 9); // 두 목표음에서 9반음 넘게 멀어지지 않는다
+    const winHi = Math.min(HI, Math.max(A, B) + 9);
+    const seen = new Set();
+    const out = [];
+    for (const q of Qs) {
+      const Y = q.seq.length ? q.seq[0] : B; // 예비 동작이 돌아올 곳
+      const Ps = hold ? [{ seq: [], dir: 0, turn: 0 }] : prepSeqs(combo.p, A, prepT, ctx, Y, g, [winLo, winHi]);
+      for (const pp of Ps) {
+        const seq = pp.seq.concat(q.seq);
+        const key = seq.join(',');
+        if (seen.has(key)) continue;
+        seen.add(key);
+        // 검사
+        const all = [A].concat(seq);
+        if (all.some((p) => p < winLo || p > winHi)) continue;
+        let ok = true;
+        let score = PRIOR_A[combo.a] + PRIOR_R[combo.r] + (x ? 0.15 : 0) + (pp.cost || 0);
+        const span = Math.max(...all, B) - Math.min(...all, B);
+        if (span > 12) score += (span - 12) * 0.15; // 넓게 오르내리면 조금 뒤로
+        if (combo.p !== 'turn') for (let i = 2; i < all.length; i++) if (all[i] === all[i - 2]) score += 0.5; // 같은 두 음 왔다 갔다
+        for (let i = 1; i < all.length; i++) {
+          const d = all[i] - all[i - 1];
+          if (d === 0 || Math.abs(d) > 9) { ok = false; break; }
+          score += jumpCost(d);
+        }
+        if (!ok) continue;
+        if (seq.length) {
+          const last = seq[seq.length - 1];
+          const dB = Math.abs(B - last);
+          if (combo.a === 'direct' ? dB === 0 || dB > 7 : dB > 2 || dB === 0) continue;
+          score += jumpCost(B - last);
+        }
+        for (let i = 1; i < q.seq.length; i++) if (Math.abs(q.seq[i] - q.seq[i - 1]) > 3) ok = false; // 착지 음끼리는 붙어 있어야
+        if (!ok) continue;
+        if (pp.seq.length && q.seq.length && Math.abs(q.seq[0] - pp.seq[pp.seq.length - 1]) > 4) score += 1.2; // 예비 동작 끝이 착지에서 멀다
+        // 센 박(칸 안 1·3박)에는 스케일 밖 음이 없어야: 그 박에 치는 음도, 그 박을 지나 울리는 음도
+        //  A는 사용자가 찍은 음이라 검사하지 않는다 (G7의 ♭9처럼 스케일 밖 목표음에서도 잇기가 만들어지게. B도 검사하지 않는다)
+        const times = [0].concat(noteAt.map((p) => p.t));
+        const lens = [fr.a].concat(noteAt.map((p) => p.len));
+        for (let i = 1; i < all.length && ok; i++) {
+          const c = ctx(times[i]);
+          const pc = mod(all[i], 12);
+          const kd = c.kind[pc];
+          if (c.rel % 8 === 0) {
+            if (kd === 'out') { ok = false; break; }
+            score += kd === 'chord' ? -0.5 : kd === 'scale' ? 0.6 : 0;
+          } else if (combo.p === 'bebop' && c.rel % 4 === 0) score += kd === 'chord' ? -0.3 : kd === 'out' ? 0.8 : 0; // 비밥: 박마다 코드톤
+          for (let u = times[i] + 1; u < times[i] + lens[i]; u++) { const cu = ctx(u); if (cu.rel % 8 === 0 && cu.kind[pc] === 'out') { ok = false; break; } }
+        }
+        if (!ok) continue;
+        // 스케일 밖 음(경과음 · 블루 노트 · 반음 이웃)은 걸음으로 풀린다: 다음 음이 2반음 안, 또는 감싸기처럼 그다음 음이 반음 안
+        //  (블루스 음계의 ♭3은 근음 쪽으로 뛰어도 된다: 블루 노트. 메이저 블루스의 ♭3은 3으로 가야 해서 빼지 않는다)
+        const nx = all.concat([B]);
+        for (let i = 1; i < all.length; i++) {
+          const c = ctx(times[i]);
+          const pc = mod(all[i], 12);
+          if (c.kind[pc] !== 'out' || Math.abs(nx[i + 1] - all[i]) <= 2 || Math.abs(nx[i + 2] - all[i]) <= 1) continue;
+          if (combo.p === 'blues' && i <= pp.seq.length && mod(pc - c.chord.rootPc, 12) === 3 && nx[i + 1] < all[i] && !majorBlues(c.chord)) continue;
+          ok = false;
+          break;
+        }
+        if (!ok) continue;
+        // 음 목록: A, 그다음 리듬 틀 차례로 (쉼표는 null, 앞당겨 도착은 B)
+        const events = [{ midi: A, len: fr.a }];
+        let si = 0;
+        places.forEach((p) => {
+          if (p.rest) events.push({ midi: null, len: p.len });
+          else if (p.antic) events.push({ midi: B, len: p.len, antic: true });
+          else events.push({ midi: seq[si++], len: p.len });
+        });
+        out.push({ events, seq, prep: pp.seq, prepT, score: Math.round(score * 100) / 100, dir: pp.dir, turn: pp.turn, side: q.side, antic: x, how: pp.how || null });
+      }
+    }
+    out.sort((p, q) => p.score - q.score || p.seq.length - q.seq.length);
+    return out;
+  }
+
+  // 고른 것 → 모양 (안 맞으면 가까운 맞는 조합: 리듬 → 착지 → 예비 동작 차례로 바꿔 본다). { option, combo, exact } 또는 null
+  function resolve(g, ctx, pick) {
+    const p = cleanPick(pick);
+    if (!p) return null;
+    const tryCombo = (c) => { const list = variants(g, ctx, c); return list.length ? { option: list[mod(c.v || 0, list.length)], combo: Object.assign({}, c, { v: mod(c.v || 0, list.length) }), count: list.length } : null; };
+    const exact = tryCombo(p);
+    if (exact) return Object.assign(exact, { exact: true });
+    const tries = [];
+    RHYTHMS.forEach((r) => tries.push(Object.assign({}, p, { r: r.id, v: 0 })));
+    tries.push(Object.assign({}, p, { x: 0, v: 0 }));
+    APPROACHES.forEach((a) => RHYTHMS.forEach((r) => tries.push(Object.assign({}, p, { a: a.id, r: r.id, x: 0, v: 0 }))));
+    FALLBACK_P.forEach((pid) => tries.push({ p: pid, a: p.a, r: p.r, x: 0, v: 0 }));
+    FALLBACK_P.forEach((pid) => APPROACHES.forEach((a) => RHYTHMS.forEach((r) => tries.push({ p: pid, a: a.id, r: r.id, x: 0, v: 0 }))));
+    for (const c of tries) { const res = tryCombo(c); if (res) return Object.assign(res, { exact: false }); }
+    return null;
+  }
+  // 칩마다 이 잇기에 맞는가 (지금 고른 것에서 그 줄만 바꿔서)
+  function feasible(g, ctx, base) {
+    const b = Object.assign({ p: 'arp', a: 'step', r: 'e8', x: 0 }, base || {});
+    const one = (c) => variants(g, ctx, c).length > 0;
+    return {
+      p: Object.fromEntries(PREPS.map((x) => [x.id, one(Object.assign({}, b, { p: x.id }))])),
+      a: Object.fromEntries(APPROACHES.map((x) => [x.id, one(Object.assign({}, b, { a: x.id }))])),
+      r: Object.fromEntries(RHYTHMS.map((x) => [x.id, one(Object.assign({}, b, { r: x.id }))])),
+      x: one(Object.assign({}, b, { x: 1 })),
+    };
+  }
+  // 섞어서: 이 잇기에 맞는 조합 하나를 아무렇게나 (rng: 0~1)
+  //  avoid: 이것과 같은 조합(예비 동작 · 착지 · 리듬 · 앞당김)은 고르지 않는다 (다시 섞으면 바뀌게)
+  function randomPick(g, ctx, rng, avoid = null) {
+    for (let i = 0; i < 80; i++) {
+      const c = { p: weighted(PREPS, W_P, rng), a: weighted(APPROACHES, W_A, rng), r: weighted(RHYTHMS, W_R, rng), x: rng() < 0.2 ? 1 : 0 };
+      if (avoid && c.p === avoid.p && c.a === avoid.a && c.r === avoid.r && !!c.x === !!avoid.x) continue;
+      const list = variants(g, ctx, c);
+      if (list.length) return Object.assign(c, { v: Math.floor(rng() * Math.min(3, list.length)) });
+    }
+    return null;
+  }
+
+  // 곡 전체를 섞어서: 앞 잇기부터 차례로 골라서 바로 쳐 본다 (앞 잇기 따라가 새로 고른 앞 잇기를 보게). [{ i, pick }]
+  //  only(g): 이 잇기들만 새로 고른다 (빈 잇기만 · 이 잇기만). 나머지는 지금 고른 그대로 쳐 보고 넘어간다(뒤의 앞 잇기 따라가 보게).
+  //  새로 고를 때 지금 고른 조합과는 다르게
+  function shuffle(slots, rng, only = null) {
+    const ps = prepSlots(slots);
+    const total = ps.reduce((s2, x) => s2 + x.len, 0);
+    const gaps = gapsOf(ps).map((g) => Object.assign(g, { ctx: ctxFor(ps, total, g.start) }));
+    const out = [];
+    gaps.forEach((g, gi) => {
+      g.prev = gi > 0 ? gaps[gi - 1] : null;
+      if (only && !only(g)) { g.res = g.pick ? resolve(g, g.ctx, g.pick) : null; return; }
+      const pick = randomPick(g, g.ctx, rng, g.pick);
+      g.res = pick ? resolve(g, g.ctx, pick) : null;
+      out.push({ i: g.i, pick });
+    });
+    return out;
+  }
+
+  // ---------- 곡 전체 ----------
+  // 잇기들: 목표음이 있는 칸 i에서 다음 목표음 칸 j까지 (마지막 → 처음은 곡 끝을 넘는다. 목표음이 하나면 자기 자신까지 한 바퀴)
+  function gapsOf(slots) {
+    const total = slots.reduce((s, x) => s + x.len, 0);
+    const idx = slots.map((s, i) => (s.target != null ? i : -1)).filter((i) => i >= 0);
+    return idx.map((i, n) => {
+      const wrap = n + 1 >= idx.length;
+      const j = idx[(n + 1) % idx.length];
+      const start = slots[i].start;
+      const end = wrap ? slots[j].start + total : slots[j].start;
+      return { i, j, start, span: end - start, a: slots[i].target, b: slots[j].target, wrap, total, pick: cleanPick(slots[i].pick) };
+    });
+  }
+  /* 곡 전체 솔로: { notes: [{ bar, at, len, midi, i, gap }] (곡 처음부터, 4/4 마디), gaps: [{ …잇기, ctx, res(고른 것의 모양) }], total }
+   *  고르지 않은 잇기는 A를 B까지 끈다. 앞당겨 도착은 다음 잇기의 A와 붙인다. 곡 끝을 넘는 음은 둘로 나눈다 */
+  function build(slots) {
+    const ps = prepSlots(slots);
+    const total = ps.reduce((s, x) => s + x.len, 0);
+    const gaps = gapsOf(ps).map((g) => Object.assign(g, { ctx: ctxFor(ps, total, g.start) }));
+    const abs = [];
+    let tieNext = false;
+    gaps.forEach((g, gi) => {
+      g.prev = gi > 0 ? gaps[gi - 1] : null; // 앞 잇기 따라 (첫 잇기는 없다)
+      g.res = g.pick ? resolve(g, g.ctx, g.pick) : null;
+      const events = g.res ? g.res.option.events : [{ midi: g.a, len: g.span }];
+      let t = g.start;
+      events.forEach((e, ei) => {
+        if (e.midi != null) {
+          if (ei === 0 && tieNext && abs.length) abs[abs.length - 1].len += e.len; // 앞 잇기가 앞당겨 쳐 둔 B에 붙임줄
+          else abs.push({ t, len: e.len, midi: e.midi, gap: gi });
+        }
+        t += e.len;
+      });
+      tieNext = !!(g.res && g.res.option.antic);
+    });
+    // 곡 끝을 넘는 음: 곡 처음으로 (걸치면 둘로)
+    const flat = [];
+    abs.forEach((n) => {
+      const t0 = mod(n.t, total);
+      if (t0 + n.len <= total) flat.push(Object.assign({}, n, { t: t0 }));
+      else { flat.push(Object.assign({}, n, { t: t0, len: total - t0 })); flat.push(Object.assign({}, n, { t: 0, len: t0 + n.len - total })); }
+    });
+    flat.sort((p, q) => p.t - q.t);
+    const notes = flat.map((n, i) => ({ bar: Math.floor(n.t / 16), at: n.t % 16, len: n.len, midi: n.midi, i, gap: n.gap }));
+    return { notes, gaps, total };
+  }
+  // 고른 것 글: '코드톤 훑기(위로) → 반음 아래 · 8분음표 · 앞당겨 도착'
+  function describe(combo, option) {
+    const p = PREPS.find((x) => x.id === combo.p);
+    const a = APPROACHES.find((x) => x.id === combo.a);
+    const r = RHYTHMS.find((x) => x.id === combo.r);
+    if (!p || !a || !r) return '';
+    const dir = option && combo.p !== 'hold' && combo.p !== 'rest'
+      ? (combo.p === 'turn' ? (option.dir === 1 ? '윗음부터' : '아랫음부터')
+        : combo.p === 'echo' ? (option.how === 'exact' ? '반음 그대로' : '스케일 따라')
+        : combo.p === 'cell' || combo.p === 'up39' ? (option.dir === 1 ? '위로' : '아래로')
+        : option.turn === -1 ? '곧장' : `${option.dir === 1 ? '위로' : '아래로'}${option.turn ? ' 갔다 돌아와' : ''}`)
+      : '';
+    const side = option && combo.a === 'step' ? (option.side === 1 ? ' (위에서)' : ' (아래에서)') : option && combo.a === 'chrom' ? (option.side === 1 ? ' (위에서)' : ' (아래에서)') : '';
+    return `${p.name}${dir ? `(${dir})` : ''} → ${a.name}${side} · ${r.name}${combo.x ? ' · 앞당겨 도착' : ''}`;
+  }
+
+  TT.solo = { LO, HI, PREPS, APPROACHES, RHYTHMS, FALLBACK_P, shapeOf, shuffle, frame, variants, resolve, feasible, randomPick, gapsOf, build, describe, cleanPick, prepSlots, ctxFor, echoWhy, pentOf, bebopOf, bluesOf, scaleSteps };
+})(typeof window !== 'undefined' ? window : globalThis);

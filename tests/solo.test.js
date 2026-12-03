@@ -1,0 +1,466 @@
+/* solo.js 단위 테스트 — node tests/solo.test.js (core.test.js와 따로) */
+'use strict';
+const path = require('path');
+['theory', 'fretboard', 'presets', 'lines', 'licks', 'draft', 'song', 'solo'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
+const { theory: TH, lines: LN, solo: SO, presets: PR, licks: LK, fretboard: FB } = globalThis.TT;
+
+let pass = 0;
+let fail = 0;
+function test(name, fn) {
+  try { fn(); pass++; console.log('  ✓ ' + name); } catch (e) { fail++; console.log('  ✗ ' + name + '\n      ' + e.message); }
+}
+function eq(a, b, msg) { const A = JSON.stringify(a); const B = JSON.stringify(b); if (A !== B) throw new Error(`${msg ? msg + ': ' : ''}${A} ≠ ${B}`); }
+function ok(c, msg) { if (!c) throw new Error(msg || '조건 불만족'); }
+const mod = (n, m) => ((n % m) + m) % m;
+
+// 진행 글 + 칸마다 목표음(midi 또는 null) → solo.js 칸 목록
+function slotsOf(text, key, targets, picks = []) {
+  const ps = TH.parseProgression(text).slots;
+  const keys = LN.localKeys(ps.map((s) => s.chord), key);
+  let st = 0;
+  return ps.map((s, i) => { const o = { chord: s.chord, key: keys[i], start: st, len: s.beats * 4, target: targets[i] == null ? null : targets[i], pick: picks[i] || null }; st += o.len; return o; });
+}
+const C = { pc: 0, mode: 'major' };
+const IIVI = '| Dm7 | G7 | Cmaj7 | Cmaj7 |';
+const ALL = [];
+SO.PREPS.forEach((p) => SO.APPROACHES.forEach((a) => SO.RHYTHMS.forEach((r) => [0, 1].forEach((x) => ALL.push({ p: p.id, a: a.id, r: r.id, x })))));
+
+console.log('솔로 만들기 (solo.js)');
+test('잇기 나누기: 목표음 칸에서 다음 목표음 칸까지, 마지막은 곡 끝을 넘어 처음 목표음까지 · 목표음이 하나면 한 바퀴', () => {
+  const g = SO.gapsOf(slotsOf(IIVI, C, [65, 71, 64, null]));
+  eq(g.map((x) => [x.i, x.j, x.start, x.span, x.a, x.b, x.wrap]), [[0, 1, 0, 16, 65, 71, false], [1, 2, 16, 16, 71, 64, false], [2, 0, 32, 32, 64, 65, true]]);
+  const one = SO.gapsOf(slotsOf(IIVI, C, [null, 71, null, null]));
+  eq(one.map((x) => [x.i, x.j, x.span, x.wrap]), [[1, 1, 64, true]]);
+  eq(SO.gapsOf(slotsOf(IIVI, C, [null, null, null, null])), []);
+});
+test('리듬 틀: 합이 잇기 길이 · 앞당겨 도착은 마지막 8분 · 안 되는 길이는 null', () => {
+  [4, 8, 12, 16, 24, 32].forEach((S) => SO.RHYTHMS.forEach((r) => [0, 1].forEach((x) => {
+    const f = SO.frame(r.id, S, false, 0, x);
+    if (!f) return;
+    eq(f.a + f.items.reduce((s, it) => s + it.len, 0), S, `${r.id} S${S} x${x}`);
+    if (x) ok(f.items[f.items.length - 1].antic && f.items[f.items.length - 1].len === 2, `${r.id} 앞당김`);
+  })));
+  eq([SO.frame('q4', 4, false, 0, 0), SO.frame('d8', 12, false, 0, 0), SO.frame('s16', 16, false, 0, 1)], [null, null, null]);
+  const h = SO.frame('e8', 16, true, 2, 1);
+  eq([h.a, h.items.map((i) => i.len), !!h.items[2].antic], [10, [2, 2, 2], true], '길게 끌기: 착지 음 둘 + 앞당김');
+});
+test('모든 조합 × ii–V–I 세 잇기: 첫 음 = A, 길이 합 = 잇기, 지판 안, 착지 규칙, 센 박에 스케일 밖 음 없음, 같은 음 되풀이 없음', () => {
+  const slots = SO.prepSlots(slotsOf(IIVI, C, [65, 71, 64, null]));
+  const gaps = SO.gapsOf(slots);
+  let n = 0;
+  gaps.forEach((g) => {
+    const ctx = SO.ctxFor(slots, 64, g.start);
+    ALL.forEach((c) => SO.variants(g, ctx, c).forEach((o) => {
+      n++;
+      const ev = o.events;
+      eq(ev[0].midi, g.a, 'A로 시작');
+      eq(ev.reduce((s, e) => s + e.len, 0), g.span, '길이');
+      const notes = ev.filter((e) => e.midi != null && !e.antic).map((e) => e.midi);
+      ok(notes.every((m) => m >= SO.LO && m <= SO.HI), '지판 안');
+      for (let i = 1; i < notes.length; i++) ok(notes[i] !== notes[i - 1] && Math.abs(notes[i] - notes[i - 1]) <= 9, `뛰기 ${notes}`);
+      const last = notes[notes.length - 1];
+      if (notes.length > 1) ok(c.a === 'direct' ? Math.abs(g.b - last) <= 7 : Math.abs(g.b - last) <= 2, `착지 ${c.a} ${last}→${g.b}`);
+      if (c.a === 'below' && notes.length > 1) eq(last, g.b - 1);
+      if (c.a === 'above' && notes.length > 1) eq(last, g.b + 1);
+      if (c.x) { const z = ev[ev.length - 1]; ok(z.antic && z.midi === g.b && z.len === 2, '앞당겨 도착은 B'); }
+      let t = 0;
+      ev.forEach((e) => {
+        if (e.midi != null) { const cx = ctx(t); if (cx.rel % 8 === 0) ok(cx.kind[mod(e.midi, 12)] !== 'out', `센 박 ${e.midi} @${t}`); }
+        t += e.len;
+      });
+    }));
+  });
+  ok(n > 300, `모양 수 ${n}`);
+});
+test('같은 것을 고르면 같은 음 · 다른 모양(v)은 덜 뛰는 차례 · 안 맞는 조합은 가까운 맞는 조합으로', () => {
+  const slots = SO.prepSlots(slotsOf(IIVI, C, [65, 71, 64, null]));
+  const g = SO.gapsOf(slots)[0];
+  const ctx = SO.ctxFor(slots, 64, g.start);
+  const a = SO.resolve(g, ctx, { p: 'scale', a: 'below', r: 'e8', x: 0, v: 0 });
+  const b = SO.resolve(g, ctx, { p: 'scale', a: 'below', r: 'e8', x: 0, v: 0 });
+  eq(a.option.events, b.option.events);
+  eq([a.exact, a.option.events.slice(-1)[0].midi], [true, 70], '반음 아래(B♭)에서 B로');
+  const list = SO.variants(g, ctx, { p: 'scale', a: 'below', r: 'e8', x: 0 });
+  for (let i = 1; i < list.length; i++) ok(list[i].score >= list[i - 1].score, '점수 차례');
+  eq(SO.resolve(g, ctx, { p: 'scale', a: 'below', r: 'e8', x: 0, v: list.length + 1 }).combo.v, 1, 'v는 돌아간다');
+  const short = SO.gapsOf(SO.prepSlots(slotsOf('| Dm7 G7 | Cmaj7 |', C, [65, 71, 64])))[0]; // 2박
+  const sctx = SO.ctxFor(SO.prepSlots(slotsOf('| Dm7 G7 | Cmaj7 |', C, [65, 71, 64])), 32, 0);
+  eq(SO.variants(short, sctx, { p: 'arp', a: 'enclose', r: 'q4', x: 0 }), [], '2박에 4분음표 감싸기는 자리가 없다');
+  const r = SO.resolve(short, sctx, { p: 'arp', a: 'enclose', r: 'q4', x: 0, v: 0 });
+  ok(r && !r.exact && r.combo.p === 'arp' && r.combo.a === 'enclose', `가까운 조합 ${JSON.stringify(r && r.combo)}`);
+});
+test('곡 전체: 고르지 않은 잇기는 A를 B까지 · 음 길이 합 = 곡 · 목표음 자리에는 목표음 · 앞당겨 도착은 다음 A와 붙임줄', () => {
+  const plain = SO.build(slotsOf(IIVI, C, [65, 71, 64, null]));
+  eq(plain.notes.map((n) => [n.bar, n.at, n.len, n.midi]), [[0, 0, 16, 65], [1, 0, 16, 71], [2, 0, 32, 64]]);
+  const picks = [{ p: 'scale', a: 'below', r: 'e8', x: 1, v: 0 }, { p: 'arp', a: 'step', r: 'h8', x: 0, v: 0 }, { p: 'hold', a: 'enclose', r: 'e8', x: 0, v: 0 }];
+  const s = SO.build(slotsOf(IIVI, C, [65, 71, 64, null], picks));
+  eq(s.notes.reduce((a, n) => a + n.len, 0), 64, '길이 합');
+  const at = (bar) => s.notes.find((n) => n.bar * 16 + n.at <= bar * 16 && n.bar * 16 + n.at + n.len > bar * 16);
+  eq([at(0).midi, at(1).midi, at(2).midi], [65, 71, 64], '목표음 자리');
+  const ant = s.notes.find((n) => n.bar === 0 && n.at === 14 && n.midi === 71);
+  ok(ant && ant.at === 14 && ant.len >= 2 + 8, `앞당겨 도착: 1마디 끝에서 B를 미리 치고 2마디로 이어 끈다 ${JSON.stringify(ant)}`);
+  ok(!s.notes.some((n) => n.bar === 1 && n.at === 0), '2마디 첫 박에는 새로 치지 않는다 (붙임줄)');
+  for (let i = 1; i < s.notes.length; i++) ok(s.notes[i].bar * 16 + s.notes[i].at >= s.notes[i - 1].bar * 16 + s.notes[i - 1].at + s.notes[i - 1].len, '겹치지 않는다');
+  // 내 라인 글로 바꿔도 읽힌다
+  const text = LK.textOf(LK.eventsOf(s.notes), 4);
+  const r = LK.parseNotes(text);
+  eq([r.errors, r.bars, r.notes.length], [[], 4, s.notes.length]);
+});
+test('곡 끝을 넘는 잇기: 처음 목표음 앞 마디는 마지막 잇기의 뒷부분 · 걸치는 음은 둘로', () => {
+  const s = SO.build(slotsOf(IIVI, C, [null, 71, 64, null], [null, null, { p: 'hold', a: 'step', r: 'e8', x: 0, v: 0 }]));
+  // 마지막 목표음(E4, 3마디)부터 다음 바퀴 2마디(B4)까지: E4를 끌다가 B4 옆에서 착지 → 곡 처음(1마디)에는 E4가 이어지고 끝에 착지 음
+  eq(s.notes[0].bar, 0);
+  eq(s.notes[0].midi, 64, '곡 처음은 E4가 이어진 것');
+  ok(s.notes.some((n) => n.bar === 0 && n.at === 14), '1마디 끝 착지 음');
+  eq(s.notes.reduce((a, n) => a + n.len, 0), 64);
+});
+test('채우기 도우미 없이도: 칩마다 맞는가(feasible) · 섞어서는 맞는 조합만', () => {
+  const slots = SO.prepSlots(slotsOf(IIVI, C, [65, 71, 64, null]));
+  const g = SO.gapsOf(slots)[0];
+  const ctx = SO.ctxFor(slots, 64, g.start);
+  const f = SO.feasible(g, ctx, { p: 'arp', a: 'step', r: 'e8', x: 0 });
+  ok(f.p.hold && f.p.arp && f.a.step && f.r.e8, JSON.stringify(f));
+  let seed = 7;
+  const rng = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 30; i++) { const pk = SO.randomPick(g, ctx, rng); ok(pk && SO.variants(g, ctx, pk).length > 0, '섞어서'); }
+  eq(SO.describe({ p: 'arp', a: 'below', r: 'e8', x: 1 }, { dir: 1, turn: 3, side: -1 }), '코드톤 훑기(위로 갔다 돌아와) → 반음 아래 · 8분음표 · 앞당겨 도착');
+});
+test('내장 진행 57개 × 목표음(코드마다 3도) × 모든 조합: 잇기마다 맞는 조합이 있고 모양은 규칙대로', () => {
+  let gaps = 0;
+  PR.LIST.forEach((p) => {
+    let prev = 64;
+    const ps = TH.parseProgression(PR.textIn(p, p.key.pc)).slots;
+    const targets = ps.map((s) => {
+      const third = s.chord.tones.find((t) => t.label === '3' || t.label === 'b3') || s.chord.tones[0];
+      let m = prev - 6;
+      while (mod(m, 12) !== third.pc) m++;
+      while (m < 52) m += 12;
+      while (m > 72) m -= 12;
+      prev = m;
+      return m;
+    });
+    const slots = SO.prepSlots(slotsOf(PR.textIn(p, p.key.pc), p.key, targets));
+    const total = slots.reduce((s, x) => s + x.len, 0);
+    SO.gapsOf(slots).forEach((g) => {
+      gaps++;
+      const ctx = SO.ctxFor(slots, total, g.start);
+      const any = ALL.some((c) => SO.variants(g, ctx, c).length > 0);
+      ok(any, `${p.id} 잇기 ${g.i}`);
+    });
+  });
+  ok(gaps > 500, `잇기 ${gaps}`);
+});
+test('곡 저장: 칸에 고른 잇기(o)가 같이 저장되고 다시 읽힌다 · 되돌리기 · 마디 복사에 따라간다 · 이상한 값은 버린다', () => {
+  const song = globalThis.TT.Song.fromProgression({ text: IIVI, key: C, name: 't' });
+  ok(song.setTarget(0, { string: 1, fret: 1 }) && song.setTarget(1, { string: 1, fret: 7 }), '목표음');
+  ok(song.setSolo(0, { p: 'scale', a: 'below', r: 'e8', x: 1, v: 2 }), 'setSolo');
+  eq(song.toJSON().bars[0][0].o, { p: 'scale', a: 'below', r: 'e8', x: 1, v: 2 });
+  const back = globalThis.TT.Song.fromJSON(song.toJSON());
+  eq(back.soloOf(0), { p: 'scale', a: 'below', r: 'e8', x: 1, v: 2 });
+  ok(song.undo(), 'undo');
+  eq(song.soloOf(0), null, '되돌리면 비워진다');
+  ok(song.redo(), 'redo');
+  song.copyBars(0, 0);
+  song.pasteInsert(4);
+  eq(song.soloOf(4), { p: 'scale', a: 'below', r: 'e8', x: 1, v: 2 }, '복사한 마디에 같이');
+  const bad = song.toJSON();
+  bad.bars[0][0].o = { p: 'zzz', a: 'below', r: 'e8' };
+  eq(globalThis.TT.Song.fromJSON(bad).soloOf(0), null, '모르는 값은 버린다');
+  ok(song.clearSolos() && song.soloOf(0) === null && song.soloOf(4) === null, '모두 비우기');
+});
+
+test('곡 고치기에도 잇기가 따라간다: 글로 바꾸기(칸 차례) · 근음 바꾸기 · 칸 코드 바꾸기 · 박 나누기(늘어난 칸은 비움) · 키 옮기기', () => {
+  const Song = globalThis.TT.Song;
+  const pick = { p: 'arp', a: 'step', r: 'q4', x: 0, v: 1 };
+  const song = Song.fromProgression({ text: IIVI, key: C, name: 't' });
+  ok(song.setSolo(1, pick), 'setSolo');
+  ok(song.setText('| Dm9 | G13 | Cmaj7 | Cmaj7 |').ok, '글');
+  eq(song.soloOf(1), pick, '글로 바꿔도 칸 차례대로');
+  song.selectIndex(1);
+  song.setRoot({ letter: 'D', acc: -1 });
+  eq(song.soloOf(1), pick, '근음을 바꿔도');
+  song.setSlotChord(1, TH.parseChord('Db7'));
+  eq(song.soloOf(1), pick, '칸 코드를 바꿔도');
+  song.selectIndex(1);
+  ok(song.setPattern([2, 2]), '박 나누기');
+  eq([song.soloOf(1), song.soloOf(2)], [pick, null], '늘어난 칸은 비어 있다');
+  ok(song.transpose(5), '조옮김');
+  eq(song.soloOf(1), pick, '키를 옮겨도 그대로 (잇는 방법은 음이름이 아니라 말)');
+});
+test('여러 칸 한 번에: setSolos · setTargets는 되돌리기 한 번 · 같은 값이면 0', () => {
+  const Song = globalThis.TT.Song;
+  const song = Song.fromProgression({ text: IIVI, key: C, name: 't' });
+  const n = song.setTargets([{ i: 0, place: { string: 2, fret: 1 } }, { i: 1, place: { string: 2, fret: 0 } }, { i: 2, place: { string: 3, fret: 4 } }, { i: 9, place: { string: 1, fret: 1 } }]);
+  eq(n, 3, '없는 칸은 빼고 3칸');
+  eq(song.filled, 3);
+  ok(song.undo() && song.filled === 0, '되돌리기 한 번에 다');
+  ok(song.redo() && song.filled === 3, '다시');
+  const p = { p: 'scale', a: 'below', r: 'e8', x: 0, v: 0 };
+  eq(song.setSolos([{ i: 0, pick: p }, { i: 1, pick: p }, { i: 2, pick: { p: 'nope' } }]), 2, '모르는 값은 빼고');
+  eq(song.soloCount, 2);
+  eq(song.setSolos([{ i: 0, pick: p }]), 0, '같은 값이면 바뀐 것 없음');
+  ok(song.undo() && song.soloCount === 0, '되돌리기 한 번에');
+  eq(song.setSolo(0, null), false, '없는 걸 비우면 false');
+});
+test('곡 JSON: 잇기가 없으면 o 키가 없다 (예전 곡 · 내 곡과 같은 모양)', () => {
+  const song = globalThis.TT.Song.fromProgression({ text: IIVI, key: C, name: 't' });
+  ok(song.toJSON().bars.flat().every((x) => !('o' in x)), 'o 없음');
+});
+test('곡 전체 솔로를 내 라인 글로: 마디 수 그대로 · 다시 읽으면 같은 음', () => {
+  const picks = [{ p: 'arp', a: 'step', r: 'e8', x: 0, v: 0 }, { p: 'scale', a: 'enclose', r: 'h8', x: 1, v: 0 }, { p: 'cell', a: 'below', r: 's16', x: 0, v: 0 }, { p: 'turn', a: 'chrom', r: 'e8', x: 0, v: 0 }];
+  const b = SO.build(slotsOf(IIVI, C, [65, 71, 71, 72], picks));
+  const text = LK.textOf(LK.eventsOf(b.notes), 4);
+  const r = LK.parseNotes(text);
+  eq(r.errors, []);
+  eq(r.bars, 4);
+  eq(r.notes.map((x) => [x.bar, x.at, x.len, x.midi]), b.notes.map((x) => [x.bar, x.at, x.len, x.midi]), '같은 음 · 같은 자리');
+});
+
+// ---------- 늘린 어휘 (12-03 저녁): 쉬었다 들어가기 · 펜타토닉 · 비밥 경과음 · 3·5·7·9 · 앞 잇기 따라 · 엇박 4분 ----------
+const pcsName = (pcs) => pcs.map((p) => ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'][p]).join(' ');
+test('펜타토닉 · 비밥 · 블루스 음: 코드마다 (펜타 · 비밥은 키를 따라 굽은 스케일 안에서)', () => {
+  const sl = SO.prepSlots(slotsOf('| Dm7 | G7 | Cmaj7 | Bm7b5 | E7 | G7sus4 | Bdim7 |', C, [null, null, null, null, null, null, null]));
+  eq(sl.map((x) => pcsName(x.pentPcs)), ['C D F G A', 'D E G A B', 'C D E G A', 'D E F A B', 'D E F Ab B', 'C D F G A', 'D F Ab B'], '펜타: 단 1·♭3·4·5·♭7 · 장 1·2·3·5·6 · m7♭5 1·♭3·4·♭5·♭7 · E7(♭9 ♭13 스케일)은 1·♭9·3·5·♭7 · sus 1·2·4·5·♭7 · dim7 코드톤');
+  const added = sl.map((x) => pcsName(x.bebopPcs.filter((p) => !x.scalePcs.includes(p))));
+  eq(added, ['F#', 'F#', 'Ab', 'F#', 'Eb', '', 'F#'], '비밥 경과음: 마이너 3 · 도미넌트 7 · 메이저 ♯5 · m7♭5 · dim 5 · sus는 없음');
+  const bl = SO.prepSlots(slotsOf('| Dm7 | C7 | Cmaj7 | C6 |', C, [null, null, null, null]));
+  eq(bl.map((x) => pcsName(x.bluesPcs)), ['C D F G Ab A', 'C Eb F F# G Bb', 'C D Eb E G A', 'C D Eb E G A'], '블루스 음계: 마이너 · 도미넌트 1·♭3·4·♭5·5·♭7 · 메이저 1·2·♭3·3·5·6');
+});
+test('쉬었다 들어가기: A는 8분음표, 그다음 쉼표, 착지 음만 (바로면 A 다음은 쉼표뿐)', () => {
+  const slots = SO.prepSlots(slotsOf(IIVI, C, [65, 71, 64, null]));
+  const g = SO.gapsOf(slots)[0];
+  const ctx = SO.ctxFor(slots, 64, g.start);
+  const o = SO.variants(g, ctx, { p: 'rest', a: 'below', r: 'e8', x: 0 })[0];
+  eq(o.events.map((e) => [e.midi, e.len]), [[65, 2], [null, 12], [70, 2]]);
+  const d = SO.variants(g, ctx, { p: 'rest', a: 'direct', r: 'e8', x: 0 })[0];
+  eq(d.events.map((e) => [e.midi, e.len]), [[65, 2], [null, 14]]);
+  eq(SO.describe({ p: 'rest', a: 'below', r: 'e8', x: 0 }, o), '쉬었다 들어가기 → 반음 아래 · 8분음표');
+});
+test('엇박 4분: A 8분 · 엇박마다 4분 · 마지막 8분 (앞당겨 도착 됨) · 4로 안 나뉘면 안 됨', () => {
+  eq(SO.frame('sy', 16, false, 0, 0).items.map((i) => i.len), [4, 4, 4, 2]);
+  eq(SO.frame('sy', 16, false, 0, 0).a, 2);
+  ok(SO.frame('sy', 16, false, 0, 1).items[3].antic, '앞당김');
+  eq([SO.frame('sy', 4, false, 0, 0), SO.frame('sy', 10, false, 0, 0)], [null, null]);
+});
+test('3·5·7·9: Dm7의 F에서 위로 F A C E · G7의 B에서 아래로 9 · 7 · 5 · 3 / 1·2·3·5: A가 근음이면 A를 1로 치고 2부터', () => {
+  const slots = SO.prepSlots(slotsOf(IIVI, C, [65, 71, 64, null]));
+  const gs = SO.gapsOf(slots);
+  const ctx0 = SO.ctxFor(slots, 64, gs[0].start);
+  const up = SO.variants(gs[0], ctx0, { p: 'up39', a: 'step', r: 'e8', x: 0 }).find((o) => o.dir === 1);
+  eq(up.events.slice(0, 4).map((e) => e.midi), [65, 69, 72, 76], 'F A C E');
+  const ctx1 = SO.ctxFor(slots, 64, gs[1].start);
+  const dn = SO.variants(gs[1], ctx1, { p: 'up39', a: 'step', r: 'e8', x: 0 }).find((o) => o.dir === -1);
+  eq(dn.events.slice(1, 5).map((e) => e.midi % 12), [9, 5, 2, 11], 'A F D B');
+  const sl2 = SO.prepSlots(slotsOf('| C | F |', C, [60, 65]));
+  const g2 = SO.gapsOf(sl2)[0];
+  const cu = SO.variants(g2, SO.ctxFor(sl2, 32, 0), { p: 'cell', a: 'step', r: 'e8', x: 0 }).find((o) => o.dir === 1);
+  eq(cu.events.slice(0, 4).map((e) => e.midi), [60, 62, 64, 67], 'C(A) D E G');
+});
+test('앞 잇기 따라: 앞 잇기 예비 동작의 걸음을 이 목표음에서 스케일 칸 수로 · 첫 잇기는 안 되고 까닭을 · 대체는 길게 끌기가 아니라 스케일로', () => {
+  const T = [65, 71, 64, 69];
+  const text = '| Dm7 | G7 | Cmaj7 | Fmaj7 |';
+  const first = { p: 'cell', a: 'below', r: 'e8', x: 0, v: 0 };
+  const echo = { p: 'echo', a: 'below', r: 'e8', x: 0, v: 0 };
+  const b = SO.build(slotsOf(text, C, T, [first, echo, echo, echo]));
+  const steps = (g) => { const pv = g.res.option; const pn = [g.a].concat(pv.prep); return pn.slice(1, 4).map((q, i) => SO.scaleSteps(pn[i], q, g.ctx(pv.prepT[i]).scalePcs)); };
+  ok(b.gaps[1].res.exact && b.gaps[1].res.option.how === 'dia', '둘째 잇기는 앞 잇기 따라(스케일 따라)');
+  eq(steps(b.gaps[1]), steps(b.gaps[0]), '처음 세 걸음이 같은 스케일 칸 수');
+  eq(steps(b.gaps[2]), steps(b.gaps[0]), '셋째도 (따라 한 것을 또 따라)');
+  eq(SO.describe(b.gaps[1].res.combo, b.gaps[1].res.option), '앞 잇기 따라(스케일 따라) → 반음 아래 · 8분음표');
+  eq(SO.echoWhy(b.gaps[0]), '첫 잇기에는 따라 할 앞 잇기가 없어요');
+  eq(SO.echoWhy(b.gaps[1]), null);
+  const b2 = SO.build(slotsOf(text, C, T, [echo, echo, null, echo]));
+  ok(!b2.gaps[0].res.exact && b2.gaps[0].res.combo.p === 'scale', '첫 잇기의 앞 잇기 따라는 스케일로 (가까운 조합)');
+  eq(SO.echoWhy(b2.gaps[3]), '앞 잇기를 먼저 골라요');
+  const b3 = SO.build(slotsOf(text, C, T, [{ p: 'hold', a: 'step', r: 'e8', x: 0, v: 0 }, echo, null, null]));
+  eq(SO.echoWhy(b3.gaps[1]), '앞 잇기에 따라 할 예비 동작이 없어요 (길게 끌기 · 쉬었다 들어가기)');
+});
+test('앞 잇기 따라 × 내장 진행 모두: 모양은 규칙대로 (첫 음 A · 길이 · 지판 · 뛰기 · 센 박)', () => {
+  let n = 0;
+  let all = 0;
+  PR.LIST.forEach((p) => {
+    let prev = 64;
+    const text = PR.textIn(p, p.key.pc);
+    const ps = TH.parseProgression(text).slots;
+    const targets = ps.map((x) => {
+      const third = x.chord.tones.find((t) => t.label === '3' || t.label === 'b3') || x.chord.tones[0];
+      let m = prev - 6;
+      while (mod(m, 12) !== third.pc) m++;
+      while (m < 52) m += 12;
+      while (m > 72) m -= 12;
+      prev = m;
+      return m;
+    });
+    const picks = targets.map((_, i) => (i === 0 ? { p: 'scale', a: 'step', r: 'e8', x: 0, v: 0 } : { p: 'echo', a: 'step', r: 'e8', x: 0, v: 0 }));
+    const b = SO.build(slotsOf(text, p.key, targets, picks));
+    b.gaps.forEach((g) => {
+      all++;
+      ok(g.res, `${p.id} 잇기 ${g.i}: 고른 것이 있어야`);
+      const ev = g.res.option.events;
+      eq(ev[0].midi, g.a, `${p.id} A`);
+      eq(ev.reduce((s2, e) => s2 + e.len, 0), g.span, `${p.id} 길이`);
+      const notes = ev.filter((e) => e.midi != null && !e.antic).map((e) => e.midi);
+      ok(notes.every((m) => m >= SO.LO && m <= SO.HI), `${p.id} 지판`);
+      for (let i = 1; i < notes.length; i++) ok(notes[i] !== notes[i - 1] && Math.abs(notes[i] - notes[i - 1]) <= 9, `${p.id} 뛰기 ${notes}`);
+      let t = 0;
+      ev.forEach((e) => { if (e.midi != null && !e.antic) { const c = g.ctx(t); if (c.rel % 8 === 0) ok(c.kind[mod(e.midi, 12)] !== 'out', `${p.id} 센 박`); } t += e.len; });
+      if (g.res.exact && g.res.combo.p === 'echo') n++;
+    });
+  });
+  ok(n > all * 0.5, `앞 잇기 따라가 그대로 된 잇기 ${n}/${all}`);
+  console.log(`      (앞 잇기 따라 그대로 ${n}/${all})`);
+});
+
+// ---------- 리뷰에서 고친 것 (12-03 저녁) ----------
+test('스케일 밖 목표음(A)에서도 잇기가 만들어진다: G7의 ♭9 · ♯9 · ♯11 · ♭13, Cmaj7의 ♯11', () => {
+  [[65, 68, 64], [65, 70, 64], [65, 73, 64], [65, 63, 64], [65, 71, 66]].forEach((T) => {
+    const b = SO.build(slotsOf(IIVI, C, T.concat([null]), [null, { p: 'scale', a: 'step', r: 'e8', x: 0, v: 0 }, { p: 'arp', a: 'below', r: 'e8', x: 0, v: 0 }]));
+    const outA = b.gaps.filter((g) => g.ctx(0).kind[mod(g.a, 12)] === 'out');
+    ok(outA.length === 1, '스케일 밖 A 하나 ' + T);
+    const g = outA[0];
+    ok(g.res && g.res.exact, `고른 그대로 ${T}`);
+    const n = ALL.filter((c) => SO.variants(g, g.ctx, c).length).length;
+    ok(n > ALL.length / 3, `맞는 조합 ${n}/${ALL.length}`);
+  });
+});
+test('센 박을 지나 울리는 음도 스케일 밖이면 안 된다 · 길게 끌기 + 4분음표 + 앞당겨 도착은 없다', () => {
+  eq([SO.frame('q4', 16, true, 2, 1), SO.frame('q4', 16, true, 1, 1)], [null, null]);
+  ok(SO.frame('e8', 16, true, 2, 1) && SO.frame('s16', 16, true, 2, 1), '8분 · 16분은 된다');
+  let n = 0;
+  PR.LIST.slice(0, 30).forEach((p) => {
+    const text = PR.textIn(p, p.key.pc);
+    const ps = TH.parseProgression(text).slots;
+    let prev = 64;
+    const T = ps.map((x) => { const t = x.chord.tones.find((y) => y.label === '3' || y.label === 'b3') || x.chord.tones[0]; let m = prev - 6; while (mod(m, 12) !== t.pc) m++; prev = m; return m; });
+    const slots = SO.prepSlots(slotsOf(text, p.key, T));
+    const total = slots.reduce((a, x) => a + x.len, 0);
+    SO.gapsOf(slots).forEach((g) => {
+      const ctx = SO.ctxFor(slots, total, g.start);
+      ALL.filter((c) => c.r === 'd8' || c.r === 'q4' || c.r === 'h8' || c.p === 'hold').forEach((c) => SO.variants(g, ctx, c).forEach((o) => {
+        let t = 0;
+        o.events.forEach((e, ei) => {
+          if (ei > 0 && e.midi != null && !e.antic) for (let u = t; u < t + e.len; u++) { const cu = ctx(u); if (cu.rel % 8 === 0) { n++; ok(cu.kind[mod(e.midi, 12)] !== 'out', `${p.id} ${c.p}/${c.a}/${c.r}/${c.x} 음 ${e.midi} @${u}`); } }
+          t += e.len;
+        });
+      }));
+    });
+  });
+  ok(n > 1000, '센 박 검사 ' + n);
+});
+test('긴 잇기(32마디 곡에 목표음 둘): 칩 검사 · 가까운 조합 찾기가 빠르고, 예비 동작 대부분이 된다', () => {
+  const p = PR.byId('rhythm-changes');
+  const text = PR.textIn(p, 10);
+  const ps = TH.parseProgression(text).slots;
+  const T = ps.map((x, i) => (i === 0 ? 62 : i === 1 ? 64 : null));
+  const b = SO.build(slotsOf(text, { pc: 10, mode: 'major' }, T));
+  const g = b.gaps[1];
+  ok(g.span > 400, '잇기 길이 ' + g.span);
+  const t0 = Date.now();
+  const fz = SO.feasible(g, g.ctx, { p: 'scale', a: 'step', r: 'e8', x: 0 });
+  const r = SO.resolve(g, g.ctx, { p: 'arp', a: 'enclose', r: 'q4', x: 0, v: 0 });
+  const ms = Date.now() - t0;
+  ok(ms < 400, `${ms}ms`);
+  ok(r && r.option.events.reduce((a, e) => a + e.len, 0) === g.span, '길이');
+  const okP = Object.keys(fz.p).filter((k) => fz.p[k]);
+  ok(['hold', 'rest', 'arp', 'scale', 'pent', 'bebop'].every((k) => okP.includes(k)), '되는 예비 동작 ' + okP);
+});
+test('1·2·3·5 · 3·5·7·9는 그 코드가 울리는 동안만 모양: 한 잇기에 코드가 바뀌어도 스케일 밖 음이 없다', () => {
+  const text = '| Dm7 G7 | Cmaj7 A7 | Dm7 G7 | Cmaj7 |';
+  const ps = TH.parseProgression(text).slots;
+  const T = ps.map((x, i) => (i % 2 === 0 ? [65, null, 64, null, 65, null, 64][i] : null));
+  const slots = SO.prepSlots(slotsOf(text, C, T));
+  const total = slots.reduce((a, x) => a + x.len, 0);
+  let n = 0;
+  SO.gapsOf(slots).forEach((g) => {
+    const ctx = SO.ctxFor(slots, total, g.start);
+    ['cell', 'up39'].forEach((pid) => ['e8', 'q4'].forEach((r) => SO.variants(g, ctx, { p: pid, a: 'step', r, x: 0 }).forEach((o) => {
+      n++;
+      let t = 0;
+      o.events.forEach((e, ei) => { if (ei > 0 && e.midi != null && ei <= o.prep.length) ok(ctx(t).kind[mod(e.midi, 12)] !== 'out', `${pid} ${e.midi}@${t}`); t += e.len; });
+    })));
+  });
+  ok(n > 0, '모양 ' + n);
+});
+test('되돌리기에 지판 기준 자리(anchor)도: 도우미가 되돌린 목표음 자리에서 이어 가지 않는다', () => {
+  const song = globalThis.TT.Song.fromProgression({ text: IIVI, key: C, name: 't' });
+  const a0 = JSON.stringify(song.anchor);
+  song.setTargets([{ i: 0, place: { string: 1, fret: 10 } }, { i: 1, place: { string: 1, fret: 12 } }]);
+  ok(JSON.stringify(song.anchor) !== a0, '찍으면 바뀜');
+  song.undo();
+  eq(JSON.stringify(song.anchor), a0, '되돌리면 처음 자리');
+  song.redo();
+  eq(song.anchor, { string: 1, fret: 12 }, '다시 실행하면 찍은 자리');
+});
+
+test('목표음을 지우면 거기서 시작하는 잇기도 지워진다 (새로 찍은 목표음에 옛 잇기가 살아나지 않게) · 되돌리면 둘 다 · 목표음 없는 칸의 잇기는 읽지 않는다', () => {
+  const song = globalThis.TT.Song.fromProgression({ text: IIVI, key: C, name: 't' });
+  song.setTargets([{ i: 0, place: { string: 1, fret: 1 } }, { i: 1, place: { string: 1, fret: 7 } }, { i: 2, place: { string: 1, fret: 0 } }]);
+  song.setSolos([{ i: 0, pick: { p: 'arp', a: 'step', r: 'e8', x: false, v: 0 } }, { i: 1, pick: { p: 'scale', a: 'below', r: 'q4', x: false, v: 0 } }]);
+  eq(song.soloCount, 2, '잇기 둘');
+  ok(song.clearTarget(1), '목표음 하나 지움');
+  eq(song.soloOf(1), null, '거기서 시작하던 잇기도');
+  ok(song.soloOf(0), '앞 잇기는 그대로 (B가 뒤로 늘어날 뿐)');
+  song.undo();
+  eq(song.soloOf(1) && song.soloOf(1).p, 'scale', '되돌리면 잇기도');
+  ok(song.clearAll(), '모두 지움');
+  eq(song.soloCount, 0, '모두 지우면 잇기도 0');
+  song.setTargets([{ i: 1, place: { string: 1, fret: 7 } }]);
+  eq(song.soloOf(1), null, '새로 찍어도 옛 잇기는 안 살아남');
+  song.undo(); song.undo();
+  eq(song.soloCount, 2, '되돌리면 다시 둘');
+  const d = song.toJSON();
+  d.bars[3][0].o = { p: 'arp', a: 'step', r: 'e8', x: false, v: 0 }; // 목표음 없는 칸에 잇기 (옛 데이터 · 손으로 고친 곡)
+  const back = globalThis.TT.Song.fromJSON(d);
+  eq(back.soloOf(3), null, '목표음 없는 칸의 잇기는 버림');
+  eq(back.soloCount, 2, '나머지 잇기는 그대로');
+});
+
+test('스케일 밖 음은 걸음으로 풀린다 (다음 음 2반음 안 · 감싸기 · 블루스 ♭3 → 근음 쪽) — 모든 조합 × ii–V–I · 블루스 · 마이너 ii–V', () => {
+  let n = 0;
+  let outs = 0;
+  [[IIVI, C, [65, 71, 64, null]], ['| C7 | F7 | C7 | G7 |', C, [64, 69, 70, 71]], ['| Dm7b5 | G7b9 | Cm7 | Cm7 |', { pc: 0, mode: 'minor' }, [65, 65, 63, null]]].forEach(([text, key, T]) => {
+    const slots = SO.prepSlots(slotsOf(text, key, T));
+    const total = slots.reduce((s, x) => s + x.len, 0);
+    SO.gapsOf(slots).forEach((g) => {
+      const ctx = SO.ctxFor(slots, total, g.start);
+      ALL.forEach((c) => SO.variants(g, ctx, c).forEach((o) => {
+        n++;
+        const ns = [];
+        let t = 0;
+        o.events.forEach((e) => { if (e.midi != null && !e.antic) ns.push({ m: e.midi, t }); t += e.len; });
+        ns.push({ m: g.b, t: g.span });
+        for (let i = 1; i < ns.length - 1; i++) {
+          const cx = ctx(ns[i].t);
+          const pc = mod(ns[i].m, 12);
+          if (cx.kind[pc] !== 'out') continue;
+          outs++;
+          const d1 = Math.abs(ns[i + 1].m - ns[i].m);
+          const d2 = ns[i + 2] ? Math.abs(ns[i + 2].m - ns[i].m) : 99;
+          const blue = c.p === 'blues' && mod(pc - cx.chord.rootPc, 12) === 3 && ns[i + 1].m < ns[i].m;
+          ok(d1 <= 2 || d2 <= 1 || blue, `${text} ${c.p}/${c.a}/${c.r}: ${ns.map((x) => x.m).join(' ')} (${i}번째 음)`);
+        }
+      }));
+    });
+  });
+  ok(n > 1000 && outs > 100, `모양 ${n} · 스케일 밖 음 ${outs}`);
+});
+
+test('섞기: 이 잇기만 (지금 조합과 다르게) · 빈 잇기만 (고른 것은 그대로, 뒤 잇기의 앞 잇기 따라가 고른 것을 본다)', () => {
+  let seed = 7;
+  const rng = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const mine = { p: 'scale', a: 'step', r: 'e8', x: 0, v: 0 };
+  const T = [65, 71, 64, 64];
+  for (let k = 0; k < 30; k++) {
+    const one = SO.shuffle(slotsOf(IIVI, C, T, [null, mine, null, null]), rng, (g) => g.i === 1);
+    eq(one.length, 1, '하나만');
+    eq(one[0].i, 1, '그 잇기');
+    ok(one[0].pick && !(one[0].pick.p === 'scale' && one[0].pick.a === 'step' && one[0].pick.r === 'e8' && !one[0].pick.x), `지금 것과 다르게 ${JSON.stringify(one[0].pick)}`);
+  }
+  const rest = SO.shuffle(slotsOf(IIVI, C, T, [mine, null, mine, null]), rng, (g) => !g.pick);
+  eq(rest.map((x) => x.i), [1, 3], '빈 잇기만');
+  const echo = SO.shuffle(slotsOf(IIVI, C, T, [mine, { p: 'echo', a: 'step', r: 'e8', x: 0, v: 0 }, null, null]), rng, (g) => !g.pick);
+  eq(echo.map((x) => x.i), [2, 3], '앞 잇기 따라도 고른 것');
+});
+
+console.log(`\n${pass}개 통과, ${fail}개 실패`);
+process.exit(fail ? 1 : 0);

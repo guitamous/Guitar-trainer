@@ -125,7 +125,13 @@
         <button type="button" class="panel-close" id="panelClose" aria-label="작곡 패널 접기" title="접기 (오른쪽 [◀ 작곡 패널]로 다시 열어요)">접기 ▶</button>
       </div>
       <div class="dr-body line-tools">
+        <!-- 탭 (2026-12-03): 코드 · 목표음 / 솔로 만들기 (목표음 사이를 잇는 방법을 칩으로 고르기, solo.js) -->
+        <div class="lt-tabs" id="ltTabs" role="tablist" aria-label="작곡 패널">
+          <button type="button" role="tab" id="ltTabChords" data-tab="chords" aria-selected="true" aria-controls="ltChordsPane">코드 · 목표음</button>
+          <button type="button" role="tab" id="ltTabSolo" data-tab="solo" aria-selected="false" aria-controls="ltSoloPane" tabindex="-1">솔로 만들기</button>
+        </div>
           <p class="lt-status" id="ltStatus" role="status"></p>
+        <div id="ltChordsPane" role="tabpanel" aria-labelledby="ltTabChords">
         <div class="lt-row lt-moves">
           <span class="cm-where" id="cmWhere"></span>
           <label class="lt-check"><input type="checkbox" id="autoAdvance"> 목표음 고르면 다음 칸으로</label>
@@ -184,6 +190,10 @@
           <button type="button" class="btn small" id="ltRedo">다시 실행</button>
           <button type="button" class="btn small" id="ltClearAll">목표음 모두 비우기</button>
           <button type="button" class="btn small" id="ltNew">새 빈 곡</button>
+        </div>
+        </div>
+        <div class="so-pane" id="ltSoloPane" role="tabpanel" aria-labelledby="ltTabSolo" hidden>
+          <div class="so-body" id="soBody"></div>
         </div>
       </div>
     </aside>
@@ -511,6 +521,7 @@
   <script src="js/jazzstats.js"></script>
   <script src="js/draft.js"></script>
   <script src="js/song.js"></script>
+  <script src="js/solo.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/drums.js"></script>
   <script src="js/board.js"></script>

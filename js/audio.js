@@ -101,14 +101,15 @@
       return this.previewSeq([{ chord, bass, target, dur, at: 0 }], { chordVol, bassVol, targetVol });
     }
     // 여러 개를 차례로 미리 듣기 (진행 후보 한 줄). items = [{ chord, bass, target, dur, at(처음부터 초) }]. 새로 부르면 앞 소리는 끊는다
-    async previewSeq(items, { chordVol = 1, bassVol = 1, targetVol = 1 } = {}) {
+    //  lead: 라인 소리 MIDI (솔로 만들기의 잇기 듣기), leadVol: 그 음량
+    async previewSeq(items, { chordVol = 1, bassVol = 1, targetVol = 1, leadVol = 1 } = {}) {
       await this._ensure();
       const ctx = this.ctx;
       if (this.pbus) { const old = this.pbus; const t0 = ctx.currentTime; old.gain.setTargetAtTime(0, t0, 0.02); setTimeout(() => old.disconnect(), 200); }
       const bus = (this.pbus = ctx.createGain());
       bus.connect(this.master);
       const t0 = ctx.currentTime + 0.02;
-      items.forEach(({ chord = null, bass = null, target = null, dur = 1.4, at = 0 }) => {
+      items.forEach(({ chord = null, bass = null, target = null, lead = null, dur = 1.4, at = 0 }) => {
         const t = t0 + at;
         if (chord && chord.length && chordVol > 0) {
           const peak = 0.13 / Math.sqrt(chord.length) * chordVol;
@@ -117,6 +118,7 @@
         if (bass != null && bassVol > 0) this._voice('triangle', bass, t, dur, { peak: 0.3 * bassVol, attack: 0.006, sustain: 0.4, decay: 0.3, release: 0.1, cutoff: 900 }, bus);
         // 목표음은 코드보다 또렷하게 (어울리는지 귀로 판단하라고)
         if (target != null && targetVol > 0) this._target(target, t, dur, 0.3 * targetVol, bus);
+        if (lead != null && leadVol > 0) this._lead(lead, t, dur, leadVol, bus);
       });
     }
 
@@ -241,14 +243,15 @@
     }
     /* 라인 소리 (licks.js): 목표음 소리보다 짧고 또렷하게 — 줄을 튕긴 것처럼 빨리 올라가서 조금 줄어든다.
      * 삼각파 몸통 + 걸러 낸 사각파 조금(소리가 패드에 묻히지 않게), 음높이별 크기는 목표음 소리와 같은 식 */
-    lead(t, dur, midi, vol = 1) {
-      if (!this.bus) return;
+    lead(t, dur, midi, vol = 1) { this._lead(midi, t, dur, vol, this.bus); }
+    _lead(midi, t, dur, vol, out) {
+      if (!out) return;
       const db = Math.max(-6, Math.min(6, ((64 - midi) / 12) * 4));
       const g = 0.15 * vol * Math.pow(10, db / 20);
       const f = mtof(midi);
       const env = { attack: 0.006, sustain: 0.45, decay: 0.35, release: 0.06 };
-      this._voice('triangle', midi, t, dur, Object.assign({}, env, { peak: g, cutoff: f * 6 }));
-      this._voice('square', midi, t, dur, Object.assign({}, env, { peak: g * 0.18, sustain: 0.3, decay: 0.2, cutoff: Math.min(4000, f * 3) }));
+      this._voice('triangle', midi, t, dur, Object.assign({}, env, { peak: g, cutoff: f * 6 }), out);
+      this._voice('square', midi, t, dur, Object.assign({}, env, { peak: g * 0.18, sustain: 0.3, decay: 0.2, cutoff: Math.min(4000, f * 3) }), out);
     }
   }
 
