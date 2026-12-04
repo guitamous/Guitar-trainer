@@ -85,11 +85,13 @@
       const len = Math.round(Number(e[1]) * 3) / 3;
       if (di === undefined || !(len > 0) || len > 256) return null;
       const one = [di, len];
-      if (e.length >= 4 && [2, 4, 8].includes(e[2]) && [0, 1, 2].includes(e[3])) one.push(e[2], e[3]);
+      if (e.length >= 4 && [4, 8].includes(e[2]) && [0, 1, 2].includes(e[3])) one.push(e[2], e[3]);
       out.push(one);
     }
     if (out[0][0] !== 0) return null;
-    return { f: out, id: typeof x.id === 'string' && x.id.length <= 60 ? x.id : null };
+    const o = { f: out, id: typeof x.id === 'string' && x.id.length <= 60 ? x.id : null };
+    if (Number.isInteger(x.n) && x.n >= 0 && x.n < 1000) o.n = x.n; // 라인 안에서 몇 번째 잇기 (0 = 라인 첫 잇기)
+    return o;
   }
   const cleanPick = (x) => (x && x.f ? cleanFixed(x) : okPick(x) ? { p: x.p, a: x.a, r: x.r, x: x.x ? 1 : 0, v: Number.isInteger(x.v) && x.v >= 0 ? x.v : 0 } : null);
 
@@ -336,8 +338,8 @@
         if (tail) out.push({ seq: head.concat(tail), dir, turn: 0 });
       });
     } else if (pid === 'jazz4') { // A의 도수로 시작하는 4음 모양(많은 것부터): A 다음 세 음은 모양대로, 남는 음은 스케일로 착지 쪽
-      const c0 = ctx(times[0]);
-      const cs = cellsOf(c0.chord, mod(A - c0.chord.rootPc, 12));
+      const c0 = ctx(0);
+      const cs = k && times.slice(0, Math.min(3, k)).every((t) => ctx(t).start === c0.start) ? cellsOf(c0.chord, mod(A - c0.chord.rootPc, 12)) : null;
       if (cs) cs.list.forEach(([ds], rank) => {
         const head = [];
         let p = A;
@@ -387,6 +389,18 @@
     const seventh = tone([10, 11, 9], [11, 10].find((y) => c.scalePcs.includes(mod(r + y, 12))));
     return seventh == null ? null : [third, fifth, seventh, nine + 12];
   }
+  // 재즈 4음이 안 되는 까닭 (화면 안내): null이면 된다
+  function jazzWhy(g) {
+    const c = g && g.ctx ? g.ctx(0) : null;
+    if (!c) return '잇기가 없어요';
+    const fam = cellFam(c.chord);
+    if (!fam) return '재즈 4음 통계는 도미넌트 7 · 메이저 7 · 마이너 7 위에만 있어요';
+    if (!TT.jazzStats || !TT.jazzStats.cells) return '재즈 통계를 읽지 못했어요';
+    const s0 = mod(g.a - c.chord.rootPc, 12);
+    const cs = cellsOf(c.chord, s0);
+    if (!cs || !cs.list.length) return `이 목표음(${CELL_DEG[fam][s0]})으로 시작하는 4음 모양은 통계에 거의 없어요 (15번 넘게 나온 것만 써요)`;
+    return null;
+  }
   // 앞 잇기 따라가 안 되는 까닭 (화면 안내): null이면 된다
   function echoWhy(g) {
     if (!g || !g.prev) return '첫 잇기에는 따라 할 앞 잇기가 없어요';
@@ -411,6 +425,7 @@
     const S = g.span;
     const x = !!combo.x && !g.wrap; // 곡 끝을 넘는 잇기는 앞당겨 도착을 하지 않는다
     if (combo.x && g.wrap) return [];
+    if (combo.r === 'q3' && mod(g.start, 8) !== 0) return []; // 4분 셋잇단(두 박 무리)은 1 · 3박에서만: 마디 줄을 넘는 무리는 글로 적을 수 없다
     const hold = combo.p === 'hold' || combo.p === 'rest';
     let fr;
     let m;
@@ -486,7 +501,7 @@
             if (kd === 'out') { ok = false; break; }
             score += kd === 'chord' ? -0.5 : kd === 'scale' ? 0.6 : 0;
           } else if (combo.p === 'bebop' && c.rel % 4 === 0) score += kd === 'chord' ? -0.3 : kd === 'out' ? 0.8 : 0; // 비밥: 박마다 코드톤
-          for (let u = times[i] + 1; u < times[i] + lens[i]; u++) { const cu = ctx(u); if (cu.rel % 8 === 0 && cu.kind[pc] === 'out') { ok = false; break; } }
+          for (let u = Math.floor(times[i]) + 1; u < times[i] + lens[i] - 1e-9; u++) { const cu = ctx(u); if (cu.rel % 8 === 0 && cu.kind[pc] === 'out') { ok = false; break; } }
         }
         if (!ok) continue;
         // 스케일 밖 음(경과음 · 블루 노트 · 반음 이웃)은 걸음으로 풀린다: 다음 음이 2반음 안, 또는 감싸기처럼 그다음 음이 반음 안
@@ -521,14 +536,15 @@
   function resolveFixed(g, p) {
     const events = [];
     let t = 0;
+    const fold = (m) => { let q = m; while (q < LO) q += 12; while (q > HI) q -= 12; return q; }; // 지판 밖이면 그 음만 옥타브째
     for (const [di, len, sp, k] of p.f) {
       if (snap3(t + len) > g.span) break;
-      const e = { midi: di == null ? null : g.a + di, len };
+      const e = { midi: di == null ? null : fold(g.a + di), len };
       if (sp) e.tri = { s: sp, k };
       events.push(e);
       t = snap3(t + len);
     }
-    if (!events.length || events.some((e) => e.midi != null && (e.midi < LO || e.midi > HI))) return null;
+    if (!events.length) return null;
     if (t < g.span) events.push({ midi: null, len: snap3(g.span - t) });
     const seq = events.slice(1).filter((e) => e.midi != null).map((e) => e.midi);
     return { option: { events, seq, prep: [], prepT: [], score: 0, dir: 0, turn: 0, side: 0, antic: false, how: null, fixed: true }, combo: p, count: 1, exact: true };
@@ -634,7 +650,7 @@
       let t = g.start;
       events.forEach((e, ei) => {
         if (e.midi != null) {
-          if (ei === 0 && tieNext && abs.length) abs[abs.length - 1].len += e.len; // 앞 잇기가 앞당겨 쳐 둔 B에 붙임줄
+          if (ei === 0 && tieNext && abs.length && !e.tri) abs[abs.length - 1].len += e.len; // 앞 잇기가 앞당겨 쳐 둔 B에 붙임줄 (A가 셋잇단 첫 음이면 다시 친다)
           else abs.push(e.tri ? { t, len: e.len, midi: e.midi, gap: gi, tri: e.tri } : { t, len: e.len, midi: e.midi, gap: gi });
         }
         t = snap3(t + e.len);
@@ -929,7 +945,7 @@
         wants.forEach((w) => {
           if (st.ownEnd && w.g === gs[gs.length - 1]) return;
           const twin = inPh[st.copy].find((h) => h.start - s0 === w.g.start - p0 && h.span === w.g.span);
-          if (twin && twin.pick) { w.want = Object.assign({}, twin.pick); w.dir = 0; w.copy = true; }
+          if (twin && twin.pick && !twin.pick.f) { w.want = Object.assign({}, twin.pick); w.dir = 0; w.copy = true; } // 클리셰(고정)는 따라 하지 않는다: 그 자리에 라인을 놓을 때만
         });
       }
       wants.forEach((w) => put(w.g, w.want, w.dir, !!w.copy));
@@ -958,7 +974,7 @@
         t = snap3(n.t + len);
       });
       if (t < end - 1e-9) fx.push([null, snap3(end - t)]);
-      return { i: x.i, pick: { f: fx, id } };
+      return { i: x.i, pick: { f: fx, id, n: k } };
     });
     return { targets: tg.map((x) => ({ i: x.i, midi: starts.get(x.t).midi })), picks };
   }
@@ -982,6 +998,6 @@
 
   TT.solo = {
     LO, HI, PREPS, APPROACHES, RHYTHMS, FALLBACK_P, snap3, shapeOf, shuffle, frame, variants, resolve, feasible, randomPick, gapsOf, build, describe, cleanPick, prepSlots, ctxFor, echoWhy, pentOf, bebopOf, bluesOf, scaleSteps,
-    PLAN_OPTS, PLAN_DEFAULT, SHAPES, ENDS, NAMES, cleanPlan, formOf, phrasesOf, phraseSet, compose, registerRise, targetMidi, aimOf, lickLayout, cleanFixed, CLICHE_P, cellFam, cellLabel, cellsOf, CELL_DEG,
+    PLAN_OPTS, PLAN_DEFAULT, SHAPES, ENDS, NAMES, cleanPlan, formOf, phrasesOf, phraseSet, compose, registerRise, targetMidi, aimOf, lickLayout, cleanFixed, CLICHE_P, cellFam, cellLabel, cellsOf, CELL_DEG, jazzWhy,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

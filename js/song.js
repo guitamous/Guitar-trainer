@@ -25,7 +25,7 @@
   // 솔로 잇기: solo.js가 아는 값만 (모르는 값 · solo.js가 없으면 버린다)
   const cleanSolo = (o) => (o && TT.solo ? TT.solo.cleanPick(o) : null);
   // 잇기: 조합 { p, a, r, x, v } 또는 고정 잇기 { f, id } (클리셰 라인을 놓은 잇기, solo.js cleanFixed)
-  const copySolo = (o) => (!o ? null : o.f ? { f: o.f.map((e) => e.slice()), id: o.id || null } : { p: o.p, a: o.a, r: o.r, x: o.x ? 1 : 0, v: o.v | 0 });
+  const copySolo = (o) => (!o ? null : o.f ? Object.assign({ f: o.f.map((e) => e.slice()), id: o.id || null }, Number.isInteger(o.n) ? { n: o.n } : {}) : { p: o.p, a: o.a, r: o.r, x: o.x ? 1 : 0, v: o.v | 0 });
   const sameSolo = (a, b) => (!a && !b) || (!!a && !!b && (a.f || b.f ? JSON.stringify(copySolo(a)) === JSON.stringify(copySolo(b))
     : a.p === b.p && a.a === b.a && a.r === b.r && !!a.x === !!b.x && (a.v | 0) === (b.v | 0)));
 
@@ -175,6 +175,8 @@
       const x = this._flat()[i];
       if (!x || samePlace(x.s.target, place)) return false;
       this._record();
+      const midi = (p) => (p ? TT.fretboard.midiAt(p.string, p.fret) : null);
+      if (x.s.solo && x.s.solo.f && midi(x.s.target) !== midi(place)) x.s.solo = null; // 클리셰(고정) 잇기는 그 음에서만: 음높이가 바뀌면 뺀다
       x.s.target = copyPlace(place);
       x.s.tAuto = false;
       this.anchor = copyPlace(place);

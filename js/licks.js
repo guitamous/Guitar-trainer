@@ -4,7 +4,7 @@
  *    음높이만 적고 자리(줄·프렛)는 적지 않는다. 지판이 그 음높이의 자리를 다 보여 주고, 모양 상자를 켜면 상자 안으로 좁힌다 (docs/melody.md)
  *  - 글로 적는다: 마디는 '|', 음은 '이름옥타브:길이' (C4 = 가온 도, 길이 = 16분 칸 수: 2 = 8분, 4 = 4분, 8 = 2분, 16 = 온음),
  *    쉼표 'r:길이', '~이름옥타브:길이'는 바로 앞 음을 이어서 끈다(붙임줄: 다음 코드를 엇박에서 미리 치고 넘어갈 때)
- *    셋잇단 '3(음 음 음):길이' (12-04): 길이(16분 칸 2 · 4 · 8)를 셋으로 똑같이. 4면 8분 셋잇단(한 박에 셋), 8이면 4분 셋잇단, 쉼표는 r.
+ *    셋잇단 '3(음 음 음):길이' (12-04): 박 머리에서, 길이(16분 칸 4 · 8)를 셋으로 똑같이. 4면 8분 셋잇단(한 박에 셋), 8이면 4분 셋잇단(두 박에 셋), 쉼표는 r. 뒤에 붙임줄은 못 쓴다
  *      음 목록에서는 음마다 자리 · 길이가 16분 칸의 3분의 1 단위(소수)이고 tri: { s(무리 길이), k(0~2) } 표시가 붙는다. 차례(events)에서는 무리 하나 { tri: [음|null ×3], len: s }
  *  - 목록 차례: 레벨 → 레벨 안 진행 차례(presets의 LEVEL_LIST) → 진행 안 라인 차례 (index())
  *  - 옮기기: 곡이 라인의 진행을 몇 반음 옮긴 것인지(진행 모양으로 센다) → 가까운 쪽으로, 지판(E2~G5) 밖으로 나가면 옥타브째
@@ -37,7 +37,7 @@
   const shiftText = (text, d) => text.replace(/(^|[\s|~(])([A-G](?:#|b|♯|♭)?-?\d)(?=[:\s)])/g, (m0, pre, nm) => pre + nameOf(midiOfName(nm) + d));
   // 셋잇단 자리는 16분 칸의 3분의 1 단위: 거기에 맞춘다 (소수 오차가 쌓여도 정수 자리는 정확히 정수로)
   const snap3 = (x) => Math.round(x * 3) / 3;
-  const TRI_SPANS = [2, 4, 8]; // 셋잇단 무리 길이 (16분 칸): 16분 셋잇단 · 8분 셋잇단 · 4분 셋잇단
+  const TRI_SPANS = [4, 8]; // 셋잇단 무리 길이 (16분 칸): 8분 셋잇단(한 박) · 4분 셋잇단(두 박). 박 머리에서만 시작한다 (박 안을 고르게 나눠서 스윙과 어긋나지 않게)
   const TOKEN = /~?3\([^)]*\):\d+|\S+/g; // 마디 안 낱말: 셋잇단 무리(괄호 안 띄어쓰기 포함) 또는 띄어쓰기 없는 낱말
   const evHasNote = (e) => (e.tri ? e.tri.some((m) => m != null) : e.midi != null);
   const evNotes = (e) => (e.tri ? e.tri.filter((m) => m != null) : e.midi != null ? [e.midi] : []);
@@ -770,7 +770,7 @@
         if (g) { // 셋잇단: 무리 길이를 셋으로 똑같이 (붙임줄은 안 된다)
           const span = Number(g[2]);
           const parts = g[1].trim().split(/\s+/).filter(Boolean);
-          if (parts.length !== 3 || !TRI_SPANS.includes(span) || parts.some((p) => p !== 'r' && midiOfName(p) == null)) errors.push(`${bi + 1}마디 '${tok}': 셋잇단은 3(음 음 음):2 · 4 · 8`);
+          if (parts.length !== 3 || !TRI_SPANS.includes(span) || pos % 4 || parts.some((p) => p !== 'r' && midiOfName(p) == null)) errors.push(`${bi + 1}마디 '${tok}': 셋잇단은 박 머리에서 3(음 음 음):4 · 8`);
           else parts.forEach((p, k) => { if (p !== 'r') notes.push({ bar: bi, at: snap3(pos + (k * span) / 3), len: span / 3, midi: midiOfName(p), tri: { s: span, k } }); });
           pos += span;
           return;
@@ -783,7 +783,8 @@
         if (midi == null || !len) { errors.push(`${bi + 1}마디 '${tok}'`); return; }
         if (m[1]) { // 붙임줄: 바로 앞 음이 같은 음높이이고 여기까지 이어져 있어야
           const last = notes[notes.length - 1];
-          if (!last || last.midi !== midi || last.bar * 16 + last.at + last.len !== bi * 16 + pos) errors.push(`${bi + 1}마디 '${tok}': 이어 끌 앞 음이 없어요`);
+          if (last && last.tri) errors.push(`${bi + 1}마디 '${tok}': 셋잇단 뒤에는 붙임줄을 쓸 수 없어요`);
+          else if (!last || last.midi !== midi || last.bar * 16 + last.at + last.len !== bi * 16 + pos) errors.push(`${bi + 1}마디 '${tok}': 이어 끌 앞 음이 없어요`);
           else last.len += len;
         } else {
           notes.push({ bar: bi, at: pos, len, midi });

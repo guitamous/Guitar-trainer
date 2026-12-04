@@ -770,5 +770,36 @@ test('재즈 4음(바이마르 DB): A의 도수로 시작하는 많은 모양 �
   eq([SO.cellFam(TH.parseChord('G7')), SO.cellFam(TH.parseChord('Cmaj7')), SO.cellFam(TH.parseChord('C6')), SO.cellFam(TH.parseChord('Dm7')), SO.cellFam(TH.parseChord('Bm7b5'))], ['dom', 'maj', 'maj', 'min7', null]);
 });
 
+test('리뷰(rv17) 고친 것: 앞당긴 B → 셋잇단 A는 다시 친다(저장 글이 깨지지 않게) · 4분 셋잇단은 1·3박에서만 · 셋잇단 뒤 붙임줄 · 16분 셋잇단 없음 · 클리셰 따라 하기 · 지판 밖은 옥타브째', () => {
+  const sl = slotsOf(IIVI, C, [62, 59, 60, 59], [{ p: 'scale', a: 'step', r: 'e8', x: 1 }, { p: 'scale', a: 'step', r: 't8', x: 0 }]);
+  const b = SO.build(sl);
+  ok(b.gaps[0].res.option.antic && b.gaps[1].res.combo.r === 't8', '앞당김 + 셋잇단');
+  const text = LK.textOf(LK.eventsOf(b.notes), 4);
+  const back = LK.parseNotes(text);
+  eq([back.errors, back.notes.length], [[], b.notes.length], `저장 글이 다시 읽힌다: ${text.slice(0, 60)}`);
+  const odd = slotsOf('| C / / G7 | C / / G7 | C | C |', C, [60, 59, 60, 59, 60, 60]);
+  const ps = SO.prepSlots(odd);
+  const g = SO.gapsOf(ps)[1];
+  g.ctx = SO.ctxFor(ps, 64, g.start);
+  eq([g.start % 8, SO.variants(g, g.ctx, { p: 'scale', a: 'step', r: 'q3', x: 0 }).length], [4, 0], '4박에서 시작하는 잇기에는 4분 셋잇단이 없다');
+  ok(LK.parseNotes('3(C4 D4 E4):8 ~E4:8').errors.length && LK.parseNotes('C4:2 3(D4 E4 F4):2 G4:12').errors.length && LK.parseNotes('C4:2 3(D4 E4 F4):4 G4:10').errors.length, '셋잇단 뒤 붙임줄 · 16분 셋잇단 · 박 머리가 아닌 셋잇단은 잘못');
+  const r = SO.resolve({ a: 77, span: 8, b: 76 }, null, { f: [[0, 2], [5, 2], [-2, 4]] });
+  eq(r.option.events.map((e) => e.midi), [77, 70, 75], '지판 밖(82)은 옥타브 아래로 (한 음 끌기가 되지 않게)');
+  // 되풀이 프레이즈는 클리셰(고정) 잇기를 따라 하지 않는다
+  const t8 = [62, 67, 64, 64, 62, 67, 64, 64];
+  const picks = [{ f: [[0, 4], [2, 4], [3, 4], [5, 4]], id: 'x' }, { f: [[0, 8], [-2, 8]], id: 'x' }];
+  const out = SO.compose(slotsOf(IIVI + IIVI.slice(1), C, t8, picks), SO.cleanPlan({ base: 4, phrase: 2, seed: 5 }), () => 0.3);
+  ok(out.every((x) => !(x.pick && x.pick.f)), '따라 하는 쪽에 고정 잇기를 옮겨 붙이지 않는다');
+  // 목표음을 다른 음높이로 바꾸면 고정 잇기는 뺀다 (같은 음 다른 자리면 그대로)
+  const Song = globalThis.TT.Song;
+  const song = Song.fromProgression({ text: IIVI, key: C, name: 't' });
+  song.setTargets([{ i: 0, place: { string: 2, fret: 3 } }], { auto: true }); // D4
+  song.setSolos([{ i: 0, pick: { f: [[0, 8], [2, 8]], id: 'x' } }]);
+  song.setTarget(0, { string: 3, fret: 7 }); // D4 다른 자리
+  ok(song.soloOf(0) && song.soloOf(0).f, '같은 음 다른 자리: 그대로');
+  song.setTarget(0, { string: 2, fret: 5 }); // E4
+  eq(song.soloOf(0), null, '다른 음높이: 뺀다');
+});
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);
