@@ -489,5 +489,126 @@ test('섞기는 짧은 잇기(1박)에서도 맞는 조합이 있으면 꼭 고�
   ok(r2 && !r2.exact && r2.combo.a === 'enclose' && r2.combo.p === 'scale', JSON.stringify(r2 && r2.combo));
 });
 
+// ---------- 솔로 전체: 큰 틀 (12-04) ----------
+const letters = (L, B) => SO.formOf(L, B).map((s) => `${s.letter}${s.a + 1}-${s.b + 1}`).join(' ');
+test('형식: 길이 · 진행 한 바퀴에 따라 덩어리 (4마디 진행 ×1 · ×2 · ×4 · ×8, 12마디 블루스, 32마디 곡)', () => {
+  eq(letters(4, 4), 'A1-4');
+  eq(letters(8, 4), 'A1-4 A′5-8');
+  eq(letters(16, 4), 'A1-8 A′9-16');
+  eq(letters(32, 4), 'A1-8 A′9-16 B17-24 A″25-32');
+  eq(letters(12, 12), 'A1-4 A′5-8 B9-12', '블루스: 말하기 · 되풀이 · 대답');
+  eq(letters(24, 12), 'A1-12 A′13-24', '블루스 두 바퀴: 바퀴마다 덩어리');
+  eq(letters(32, 32), 'A1-8 A′9-16 B17-24 A″25-32', 'AABA');
+  eq(letters(10, 10), 'A1-10');
+  eq(letters(24, 6), 'A1-6 A′7-12 B13-18 A″19-24', '6마디 진행: 바퀴마다');
+  eq(SO.phrasesOf(16, 4, 2).map((p) => `${p.letter}${p.k + 1}:${p.role}`).join(' '), 'A1:q A2:a A3:q A4:end A′1:q A′2:a A′3:q A′4:end');
+  eq(SO.phrasesOf(6, 6, 4).map((p) => `${p.a}-${p.b}`).join(' '), '0-3 4-5', '덩어리 끝 프레이즈는 짧을 수 있다');
+});
+test('계획 정리: 모르는 값은 기본으로 · 잠금 · 프레이즈마다 바꾼 것만', () => {
+  const p = SO.cleanPlan({ base: 4, degree: 'x', phrase: 3, density: 'high', flavor: 'blues', seed: 7, locks: [2, 2, 'a', -1, 0], over: { 2: { shape: 'down', bad: 1 }, x: { shape: 'up' }, 4: { copy: 1, fresh: 1 }, 6: {} } });
+  eq([p.base, p.degree, p.phrase, p.density, p.flavor, p.seed], [4, 'g', 2, 'high', 'blues', 7]);
+  eq(p.locks, [0, 2]);
+  eq(p.over, { 2: { shape: 'down' }, 4: { copy: 1, fresh: 1 } });
+  eq(SO.cleanPlan(null), null);
+});
+test('프레이즈 설정: 질문 위로 · 대답 아래로 · 마무리 오르내림, B는 대비(색 · 밀도 · 방향), A″ 가운데는 촘촘, A′는 끝만 빼고 A를 따라, 마지막은 길게 착지', () => {
+  const plan = SO.cleanPlan({ base: 4, phrase: 2, density: 'mid', flavor: 'melodic', seed: 1 });
+  const phs = SO.phrasesOf(32, 4, 2);
+  const st = phs.map((ph) => SO.phraseSet(plan, phs, ph));
+  eq(st.slice(0, 4).map((x) => x.shape), ['up', 'down', 'up', 'arch']);
+  eq(st.slice(0, 4).map((x) => x.end), ['go', 'breath', 'go', 'breath'], '보통: 질문은 대답으로 이어 가고 대답 · 마무리에서 숨');
+  eq(st.slice(4, 8).map((x) => x.copy), [0, 1, 2, -1], 'A′는 끝만 빼고 A를');
+  eq([st[8].flavor, st[8].density, st[8].shape], ['bebop', 'high', 'down'], 'B: 대비');
+  eq(st.slice(12, 16).map((x) => [x.copy, x.density].join('/')), ['0/mid', '-1/high', '-1/high', '-1/mid'], 'A″: 처음 말이 돌아오고 가운데는 촘촘');
+  eq(st[15].end, 'long', '솔로 마지막은 길게 착지');
+  const own = SO.cleanPlan(Object.assign({}, plan, { over: { 8: { shape: 'wave' }, 10: { fresh: 1 }, 12: { copy: 1 } } }));
+  const st2 = phs.map((ph) => SO.phraseSet(own, phs, ph));
+  eq([st2[4].shape, st2[5].copy, st2[6].copy], ['wave', -1, 5], '직접 바꾼 것 · [다시](fresh)는 따라 하지 않고, [앞 프레이즈 따라]는 바로 앞을');
+});
+test('솔로 전체 짜기: 모든 잇기에 맞는 조합 · A′는 A를 되풀이 · 끝은 길게 끌기 · 같은 씨앗이면 같은 솔로 · 잠근 프레이즈는 그대로 · 한 프레이즈만', () => {
+  const prog = '| Dm7 | G7 | Cmaj7 | Cmaj7 |'.repeat(4).replace(/\|\|/g, '|');
+  const T = [65, 71, 64, 71, 65, 71, 64, 71, 65, 71, 64, 71, 65, 71, 64, 71];
+  const plan = SO.cleanPlan({ base: 4, phrase: 2, density: 'mid', flavor: 'bebop', seed: 11 });
+  let seed = 11;
+  const rng = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const slots = slotsOf(prog, C, T);
+  const out = SO.compose(slots, plan, rng);
+  eq(out.length, 16, '잇기 16개');
+  ok(out.every((x) => x.pick), '모두 골라짐');
+  const key = (p) => [p.p, p.a, p.r, p.x, p.v].join('/');
+  eq(out.slice(8, 14).map((x) => key(x.pick)), out.slice(0, 6).map((x) => key(x.pick)), 'A′ = A (끝 프레이즈만 빼고)');
+  eq(out[15].pick.p, 'hold', '마지막 잇기: 길게 끌기');
+  const b = SO.build(slotsOf(prog, C, T, out.map((x) => x.pick)));
+  ok(b.gaps.every((g) => g.res && g.res.exact), '모두 고른 그대로 (가까운 조합 아님)');
+  seed = 11;
+  eq(SO.compose(slots, plan, rng).map((x) => key(x.pick)), out.map((x) => key(x.pick)), '같은 씨앗 → 같은 솔로');
+  // 잠금 · 한 프레이즈만
+  const picks = out.map((x) => x.pick);
+  const locked = SO.cleanPlan(Object.assign({}, plan, { locks: [0, 4] }));
+  seed = 99;
+  const re = SO.compose(slotsOf(prog, C, T, picks), locked, rng);
+  ok(!re.some((x) => [0, 1, 4, 5].includes(x.i)), '잠근 프레이즈(1–2 · 5–6마디)의 잇기는 새로 고르지 않는다');
+  const one = SO.compose(slotsOf(prog, C, T, picks), plan, rng, (ph) => ph.idx === 2);
+  eq(one.map((x) => x.i), [4, 5], '한 프레이즈만');
+});
+test('솔로 전체 × 내장 진행 모두 × 설정: 짜인 잇기는 모두 규칙대로 (A로 시작 · 길이 · 지판 · 뛰기 · 센 박) · 고른 그대로', () => {
+  let n = 0;
+  let seed = 5;
+  const rng = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  PR.LIST.forEach((p, pi) => {
+    let prev = 64;
+    const text = PR.textIn(p, p.key.pc);
+    const ps = TH.parseProgression(text).slots;
+    const targets = ps.map((x) => {
+      const t0 = x.chord.tones.find((t) => ['3', 'b3', '4'].includes(t.label)) || x.chord.tones[0];
+      let m = prev - 6;
+      while (mod(m, 12) !== t0.pc) m++;
+      while (m < 52) m += 12;
+      while (m > 74) m -= 12;
+      prev = m;
+      return m;
+    });
+    const L = Math.round(ps.reduce((s, x) => s + x.beats, 0) / 4);
+    const plan = SO.cleanPlan({ base: L, phrase: [1, 2, 4][pi % 3], density: ['low', 'mid', 'high'][pi % 3], flavor: ['melodic', 'bebop', 'blues', 'mix'][pi % 4], seed: 3 });
+    const out = SO.compose(slotsOf(text, p.key, targets), plan, rng);
+    const b = SO.build(slotsOf(text, p.key, targets, out.reduce((a, x) => { a[x.i] = x.pick; return a; }, [])));
+    b.gaps.forEach((g) => {
+      n++;
+      ok(g.res && g.res.exact, `${p.id} 잇기 ${g.i}: 고른 그대로`);
+      const ev = g.res.option.events;
+      eq(ev[0].midi, g.a, `${p.id} A`);
+      eq(ev.reduce((s, e) => s + e.len, 0), g.span, `${p.id} 길이`);
+      const notes = ev.filter((e) => e.midi != null && !e.antic).map((e) => e.midi);
+      ok(notes.every((m) => m >= SO.LO && m <= SO.HI), `${p.id} 지판`);
+      for (let i = 1; i < notes.length; i++) ok(notes[i] !== notes[i - 1] && Math.abs(notes[i] - notes[i - 1]) <= 9, `${p.id} 뛰기`);
+    });
+  });
+  ok(n > 300, `잇기 ${n}개`);
+});
+test('곡: 솔로 전체를 한 번에 (길이 늘리기 · 앱이 찍은 목표음 · 계획) → 되돌리기 한 번 · JSON 왕복 · 앱이 찍은 것만 지우기', () => {
+  const song = globalThis.TT.Song.fromProgression({ text: IIVI, key: C, name: 't' });
+  song.setTargets([{ i: 0, place: { string: 1, fret: 1 } }]); // 내가 찍은 것
+  const undo0 = song.undoStack.length;
+  const ok1 = song.batch(() => {
+    song.repeatTo(8);
+    song.setTargets([{ i: 4, place: { string: 1, fret: 1 } }, { i: 5, place: { string: 1, fret: 7 } }], { auto: true });
+    song.soloPlan = SO.cleanPlan({ base: 4, phrase: 2, seed: 3 });
+  });
+  ok(ok1, '바뀜');
+  eq([song.barsTotal, song.filled, song.undoStack.length - undo0], [8, 3, 1], '8마디 · 목표음 3개(내 첫 목표음은 5마디로 되풀이되고, 같은 자리를 도우미가 찍으면 앱이 찍은 것으로) · 되돌리기 한 번');
+  const j = song.toJSON();
+  eq([j.bars.flat().filter((x) => x.ta).length, j.plan.base], [2, 4], 'JSON에 앱이 찍은 표시 · 계획');
+  const back = globalThis.TT.Song.fromJSON(j);
+  eq([back.soloPlan.base, back.toJSON().bars.flat().filter((x) => x.ta).length], [4, 2], '읽어도 그대로');
+  eq(song.clearAutoTargets((bar) => bar === 5), 1, '앱이 찍은 것 중 지키는 마디(6마디)는 빼고');
+  eq([song.filled, song.view(0).target != null], [2, true], '내가 찍은 것은 그대로');
+  song.undo();
+  song.undo();
+  eq([song.barsTotal, song.filled, song.soloPlan], [4, 1, null], '되돌리기 두 번: 처음으로');
+  ok(!song.batch(() => {}), '아무것도 안 바뀌면 false · 되돌리기도 안 쌓인다');
+  song.setTarget(0, { string: 1, fret: 3 });
+  eq(song.toJSON().bars.flat()[0].ta, undefined, '지판에서 찍으면 내 것');
+});
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

@@ -39,9 +39,10 @@
     if (f >= 0 && f <= FB().MAX_FRET) return { string: p.string, fret: f };
     return LN().closestPlace(m, p);
   }
-  const slotOfChord = (ch, beats, target = null, solo = null) => ({
+  // tAuto: 솔로 전체가 고른 도수로 찍은 목표음 (다시 만들 때 새 도수로 바꾼다. 지판에서 직접 찍으면 false)
+  const slotOfChord = (ch, beats, target = null, solo = null, tAuto = false) => ({
     root: { letter: ch.root.letter, acc: ch.root.acc }, quality: ch.quality, beats,
-    tail: ch.tail, bass: ch.bass, autoQ: false, target: copyPlace(target), solo: copySolo(solo),
+    tail: ch.tail, bass: ch.bass, autoQ: false, target: copyPlace(target), solo: copySolo(solo), tAuto: !!target && !!tAuto,
   });
 
   class Song extends Draft {
@@ -51,18 +52,31 @@
       this.groove = null;    // 템포·드럼 (app이 정하고 읽는다)
       this.anchor = Object.assign({}, LN().DEFAULT_ANCHOR);
       this._keyCache = { sig: '', keys: [] };
+      this.soloPlan = null;  // 솔로 전체의 계획 (solo.js cleanPlan: 길이 · 형식 · 프레이즈 · 잠금 · 프레이즈마다 바꾼 것)
     }
     /* 되돌리기에는 곡 이름과 '내 곡에 저장한 곡인가'도 넣는다: 내 곡을 불러오거나 새 곡을 시작한 뒤 되돌리면
      * 내용만 앞 곡으로 돌아가고 이름은 불러온 곡으로 남아서, 저장(Ctrl+S)하면 불러온 곡을 앞 곡 내용으로 덮어썼다 */
     // 지판 기준 자리(anchor: 다음 목표음 · 목표음 도우미가 가까운 자리를 찾는 곳)도 같이: 되돌린 목표음 자리에서 이어 가지 않게
     // 곡의 표(sid: app이 곡을 새로 시작하거나 불러올 때 붙인다)도 같이: 불러오기 너머로 되돌린 곡의 솔로를 저장할 때 다른 곡의 라인을 고치지 않게
-    _state() { return Object.assign(super._state(), { name: this.name, saved: !!this.saved, anchor: copyPlace(this.anchor), sid: this.sid }); }
+    _state() { return Object.assign(super._state(), { name: this.name, saved: !!this.saved, anchor: copyPlace(this.anchor), sid: this.sid, plan: this.soloPlan ? clone(this.soloPlan) : null }); }
     _load(st) {
       super._load(st);
       if ('name' in st) this.name = st.name;
       if ('saved' in st) this.saved = st.saved;
       if (st.anchor) this.anchor = copyPlace(st.anchor);
       if ('sid' in st) this.sid = st.sid;
+      if ('plan' in st) this.soloPlan = st.plan ? clone(st.plan) : null;
+    }
+    // 여러 가지를 한 번에 고치기 (되돌리기 한 번): fn 안의 고치기는 되돌리기를 따로 쌓지 않는다. 아무것도 안 바뀌었으면 false (쌓은 것도 뺀다)
+    batch(fn) {
+      const before = JSON.stringify(this._state());
+      const redo = this.redoStack.slice();
+      this._record();
+      this._record = () => {};
+      let r;
+      try { r = fn(); } finally { delete this._record; }
+      if (JSON.stringify(this._state()) === before) { this.undoStack.pop(); this.redoStack = redo; return false; }
+      return r === undefined ? true : r;
     }
 
     // ---------- 칸 번호 ----------
@@ -139,6 +153,7 @@
       if (!x || samePlace(x.s.target, place)) return false;
       this._record();
       x.s.target = copyPlace(place);
+      x.s.tAuto = false;
       this.anchor = copyPlace(place);
       return true;
     }
@@ -149,16 +164,17 @@
       this._record();
       x.s.target = null;
       x.s.solo = null;
+      x.s.tAuto = false;
       return true;
     }
     clearAll() { return this.clearTargets(0, this.bars.length - 1) > 0; }
-    // 여러 칸의 목표음을 한 번에 (되돌리기 한 번): list = [{ i, place }]. 바꾼 칸 수
-    setTargets(list) {
+    // 여러 칸의 목표음을 한 번에 (되돌리기 한 번): list = [{ i, place }]. 바꾼 칸 수. auto: 고른 도수로 앱이 찍은 것
+    setTargets(list, { auto = false } = {}) {
       const f = this._flat();
-      const ok = (list || []).filter((x) => x && f[x.i] && LN().validPlace(x.place) && !samePlace(f[x.i].s.target, x.place));
+      const ok = (list || []).filter((x) => x && f[x.i] && LN().validPlace(x.place) && (!samePlace(f[x.i].s.target, x.place) || !!f[x.i].s.tAuto !== !!auto));
       if (!ok.length) return 0;
       this._record();
-      ok.forEach((x) => { f[x.i].s.target = copyPlace(x.place); });
+      ok.forEach((x) => { f[x.i].s.target = copyPlace(x.place); f[x.i].s.tAuto = !!auto; });
       this.anchor = copyPlace(ok[ok.length - 1].place);
       return ok.length;
     }
@@ -207,9 +223,10 @@
       const was = pos.bar < this.bars.length ? this.bars[pos.bar][pos.slot] : null;
       const old = was ? was.target || null : null;
       const oldSolo = was ? was.solo || null : null;
+      const oldAuto = !!(was && was.tAuto);
       super.setRoot(spell);
       const s = this.slot;
-      if (s) { s.target = copyPlace(old); s.solo = copySolo(oldSolo); }
+      if (s) { s.target = copyPlace(old); s.solo = copySolo(oldSolo); s.tAuto = !!old && oldAuto; }
       return true;
     }
     // 박 나누기: 늘어난 칸은 목표음 없이
@@ -217,14 +234,14 @@
       const bar = this.bars[this.cur.bar];
       const old = bar ? bar.length : 0;
       if (!super.setPattern(pattern)) return false;
-      this.bars[this.cur.bar].forEach((s, i) => { if (i >= old) { s.target = null; s.solo = null; } });
+      this.bars[this.cur.bar].forEach((s, i) => { if (i >= old) { s.target = null; s.solo = null; s.tAuto = false; } });
       return true;
     }
     // 글로 바꾸기: 칸 순서대로 목표음 · 솔로 잇기를 그대로 (칸이 줄면 뒤쪽은 버린다)
     setText(text) {
-      const keep = this._flat().map((x) => ({ t: copyPlace(x.s.target), o: copySolo(x.s.solo) }));
+      const keep = this._flat().map((x) => ({ t: copyPlace(x.s.target), o: copySolo(x.s.solo), a: !!x.s.tAuto }));
       const r = super.setText(text);
-      if (r.ok && !r.same) this._flat().forEach((x, i) => { x.s.target = keep[i] ? keep[i].t : null; x.s.solo = keep[i] ? keep[i].o : null; });
+      if (r.ok && !r.same) this._flat().forEach((x, i) => { x.s.target = keep[i] ? keep[i].t : null; x.s.solo = keep[i] ? keep[i].o : null; x.s.tAuto = !!(keep[i] && keep[i].t && keep[i].a); });
       return r;
     }
     /* 곡 전체 조옮김 (코드와 목표음 같이). 목표음은 가까운 쪽으로 (−5~+5반음).
@@ -296,7 +313,27 @@
       const x = this._flat()[i];
       if (!x || !chord || this.chord(x.s).ascii === chord.ascii) return false;
       this._record();
-      this.bars[x.bar][x.slot] = slotOfChord(chord, x.s.beats, x.s.target, x.s.solo);
+      this.bars[x.bar][x.slot] = slotOfChord(chord, x.s.beats, x.s.target, x.s.solo, x.s.tAuto);
+      return true;
+    }
+
+    // 앱이 고른 도수로 찍은 목표음(tAuto) 지우기: 솔로 전체를 새 도수로 다시 만들 때. keep(마디)가 참인 마디(잠근 프레이즈)는 그대로. 지운 칸 수
+    clearAutoTargets(keep = () => false) {
+      const f = this._flat().filter((x) => x.s.tAuto && x.s.target && !keep(x.bar));
+      if (!f.length) return 0;
+      this._record();
+      f.forEach((x) => { x.s.target = null; x.s.solo = null; x.s.tAuto = false; });
+      return f.length;
+    }
+    // 곡 길이를 len마디로 (솔로 전체의 길이): 앞에서부터 되풀이해 늘리거나 뒤를 자른다. 늘린 마디는 코드 · 목표음까지 복사, 잇기는 비운다
+    repeatTo(len) {
+      const n = this.bars.length;
+      if (!n || !Number.isInteger(len) || len < 1 || len === n) return false;
+      this._record();
+      if (len < n) this.bars = this.bars.slice(0, len);
+      else for (let b = n; b < len; b++) this.bars.push(this.bars[b % n].map((s) => Object.assign(clone(s), { solo: null })));
+      this.cur = { bar: Math.min(this.cur.bar, this.bars.length), slot: 0 };
+      this.justFilled = false;
       return true;
     }
 
@@ -351,7 +388,7 @@
       for (let bi = sp[0]; bi <= sp[1]; bi++) this.bars[bi].forEach((s) => { if (s.target) n++; });
       if (!n) return 0;
       this._record();
-      for (let bi = sp[0]; bi <= sp[1]; bi++) this.bars[bi].forEach((s) => { s.target = null; s.solo = null; });
+      for (let bi = sp[0]; bi <= sp[1]; bi++) this.bars[bi].forEach((s) => { s.target = null; s.solo = null; s.tAuto = false; });
       return n;
     }
     // 마디 a~b만 반음 단위로 옮기기 (코드와 목표음). 곡의 키는 그대로
@@ -376,16 +413,19 @@
 
     // ---------- 저장 ----------
     toJSON() {
-      return {
+      const out = {
         v: 2, name: this.name, key: { pc: this.key.pc, mode: this.key.mode },
         groove: this.groove ? clone(this.groove) : null,
         saved: !!this.saved,
         bars: this.bars.map((bar) => bar.map((s) => {
           const e = { c: this.chord(s).ascii, b: s.beats, t: s.target ? [s.target.string, s.target.fret] : null };
           if (s.solo) e.o = copySolo(s.solo); // 솔로 잇기 (있을 때만)
+          if (s.tAuto && s.target) e.ta = 1; // 고른 도수로 앱이 찍은 목표음
           return e;
         })),
       };
+      if (this.soloPlan) out.plan = clone(this.soloPlan); // 솔로 전체의 계획 (있을 때만)
+      return out;
     }
     // 읽을 수 있는 곡인가: 마디마다 칸 1~4개, 칸은 { c: 코드 글, b: 1~4 정수 박 }, 박을 더하면 4.
     // 깨진 칸(null, 숫자가 아닌 박)이 있어도 던지지 않고 false (그 곡 하나만 빠지고 나머지 내 곡은 보인다)
@@ -400,10 +440,11 @@
       const song = new Song({ name: String(d.name || ''), key: d.key });
       song.groove = d.groove && typeof d.groove === 'object' ? clone(d.groove) : null;
       song.saved = !!d.saved; // 내 곡에 이 이름으로 저장한 곡 (저장 단추가 이름을 다시 묻지 않는다)
+      song.soloPlan = d.plan && TT.solo ? TT.solo.cleanPlan(d.plan) : null;
       song.bars = d.bars.map((bar) => bar.map((s) => {
         const t = Array.isArray(s.t) ? { string: s.t[0], fret: s.t[1] } : null;
         const ok = LN().validPlace(t);
-        return slotOfChord(TH().parseChord(s.c), s.b, ok ? t : null, ok ? cleanSolo(s.o) : null); // 잇기는 목표음이 있는 칸에만
+        return slotOfChord(TH().parseChord(s.c), s.b, ok ? t : null, ok ? cleanSolo(s.o) : null, ok && s.ta === 1); // 잇기는 목표음이 있는 칸에만
       }));
       const last = song._flat().reverse().find((x) => x.s.target);
       if (last) song.anchor = copyPlace(last.s.target);

@@ -569,6 +569,213 @@
     const notes = flat.map((n, i) => ({ bar: Math.floor(n.t / 16), at: n.t % 16, len: n.len, midi: n.midi, i, gap: n.gap }));
     return { notes, gaps, total };
   }
+  // ---------- 솔로 전체: 큰 틀 (12-04) ----------
+  //  사용자: "한 코드씩 누르기보다 큰 와꾸 먼저 짜 주고 세밀 조절" · "몇 마디에 나오는 라인" · "8 · 16 · 32마디 솔로도, 규칙성을 만들어 두고"
+  //  길이(진행 몇 바퀴) → 덩어리(형식 A A′ B A″) → 프레이즈(1 · 2 · 4마디: 질문 · 대답 · 마무리) → 잇기마다 조합
+  const PLAN_OPTS = { degree: ['g', '3', '7', 'keep'], phrase: [1, 2, 4], density: ['low', 'mid', 'high'], flavor: ['melodic', 'bebop', 'blues', 'mix'] };
+  const PLAN_DEFAULT = Object.freeze({ degree: 'g', phrase: 2, density: 'mid', flavor: 'bebop' });
+  const SHAPES = ['up', 'down', 'arch', 'wave'];
+  const ENDS = ['breath', 'long', 'go'];
+  const NAMES = {
+    degree: { g: '가이드톤', 3: '3도', 7: '7도', keep: '내가 찍은 것만' },
+    phrase: { 1: '1마디', 2: '2마디', 4: '4마디' },
+    density: { low: '여유', mid: '보통', high: '촘촘' },
+    flavor: { melodic: '멜로딕', bebop: '비밥', blues: '블루스', mix: '섞어서' },
+    shape: { up: '위로', down: '아래로', arch: '올라갔다 내려오기', wave: '물결' },
+    end: { breath: '숨 쉬고 이어', long: '길게 착지', go: '쉬지 않고 이어' },
+    role: { q: '질문', a: '대답', end: '마무리' },
+    letter: { A: '말하기', 'A′': '되풀이 · 끝만 바꿈', B: '대비', 'A″': '돌아와 가장 촘촘하게 · 마무리' },
+  };
+  // 계획 (곡에 저장): { base(진행 한 바퀴 마디 수), degree, phrase, density, flavor, seed, locks: [프레이즈 첫 마디], over: { 첫 마디: { shape, density, flavor, end, copy, fresh } } }
+  function cleanPlan(x) {
+    if (!x || typeof x !== 'object') return null;
+    const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
+    const one = (k) => (PLAN_OPTS[k].includes(x[k]) ? x[k] : PLAN_DEFAULT[k]);
+    const over = {};
+    if (x.over && typeof x.over === 'object') {
+      Object.keys(x.over).forEach((k) => {
+        const b = int(Number(k), 0, 999);
+        const o = x.over[k];
+        if (b == null || !o || typeof o !== 'object') return;
+        const c = {};
+        if (SHAPES.includes(o.shape)) c.shape = o.shape;
+        if (PLAN_OPTS.density.includes(o.density)) c.density = o.density;
+        if (PLAN_OPTS.flavor.includes(o.flavor)) c.flavor = o.flavor;
+        if (ENDS.includes(o.end)) c.end = o.end;
+        if (o.copy) c.copy = 1;
+        if (o.fresh) c.fresh = 1; // 덩어리 규칙(A′가 A를 되풀이)을 이 프레이즈에서는 끄고 새로
+        if (Object.keys(c).length) over[b] = c;
+      });
+    }
+    const locks = Array.isArray(x.locks) ? [...new Set(x.locks.filter((b) => int(b, 0, 999) != null))].sort((p, q) => p - q) : [];
+    return { base: int(x.base, 1, 999), degree: one('degree'), phrase: one('phrase'), density: one('density'), flavor: one('flavor'), seed: int(x.seed, 1, 2147483646) || 1, locks, over };
+  }
+  // 덩어리(형식): 길이 L마디, 진행 한 바퀴 B0마디 → [{ a, b, letter }] (마디 번호, b까지)
+  //  진행이 8마디 이상이면 한 바퀴가 한 덩어리, 짧으면 8마디 안쪽으로 진행 몇 바퀴씩. 덩어리가 하나뿐이면 그 안을 나눈다
+  //  (32: 8마디씩 A A′ B A″ · 24: A A′ B · 16: 8+8 · 12 블루스: 4+4+4 말하기 · 되풀이 · 대답 · 8: 4+4)
+  const LETTERS = ['A', 'A′', 'B', 'A″'];
+  function formOf(L, B0) {
+    if (!(L > 0)) return [];
+    const base = B0 > 0 && L % B0 === 0 ? B0 : L;
+    const k = L / base;
+    let U = base;
+    if (base < 8) for (let m = 1; m <= k; m++) if (k % m === 0 && base * m <= 8) U = base * m;
+    const parts = [];
+    if (U === L) {
+      const split = { 32: [8, 4], 24: [8, 3], 16: [8, 2], 12: [4, 3], 8: [4, 2] }[L];
+      if (split) for (let s = 0; s < split[1]; s++) parts.push(split[0]);
+      else parts.push(L);
+    } else for (let s = 0; s < L / U; s++) parts.push(U);
+    let a = 0;
+    return parts.map((len, s) => { const sec = { a, b: a + len - 1, letter: parts.length === 1 ? 'A' : LETTERS[s % 4] }; a += len; return sec; });
+  }
+  // 프레이즈: 덩어리마다 P마디씩 (끝은 짧을 수 있다) → [{ a, b, sec, letter, k, n, role, idx }] (role: 질문 q · 대답 a · 덩어리 끝 마무리 end)
+  function phrasesOf(L, B0, P) {
+    const out = [];
+    formOf(L, B0).forEach((sec, si) => {
+      const len = sec.b - sec.a + 1;
+      const p = Math.max(1, Math.min(P, len));
+      const n = Math.ceil(len / p);
+      for (let k = 0; k < n; k++) {
+        const a = sec.a + k * p;
+        out.push({ a, b: Math.min(sec.b, a + p - 1), sec: si, letter: sec.letter, k, n, role: k === n - 1 ? 'end' : k % 2 === 0 ? 'q' : 'a', idx: out.length });
+      }
+    });
+    return out;
+  }
+  // 프레이즈마다 쓰는 설정: 덩어리 글자에 따라 (B는 색 · 밀도 대비, A″ 가운데는 가장 촘촘하게) + 사용자가 그 프레이즈에서 바꾼 것
+  //  copy: 따라 할 프레이즈 번호 (A′는 끝 프레이즈만 빼고 A를, A″는 첫 프레이즈만 A를: 같은 말이 돌아온다. [앞 프레이즈 따라]는 바로 앞을)
+  const CONTRAST = { melodic: 'bebop', bebop: 'melodic', blues: 'bebop', mix: 'mix' };
+  const DENS_UP = { low: 'mid', mid: 'high', high: 'high' };
+  function phraseSet(plan, phs, ph) {
+    const o = (plan.over && plan.over[ph.a]) || {};
+    let flavor = plan.flavor;
+    let density = plan.density;
+    if (ph.letter === 'B') { flavor = CONTRAST[flavor]; density = DENS_UP[density]; }
+    if (ph.letter === 'A″' && ph.k > 0 && ph.role !== 'end') density = DENS_UP[density];
+    let shape = ph.role === 'q' ? 'up' : ph.role === 'a' ? 'down' : 'arch';
+    if (ph.letter === 'B' && shape !== 'arch') shape = shape === 'up' ? 'down' : 'up';
+    // 끝: 질문은 대답으로 이어 가고(여유면 숨), 대답 · 마무리에서 숨 (촘촘하면 대답도 이어 감), 솔로 마지막은 길게 착지
+    const last = ph.idx === phs.length - 1;
+    let end = last ? 'long' : ph.role === 'end' ? 'breath' : density === 'low' ? 'breath' : ph.role === 'q' || density === 'high' ? 'go' : 'breath';
+    let copy = -1;
+    if ((ph.letter === 'A′' && ph.role !== 'end') || (ph.letter === 'A″' && ph.k === 0)) {
+      const src = phs.find((p) => p.sec === 0 && p.k === ph.k);
+      if (src && src.idx !== ph.idx && src.b - src.a === ph.b - ph.a) copy = src.idx;
+    }
+    if (o.flavor) flavor = o.flavor;
+    if (o.density) density = o.density;
+    if (o.shape) shape = o.shape;
+    if (o.end) end = o.end;
+    if (o.shape || o.density || o.flavor || o.fresh) copy = -1; // 직접 바꾸거나 [다시] 누른 프레이즈는 새로 짠다
+    if (o.copy && ph.idx > 0) copy = ph.idx - 1;
+    return { flavor, density, shape, end, copy };
+  }
+  // 조합 무게: 색 → 예비 동작 · 착지, 밀도 → 리듬
+  const FLAVOR_P = {
+    melodic: { scale: 3, turn: 2, cell: 1.5, arp: 1, pent: 1, up39: 0.6 },
+    bebop: { bebop: 2.5, arp: 2, up39: 1.5, scale: 1.5, turn: 1, cell: 1 },
+    blues: { blues: 3, pent: 2.5, arp: 1, scale: 0.6, turn: 0.6 },
+    mix: { scale: 1.5, arp: 1.5, bebop: 1.2, pent: 1, blues: 0.8, turn: 1, cell: 1, up39: 1 },
+  };
+  const FLAVOR_A = {
+    melodic: { step: 3, below: 1.5, above: 1, enclose: 0.8, chrom: 0.3, direct: 0.6 },
+    bebop: { enclose: 3, below: 2, above: 1.5, chrom: 1.5, step: 1, direct: 0.3 },
+    blues: { below: 2.5, step: 1.5, chrom: 1.5, direct: 1, above: 0.8, enclose: 0.5 },
+    mix: { step: 1.4, below: 1.2, above: 1, enclose: 1.2, chrom: 0.8, direct: 0.6 },
+  };
+  const DENSITY_R = {
+    low: { q4: 2, d8: 2, h8: 2, br: 1.5, sy: 1, e8: 0.8 },
+    mid: { e8: 3, br: 1.5, h8: 1, d8: 1, sy: 0.8, q4: 0.5, s16: 0.2 },
+    high: { e8: 3, s16: 1.5, br: 0.4, sy: 0.4 },
+  };
+  const pickW = (w, rng) => {
+    const ks = Object.keys(w);
+    let left = rng() * ks.reduce((s, k) => s + w[k], 0);
+    for (const k of ks) { left -= w[k]; if (left < 0) return k; }
+    return ks[ks.length - 1];
+  };
+  // 한 프레이즈의 잇기들에 바라는 조합: 움직이는 잇기(모양대로 방향 · 리듬 말이 이어지게 · 가끔 앞 잇기 따라) + 끝 잇기(숨 · 길게 착지 · 다음 프레이즈로 끌고 들어가기)
+  function phraseWants(gs, st, rng) {
+    const breath = st.end === 'go' ? null : gs[gs.length - 1];
+    const moves = gs.filter((g) => g !== breath);
+    const half = Math.ceil(moves.length / 2);
+    const r0 = pickW(DENSITY_R[st.density], rng);
+    const out = moves.map((g, j) => {
+      const dir = st.shape === 'up' ? 1 : st.shape === 'down' ? -1 : st.shape === 'wave' ? (j % 2 ? -1 : 1) : j < half ? 1 : -1;
+      const r = rng() < 0.6 ? r0 : pickW(DENSITY_R[st.density], rng);
+      const p = j > 0 && st.flavor !== 'blues' && rng() < 0.4 ? 'echo' : pickW(FLAVOR_P[st.flavor], rng);
+      const a = pickW(FLAVOR_A[st.flavor], rng);
+      const x = rng() < (st.flavor === 'bebop' || st.flavor === 'mix' ? 0.15 : 0.08) ? 1 : 0;
+      return { g, want: { p, a, r, x, v: 0 }, dir };
+    });
+    if (breath) { // 숨: 쉬었다 들어가기 · 길게 끌기, 또는 길게 착지했다가 8분으로 다음 프레이즈에 끌고 들어가기(보통 · 촘촘에서 자주)
+      const a = st.end === 'long' ? (rng() < 0.5 ? 'step' : 'below') : pickW(FLAVOR_A[st.flavor], rng);
+      const x = st.end !== 'long' && rng() < 0.25 ? 1 : 0;
+      const soft = st.end === 'long' ? 0 : { low: 0, mid: 0.5, high: 0.7 }[st.density];
+      const want = st.end === 'long' ? { p: 'hold', a, r: 'e8', x: 0 }
+        : rng() < soft ? { p: pickW(FLAVOR_P[st.flavor], rng), a, r: 'h8', x }
+          : { p: rng() < 0.55 ? 'rest' : 'hold', a, r: 'e8', x };
+      out.push({ g: breath, want: Object.assign(want, { v: 0 }), dir: 0 });
+    }
+    return out;
+  }
+  /* 솔로 전체를 짠다 → 잇기마다 조합 [{ i, pick }] (새로 짠 잇기만)
+   *  slots: 칸 목록(목표음 · 지금 고른 것 pick), plan: cleanPlan, rng: 0~1
+   *  only(ph): 이 프레이즈만 새로 (없으면 잠근 프레이즈 빼고 모두). 나머지는 지금 고른 그대로 쳐 보고 넘어간다 (뒤에서 따라 하게) */
+  function compose(slots, plan, rng, only = null) {
+    const ps = prepSlots(slots);
+    const total = ps.reduce((s, x) => s + x.len, 0);
+    const L = Math.max(1, Math.round(total / 16));
+    const gaps = gapsOf(ps).map((g) => Object.assign(g, { ctx: ctxFor(ps, total, g.start) }));
+    gaps.forEach((g, gi) => { g.prev = gi > 0 ? gaps[gi - 1] : null; });
+    const phs = phrasesOf(L, plan.base || L, plan.phrase);
+    const inPh = phs.map(() => []);
+    gaps.forEach((g) => { const bar = Math.floor(g.start / 16); const k = phs.findIndex((p) => bar >= p.a && bar <= p.b); if (k >= 0) inPh[k].push(g); });
+    const locks = new Set(plan.locks || []);
+    const out = [];
+    // 따라 하는 조합이 이 잇기에 안 맞으면: 리듬 · 예비 동작(들리는 말)은 두고 착지부터, 그다음 앞당김을 바꿔 본다 (그래도 없으면 보통 차례)
+    const near = (g, want) => {
+      for (const x of want.x ? [1, 0] : [0]) {
+        for (const a of [want.a].concat(APPROACHES.map((y) => y.id).filter((id) => id !== want.a))) {
+          const c = Object.assign({}, want, { a, x, v: a === want.a && x === (want.x ? 1 : 0) ? want.v : 0 });
+          if (variants(g, g.ctx, c).length) return c;
+        }
+      }
+      return want;
+    };
+    const put = (g, want, dir, copy = false) => {
+      if (want && copy) want = near(g, want);
+      const res = want ? resolve(g, g.ctx, want) : null;
+      let pick = null;
+      if (res) {
+        let v = res.combo.v || 0;
+        if (dir) { const k = variants(g, g.ctx, res.combo).findIndex((o) => o.dir === dir); if (k >= 0) v = k; }
+        pick = Object.assign({}, res.combo, { v });
+      }
+      g.pick = pick;
+      g.res = pick ? resolve(g, g.ctx, pick) : null;
+      out.push({ i: g.i, pick });
+    };
+    phs.forEach((ph, k) => {
+      const gs = inPh[k];
+      if (!gs.length) return;
+      if (locks.has(ph.a) || (only && !only(ph))) { gs.forEach((g) => { g.res = g.pick ? resolve(g, g.ctx, g.pick) : null; }); return; }
+      const st = phraseSet(plan, phs, ph);
+      const wants = phraseWants(gs, st, rng);
+      if (st.copy >= 0) { // 같은 자리(프레이즈 처음에서 같은 거리) · 같은 길이 잇기가 고른 것을 그대로
+        const s0 = phs[st.copy].a * 16;
+        const p0 = ph.a * 16;
+        wants.forEach((w) => {
+          const twin = inPh[st.copy].find((h) => h.start - s0 === w.g.start - p0 && h.span === w.g.span);
+          if (twin && twin.pick) { w.want = Object.assign({}, twin.pick); w.dir = 0; w.copy = true; }
+        });
+      }
+      wants.forEach((w) => put(w.g, w.want, w.dir, !!w.copy));
+    });
+    return out;
+  }
+
   // 고른 것 글: '코드톤 훑기(위로) → 반음 아래 · 8분음표 · 앞당겨 도착'
   function describe(combo, option) {
     const p = PREPS.find((x) => x.id === combo.p);
@@ -585,5 +792,8 @@
     return `${p.name}${dir ? `(${dir})` : ''} → ${a.name}${side} · ${r.name}${combo.x ? ' · 앞당겨 도착' : ''}`;
   }
 
-  TT.solo = { LO, HI, PREPS, APPROACHES, RHYTHMS, FALLBACK_P, shapeOf, shuffle, frame, variants, resolve, feasible, randomPick, gapsOf, build, describe, cleanPick, prepSlots, ctxFor, echoWhy, pentOf, bebopOf, bluesOf, scaleSteps };
+  TT.solo = {
+    LO, HI, PREPS, APPROACHES, RHYTHMS, FALLBACK_P, shapeOf, shuffle, frame, variants, resolve, feasible, randomPick, gapsOf, build, describe, cleanPick, prepSlots, ctxFor, echoWhy, pentOf, bebopOf, bluesOf, scaleSteps,
+    PLAN_OPTS, PLAN_DEFAULT, SHAPES, ENDS, NAMES, cleanPlan, formOf, phrasesOf, phraseSet, compose,
+  };
 })(typeof window !== 'undefined' ? window : globalThis);
