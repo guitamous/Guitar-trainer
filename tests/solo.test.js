@@ -610,5 +610,89 @@ test('곡: 솔로 전체를 한 번에 (길이 늘리기 · 앱이 찍은 목표
   eq(song.toJSON().bars.flat()[0].ta, undefined, '지판에서 찍으면 내 것');
 });
 
+// ---------- 12-04 오후: 음역 · 되풀이 목표음 · 리뷰 고친 것 ----------
+test('음역 흐름: 점점 올라가기는 70%쯤 가장 높고(+9) 끝은 낮아진다 · 제자리 · 8마디보다 짧으면 0 · 계획에 register · home', () => {
+  const plan = SO.cleanPlan({ base: 4, phrase: 2, register: 'arc' });
+  eq([plan.register, plan.home], ['arc', null], '기본값');
+  eq(SO.cleanPlan({ register: 'x', home: 200 }).register, 'arc');
+  eq(SO.cleanPlan({ home: 60 }).home, 60);
+  const phs = SO.phrasesOf(32, 4, 2);
+  const r = SO.registerRise(plan, phs, 32);
+  const top = Math.max(...r);
+  eq(top, 9, '가장 높은 곳');
+  const at = r.indexOf(top);
+  ok(at >= 9 && at <= 12, `70%쯤: ${at}`);
+  ok(r[0] <= 1 && r[r.length - 1] <= 4 && r[r.length - 1] < top, `처음 · 끝: ${r.join(',')}`);
+  for (let k = 1; k <= at; k++) ok(r[k] >= r[k - 1], '오르는 동안은 내려가지 않는다');
+  ok(SO.registerRise(SO.cleanPlan({ register: 'flat' }), phs, 32).every((x) => x === 0), '제자리');
+  ok(SO.registerRise(plan, SO.phrasesOf(4, 4, 2), 4).every((x) => x === 0), '4마디');
+});
+test('목표음 높이: 겨냥이 없으면 가장 가까운 것(같으면 아래) · 겨냥이 있으면 그쪽으로 · 7반음 넘게는 잘 안 뛴다', () => {
+  eq(SO.targetMidi([11, 5], 60), 59, 'C4에서 G7 가이드톤: B3');
+  eq(SO.targetMidi([0], 60), 60, '같은 음');
+  eq(SO.targetMidi([6], 60), 54, '트라이톤은 아래로');
+  eq(SO.targetMidi([11, 5], 60, 66), 65, '위를 겨냥하면 F4');
+  eq(SO.targetMidi([4], 65, 75), 64, '11반음 위(E5)보다 1반음 아래(E4): 크게 뛰지 않게');
+  ok(SO.targetMidi([0], 40, 30) >= SO.LO && SO.targetMidi([7], 79, 99) <= SO.HI, '지판 안');
+});
+test('겨냥: 프레이즈 모양(위로는 오르고 아래로는 내린다) · 되풀이 프레이즈의 같은 자리(twin)', () => {
+  const plan = SO.cleanPlan({ base: 4, phrase: 2, register: 'flat' });
+  const phs = SO.phrasesOf(16, 4, 2);
+  const aim = SO.aimOf(plan, phs, 16);
+  ok(aim.at(16) > aim.at(0), '질문(위로) 1–2마디: 둘째 마디가 더 높게');
+  ok(aim.at(48) < aim.at(32), '대답(아래로) 3–4마디: 둘째 마디가 더 낮게');
+  eq([aim.twin(0), aim.twin(8 * 16), aim.twin(9 * 16 + 4), aim.twin(14 * 16)], [null, 0, 16 + 4, null], 'A′(9–14마디)는 A의 같은 자리 · A′ 끝 프레이즈는 새로');
+});
+const IIVI16 = '| Dm7 | G7 | Cmaj7 | Cmaj7 | Dm7 | G7 | Cmaj7 | Cmaj7 | Dm7 | G7 | Cmaj7 | Cmaj7 | Dm7 | G7 | Cmaj7 | Cmaj7 |';
+const GT16 = [62, 59, 60, 59, 62, 59, 60, 59, 62, 59, 60, 59, 62, 59, 60, 59];
+test('세부: 프레이즈 밀도를 바꾸면 끝도 그 밀도대로 · 되풀이 프레이즈의 끝만 바꾸면 되풀이는 두고 마지막 잇기만', () => {
+  const plan = SO.cleanPlan({ base: 4, phrase: 2, density: 'mid', over: { 0: { density: 'low' }, 2: { density: 'high' } } });
+  const phs = SO.phrasesOf(16, 4, 2);
+  eq([SO.phraseSet(plan, phs, phs[0]).end, SO.phraseSet(plan, phs, phs[1]).end], ['breath', 'go'], '여유 질문은 숨 · 촘촘 대답은 이어 감');
+  const base = SO.cleanPlan({ base: 4, phrase: 2, density: 'mid', flavor: 'bebop' });
+  let x = 7;
+  const rng = () => { x = (x * 16807) % 2147483647; return (x - 1) / 2147483646; };
+  const first = SO.compose(slotsOf(IIVI16, C, GT16), base, rng);
+  const picks = first.reduce((a, y) => { a[y.i] = y.pick; return a; }, []);
+  const plan2 = SO.cleanPlan(Object.assign({}, base, { over: { 8: { end: 'long' } } }));
+  const st = SO.phraseSet(plan2, phs, phs[4]);
+  eq([st.copy, st.ownEnd, st.end], [0, true, 'long'], 'A′1은 여전히 A1을 따라 하고 끝만 길게');
+  const redo = SO.compose(slotsOf(IIVI16, C, GT16, picks), plan2, () => 0.3, (p) => p.idx === 4);
+  const by = redo.reduce((a, y) => { a[y.i] = y.pick; return a; }, {});
+  eq([by[8].p, by[8].r], [picks[0].p, picks[0].r], '첫 잇기는 A1 그대로');
+  eq(by[9].p, 'hold', '마지막 잇기는 길게 착지');
+});
+test('곡: 계획의 마디 번호가 마디를 따라간다 (지우기 · 끼우기 · 덮어쓰기 · 글로 고치기) · 새 곡 · 진행 불러오기는 계획 없이', () => {
+  const Song = globalThis.TT.Song;
+  const song = Song.fromProgression({ text: IIVI16, key: C, name: 't' });
+  song.soloPlan = SO.cleanPlan({ base: 4, phrase: 2, locks: [4, 8], over: { 8: { shape: 'down' }, 2: { flavor: 'blues' } } });
+  ok(!song.syncPlan(), '안 바뀌면 그대로');
+  song.deleteBars(0, 3);
+  ok(song.syncPlan(), '마디를 지우면 옮긴다');
+  eq([song.soloPlan.locks, Object.keys(song.soloPlan.over)], [[0, 4], ['4']], '4마디씩 앞으로 · 지운 마디의 것은 버린다');
+  song.copyBars(0, 1);
+  song.pasteInsert(0);
+  song.syncPlan();
+  eq(song.soloPlan.locks, [2, 6], '앞에 2마디 끼우면 뒤로');
+  song.pasteOver(2);
+  song.syncPlan();
+  eq(song.soloPlan.locks, [6], '덮어쓴 마디의 잠금은 버린다');
+  song.undo();
+  eq(song.soloPlan.locks, [2, 6], '되돌리기는 그때 계획으로');
+  ok(!song.syncPlan(), '되돌린 다음 마디와 짝이 맞다');
+  const r = song.setText(song.toText().replace('Dm7', 'Dm9'));
+  ok(r.ok && !r.same, '글을 바꿈');
+  eq(song.soloPlan.locks, [2, 6], '글로 고치기는 칸 자리대로');
+  const back = Song.fromJSON(song.toJSON());
+  ok(!back.syncPlan() && JSON.stringify(back.soloPlan) === JSON.stringify(song.soloPlan), '읽은 곡도 계획과 마디가 짝');
+  song.loadProgression({ text: IIVI, key: C, name: 'u' });
+  eq(song.soloPlan, null, '진행 불러오기 = 새 곡');
+  song.soloPlan = SO.cleanPlan({ base: 4 });
+  song.reset('');
+  eq(song.soloPlan, null, '새 빈 곡');
+  song.undo();
+  ok(song.soloPlan && song.soloPlan.base === 4, '되돌리면 앞 곡 계획');
+});
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

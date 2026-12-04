@@ -510,6 +510,22 @@
     </div>
   </dialog>
 
+  <!-- 솔로 악보 (TAB): 솔로 만들기로 짠 솔로 전체를 한눈에. 이어폰 없이도 눈으로 보고 고치게 · 인쇄 -->
+  <dialog class="editor tab-dlg" id="soTabDlg" aria-labelledby="soTabTitle" tabindex="-1">
+    <div class="ed-wrap">
+      <header class="ed-head">
+        <h2 class="ed-title" id="soTabTitle">솔로 악보</h2>
+        <p class="tab-meta" id="soTabMeta"></p>
+        <button type="button" class="btn small" id="soTabPrint">인쇄</button>
+        <button type="button" class="ed-x" id="soTabClose" aria-label="악보 닫기">×</button>
+      </header>
+      <div class="ed-body tab-body">
+        <p class="tab-key"><b class="tab-key-t">금색</b> 목표음(코드 이름 옆 금색 글자는 그 도수) · 숫자는 프렛 (위에서부터 1번줄, 가는 줄) · 숫자 아래 선은 음 길이 · (괄호)는 앞 마디에서 이어지는 음. 마디를 누르면 그 자리를 고치러 가요.</p>
+        <div class="tab-sheet" id="soTabBody"></div>
+      </div>
+    </div>
+  </dialog>
+
   <script src="js/theory.js"></script>
   <script src="js/fretboard.js"></script>
   <script src="js/presets.js"></script>
