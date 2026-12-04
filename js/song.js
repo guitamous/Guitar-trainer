@@ -24,8 +24,10 @@
   const copyPlace = (p) => (p ? { string: p.string, fret: p.fret } : null);
   // 솔로 잇기: solo.js가 아는 값만 (모르는 값 · solo.js가 없으면 버린다)
   const cleanSolo = (o) => (o && TT.solo ? TT.solo.cleanPick(o) : null);
-  const copySolo = (o) => (o ? { p: o.p, a: o.a, r: o.r, x: o.x ? 1 : 0, v: o.v | 0 } : null);
-  const sameSolo = (a, b) => (!a && !b) || (!!a && !!b && a.p === b.p && a.a === b.a && a.r === b.r && !!a.x === !!b.x && (a.v | 0) === (b.v | 0));
+  // 잇기: 조합 { p, a, r, x, v } 또는 고정 잇기 { f, id } (클리셰 라인을 놓은 잇기, solo.js cleanFixed)
+  const copySolo = (o) => (!o ? null : o.f ? { f: o.f.map((e) => e.slice()), id: o.id || null } : { p: o.p, a: o.a, r: o.r, x: o.x ? 1 : 0, v: o.v | 0 });
+  const sameSolo = (a, b) => (!a && !b) || (!!a && !!b && (a.f || b.f ? JSON.stringify(copySolo(a)) === JSON.stringify(copySolo(b))
+    : a.p === b.p && a.a === b.a && a.r === b.r && !!a.x === !!b.x && (a.v | 0) === (b.v | 0)));
 
   // 같은 줄에서 반음 수만큼 옮긴 자리 (프렛을 벗어나면 가까운 다른 줄, 지판 밖이면 옥타브를 바꿔서)
   function shiftPlace(p, semis) {
@@ -74,7 +76,8 @@
         const locks = [...new Set((p.locks || []).map(to).filter((b) => b >= 0))].sort((x, y) => x - y);
         const over = {};
         Object.keys(p.over || {}).forEach((k) => { const nb = to(Number(k)); if (nb >= 0) over[nb] = p.over[k]; });
-        this._plan = Object.assign({}, p, { locks, over });
+        const licks = (p.licks || []).map((l) => Object.assign({}, l, { a: to(l.a) })).filter((l) => l.a >= 0);
+        this._plan = Object.assign({}, p, { locks, over, licks });
       }
       this._planBars = this.bars.slice();
       return true;
@@ -266,7 +269,7 @@
         this._flat().forEach((x, i) => { x.s.target = keep[i] ? keep[i].t : null; x.s.solo = keep[i] ? keep[i].o : null; x.s.tAuto = !!(keep[i] && keep[i].t && keep[i].a); });
         const p = this._plan; // 계획도 자리대로 (새 길이 밖의 잠금 · 바꾼 것은 버린다)
         const n = this.bars.length;
-        if (p) this._plan = n ? Object.assign({}, p, { locks: p.locks.filter((b) => b < n), over: Object.fromEntries(Object.entries(p.over || {}).filter(([k]) => Number(k) < n)) }) : null;
+        if (p) this._plan = n ? Object.assign({}, p, { locks: p.locks.filter((b) => b < n), over: Object.fromEntries(Object.entries(p.over || {}).filter(([k]) => Number(k) < n)), licks: (p.licks || []).filter((l) => l.a < n) }) : null;
         this._planBars = this.bars.slice();
       }
       return r;

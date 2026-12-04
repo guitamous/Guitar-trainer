@@ -3,7 +3,8 @@
  *  - 목표음은 사용자가 작곡에서 찍은 것이다 (앱이 고르지 않는다). 여기서는 그 사이를 잇는 방법을 말 세 줄로 나눠 만든다
  *      예비 동작: 길게 끌기 · 쉬었다 들어가기 · 코드톤 훑기 · 스케일로 · 펜타토닉 · 블루스 음계 · 비밥 경과음 · 이웃음 돌기 · 1·2·3·5 · 3·5·7·9 · 앞 잇기 따라
  *      착지: 한 걸음 · 반음 아래 · 반음 위 · 감싸기 · 반음 계단 · 바로
- *      리듬: 8분 · 4분 · 길게+8분 · 점4분+8분 · 숨 쉬고 8분 · 엇박 4분 · 16분 몰아서 (+ 앞당겨 도착)
+ *      리듬: 8분 · 4분 · 길게+8분 · 점4분+8분 · 숨 쉬고 8분 · 엇박 4분 · 16분 몰아서 · 셋잇단 8분 · 8분+끝 셋잇단 · 4분 셋잇단 (+ 앞당겨 도착)
+ *      셋잇단(12-04): 음 길이가 16분 칸의 3분의 1 단위(소수). 모양의 음마다 tri: { s(무리 길이 16분), k(0~2) } 표시 (licks.js 글 형식 '3(음 음 음):길이'와 같은 뜻)
  *  - 잇기 = 목표음 A(그 칸 첫 박)부터 다음 목표음 B 직전까지 [{ midi(쉼표 null), len(16분) }]. A가 첫 음, B는 다음 잇기의 첫 음
  *  - 같은 조합에서도 방향 · 꺾는 자리 · 착지 쪽에 따라 모양이 여럿이다 (덜 뛰고 센 박에 코드톤이 오는 것부터)
  *  - 검사: 지판(E2~G5) 안 · 한 번에 9반음 넘게 뛰지 않음 · 착지는 B로 2반음 안(바로는 7반음 안) · 센 박(칸 안 1·3박)에 스케일 밖 음 없음
@@ -31,6 +32,7 @@
     { id: 'cell', name: '1·2·3·5', desc: '그 코드 근음에서 1 · 9 · 3 · 5 모양 (내려가면 5 · 3 · 9 · 1)' },
     { id: 'up39', name: '3·5·7·9', desc: '그 코드 3도에서 9도까지 아르페지오 (내려가면 9 · 7 · 5 · 3)' },
     { id: 'echo', name: '앞 잇기 따라', desc: '앞 잇기의 예비 동작 모양을 이 목표음에서 다시 해요 (같은 말을 옮기기: 스케일 따라 · 반음 그대로)' },
+    { id: 'jazz4', name: '재즈 4음', desc: '실제 재즈 솔로(바이마르 DB)에서 이 코드 종류(도미넌트 7 · 메이저 7 · 마이너 7) 위에 박 머리부터 자주 나온 4음 모양을, A의 도수로 시작하는 것 가운데 많은 것부터 A에서 해요' },
   ]);
   // 안 맞을 때 예비 동작을 바꿔 볼 차례 (움직이는 것부터, 앞 잇기 따라는 빼고)
   const FALLBACK_P = ['scale', 'arp', 'pent', 'bebop', 'turn', 'cell', 'up39', 'blues', 'rest', 'hold'];
@@ -50,15 +52,19 @@
     { id: 'br', name: '숨 쉬고 8분', unit: 2 },
     { id: 'sy', name: '엇박 4분', unit: 2 },
     { id: 's16', name: '16분 몰아서', unit: 1 },
+    { id: 't8', name: '셋잇단 8분', unit: 4 / 3, tri: 4 },
+    { id: 'e8t', name: '8분 + 끝 셋잇단', unit: 2, tri: 4 },
+    { id: 'q3', name: '4분 셋잇단', unit: 8 / 3, tri: 8 },
   ]);
+  const snap3 = (x) => Math.round(x * 3) / 3; // 셋잇단 자리: 16분 칸의 3분의 1 단위 (정수 자리는 정확히 정수로)
   // 아주 작은 버릇 값 (같은 모양 점수일 때): 실제 솔로에서 새 코드 첫 음으로는 한 걸음이 가장 많았다 (docs/jazz-stats.md)
   const PRIOR_A = { step: 0, below: 0.15, above: 0.25, enclose: 0.4, chrom: 0.6, direct: 0.8 };
-  const PRIOR_R = { e8: 0, h8: 0.1, q4: 0.2, d8: 0.25, br: 0.3, sy: 0.3, s16: 0.4 };
+  const PRIOR_R = { e8: 0, h8: 0.1, q4: 0.2, d8: 0.25, br: 0.3, sy: 0.3, s16: 0.4, e8t: 0.2, t8: 0.35, q3: 0.35 };
   // 섞기에서 고를 무게 (누를 때만 쓰는 무작위): 비밥 솔로에서 많은 것(8분음표 · 스케일 · 코드톤 · 한 걸음 · 반음 아래 · 감싸기)을 더 자주.
   //  드문 것(16분 몰아서 · 길게 끌기 · 바로)도 나오지만 덜. 앞 잇기 따라는 시퀀스가 되게 꽤 자주
-  const W_P = { hold: 0.5, rest: 0.8, arp: 1.3, scale: 1.4, pent: 0.8, blues: 0.6, bebop: 1, turn: 0.8, cell: 0.8, up39: 0.8, echo: 1 };
+  const W_P = { hold: 0.5, rest: 0.8, arp: 1.3, scale: 1.4, pent: 0.8, blues: 0.6, bebop: 1, turn: 0.8, cell: 0.8, up39: 0.8, echo: 1, jazz4: 0.8 };
   const W_A = { step: 1.4, below: 1.2, above: 1, enclose: 1.2, chrom: 0.8, direct: 0.6 };
-  const W_R = { e8: 2, q4: 0.8, h8: 0.8, d8: 0.8, br: 1, sy: 0.6, s16: 0.4 };
+  const W_R = { e8: 2, q4: 0.8, h8: 0.8, d8: 0.8, br: 1, sy: 0.6, s16: 0.4, e8t: 0.6, t8: 0.35, q3: 0.3 };
   const weighted = (list, w, rng) => {
     const sum = list.reduce((s, x) => s + w[x.id], 0);
     let r = rng() * sum;
@@ -66,7 +72,26 @@
     return list[list.length - 1].id;
   };
   const okPick = (x) => !!x && PREPS.some((p) => p.id === x.p) && APPROACHES.some((a) => a.id === x.a) && RHYTHMS.some((r) => r.id === x.r);
-  const cleanPick = (x) => (okPick(x) ? { p: x.p, a: x.a, r: x.r, x: x.x ? 1 : 0, v: Number.isInteger(x.v) && x.v >= 0 ? x.v : 0 } : null);
+  /* 고정 잇기 (12-04, 클리셰를 솔로 틀 안에): 조합 대신 음을 그대로 { f: [[di|null, len, s?, k?], …], id }
+   *  di: A(이 잇기 목표음)에서 반음 거리(쉼표 null) · len: 16분 칸(셋잇단은 3분의 1 칸) · s, k: 셋잇단 무리 길이 · 자리 · id: 내장 라인 id (이름 보이기)
+   *  A에서 거리로 적어서 곡을 옮기면(목표음이 옮겨 가면) 같이 옮겨 간다. 첫 음은 A */
+  const FIX_MAX = 96;
+  function cleanFixed(x) {
+    if (!x || !Array.isArray(x.f) || !x.f.length || x.f.length > FIX_MAX) return null;
+    const out = [];
+    for (const e of x.f) {
+      if (!Array.isArray(e) || e.length < 2) return null;
+      const di = e[0] == null ? null : Number.isInteger(e[0]) && Math.abs(e[0]) <= 40 ? e[0] : undefined;
+      const len = Math.round(Number(e[1]) * 3) / 3;
+      if (di === undefined || !(len > 0) || len > 256) return null;
+      const one = [di, len];
+      if (e.length >= 4 && [2, 4, 8].includes(e[2]) && [0, 1, 2].includes(e[3])) one.push(e[2], e[3]);
+      out.push(one);
+    }
+    if (out[0][0] !== 0) return null;
+    return { f: out, id: typeof x.id === 'string' && x.id.length <= 60 ? x.id : null };
+  }
+  const cleanPick = (x) => (x && x.f ? cleanFixed(x) : okPick(x) ? { p: x.p, a: x.a, r: x.r, x: x.x ? 1 : 0, v: Number.isInteger(x.v) && x.v >= 0 ? x.v : 0 } : null);
 
   // ---------- 칸 준비: 코드톤 · 스케일 음 · 펜타토닉 · 비밥 음 · 음마다 종류 (chord · tension · scale · out) ----------
   const semisOf = (chord) => chord.tones.map((t) => mod(t.pc - chord.rootPc, 12));
@@ -93,6 +118,21 @@
     if (pass != null && !pcs.includes(mod(chord.rootPc + pass, 12))) pcs.push(mod(chord.rootPc + pass, 12));
     return pcs.sort((a, b) => a - b);
   }
+  // 재즈 4음 (12-04): 코드 종류 → jazzstats.js의 4음 모양 묶음 (도미넌트 7 · 메이저 7(6) · 마이너 7). 없으면 null
+  const cellFam = (chord) => { const h = semisOf(chord); return h.includes(4) && h.includes(10) ? 'dom' : h.includes(4) && (h.includes(11) || h.includes(9)) ? 'maj' : h.includes(3) && h.includes(10) && h.includes(7) ? 'min7' : null; };
+  const CELL_DEG = {
+    dom: ['R', '♭9', '9', '♯9', '3', '11', '♯11', '5', '♭13', '13', '♭7', '7'],
+    maj: ['R', '♭9', '9', '♭3', '3', '11', '♯11', '5', '♭13', '6', '♭7', '7'],
+    min7: ['R', '♭9', '9', '♭3', '3', '11', '♭5', '5', '♭13', '13', '♭7', '7'],
+  };
+  // 4음 모양 글: '3 ↓9 ↓R ↓♭7' (첫 음 도수 + 걸음 방향과 도수)
+  function cellLabel(fam, s0, ds) {
+    let p = s0;
+    const out = [CELL_DEG[fam][p]];
+    ds.forEach((d) => { p = mod(p + d, 12); out.push((d > 0 ? '↑' : '↓') + CELL_DEG[fam][p]); });
+    return out.join(' ');
+  }
+  const cellsOf = (chord, s0) => { const fam = cellFam(chord); const c = fam && TT.jazzStats && TT.jazzStats.cells ? TT.jazzStats.cells[fam] : null; return c ? { fam, n: c.n, list: c.byFirst[s0] || [] } : null; };
   // 블루스 음계: 마이너 · 도미넌트 · 그 밖은 근음의 1 ♭3 4 ♭5 5 ♭7 · 메이저(♭7 없는 장3화음)는 1 2 ♭3 3 5 6
   const majorBlues = (chord) => { const has = semisOf(chord); return has.includes(4) && !has.includes(10); };
   function bluesOf(chord) {
@@ -154,6 +194,21 @@
   function frame(rid, S, hold, m, x) {
     const R = RHYTHMS.find((r) => r.id === rid);
     if (!R || !(S >= 4) || S % 2) return null;
+    if (R.tri) { // 셋잇단: 무리는 박 머리에서 시작해 박(4분 셋잇단은 두 박) 안에서 끝난다. 길게 끌기 · 쉬었다 들어가기 · 앞당겨 도착과는 섞지 않는다
+      if (hold || x) return null;
+      const sp = R.tri;
+      const part = sp / 3;
+      if (rid === 'e8t') { // 8분음표들 + 마지막 박을 셋잇단으로 (셋잇단으로 감싸며 착지)
+        if (S < 8 || S % 4) return null;
+        const items = rep((S - 6) / 2, 2);
+        for (let k = 0; k < 3; k++) items.push({ len: part, tri: { s: sp, k } });
+        return { a: 2, items };
+      }
+      if (S % sp) return null;
+      const items = [];
+      for (let k = 1; k < (S / sp) * 3; k++) items.push({ len: part, tri: { s: sp, k: k % 3 } });
+      return { a: part, aTri: { s: sp, k: 0 }, items };
+    }
     let a;
     let items;
     if (hold) {
@@ -280,6 +335,17 @@
         const tail = k > n0 ? homeward(A, times, scaleAt, dir, 0, Y, n0, head[n0 - 1], win) : [];
         if (tail) out.push({ seq: head.concat(tail), dir, turn: 0 });
       });
+    } else if (pid === 'jazz4') { // A의 도수로 시작하는 4음 모양(많은 것부터): A 다음 세 음은 모양대로, 남는 음은 스케일로 착지 쪽
+      const c0 = ctx(times[0]);
+      const cs = cellsOf(c0.chord, mod(A - c0.chord.rootPc, 12));
+      if (cs) cs.list.forEach(([ds], rank) => {
+        const head = [];
+        let p = A;
+        for (let q = 0; q < Math.min(3, k); q++) { p += ds[q]; head.push(p); }
+        if (!head.length) return;
+        const tail = k > head.length ? homeward(A, times, scaleAt, Math.sign(ds[0]) || 1, 0, Y, head.length, head[head.length - 1], win) : [];
+        if (tail) out.push({ seq: head.concat(tail), dir: Math.sign(ds[0]) || 1, turn: 0, how: rank, cost: rank * 0.3 });
+      });
     } else if (pid === 'echo') {
       const pg = g && g.prev;
       const pv = pg && pg.res && pg.res.option;
@@ -365,7 +431,7 @@
     }
     if (!fr) return [];
     let t = fr.a;
-    const places = fr.items.map((it) => { const p = { t, len: it.len, rest: !!it.rest, antic: !!it.antic }; t += it.len; return p; });
+    const places = fr.items.map((it) => { const p = { t, len: it.len, rest: !!it.rest, antic: !!it.antic, tri: it.tri || null }; t = snap3(t + it.len); return p; });
     const noteAt = places.filter((p) => !p.rest && !p.antic);
     const k = noteAt.length - m;
     const prepT = noteAt.slice(0, k).map((p) => p.t);
@@ -436,14 +502,14 @@
         }
         if (!ok) continue;
         // 음 목록: A, 그다음 리듬 틀 차례로 (쉼표는 null, 앞당겨 도착은 B)
-        const events = [{ midi: A, len: fr.a }];
+        const events = [fr.aTri ? { midi: A, len: fr.a, tri: fr.aTri } : { midi: A, len: fr.a }];
         let si = 0;
         places.forEach((p) => {
           if (p.rest) events.push({ midi: null, len: p.len });
           else if (p.antic) events.push({ midi: B, len: p.len, antic: true });
-          else events.push({ midi: seq[si++], len: p.len });
+          else events.push(p.tri ? { midi: seq[si++], len: p.len, tri: p.tri } : { midi: seq[si++], len: p.len });
         });
-        out.push({ events, seq, prep: pp.seq, prepT, score: Math.round(score * 100) / 100, dir: pp.dir, turn: pp.turn, side: q.side, antic: x, how: pp.how || null });
+        out.push({ events, seq, prep: pp.seq, prepT, score: Math.round(score * 100) / 100, dir: pp.dir, turn: pp.turn, side: q.side, antic: x, how: pp.how != null ? pp.how : null });
       }
     }
     out.sort((p, q) => p.score - q.score || p.seq.length - q.seq.length);
@@ -451,9 +517,26 @@
   }
 
   // 고른 것 → 모양 (안 맞으면 가까운 맞는 조합: 리듬 → 착지 → 예비 동작 차례로 바꿔 본다). { option, combo, exact } 또는 null
+  // 고정 잇기 → 모양 하나 (잇기보다 길면 자르고, 짧으면 B까지 쉼표: 라인이 끝나고 다음 목표음까지)
+  function resolveFixed(g, p) {
+    const events = [];
+    let t = 0;
+    for (const [di, len, sp, k] of p.f) {
+      if (snap3(t + len) > g.span) break;
+      const e = { midi: di == null ? null : g.a + di, len };
+      if (sp) e.tri = { s: sp, k };
+      events.push(e);
+      t = snap3(t + len);
+    }
+    if (!events.length || events.some((e) => e.midi != null && (e.midi < LO || e.midi > HI))) return null;
+    if (t < g.span) events.push({ midi: null, len: snap3(g.span - t) });
+    const seq = events.slice(1).filter((e) => e.midi != null).map((e) => e.midi);
+    return { option: { events, seq, prep: [], prepT: [], score: 0, dir: 0, turn: 0, side: 0, antic: false, how: null, fixed: true }, combo: p, count: 1, exact: true };
+  }
   function resolve(g, ctx, pick) {
     const p = cleanPick(pick);
     if (!p) return null;
+    if (p.f) return resolveFixed(g, p);
     const tryCombo = (c) => { const list = variants(g, ctx, c); return list.length ? { option: list[mod(c.v || 0, list.length)], combo: Object.assign({}, c, { v: mod(c.v || 0, list.length) }), count: list.length } : null; };
     const exact = tryCombo(p);
     if (exact) return Object.assign(exact, { exact: true });
@@ -552,9 +635,9 @@
       events.forEach((e, ei) => {
         if (e.midi != null) {
           if (ei === 0 && tieNext && abs.length) abs[abs.length - 1].len += e.len; // 앞 잇기가 앞당겨 쳐 둔 B에 붙임줄
-          else abs.push({ t, len: e.len, midi: e.midi, gap: gi });
+          else abs.push(e.tri ? { t, len: e.len, midi: e.midi, gap: gi, tri: e.tri } : { t, len: e.len, midi: e.midi, gap: gi });
         }
-        t += e.len;
+        t = snap3(t + e.len);
       });
       tieNext = !!(g.res && g.res.option.antic);
     });
@@ -566,14 +649,15 @@
       else { flat.push(Object.assign({}, n, { t: t0, len: total - t0 })); flat.push(Object.assign({}, n, { t: 0, len: t0 + n.len - total })); }
     });
     flat.sort((p, q) => p.t - q.t);
-    const notes = flat.map((n, i) => ({ bar: Math.floor(n.t / 16), at: n.t % 16, len: n.len, midi: n.midi, i, gap: n.gap }));
+    const notes = flat.map((n, i) => Object.assign({ bar: Math.floor(n.t / 16), at: snap3(n.t % 16), len: n.len, midi: n.midi, i, gap: n.gap }, n.tri ? { tri: n.tri } : {}));
     return { notes, gaps, total };
   }
   // ---------- 솔로 전체: 큰 틀 (12-04) ----------
   //  사용자: "한 코드씩 누르기보다 큰 와꾸 먼저 짜 주고 세밀 조절" · "몇 마디에 나오는 라인" · "8 · 16 · 32마디 솔로도, 규칙성을 만들어 두고"
   //  길이(진행 몇 바퀴) → 덩어리(형식 A A′ B A″) → 프레이즈(1 · 2 · 4마디: 질문 · 대답 · 마무리) → 잇기마다 조합
-  const PLAN_OPTS = { degree: ['g', '3', '7', 'keep'], phrase: [1, 2, 4], density: ['low', 'mid', 'high'], flavor: ['melodic', 'bebop', 'blues', 'mix'], register: ['arc', 'flat'] };
-  const PLAN_DEFAULT = Object.freeze({ degree: 'g', phrase: 2, density: 'mid', flavor: 'bebop', register: 'arc' });
+  const PLAN_OPTS = { degree: ['g', '3', '7', 'keep'], phrase: [1, 2, 4], density: ['low', 'mid', 'high'], flavor: ['melodic', 'bebop', 'blues', 'mix'], register: ['arc', 'flat'], cliche: ['off', 'some', 'often'] };
+  const PLAN_DEFAULT = Object.freeze({ degree: 'g', phrase: 2, density: 'mid', flavor: 'bebop', register: 'arc', cliche: 'some' });
+  const CLICHE_P = { off: 0, some: 0.35, often: 0.7 }; // 클리셰를 놓을 수 있는 프레이즈마다 놓을 확률
   const SHAPES = ['up', 'down', 'arch', 'wave'];
   const ENDS = ['breath', 'long', 'go'];
   const NAMES = {
@@ -582,6 +666,7 @@
     density: { low: '여유', mid: '보통', high: '촘촘' },
     flavor: { melodic: '멜로딕', bebop: '비밥', blues: '블루스', mix: '섞어서' },
     register: { arc: '점점 올라가기', flat: '제자리' },
+    cliche: { off: '안 넣음', some: '가끔', often: '자주' },
     shape: { up: '위로', down: '아래로', arch: '올라갔다 내려오기', wave: '물결' },
     end: { breath: '숨 쉬고 이어', long: '길게 착지', go: '쉬지 않고 이어' },
     role: { q: '질문', a: '대답', end: '마무리' },
@@ -610,7 +695,10 @@
     }
     const locks = Array.isArray(x.locks) ? [...new Set(x.locks.filter((b) => int(b, 0, 999) != null))].sort((p, q) => p - q) : [];
     // home: 솔로 첫 자리 (목표음 겨냥의 바닥, midi). 처음 만들 때 정하고 다시 만들어도 그대로 (누를 때마다 음역이 올라가지 않게)
-    return { base: int(x.base, 1, 999), degree: one('degree'), phrase: one('phrase'), density: one('density'), flavor: one('flavor'), register: one('register'), home: int(x.home, LO, HI), seed: int(x.seed, 1, 2147483646) || 1, locks, over };
+    // licks: 놓은 클리셰 [{ a: 첫 마디, id: 내장 라인, pin: 세부에서 직접 고른 것(다시 만들어도 그대로) }]
+    const licks = Array.isArray(x.licks) ? x.licks.filter((l) => l && int(l.a, 0, 999) != null && typeof l.id === 'string' && l.id.length <= 60)
+      .map((l) => (l.pin ? { a: l.a, id: l.id, pin: 1 } : { a: l.a, id: l.id })).sort((p, q) => p.a - q.a).filter((l, i, arr) => !i || arr[i - 1].a !== l.a) : [];
+    return { base: int(x.base, 1, 999), degree: one('degree'), phrase: one('phrase'), density: one('density'), flavor: one('flavor'), register: one('register'), cliche: one('cliche'), home: int(x.home, LO, HI), seed: int(x.seed, 1, 2147483646) || 1, locks, over, licks };
   }
   const RISE_PEAK = 9;
   const RISE_END = 3;
@@ -730,10 +818,10 @@
   }
   // 조합 무게: 색 → 예비 동작 · 착지, 밀도 → 리듬
   const FLAVOR_P = {
-    melodic: { scale: 3, turn: 2, cell: 1.5, arp: 1, pent: 1, up39: 0.6 },
-    bebop: { bebop: 2.5, arp: 2, up39: 1.5, scale: 1.5, turn: 1, cell: 1 },
+    melodic: { scale: 3, turn: 2, cell: 1.5, arp: 1, pent: 1, up39: 0.6, jazz4: 0.6 },
+    bebop: { bebop: 2.5, arp: 2, up39: 1.5, scale: 1.5, turn: 1, cell: 1, jazz4: 1.5 },
     blues: { blues: 3, pent: 2.5, arp: 1, scale: 0.6, turn: 0.6 },
-    mix: { scale: 1.5, arp: 1.5, bebop: 1.2, pent: 1, blues: 0.8, turn: 1, cell: 1, up39: 1 },
+    mix: { scale: 1.5, arp: 1.5, bebop: 1.2, pent: 1, blues: 0.8, turn: 1, cell: 1, up39: 1, jazz4: 1 },
   };
   const FLAVOR_A = {
     melodic: { step: 3, below: 1.5, above: 1, enclose: 0.8, chrom: 0.3, direct: 0.6 },
@@ -742,10 +830,13 @@
     mix: { step: 1.4, below: 1.2, above: 1, enclose: 1.2, chrom: 0.8, direct: 0.6 },
   };
   const DENSITY_R = {
-    low: { q4: 2, d8: 2, h8: 2, br: 1.5, sy: 1, e8: 0.8 },
-    mid: { e8: 3, br: 1.5, h8: 1, d8: 1, sy: 0.8, q4: 0.5, s16: 0.2 },
-    high: { e8: 3, s16: 1.5, br: 0.4, sy: 0.4 },
+    low: { q4: 2, d8: 2, h8: 2, br: 1.5, sy: 1, e8: 0.8, q3: 0.6 },
+    mid: { e8: 3, br: 1.5, h8: 1, d8: 1, sy: 0.8, q4: 0.5, s16: 0.2, e8t: 0.7, t8: 0.25, q3: 0.3 },
+    high: { e8: 3, s16: 1.5, br: 0.4, sy: 0.4, e8t: 1, t8: 0.9 },
   };
+  // 색에 따라 셋잇단을 더 (비밥: 끝 셋잇단 감싸기 · 블루스: 셋잇단 느낌)
+  const FLAVOR_R = { bebop: { e8t: 1.6, t8: 1.2 }, blues: { t8: 1.6, q3: 1.5, e8t: 1.2 }, melodic: { q3: 1.3 }, mix: {} };
+  const rhythmW = (st) => { const w = Object.assign({}, DENSITY_R[st.density]); Object.entries(FLAVOR_R[st.flavor] || {}).forEach(([k, x]) => { if (w[k]) w[k] *= x; }); return w; };
   const pickW = (w, rng) => {
     const ks = Object.keys(w);
     let left = rng() * ks.reduce((s, k) => s + w[k], 0);
@@ -757,10 +848,11 @@
     const breath = st.end === 'go' ? null : gs[gs.length - 1];
     const moves = gs.filter((g) => g !== breath);
     const half = Math.ceil(moves.length / 2);
-    const r0 = pickW(DENSITY_R[st.density], rng);
+    const RW = rhythmW(st);
+    const r0 = pickW(RW, rng);
     const out = moves.map((g, j) => {
       const dir = st.shape === 'up' ? 1 : st.shape === 'down' ? -1 : st.shape === 'wave' ? (j % 2 ? -1 : 1) : j < half ? 1 : -1;
-      const r = rng() < 0.6 ? r0 : pickW(DENSITY_R[st.density], rng);
+      const r = rng() < 0.6 ? r0 : pickW(RW, rng);
       const p = j > 0 && st.flavor !== 'blues' && rng() < 0.4 ? 'echo' : pickW(FLAVOR_P[st.flavor], rng);
       const a = pickW(FLAVOR_A[st.flavor], rng);
       const x = rng() < (st.flavor === 'bebop' || st.flavor === 'mix' ? 0.15 : 0.08) ? 1 : 0;
@@ -808,10 +900,11 @@
       return want;
     };
     const put = (g, want, dir, copy = false) => {
-      if (want && copy) want = near(g, want);
+      if (want && copy && !want.f) want = near(g, want);
       const res = want ? resolve(g, g.ctx, want) : null;
       let pick = null;
-      if (res) {
+      if (res && res.option.fixed) pick = res.combo;
+      else if (res) {
         let v = res.combo.v || 0;
         if (dir) { const k = variants(g, g.ctx, res.combo).findIndex((o) => o.dir === dir); if (k >= 0) v = k; }
         pick = Object.assign({}, res.combo, { v });
@@ -821,9 +914,13 @@
       out.push({ i: g.i, pick });
     };
     phs.forEach((ph, k) => {
-      const gs = inPh[k];
+      const all = inPh[k];
+      if (!all.length) return;
+      if (locks.has(ph.a) || (only && !only(ph))) { all.forEach((g) => { g.res = g.pick ? resolve(g, g.ctx, g.pick) : null; }); return; }
+      // 클리셰 라인을 놓은 잇기(고정)는 그대로 두고 나머지만 짠다
+      all.filter((g) => g.pick && g.pick.f).forEach((g) => { g.res = resolve(g, g.ctx, g.pick); });
+      const gs = all.filter((g) => !(g.pick && g.pick.f));
       if (!gs.length) return;
-      if (locks.has(ph.a) || (only && !only(ph))) { gs.forEach((g) => { g.res = g.pick ? resolve(g, g.ctx, g.pick) : null; }); return; }
       const st = phraseSet(plan, phs, ph);
       const wants = phraseWants(gs, st, rng);
       if (st.copy >= 0) { // 같은 자리(프레이즈 처음에서 같은 거리) · 같은 길이 잇기가 고른 것을 그대로 (끝을 따로 고른 프레이즈는 마지막 잇기만 그 끝대로)
@@ -840,8 +937,35 @@
     return out;
   }
 
+  /* 클리셰 라인 놓기 (12-04): 라인의 음(곡 처음부터 16분 자리 t · len · midi · tri)을 창 [t0, t1) 안에서 나눈다
+   *  → { targets: [{ i, midi }], picks: [{ i, pick }] } (칸 i: 칸 첫 박에 라인 음이 시작하는 칸이 목표음, 거기서 다음 목표음까지가 고정 잇기)
+   *  라인이 창 첫 박에서 시작하지 않으면 null (앞 잇기가 라인 첫 음으로 들어가야 해서). 창 끝을 넘는 음은 자른다 */
+  function lickLayout(slots, notes, t0, t1, id = null) {
+    const starts = new Map();
+    notes.forEach((n) => { if (n.midi != null && n.t >= t0 - 1e-9 && n.t < t1 - 1e-9) starts.set(snap3(n.t), n); });
+    const tg = slots.map((x, i) => ({ i, t: x.start })).filter((x) => x.t >= t0 && x.t < t1 && starts.has(x.t));
+    if (!tg.length || tg[0].t !== t0) return null;
+    const inWin = notes.filter((n) => n.t >= t0 - 1e-9 && n.t < t1 - 1e-9).sort((p, q) => p.t - q.t);
+    const picks = tg.map((x, k) => {
+      const end = k + 1 < tg.length ? tg[k + 1].t : t1;
+      const A = starts.get(x.t).midi;
+      const fx = [];
+      let t = x.t;
+      inWin.filter((n) => n.t >= x.t - 1e-9 && n.t < end - 1e-9).forEach((n) => {
+        if (n.t > t + 1e-9) fx.push([null, snap3(n.t - t)]);
+        const len = snap3(Math.min(n.len, end - n.t));
+        fx.push(n.tri ? [n.midi - A, len, n.tri.s, n.tri.k] : [n.midi - A, len]);
+        t = snap3(n.t + len);
+      });
+      if (t < end - 1e-9) fx.push([null, snap3(end - t)]);
+      return { i: x.i, pick: { f: fx, id } };
+    });
+    return { targets: tg.map((x) => ({ i: x.i, midi: starts.get(x.t).midi })), picks };
+  }
+
   // 고른 것 글: '코드톤 훑기(위로) → 반음 아래 · 8분음표 · 앞당겨 도착'
   function describe(combo, option) {
+    if (combo && combo.f) { const lk = combo.id && TT.licks ? TT.licks.get(combo.id) : null; return `클리셰${lk ? ` ‘${lk.name}’` : ''}의 음 그대로`; }
     const p = PREPS.find((x) => x.id === combo.p);
     const a = APPROACHES.find((x) => x.id === combo.a);
     const r = RHYTHMS.find((x) => x.id === combo.r);
@@ -849,7 +973,7 @@
     const dir = option && combo.p !== 'hold' && combo.p !== 'rest'
       ? (combo.p === 'turn' ? (option.dir === 1 ? '윗음부터' : '아랫음부터')
         : combo.p === 'echo' ? (option.how === 'exact' ? '반음 그대로' : '스케일 따라')
-        : combo.p === 'cell' || combo.p === 'up39' ? (option.dir === 1 ? '위로' : '아래로')
+        : combo.p === 'cell' || combo.p === 'up39' || combo.p === 'jazz4' ? (option.dir === 1 ? '위로' : '아래로')
         : option.turn === -1 ? '곧장' : `${option.dir === 1 ? '위로' : '아래로'}${option.turn ? ' 갔다 돌아와' : ''}`)
       : '';
     const side = option && combo.a === 'step' ? (option.side === 1 ? ' (위에서)' : ' (아래에서)') : option && combo.a === 'chrom' ? (option.side === 1 ? ' (위에서)' : ' (아래에서)') : '';
@@ -857,7 +981,7 @@
   }
 
   TT.solo = {
-    LO, HI, PREPS, APPROACHES, RHYTHMS, FALLBACK_P, shapeOf, shuffle, frame, variants, resolve, feasible, randomPick, gapsOf, build, describe, cleanPick, prepSlots, ctxFor, echoWhy, pentOf, bebopOf, bluesOf, scaleSteps,
-    PLAN_OPTS, PLAN_DEFAULT, SHAPES, ENDS, NAMES, cleanPlan, formOf, phrasesOf, phraseSet, compose, registerRise, targetMidi, aimOf,
+    LO, HI, PREPS, APPROACHES, RHYTHMS, FALLBACK_P, snap3, shapeOf, shuffle, frame, variants, resolve, feasible, randomPick, gapsOf, build, describe, cleanPick, prepSlots, ctxFor, echoWhy, pentOf, bebopOf, bluesOf, scaleSteps,
+    PLAN_OPTS, PLAN_DEFAULT, SHAPES, ENDS, NAMES, cleanPlan, formOf, phrasesOf, phraseSet, compose, registerRise, targetMidi, aimOf, lickLayout, cleanFixed, CLICHE_P, cellFam, cellLabel, cellsOf, CELL_DEG,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

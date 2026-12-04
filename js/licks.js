@@ -4,6 +4,8 @@
  *    음높이만 적고 자리(줄·프렛)는 적지 않는다. 지판이 그 음높이의 자리를 다 보여 주고, 모양 상자를 켜면 상자 안으로 좁힌다 (docs/melody.md)
  *  - 글로 적는다: 마디는 '|', 음은 '이름옥타브:길이' (C4 = 가온 도, 길이 = 16분 칸 수: 2 = 8분, 4 = 4분, 8 = 2분, 16 = 온음),
  *    쉼표 'r:길이', '~이름옥타브:길이'는 바로 앞 음을 이어서 끈다(붙임줄: 다음 코드를 엇박에서 미리 치고 넘어갈 때)
+ *    셋잇단 '3(음 음 음):길이' (12-04): 길이(16분 칸 2 · 4 · 8)를 셋으로 똑같이. 4면 8분 셋잇단(한 박에 셋), 8이면 4분 셋잇단, 쉼표는 r.
+ *      음 목록에서는 음마다 자리 · 길이가 16분 칸의 3분의 1 단위(소수)이고 tri: { s(무리 길이), k(0~2) } 표시가 붙는다. 차례(events)에서는 무리 하나 { tri: [음|null ×3], len: s }
  *  - 목록 차례: 레벨 → 레벨 안 진행 차례(presets의 LEVEL_LIST) → 진행 안 라인 차례 (index())
  *  - 옮기기: 곡이 라인의 진행을 몇 반음 옮긴 것인지(진행 모양으로 센다) → 가까운 쪽으로, 지판(E2~G5) 밖으로 나가면 옥타브째
  *  - 라인은 특정 곡의 솔로를 베끼지 않은, 교재에 흔한 모양으로 직접 만들었다 (가이드톤 잇기, 반음 어프로치, 감싸기, 비밥 경과음 …)
@@ -31,8 +33,14 @@
     return (Number(m[3]) + 1) * 12 + LETTER[m[1]] + acc;
   }
   const nameOf = (midi) => NAMES[mod(midi, 12)] + (Math.floor(midi / 12) - 1); // 60 → 'C4' (검은 건반은 ♭ 이름)
-  // 글 속 음을 모두 d반음 옮긴다 (쉼표·길이·붙임줄은 그대로)
-  const shiftText = (text, d) => text.replace(/(^|[\s|~])([A-G](?:#|b|♯|♭)?-?\d)(?=:)/g, (m0, pre, nm) => pre + nameOf(midiOfName(nm) + d));
+  // 글 속 음을 모두 d반음 옮긴다 (쉼표·길이·붙임줄은 그대로. 셋잇단 괄호 안의 음도)
+  const shiftText = (text, d) => text.replace(/(^|[\s|~(])([A-G](?:#|b|♯|♭)?-?\d)(?=[:\s)])/g, (m0, pre, nm) => pre + nameOf(midiOfName(nm) + d));
+  // 셋잇단 자리는 16분 칸의 3분의 1 단위: 거기에 맞춘다 (소수 오차가 쌓여도 정수 자리는 정확히 정수로)
+  const snap3 = (x) => Math.round(x * 3) / 3;
+  const TRI_SPANS = [2, 4, 8]; // 셋잇단 무리 길이 (16분 칸): 16분 셋잇단 · 8분 셋잇단 · 4분 셋잇단
+  const TOKEN = /~?3\([^)]*\):\d+|\S+/g; // 마디 안 낱말: 셋잇단 무리(괄호 안 띄어쓰기 포함) 또는 띄어쓰기 없는 낱말
+  const evHasNote = (e) => (e.tri ? e.tri.some((m) => m != null) : e.midi != null);
+  const evNotes = (e) => (e.tri ? e.tri.filter((m) => m != null) : e.midi != null ? [e.midi] : []);
   // 같은 말을 여러 키로: cell(글)을 shifts(반음)만큼 옮겨 차례로 잇는다. 옮길 때마다 첫 음이 [lo, lo+11] 안에 오도록 옥타브를 고른다
   function seq(cell, shifts, lo) {
     const first = midiOfName(/[A-G](?:#|b)?-?\d/.exec(cell)[0]);
@@ -757,7 +765,16 @@
     const errors = [];
     raw.forEach((bar, bi) => {
       let pos = 0;
-      bar.split(/\s+/).filter(Boolean).forEach((tok) => {
+      (bar.match(TOKEN) || []).forEach((tok) => {
+        const g = /^3\(([^)]*)\):(\d+)$/.exec(tok);
+        if (g) { // 셋잇단: 무리 길이를 셋으로 똑같이 (붙임줄은 안 된다)
+          const span = Number(g[2]);
+          const parts = g[1].trim().split(/\s+/).filter(Boolean);
+          if (parts.length !== 3 || !TRI_SPANS.includes(span) || parts.some((p) => p !== 'r' && midiOfName(p) == null)) errors.push(`${bi + 1}마디 '${tok}': 셋잇단은 3(음 음 음):2 · 4 · 8`);
+          else parts.forEach((p, k) => { if (p !== 'r') notes.push({ bar: bi, at: snap3(pos + (k * span) / 3), len: span / 3, midi: midiOfName(p), tri: { s: span, k } }); });
+          pos += span;
+          return;
+        }
         const m = /^(~?)([^:]+):(\d+)$/.exec(tok);
         if (!m) { errors.push(`${bi + 1}마디 '${tok}'`); return; }
         const len = Number(m[3]);
@@ -777,16 +794,30 @@
     });
     return { notes, bars: raw.length, errors };
   }
-  // 음 목록 ↔ 차례 [{ midi(쉼표는 null), len }] (내 라인 적기: 끝에 하나씩 붙이고 뺀다)
+  // 음 목록 ↔ 차례 [{ midi(쉼표는 null), len }] (내 라인 적기: 끝에 하나씩 붙이고 뺀다). 셋잇단은 무리 하나 { tri: [음|null ×3], len }
   function eventsOf(notes) {
     const ev = [];
     let pos = 0;
-    notes.forEach((n) => {
-      const a = n.bar * 16 + n.at;
-      if (a > pos) ev.push({ midi: null, len: a - pos });
+    for (let i = 0; i < notes.length; i++) {
+      const n = notes[i];
+      const a = snap3(n.bar * 16 + n.at);
+      if (n.tri) { // 같은 무리(시작 자리 · 길이가 같은)의 음을 모은다. 빠진 자리는 쉼표
+        const sp = n.tri.s;
+        const start = (x) => snap3(x.bar * 16 + x.at - (x.tri.k * sp) / 3);
+        const g = start(n);
+        const tri = [null, null, null];
+        let j = i;
+        while (j < notes.length && notes[j].tri && notes[j].tri.s === sp && start(notes[j]) === g) { tri[notes[j].tri.k] = notes[j].midi; j++; }
+        if (g > pos) ev.push({ midi: null, len: snap3(g - pos) });
+        ev.push({ tri, len: sp });
+        pos = snap3(g + sp);
+        i = j - 1;
+        continue;
+      }
+      if (a > pos) ev.push({ midi: null, len: snap3(a - pos) });
       ev.push({ midi: n.midi, len: n.len });
-      pos = a + n.len;
-    });
+      pos = snap3(a + n.len);
+    }
     return ev;
   }
   // 차례 → 글 (마디를 넘는 음은 붙임줄로 나누고, 남는 칸은 쉼표로 채운다. bars마디를 넘는 건 버린다)
@@ -795,6 +826,13 @@
     const end = bars * 16;
     let pos = 0;
     events.forEach((e) => {
+      if (e.tri) { // 셋잇단 무리는 나누지 않는다 (마디를 넘으면 적을 수 없어서 쉼표로: 만드는 쪽에서 막는다)
+        if (pos >= end) return;
+        if ((pos % 16) + e.len <= 16) out[Math.floor(pos / 16)].push('3(' + e.tri.map((m) => (m == null ? 'r' : nameOf(m))).join(' ') + '):' + e.len);
+        else for (let left = e.len, p = pos; left > 0 && p < end;) { const len = Math.min(left, 16 - (p % 16)); out[Math.floor(p / 16)].push('r:' + len); p += len; left -= len; }
+        pos += e.len;
+        return;
+      }
       let left = e.len;
       let first = true;
       while (left > 0 && pos < end) {
@@ -890,7 +928,8 @@
   // 박 안 16분 위치(0~3) → 박 안 시각(박 단위). 스윙이면 8분 뒷박(2)을 swing만큼 늦추고, 16분(1·3)은 그 사이 가운데
   const subTime = (sub, swing = 0.5) => (sub === 0 ? 0 : sub === 2 ? swing : sub === 1 ? swing / 2 : (1 + swing) / 2);
   // 마디 처음부터 16분 위치 p(넘어가도 된다) → 마디 처음부터 박 단위 시각
-  const beatTime = (p, swing = 0.5) => { const b = Math.floor(p / 4); return b + subTime(p - b * 4, swing); };
+  //  셋잇단 자리(16분 칸의 3분의 1)는 박 안에서 고르게: 스윙으로 늦추지 않는다 (셋잇단이 이미 스윙의 뼈대)
+  const beatTime = (p, swing = 0.5) => { const q = snap3(p); const b = Math.floor(q / 4); const sub = q - b * 4; return b + (Number.isInteger(sub) ? subTime(sub, swing) : sub / 4); };
   // 곡 처음부터 센 16분 위치에서 울리고 있는 음의 번호 (쉼표면 -1)
   function noteAt(notes, t16) {
     for (let i = notes.length - 1; i >= 0; i--) {
@@ -1004,7 +1043,7 @@
   const get = (id) => all().find((x) => x.id === id) || (typeof id === 'string' && id.startsWith('mine:') ? mine.get(id) : null);
 
   TT.licks = {
-    LO, HI, all, get, inProg, index, parseNotes, midiOfName, nameOf, shiftText, seq, eventsOf, textOf, fit, shapeShift, findIn, subTime, beatTime, noteAt,
+    LO, HI, all, get, inProg, index, parseNotes, midiOfName, nameOf, shiftText, seq, eventsOf, textOf, fit, shapeShift, findIn, subTime, beatTime, noteAt, snap3, TRI_SPANS, evHasNote, evNotes,
     progress, mine, log, dayKey, STORE, MINE, DAYS,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

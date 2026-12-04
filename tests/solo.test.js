@@ -37,7 +37,7 @@ test('리듬 틀: 합이 잇기 길이 · 앞당겨 도착은 마지막 8분 · 
   [4, 8, 12, 16, 24, 32].forEach((S) => SO.RHYTHMS.forEach((r) => [0, 1].forEach((x) => {
     const f = SO.frame(r.id, S, false, 0, x);
     if (!f) return;
-    eq(f.a + f.items.reduce((s, it) => s + it.len, 0), S, `${r.id} S${S} x${x}`);
+    eq(SO.snap3(f.a + f.items.reduce((s, it) => s + it.len, 0)), S, `${r.id} S${S} x${x}`); // 셋잇단은 3분의 1 칸 (소수)
     if (x) ok(f.items[f.items.length - 1].antic && f.items[f.items.length - 1].len === 2, `${r.id} 앞당김`);
   })));
   eq([SO.frame('q4', 4, false, 0, 0), SO.frame('d8', 12, false, 0, 0), SO.frame('s16', 16, false, 0, 1)], [null, null, null]);
@@ -54,7 +54,7 @@ test('모든 조합 × ii–V–I 세 잇기: 첫 음 = A, 길이 합 = 잇기, 
       n++;
       const ev = o.events;
       eq(ev[0].midi, g.a, 'A로 시작');
-      eq(ev.reduce((s, e) => s + e.len, 0), g.span, '길이');
+      eq(SO.snap3(ev.reduce((s, e) => s + e.len, 0)), g.span, '길이');
       const notes = ev.filter((e) => e.midi != null && !e.antic).map((e) => e.midi);
       ok(notes.every((m) => m >= SO.LO && m <= SO.HI), '지판 안');
       for (let i = 1; i < notes.length; i++) ok(notes[i] !== notes[i - 1] && Math.abs(notes[i] - notes[i - 1]) <= 9, `뛰기 ${notes}`);
@@ -298,7 +298,7 @@ test('앞 잇기 따라 × 내장 진행 모두: 모양은 규칙대로 (첫 음
       ok(g.res, `${p.id} 잇기 ${g.i}: 고른 것이 있어야`);
       const ev = g.res.option.events;
       eq(ev[0].midi, g.a, `${p.id} A`);
-      eq(ev.reduce((s2, e) => s2 + e.len, 0), g.span, `${p.id} 길이`);
+      eq(SO.snap3(ev.reduce((s2, e) => s2 + e.len, 0)), g.span, `${p.id} 길이`);
       const notes = ev.filter((e) => e.midi != null && !e.antic).map((e) => e.midi);
       ok(notes.every((m) => m >= SO.LO && m <= SO.HI), `${p.id} 지판`);
       for (let i = 1; i < notes.length; i++) ok(notes[i] !== notes[i - 1] && Math.abs(notes[i] - notes[i - 1]) <= 9, `${p.id} 뛰기 ${notes}`);
@@ -360,7 +360,7 @@ test('긴 잇기(32마디 곡에 목표음 둘): 칩 검사 · 가까운 조합 
   const r = SO.resolve(g, g.ctx, { p: 'arp', a: 'enclose', r: 'q4', x: 0, v: 0 });
   const ms = Date.now() - t0;
   ok(ms < 400, `${ms}ms`);
-  ok(r && r.option.events.reduce((a, e) => a + e.len, 0) === g.span, '길이');
+  ok(r && SO.snap3(r.option.events.reduce((a, e) => a + e.len, 0)) === g.span, '길이');
   const okP = Object.keys(fz.p).filter((k) => fz.p[k]);
   ok(['hold', 'rest', 'arp', 'scale', 'pent', 'bebop'].every((k) => okP.includes(k)), '되는 예비 동작 ' + okP);
 });
@@ -577,7 +577,7 @@ test('솔로 전체 × 내장 진행 모두 × 설정: 짜인 잇기는 모두 �
       ok(g.res && g.res.exact, `${p.id} 잇기 ${g.i}: 고른 그대로`);
       const ev = g.res.option.events;
       eq(ev[0].midi, g.a, `${p.id} A`);
-      eq(ev.reduce((s, e) => s + e.len, 0), g.span, `${p.id} 길이`);
+      eq(SO.snap3(ev.reduce((s, e) => s + e.len, 0)), g.span, `${p.id} 길이`);
       const notes = ev.filter((e) => e.midi != null && !e.antic).map((e) => e.midi);
       ok(notes.every((m) => m >= SO.LO && m <= SO.HI), `${p.id} 지판`);
       for (let i = 1; i < notes.length; i++) ok(notes[i] !== notes[i - 1] && Math.abs(notes[i] - notes[i - 1]) <= 9, `${p.id} 뛰기`);
@@ -692,6 +692,82 @@ test('곡: 계획의 마디 번호가 마디를 따라간다 (지우기 · 끼�
   eq(song.soloPlan, null, '새 빈 곡');
   song.undo();
   ok(song.soloPlan && song.soloPlan.base === 4, '되돌리면 앞 곡 계획');
+});
+
+// ---------- 12-04 저녁: 셋잇단 · 클리셰를 솔로 틀 안에 ----------
+test('셋잇단 글: 3(음 음 음):4 · 쉼표 · 4분 셋잇단 · 옮기기 · 차례 ↔ 글 왕복 · 박자(스윙 안 함)', () => {
+  const r = LK.parseNotes('C4:2 D4:2 3(E4 F4 G4):4 A4:8 | 3(C5 r B4):8 3(A4 G4 F4):4 E4:4');
+  eq(r.errors, []);
+  eq(r.notes.length, 12);
+  eq(r.notes.filter((n) => n.tri).map((n) => [n.bar, Math.round(n.at * 3), n.tri.k]), [[0, 12, 0], [0, 16, 1], [0, 20, 2], [1, 0, 0], [1, 16, 2], [1, 24, 0], [1, 28, 1], [1, 32, 2]], '자리(3분의 1 칸) · 무리 안 차례');
+  const ev = LK.eventsOf(r.notes);
+  eq(ev.filter((e) => e.tri).map((e) => [e.len, e.tri.map((m) => (m == null ? 'r' : LK.nameOf(m))).join(' ')]), [[4, 'E4 F4 G4'], [8, 'C5 r B4'], [4, 'A4 G4 F4']], '무리 · 빈 자리는 쉼표');
+  eq(LK.textOf(ev, 2), 'C4:2 D4:2 3(E4 F4 G4):4 A4:8 | 3(C5 r B4):8 3(A4 G4 F4):4 E4:4', '글로 왕복');
+  eq(LK.shiftText('3(C4 D4 E4):4 F4:12', 2), '3(D4 E4 Gb4):4 G4:12', '괄호 안도 옮긴다');
+  ok(LK.parseNotes('3(C4 D4):4 C4:12').errors.length && LK.parseNotes('3(C4 D4 E4):3 C4:13').errors.length, '셋이 아니거나 길이가 2 · 4 · 8이 아니면 잘못');
+  eq([4 / 3, 8 / 3, 16 / 3].map((p) => Math.round(LK.beatTime(p, 0.66) * 1000)), [333, 667, 1333], '셋잇단은 박을 고르게 (스윙으로 늦추지 않는다)');
+  eq(Math.round(LK.beatTime(2, 0.66) * 100), 66, '8분 뒷박은 스윙대로');
+});
+test('셋잇단 리듬: 셋잇단 8분 · 8분+끝 셋잇단 · 4분 셋잇단 틀 · 앞당김 · 길게 끌기와는 안 섞는다 · 모양 음에 표시', () => {
+  const t8 = SO.frame('t8', 8, false, 0, 0);
+  eq([Math.round(t8.a * 3), t8.items.length, t8.items.map((it) => it.tri.k).join('')], [4, 5, '12012'], '셋잇단 8분 두 박: 첫 음(A) 3분의 4칸 + 다섯');
+  const e8t = SO.frame('e8t', 16, false, 0, 0);
+  eq([e8t.a, e8t.items.filter((it) => !it.tri).length, e8t.items.filter((it) => it.tri).length], [2, 5, 3], '8분 + 끝 박 셋잇단');
+  eq(SO.frame('q3', 12, false, 0, 0), null, '4분 셋잇단은 두 박 단위');
+  ok(!SO.frame('t8', 8, false, 0, 1) && !SO.frame('t8', 8, true, 1, 0), '앞당겨 도착 · 길게 끌기와 섞지 않는다');
+  const g = SO.gapsOf(SO.prepSlots(slotsOf(IIVI, C, [62, 59, 60, 59])))[0];
+  g.ctx = SO.ctxFor(SO.prepSlots(slotsOf(IIVI, C, [62, 59, 60, 59])), 64, 0);
+  const v = SO.variants(g, g.ctx, { p: 'scale', a: 'enclose', r: 'e8t', x: 0 });
+  ok(v.length, '맞는 모양이 있다');
+  const ev = v[0].events;
+  eq(ev.slice(-3).map((e) => e.tri && e.tri.k), [0, 1, 2], '끝 박 셋 음에 셋잇단 표시');
+  eq(SO.snap3(ev.reduce((s2, e) => s2 + e.len, 0)), 16, '길이 합');
+});
+test('고정 잇기(클리셰): A에서 거리로 적고 첫 음은 A · 잇기보다 짧으면 B까지 쉼표 · 길면 자름 · 조합 대신 그대로', () => {
+  ok(!SO.cleanPick({ f: [[2, 4]] }), '첫 음이 A가 아니면 안 된다');
+  const p = SO.cleanPick({ f: [[0, 2], [2, 2], [null, 4], [3, 4 / 3, 4, 0], [5, 4 / 3, 4, 1], [7, 4 / 3, 4, 2]], id: 'iiVI-guide' });
+  ok(p && p.f.length === 6 && p.id === 'iiVI-guide', '깨끗하게');
+  const r = SO.resolve({ a: 62, span: 16, b: 59 }, null, p);
+  eq(r.option.events.map((e) => [e.midi, Math.round(e.len * 3)]), [[62, 6], [64, 6], [null, 12], [65, 4], [67, 4], [69, 4], [null, 12]], '라인 뒤는 B까지 쉼표');
+  eq(SO.resolve({ a: 62, span: 4, b: 59 }, null, p).option.events.map((e) => e.midi), [62, 64], '잇기가 짧으면 자른다');
+  ok(/클리셰/.test(SO.describe(p)), '글');
+});
+test('라인 놓기(lickLayout): 칸 첫 박에 시작하는 라인 음이 목표음 · 거기서 다음 목표음까지 고정 잇기 · 첫 박에서 시작 안 하면 null · compose는 고정 잇기를 그대로', () => {
+  const slots = slotsOf(IIVI, C, [null, null, null, null]);
+  const lick = LK.get('iiVI-arp');
+  const notes = lick.notes.map((n) => ({ t: n.bar * 16 + n.at, len: n.len, midi: n.midi, tri: n.tri || null }));
+  const lay = SO.lickLayout(slots, notes, 0, 64, lick.id);
+  ok(lay && lay.targets[0].i === 0 && lay.targets.every((x) => notes.some((n) => n.t === slots[x.i].start && n.midi === x.midi)), '목표음 = 칸 첫 박의 라인 음');
+  lay.picks.forEach((x, k) => {
+    const end = k + 1 < lay.picks.length ? slots[lay.picks[k + 1].i].start : 64;
+    eq(SO.snap3(x.pick.f.reduce((s2, e) => s2 + e[1], 0)), end - slots[x.i].start, `잇기 ${k} 길이`);
+    eq(x.pick.f[0][0], 0, '첫 음 A');
+  });
+  eq(SO.lickLayout(slots, notes.map((n) => Object.assign({}, n, { t: n.t + 2 })), 0, 64), null, '첫 박에서 시작하지 않으면 null');
+  const tg = [null, null, null, null];
+  lay.targets.forEach((x) => { tg[x.i] = x.midi; });
+  const picks = [];
+  lay.picks.forEach((x) => { picks[x.i] = x.pick; });
+  const out = SO.compose(slotsOf(IIVI, C, tg, picks), SO.cleanPlan({ base: 4, phrase: 2, seed: 3 }), () => 0.4);
+  ok(out.every((x) => !lay.picks.some((y) => y.i === x.i)), 'compose는 고정 잇기를 새로 짜지 않는다');
+  const b = SO.build(slotsOf(IIVI, C, tg, picks));
+  eq(b.notes.map((n) => n.midi), lick.notes.map((n) => n.midi), '곡에서 울리는 음 = 라인 음');
+});
+
+test('재즈 4음(바이마르 DB): A의 도수로 시작하는 많은 모양 차례 · 세 걸음 그대로 · 코드 종류 · 통계가 없으면 모양 없음', () => {
+  { const ps0 = SO.prepSlots(slotsOf(IIVI, C, [65, 59, 64, 59])); const g0 = SO.gapsOf(ps0)[1]; g0.ctx = SO.ctxFor(ps0, 64, g0.start); eq(SO.variants(g0, g0.ctx, { p: 'jazz4', a: 'step', r: 'e8', x: 0 }).length, 0, '통계를 안 읽었으면 모양 없음'); }
+  require(path.join(__dirname, '..', 'js', 'jazzstats.js'));
+  const ps = SO.prepSlots(slotsOf(IIVI, C, [65, 59, 64, 59]));
+  const g = SO.gapsOf(ps)[1]; // G7: B(3도) → C(maj7의 7은 B: 다음 칸)
+  g.ctx = SO.ctxFor(ps, 64, g.start);
+  const cs = SO.cellsOf(g.ctx(0).chord, mod(g.a - 7, 12));
+  eq(cs.fam, 'dom');
+  ok(cs.list.length >= 2 && cs.list[0][1] >= cs.list[1][1], '많은 것부터');
+  const v = SO.variants(g, g.ctx, { p: 'jazz4', a: 'step', r: 'e8', x: 0 });
+  ok(v.length, '모양이 있다');
+  v.forEach((o) => { const ds = cs.list[o.how][0]; eq([o.seq[0] - g.a, o.seq[1] - o.seq[0], o.seq[2] - o.seq[1]], ds, `모양 ${o.how} 세 걸음`); });
+  eq(SO.cellLabel('dom', 4, [-2, -2, -2]), '3 ↓9 ↓R ↓♭7');
+  eq([SO.cellFam(TH.parseChord('G7')), SO.cellFam(TH.parseChord('Cmaj7')), SO.cellFam(TH.parseChord('C6')), SO.cellFam(TH.parseChord('Dm7')), SO.cellFam(TH.parseChord('Bm7b5'))], ['dom', 'maj', 'maj', 'min7', null]);
 });
 
 console.log(`\n${pass}개 통과, ${fail}개 실패`);

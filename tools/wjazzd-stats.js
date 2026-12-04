@@ -1,4 +1,4 @@
-// Weimar Jazz Database → 코드가 바뀐 첫 박의 음 · ii–V–I 착지 · 센 박 코드톤 통계
+// Weimar Jazz Database → 코드가 바뀐 첫 박의 음 · ii–V–I 착지 · 센 박 코드톤 · 4음 모양(12-04) 통계
 // 사용: node tools/wjazzd-stats.js <wjazzd.db> <out.json> [js/jazzstats.js]
 //  - wjazzd.db: https://jazzomat.hfm-weimar.de/download/downloads/wjazzd.db (ODbL 1.0, 저장소에는 넣지 않는다)
 //  - 셋째 인자를 주면 앱이 읽는 작은 데이터 파일(TT.jazzStats)도 쓴다. 방법과 한계는 docs/jazz-stats.md
@@ -192,6 +192,45 @@ for (const s of solos) {
     E.n++;
   }
 }
+// ---------- 4음 모양 (12-04): 한 코드 안, 박 머리에서 시작해 잇달아 친 네 음 (음 사이 0.2~0.8박: 8분 · 셋잇단 · 16분 언저리) ----------
+//  모양 = 첫 음 도수(코드 근음에서 반음) + 세 걸음(반음, 같은 음 · 7반음 넘는 뜀은 뺀다). 도미넌트 · 메이저 · 마이너7 코드마다
+const CELL_FAMS = ['dom', 'maj', 'min7'];
+const cellQ = db.prepare('select onset, pitch, tatum, beatdur from melody where melid = ? order by onset');
+const cells = Object.fromEntries(CELL_FAMS.map((x) => [x, new Map()]));
+const cellN = Object.fromEntries(CELL_FAMS.map((x) => [x, 0]));
+for (const so of solos) {
+  const beats = beatsQ.all(so.melid);
+  const notes = cellQ.all(so.melid);
+  const segs = [];
+  beats.forEach((b) => { if (b.chord) segs.push({ start: b.onset, chord: parseChord(b.chord) }); });
+  for (let i = 0; i < segs.length; i++) segs[i].end = i + 1 < segs.length ? segs[i + 1].start : Infinity;
+  let k = 0;
+  for (let i = 0; i + 3 < notes.length; i++) {
+    const n0 = notes[i];
+    if (n0.tatum !== 1) continue;
+    while (k + 1 < segs.length && segs[k + 1].start <= n0.onset + 0.02) k++;
+    const sg = segs[k];
+    if (!sg || sg.start > n0.onset + 0.02 || !sg.chord || !cells[sg.chord.fam]) continue;
+    const four = notes.slice(i, i + 4);
+    if (four[3].onset >= sg.end - 0.02) continue;
+    const bd = n0.beatdur > 0 ? n0.beatdur : 0.5;
+    let ok = true;
+    for (let q = 1; q < 4 && ok; q++) { const ioi = (four[q].onset - four[q - 1].onset) / bd; if (ioi < 0.2 || ioi > 0.8) ok = false; }
+    if (!ok) continue;
+    const ps = four.map((n) => Math.round(n.pitch));
+    const ds = [ps[1] - ps[0], ps[2] - ps[1], ps[3] - ps[2]];
+    if (ds.some((d) => d === 0 || Math.abs(d) > 7)) continue;
+    const key = mod(ps[0] - sg.chord.root, 12) + '|' + ds.join(',');
+    cells[sg.chord.fam].set(key, (cells[sg.chord.fam].get(key) || 0) + 1);
+    cellN[sg.chord.fam]++;
+  }
+}
+const cellsOut = Object.fromEntries(CELL_FAMS.map((fam) => {
+  const all = [...cells[fam].entries()].sort((x, y) => y[1] - x[1]).map(([key, v]) => { const [s0, ds] = key.split('|'); return [Number(s0), ds.split(',').map(Number), v]; });
+  const byFirst = {};
+  all.forEach(([s0, ds, v]) => { byFirst[s0] = byFirst[s0] || []; if (byFirst[s0].length < 4 && v >= 15) byFirst[s0].push([ds, v]); });
+  return [fam, { n: cellN[fam], all: all.slice(0, 60), byFirst }];
+}));
 const topEnds = (E, m, k) => [...m.entries()].sort((x, y) => y[1] - x[1]).slice(0, k).map(([key, v]) => JSON.parse(key).concat([v, Math.round((v / E.n) * 1000) / 10]));
 const endsOf = (E) => ({ n: E.n, one: topEnds(E, E.one, 6), four: topEnds(E, E.four, 6) });
 // 횟수 → 퍼센트 (큰 차례)
@@ -208,6 +247,7 @@ const out = {
   ends: endsOf(END.maj),
   endsMin: endsOf(END.min),
   domTo: { min: pct(domTo.min), maj: pct(domTo.maj) },
+  cells: cellsOut, // [첫 음 반음(근음에서), [걸음 셋], 횟수]
 };
 fs.writeFileSync(process.argv[3], JSON.stringify(out, null, 1));
 // 앱용: 도수마다 반올림 퍼센트, 위에서 몇 개만
@@ -227,6 +267,19 @@ if (process.argv[4]) {
     domTo: { min: Object.assign(tens(out.domTo.min), { n: out.domTo.min.total }), maj: Object.assign(tens(out.domTo.maj), { n: out.domTo.maj.total }) },
     iiVI: { n: out.iiVI.n, onI: top(out.iiVI.onI), onV: top(out.iiVI.onV), into: Object.assign(top(out.iiVI.into, 4), { step: step(out.iiVI.into) }), from7: { n: out.iiVI.from7.last7, to3: out.iiVI.from7.to3, pct: Math.round((out.iiVI.from7.to3 / out.iiVI.from7.last7) * 100) } },
     iiVImin: { n: out.iiVImin.n, onI: top(out.iiVImin.onI), onV: top(out.iiVImin.onV), into: Object.assign(top(out.iiVImin.into, 4), { step: step(out.iiVImin.into) }) },
+    // 4음 모양 (12-04): 코드 종류마다 { n, top: [[첫 음 반음, [걸음 셋], %]] (위 10), byFirst: { 첫 음 반음: [[[걸음 셋], %]] (위 4) } }
+    cells: Object.fromEntries(Object.entries(out.cells).map(([fam, c]) => [fam, {
+      n: c.n,
+      top: c.all.slice(0, 10).map(([s0, ds, v]) => [s0, ds, Math.round((v / c.n) * 1000) / 10]),
+      byFirst: Object.fromEntries(Object.entries(c.byFirst).map(([s0, list]) => [s0, list.map(([ds, v]) => [ds, Math.round((v / c.n) * 1000) / 10])])),
+    }])),
+  };
+  // 4음 모양은 숫자가 많아서 코드 종류마다 한 줄로 (나머지는 예전 모양 그대로)
+  const appJson = (o) => {
+    const { cells: c, ...rest } = o;
+    const head = JSON.stringify(rest, null, 1);
+    const body = Object.entries(c).map(([k, v]) => '  ' + JSON.stringify(k) + ': ' + JSON.stringify(v)).join(',\n');
+    return head.slice(0, -2) + ',\n "cells": {\n' + body + '\n }\n}';
   };
   fs.writeFileSync(process.argv[4], `/*
  * jazzstats.js — 실제 재즈 솔로에서 센 숫자 (tools/wjazzd-stats.js가 만든다. 손으로 고치지 않는다)
@@ -237,7 +290,7 @@ if (process.argv[4]) {
 (function (root) {
   'use strict';
   const TT = (root.TT = root.TT || {});
-  TT.jazzStats = Object.freeze(${JSON.stringify(app, null, 1)});
+  TT.jazzStats = Object.freeze(${appJson(app)});
 })(typeof window !== 'undefined' ? window : globalThis);
 `);
 }

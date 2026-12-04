@@ -8,6 +8,7 @@
  *  - 탭: 연습용 / 음악용 / 내 진행 / 내 곡 (작곡에서 저장한 곡. 프리에서는 그 곡의 코드로 반주)
  *  - 레벨은 여기서 고르지 않는다 (2026-12-03: 레벨은 학습 모드의 코스 순서). 탭은 연습용 · 음악용 · 내 진행 · 내 곡
  *  - 태그(장르·리듬) 단추로 내장 진행을 거른다. 묶음마다 하나, 다시 누르면 풀린다. 내 진행·내 곡에는 태그가 없다
+ *  - 열 때 초점은 지금 곡 줄. 목록에서 글자를 치면 찾기 칸으로 가서 바로 찾는다 (12-04)
  */
 (function (root) {
   'use strict';
@@ -280,7 +281,17 @@
     } else if (e.key === 'Enter') {
       e.preventDefault();
       use();
-    }
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'Process' || e.isComposing)) {
+      $('pkSearch').focus(); // 한글 입력(조합 중): 찾기 칸으로 옮겨 그 칸에서 조합되게
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1 && e.key !== ' ') {
+      // 목록에 초점이 있어도 글자를 치면 바로 찾기 (창은 지금 곡 줄에 초점을 두고 열린다)
+      e.preventDefault();
+      const q = $('pkSearch');
+      q.value += e.key;
+      q.focus();
+      renderList();
+      toTop();
+    } else if (e.key === 'Backspace') { e.preventDefault(); $('pkSearch').focus(); }
   });
   $('pkPreview').addEventListener('click', (e) => {
     const del = e.target.closest('[data-del-song]');

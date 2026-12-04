@@ -57,7 +57,8 @@
     learnPos: 0, learnAuto: 0,
     // 작곡 패널 탭 (2026-12-03): 'chords' 코드 · 목표음 · 'solo' 솔로 만들기. 솔로 소리 (라인 소리 음량을 같이 쓴다)
     composeTab: 'chords', soloSound: true,
-    soloSet: { degree: 'g', phrase: 2, density: 'mid', flavor: 'bebop', register: 'arc' }, // 솔로 전체: 마지막에 고른 큰 틀 (새 곡도 이걸로 시작)
+    viewMore: false, // 지판 아래 [보기 ▾]를 펼쳐 두었나 (12-04)
+    soloSet: { degree: 'g', phrase: 2, density: 'mid', flavor: 'bebop', register: 'arc', cliche: 'some' }, // 솔로 전체: 마지막에 고른 큰 틀 (새 곡도 이걸로 시작)
   };
   const STORE = 'chordtone-target/v2';
   const OLD_STORE = 'chordtone-target/v1'; // 예전 버전 설정: 처음 한 번 템포·반주·드럼·진행을 옮겨 온다
@@ -106,8 +107,9 @@
   if (![0, 4, 8].includes(S.learnAuto)) S.learnAuto = 0;
   if (!['chords', 'solo'].includes(S.composeTab)) S.composeTab = DEFAULTS.composeTab;
   if (typeof S.soloSound !== 'boolean') S.soloSound = DEFAULTS.soloSound;
+  if (typeof S.viewMore !== 'boolean') S.viewMore = DEFAULTS.viewMore;
   S.soloSet = (window.TT.solo && window.TT.solo.cleanPlan(Object.assign({}, DEFAULTS.soloSet, S.soloSet))) || Object.assign({}, DEFAULTS.soloSet);
-  S.soloSet = { degree: S.soloSet.degree, phrase: S.soloSet.phrase, density: S.soloSet.density, flavor: S.soloSet.flavor, register: S.soloSet.register };
+  S.soloSet = { degree: S.soloSet.degree, phrase: S.soloSet.phrase, density: S.soloSet.density, flavor: S.soloSet.flavor, register: S.soloSet.register, cliche: S.soloSet.cliche };
   if (!(S.lickPlaced && typeof S.lickPlaced.sig === 'string' && Array.isArray(S.lickPlaced.list))) S.lickPlaced = null;
   else S.lickPlaced.list = S.lickPlaced.list.filter((p) => p && typeof p.id === 'string' && Number.isInteger(p.bar) && p.bar >= 0);
   S.lickVol = clampNum(S.lickVol, 0, 1, DEFAULTS.lickVol);
@@ -600,7 +602,7 @@
       const f = song && !isEmpty() ? LK.fit(draftDef(), song.toSlots()) : null;
       if (!f) { endEdit('song'); return; }
       if (f.semis) {
-        lkEdit.events = lkEdit.events.map((e) => (e.midi == null ? e : { midi: e.midi + f.shift, len: e.len }));
+        lkEdit.events = lkEdit.events.map((e) => (e.tri ? { tri: e.tri.map((m) => (m == null ? null : m + f.shift)), len: e.len } : e.midi == null ? e : { midi: e.midi + f.shift, len: e.len })); // 셋잇단 무리도
         lkEdit.text = song.toText();
         lkEdit.key = { pc: song.key.pc, mode: song.key.mode };
         lkEdit.rev++;
@@ -1296,7 +1298,7 @@
     const e = lkEdit;
     const tot = editTotal();
     const end = e.bars * 16;
-    const n = e.events.filter((x) => x.midi != null).length;
+    const n = e.events.reduce((a, x) => a + LK.evNotes(x).length, 0);
     $('lkEdHead').textContent = `${e.id ? '내 라인 고치기' : '내 라인 적기'} · ${keyLabel(song.key)} · ${e.bars}마디`;
     $('lkEdPos').innerHTML = tot >= end ? `음 ${n}개 · <b>끝까지 찼어요</b>. 저장하거나 ⌫로 지워요.`
       : `음 ${n}개 · 다음 자리 <b>${posLabel(tot)}</b> (${esc(song.view(slotOf16(tot)).chord.symbol)}) · 남은 박 ${+((end - tot) / 4).toFixed(2)}`;
@@ -1328,7 +1330,7 @@
     const room = e.bars * 16 - editTotal();
     const full = () => notice('라인이 끝까지 찼어요. ⌫로 지우거나 저장해요.', 3000);
     if (act === 'rest') { if (room <= 0) return full(); e.events.push({ midi: null, len: Math.min(e.dur, room) }); }
-    else if (act === 'longer') { const last = e.events[e.events.length - 1]; if (!last) return; if (room <= 0) return full(); last.len += Math.min(e.dur, room); }
+    else if (act === 'longer') { const last = e.events[e.events.length - 1]; if (!last) return; if (last.tri) { notice('셋잇단 무리는 늘릴 수 없어요. 글로 고치거나 ⌫로 지워요.', 3000); return; } if (room <= 0) return full(); last.len += Math.min(e.dur, room); }
     else if (act === 'back') { if (!e.events.length) return; e.events.pop(); }
     else if (act === 'clear') { if (!e.events.length) return; if (!e.arm) { e.arm = true; renderEditor(); return; } e.events = []; }
     else if (act === 'text') {
@@ -1350,7 +1352,7 @@
     if (!lkEdit) return;
     const e = lkEdit;
     let id = null;
-    if (how === 'save' || (how === 'song' && e.events.some((x) => x.midi != null))) {
+    if (how === 'save' || (how === 'song' && e.events.some(LK.evHasNote))) {
       id = LK.mine.save({ id: e.id, name: e.name.trim() || mineName(), memo: e.memo, text: e.text, key: e.key, notes: LK.textOf(e.events, e.bars), bpm: S.bpm, drum: S.drums ? S.drumPattern : null });
       if (!id && how === 'save') { notice('저장하지 못했어요 (브라우저 저장 공간을 쓸 수 없어요).', 0); return; }
     }
@@ -1535,7 +1537,14 @@
     $('pearlSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.pearl === 'all') === S.pearlAll)));
     renderBoxTools();
     document.querySelector('.stage').classList.toggle('no-now', !S.showNow);
+    // [보기 ▾] 접힌 줄에 지금 고른 것 (점 글자 · 상자 · 진주)
+    const lab = { degree: '코드 도수', key: '키 도수', note: '음이름' }[S.labelMode] || '';
+    const box = S.boxShape === 'off' ? '상자 끔' : `상자 ${{ 1: '1번', 2: '2번', 12: '1+2', 21: '2+1' }[S.boxShape] || S.boxShape}`;
+    $('viewMoreSum').textContent = [lab, box, isLine() && S.pearlAll ? '같은 음 전부' : ''].filter(Boolean).join(' · ');
+    if ($('viewMore').open !== !!S.viewMore) $('viewMore').open = !!S.viewMore;
   }
+  $('viewMore').addEventListener('toggle', () => { if (S.viewMore !== $('viewMore').open) { S.viewMore = $('viewMore').open; save(); } });
+  $('viewMore').querySelector('summary').addEventListener('click', (e) => { if (e.detail) { const sm = e.currentTarget; setTimeout(() => sm.blur(), 0); } }); // 마우스로 펼쳤으면 Space는 그대로 시작·정지
   function renderHowto() {
     $('howto').textContent = isLine()
       ? '칸을 고르고 지판을 누르면 그 칸의 목표음, 근음·종류 단추를 누르면 그 칸의 코드가 돼요. 끝의 ＋ 자리에서 근음을 누르면 코드가 붙어요. 진행 줄을 Shift+클릭하면 마디 범위를 골라 복사·끼워넣기·덮어쓰기·지우기·조옮김, 그 구간만 반복해요. ← → 칸 옮기기 · Shift+← → 범위 · Delete 목표음 비우기 · Ctrl+C/V 복사·끼워넣기(Ctrl+Shift+V 덮어쓰기) · Ctrl+Z 되돌리기 · Esc 범위 풀기 · Space 시작/정지'
@@ -1958,8 +1967,8 @@
     let t = 0;
     ev.forEach((e) => {
       if (e.midi == null) parts.push('<span class="so-rest">쉼</span>');
-      else parts.push((e.antic ? '<span class="so-arrow">→</span>' : '') + one(e.midi, t, e.antic ? ' so-b' : ''));
-      t += e.len;
+      else parts.push((e.antic ? '<span class="so-arrow">→</span>' : '') + (e.tri && e.tri.k === 0 ? '<span class="so-3" title="셋잇단">³</span>' : '') + one(e.midi, t, e.antic ? ' so-b' : ''));
+      t = SO.snap3(t + e.len);
     });
     if (!(g.res && g.res.option.antic)) parts.push(`<span class="so-arrow">→</span>${one(g.b, g.span, ' so-b')}`);
     return parts.join(' ');
@@ -1985,12 +1994,26 @@
     } else if (c.p === 'cell' || c.p === 'up39') {
       const sh = SO.shapeOf(x, c.p);
       if (sh) body = `${ch} ${c.p === 'cell' ? '1·2·3·5' : '3·5·7·9'}: ${sh.map((d) => nm(r + d)).join(' ')}`;
+    } else if (c.p === 'jazz4') {
+      const s0 = mod(g.a - r, 12);
+      const cs = SO.cellsOf(x.chord, s0);
+      const one = cs && cs.list[g.res.option.how];
+      if (one) body = `${ch} 위 실제 재즈 솔로의 4음 모양: <b>${esc(SO.cellLabel(cs.fam, s0, one[0]))}</b> (박 머리 4음 ${cs.n.toLocaleString()}개 가운데 ${one[1]}%, 바이마르 DB)`;
     } else if (c.p === 'echo' && g.prev && g.prev.res) {
       const pv = g.prev.res.option;
       const at = (i) => g.prev.ctx(i ? pv.prepT[i - 1] : 0);
       body = `따라 하는 앞 잇기의 말: ${[g.prev.a].concat(pv.prep).map((m, i) => esc(LN.toneOf(at(i).chord, mod(m, 12), at(i).key).name)).join(' ')}`;
     }
     return body ? `<p class="so-info">${body}</p>` : '';
+  }
+  // 실제 재즈 솔로: 이 잇기 첫 코드 종류 위 박 머리 4음 모양 (12-04, docs/jazz-stats.md)
+  const CELL_FAM_NAME = { dom: '도미넌트 7', maj: '메이저 7', min7: '마이너 7' };
+  function soloCellStatHTML(g) {
+    const c = g.ctx(0);
+    const fam = SO.cellFam(c.chord);
+    const cs = fam && JZ && JZ.cells ? JZ.cells[fam] : null;
+    if (!cs) return '';
+    return `<p class="so-stat">실제 재즈 솔로(바이마르 DB)에서 ${CELL_FAM_NAME[fam]} 위 박 머리 4음 모양(${cs.n.toLocaleString()}개)은 이게 많았어요: ${cs.top.slice(0, 4).map(([s0, ds, p]) => `${esc(SO.cellLabel(fam, s0, ds))} ${p}%`).join(' · ')}. [재즈 4음]은 A의 도수로 시작하는 모양을 써요.</p>`;
   }
   // 실제 재즈 솔로: 새 코드 첫 음으로 들어가는 음정 (docs/jazz-stats.md)
   function soloStatHTML() {
@@ -2009,21 +2032,22 @@
     const at = (v, t) => `${v.bar + 1}마디 <span class="so-ch">${chordHTML(v.chord)}</span>의 <b>${esc(t.name)}</b><small>(${esc(t.degree)})</small>`;
     const res = g.res;
     const combo = res ? res.combo : null;
-    const fz = SO.feasible(g, g.ctx, combo || SO_DEFAULT);
+    const fixed = !!(res && res.option.fixed); // 클리셰 라인을 놓은 잇기
+    const fz = SO.feasible(g, g.ctx, fixed ? SO_DEFAULT : combo || SO_DEFAULT);
     const head = '<div class="so-head">'
       + soloBtn('gprev', '◀', { off: n < 2, title: '앞 잇기' })
       + `<p class="so-where"><b>잇기 ${gi + 1}/${n}</b> · ${soloLen(g.span)}${g.wrap && n > 1 ? ' · 곡 끝에서 처음으로' : ''}<br>${at(va, ta)} → ${at(vb, tb)}</p>`
       + soloBtn('gnext', '▶', { off: n < 2, title: '다음 잇기' })
       + '</div>';
     const now = res
-      ? `<p class="so-now">${esc(SO.describe(combo, res.option))}${res.exact ? '' : ' <span class="so-warn">(고른 조합이 이 잇기와 안 맞아서 가장 가까운 조합으로 쳐요)</span>'}</p>`
+      ? `<p class="so-now">${esc(SO.describe(combo, res.option))}${fixed ? ' <span class="so-hint">(칩을 누르면 이 잇기만 조합으로 바꿔요)</span>' : res.exact ? '' : ' <span class="so-warn">(고른 조합이 이 잇기와 안 맞아서 가장 가까운 조합으로 쳐요)</span>'}</p>`
       : `<p class="so-now so-none">아직 안 골랐어요: ${esc(ta.name)}을(를) 다음 목표음까지 길게 끌어요. 아래 칩을 눌러 이어 보세요.</p>`;
     const why = SO.echoWhy(g);
     const chip = (row, id, name, desc, on, ok, key = `${row}:${id}`) => `<button type="button" class="so-chip${ok ? '' : ' dim'}" data-so-row="${row}" data-so-val="${id}" data-so-key="${key}" aria-pressed="${on}" title="${esc(desc)}${ok ? '' : row === 'p' && id === 'echo' && why ? ` — ${esc(why)}` : ' — 지금 고른 다른 줄과는 안 맞아요 (누르면 맞게 바꿔요)'}">${esc(name)}</button>`;
     const rows = SO_ROWS.map(([row, title]) => `<div class="so-row" role="group" aria-label="${title}"><span class="so-rh">${title}</span><div class="so-chips">`
       + soloList(row).map((x) => chip(row, x.id, x.name, x.desc || x.name, !!combo && combo[row] === x.id, fz[row][x.id])).join('')
       + (row === 'r' ? chip('x', combo && combo.x ? '0' : '1', '앞당겨 도착', '다음 목표음을 8분음표 하나 먼저 치고 붙임줄로 넘겨요 (마지막이 8분음표인 리듬에서)', !!(combo && combo.x), fz.x, 'x') : '')
-      + '</div></div>' + (row === 'a' ? soloStatHTML() : '')).join('');
+      + '</div></div>' + (row === 'a' ? soloStatHTML() : row === 'p' ? soloCellStatHTML(g) : '')).join('');
     const shape = res && res.count > 1
       ? `<div class="so-shape"><span>모양 ${res.combo.v + 1}/${res.count}</span>${soloBtn('vprev', '◀', { title: '앞 모양' })}${soloBtn('vnext', '다른 모양 ▸', { title: '같은 조합의 다른 모양 (방향 · 꺾는 자리 · 착지 쪽). 덜 뛰는 모양부터 나와요' })}</div>`
       : '';
@@ -2034,8 +2058,8 @@
       + soloBtn('clear', '이 잇기 비우기', { off: !res && !song.soloOf(g.i), title: '고른 것을 지우고 A를 B까지 끌어요' })
       + '</div>';
     const all = '<div class="so-acts so-acts-all"><span class="so-rh">곡 전체로</span>'
-      + soloBtn('all', '이 조합으로 모두', { off: !res || n < 2, title: '지금 잇기의 예비 동작 · 착지 · 리듬을 모든 잇기에 (안 맞는 잇기는 가장 가까운 조합으로)' })
-      + soloBtn('seq', '이 말을 뒤로 옮기기', { off: !res || gi >= n - 1 || !(res.option.prep && res.option.prep.length), title: '뒤 잇기를 모두 [앞 잇기 따라]로: 지금 잇기의 말이 코드마다 옮겨 가요 (착지 · 리듬 · 앞당김은 지금 것). 예비 동작이 있는 잇기에서' })
+      + soloBtn('all', '이 조합으로 모두', { off: !res || fixed || n < 2, title: '지금 잇기의 예비 동작 · 착지 · 리듬을 모든 잇기에 (안 맞는 잇기는 가장 가까운 조합으로)' })
+      + soloBtn('seq', '이 말을 뒤로 옮기기', { off: !res || fixed || gi >= n - 1 || !(res.option.prep && res.option.prep.length), title: '뒤 잇기를 모두 [앞 잇기 따라]로: 지금 잇기의 말이 코드마다 옮겨 가요 (착지 · 리듬 · 앞당김은 지금 것). 예비 동작이 있는 잇기에서' })
       + '</div>';
     return head + now + soloPrepInfo(g) + rows + shape + `<p class="so-notes">${soloNotesHTML(g)}</p>` + acts + all;
   }
@@ -2065,6 +2089,7 @@
     phrase: { 1: '1마디마다 말 하나', 2: '2마디마다 말 하나 (질문 → 대답)', 4: '4마디마다 긴 말 하나' },
     density: { low: '길게 · 쉬어 가며 (4분음표 · 점4분 · 숨)', mid: '8분음표 중심, 대답 뒤에 숨', high: '8분 · 16분으로 촘촘하게, 덩어리 끝에서만 숨' },
     flavor: { melodic: '스케일 · 이웃음 · 한 걸음 착지 (노래하듯)', bebop: '코드톤 · 비밥 경과음 · 3·5·7·9 · 감싸기', blues: '블루스 음계 · 펜타토닉 · 반음 아래 착지', mix: '이것저것 섞어서' },
+    cliche: { off: '클리셰 라인은 넣지 않아요 (모두 잇기 조합으로)', some: '진행이 맞는 프레이즈 몇 군데(3분의 1쯤)에 내장 클리셰 라인을 그대로 넣어요 (라인 맛보기의 라인. 되풀이 프레이즈는 같은 라인)', often: '진행이 맞는 프레이즈 대부분(3분의 2쯤)에 클리셰 라인을 넣어요' },
     register: { arc: '목표음이 프레이즈 모양(질문은 위로, 대답은 아래로)을 따르고, 덩어리를 지날수록 올라가 솔로의 70%쯤(B · A″)에서 가장 높고(6도쯤 위) 끝에서 조금 내려와요 (8마디 이상 · 앱이 목표음을 찍을 때만)', flat: '처음 자리 둘레에서 목표음을 이어요 (프레이즈 모양만 따라요 · 한 포지션에서 연습할 때)' },
   };
   const soloRow = (title, inner) => `<div class="so-row" role="group" aria-label="${title}"><span class="so-rh">${title}</span><div class="so-chips">${inner}</div></div>`;
@@ -2079,7 +2104,7 @@
     const n = SO.phrasesOf(L, base, set.phrase).length;
     const made = !!song.soloPlan && song.soloCount > 0;
     return '<section class="so-sec so-whole"><h4>솔로 전체</h4>'
-      + soloRow('길이', lens) + soloRow('목표음', opt('degree')) + soloRow('프레이즈', opt('phrase')) + soloRow('밀도', opt('density')) + soloRow('색', opt('flavor')) + soloRow('음역', opt('register'))
+      + soloRow('길이', lens) + soloRow('목표음', opt('degree')) + soloRow('프레이즈', opt('phrase')) + soloRow('밀도', opt('density')) + soloRow('색', opt('flavor')) + soloRow('음역', opt('register')) + soloRow('클리셰', opt('cliche'))
       + `<p class="so-form">${L}마디 · ${secs.map((x) => `<b>${x.letter}</b> ${x.a + 1}–${x.b + 1}`).join(' · ')} · ${SO.NAMES.phrase[set.phrase]} 프레이즈 ${n}개${L > song.barsTotal ? ` <small>(진행을 되풀이해 ${L}마디로)</small>` : L < song.barsTotal ? ` <small>(뒤를 잘라 ${L}마디로)</small>` : ''}</p>`
       + '<div class="so-acts">'
       + soloBtn('make', made ? '다시 만들기 ▸' : '솔로 만들기 ▸', { cls: 'btn small primary', title: '고른 큰 틀로 곡 전체 솔로를 짜요: 덩어리(A A′ B A″) · 프레이즈(질문 · 대답 · 마무리)마다 규칙을 따라. 잠근 프레이즈는 그대로. 되돌리기 한 번이면 앞 상태로' })
@@ -2099,10 +2124,13 @@
         const lock = plan.locks.includes(ph.a);
         const st = SO.phraseSet(plan, phs, ph);
         const empty = !soloPhraseGaps(ph).length; // 이 프레이즈에서 시작하는 잇기가 없다 (목표음이 없다: 앞 잇기가 지나간다)
+        const lk = (plan.licks || []).find((l) => l.a === ph.a);
+        const lkIn = !lk && (plan.licks || []).find((l) => l.a < ph.a && ph.a < l.a + lickBarsOf(l));
+        const lkText = lk ? ` <small class="so-lk">클리셰 ‘${esc(lickName(lk.id))}’${lickBarsOf(lk) > ph.b - ph.a + 1 ? ` (${lk.a + 1}–${lk.a + lickBarsOf(lk)}마디)` : ''}</small>` : lkIn ? ' <small class="so-lk">(클리셰 이어서)</small>' : '';
         const what = empty ? `${SO.NAMES.role[ph.role]} <small>(목표음 없음: 앞 목표음에서 끌어요)</small>`
           : `${SO.NAMES.role[ph.role]} · ${SO.NAMES.shape[st.shape]} · ${SO.NAMES.flavor[st.flavor]} · ${SO.NAMES.density[st.density]} → ${SO.NAMES.end[st.end]}${st.copy >= 0 ? ` <small>(${barsLabel(phs[st.copy])} 따라)</small>` : ''}`;
         html += `<div class="so-ph${ph.idx === at ? ' is-sel' : ''}${lock ? ' is-lock' : ''}">`
-          + `<button type="button" class="so-ph-main" data-so="phsel" data-ph="${ph.idx}" data-so-key="phsel:${ph.idx}" aria-pressed="${ph.idx === at}"><b>${barsLabel(ph)}</b> ${what}</button>`
+          + `<button type="button" class="so-ph-main" data-so="phsel" data-ph="${ph.idx}" data-so-key="phsel:${ph.idx}" aria-pressed="${ph.idx === at}"><b>${barsLabel(ph)}</b> ${what}${lkText}</button>`
           + `<button type="button" class="btn small" data-so="phre" data-ph="${ph.idx}" data-so-key="phre:${ph.idx}"${lock || empty ? ' disabled' : ''} title="이 프레이즈만 새로 짜요 (같은 설정으로)">다시</button>`
           + `<button type="button" class="btn small so-lock" data-so="phlock" data-ph="${ph.idx}" data-so-key="phlock:${ph.idx}" aria-pressed="${lock}" title="잠그면 [다시 만들기]에도 그대로 남아요">${lock ? '잠금 ✓' : '잠금'}</button>`
           + '</div>';
@@ -2120,6 +2148,7 @@
     const opt = (key, list) => list.map((v) => chip(key, v, SO.NAMES[key][v], st[key] === v)).join('');
     return `<section class="so-sec so-detail"><h4>세부 · ${ph.letter} ${barsLabel(ph)} 프레이즈 (${SO.NAMES.role[ph.role]})${lock ? ' · 잠금' : ''}</h4>`
       + soloRow('모양', opt('shape', SO.SHAPES)) + soloRow('밀도', opt('density', SO.PLAN_OPTS.density)) + soloRow('색', opt('flavor', SO.PLAN_OPTS.flavor)) + soloRow('끝', opt('end', SO.ENDS))
+      + soloLickRowHTML(plan, phs, ph)
       + '<div class="so-acts">'
       + `<button type="button" class="btn small" data-so="phre" data-ph="${ph.idx}" data-so-key="phre2"${lock ? ' disabled' : ''}>이 프레이즈 다시</button>`
       + `<button type="button" class="btn small" data-so="phcopy" data-ph="${ph.idx}" data-so-key="phcopy"${ph.idx ? '' : ' disabled'} title="바로 앞 프레이즈의 말(잇기마다 고른 것)을 이 프레이즈에서 되풀이해요">앞 프레이즈 따라</button>`
@@ -2127,6 +2156,16 @@
       + '</div>'
       + `<p class="so-sub">잇기 (코드 하나씩 · 세밀하게)</p>`
       + soloGapHTML(cur) + '</section>';
+  }
+  // 세부의 클리셰 줄: [없음] + 이 프레이즈 첫 마디에서 진행이 맞는 내장 라인 (라인이 길면 뒤 프레이즈까지 덮는다). 고른 라인의 '들어 볼 소리'
+  function soloLickRowHTML(plan, phs, ph) {
+    const cur = (plan.licks || []).find((l) => l.a === ph.a);
+    const cands = soloLickCands(ph.a);
+    if (!cands.length && !cur) return '';
+    const chip = (id, name, on, title) => `<button type="button" class="so-chip" data-so-lk="${esc(id)}" data-so-key="lk:${esc(id)}" aria-pressed="${on}"${title ? ` title="${esc(title)}"` : ''}>${esc(name)}</button>`;
+    const row = chip('', '없음', !cur, '이 프레이즈는 잇기 조합으로') + cands.map((c) => chip(c.lick.id, c.lick.name + (c.bars > ph.b - ph.a + 1 ? ` · ${c.bars}마디` : ''), !!cur && cur.id === c.lick.id, c.lick.focus || '')).join('');
+    const lk = cur ? LK.get(cur.id) : null;
+    return soloRow('클리셰', row) + (lk && lk.focus ? `<p class="so-info">들어 볼 소리: ${esc(lk.focus)}</p>` : '');
   }
   function soloSaveHTML() {
     return '<section class="so-sec"><h4>저장 · 연습</h4><div class="so-acts">'
@@ -2202,7 +2241,7 @@
   function soloChoose(g, row, val) {
     const why = row === 'p' && val === 'echo' ? SO.echoWhy(g) : null;
     if (why) { ltStatus(`앞 잇기 따라: ${why}.`); return; }
-    const base = g.res ? Object.assign({}, g.res.combo) : Object.assign({}, SO_DEFAULT);
+    const base = g.res && !g.res.option.fixed ? Object.assign({}, g.res.combo) : Object.assign({}, SO_DEFAULT); // 클리셰(고정) 잇기에서 누르면 기본 조합에서
     const want = Object.assign({}, base, { [row]: val, v: 0 });
     const next = SO.variants(g, g.ctx, want).length ? want : soloNearest(g, want, row);
     if (!next) { // 어떻게 해도 안 맞으면 저장하지 않고 까닭만
@@ -2262,6 +2301,51 @@
     return so ? so.gaps.filter((x) => { const bar = song.view(x.i).bar; return bar >= ph.a && bar <= ph.b; }) : [];
   }
   function soloHearPhrase(idx) { const { phs } = soloPhraseList(); if (phs[idx]) soloHearGaps(soloPhraseGaps(phs[idx])); }
+  // ---------- 클리셰를 솔로 틀 안에 (12-04) ----------
+  //  프레이즈 첫 마디 bar에서 시작해 진행이 맞는 내장 라인들: [{ lick, bars, t0, t1, notes(곡 처음부터 16분 자리) }]
+  //  라인 첫 음이 첫 박에 있고, 곡 안에 들어가고, 창 안에 내가 찍은 목표음이 없을 때만. 옥타브는 겨냥 높이(aimMidi)에 가깝게 (지판 안)
+  function soloLickCands(bar, aimMidi = null) {
+    if (!LK || !song.barsTotal) return [];
+    const slots = song.toSlots();
+    const f = song._flat();
+    const out = [];
+    LK.all().forEach((lk) => {
+      if (!lk.notes.length || lk.notes[0].bar !== 0 || lk.notes[0].at !== 0) return;
+      const hit = LK.findIn(lk, slots).find((h) => h.bar === bar);
+      if (!hit || bar + hit.bars > song.barsTotal) return;
+      if (f.some((x) => x.bar >= bar && x.bar < bar + hit.bars && x.s.target && !x.s.tAuto)) return;
+      const fit = LK.fit(lk, slots.slice(hit.slot, hit.slot + lk.shape.length));
+      if (!fit) return;
+      const ns = fit.notes.filter((n) => n.bar < hit.bars);
+      if (!ns.length) return;
+      const ms = ns.map((n) => n.midi);
+      const mean = ms.reduce((a, m) => a + m, 0) / ms.length;
+      let o = 0;
+      if (aimMidi != null) [-12, 12].forEach((d) => { if (Math.min(...ms) + d >= SO.LO && Math.max(...ms) + d <= SO.HI && Math.abs(mean + d - aimMidi) < Math.abs(mean + o - aimMidi)) o = d; });
+      out.push({ lick: lk, bars: hit.bars, t0: bar * 16, t1: (bar + hit.bars) * 16, notes: ns.map((n) => ({ t: (bar + n.bar) * 16 + n.at, len: n.len, midi: n.midi + o, tri: n.tri || null })) });
+    });
+    return out;
+  }
+  // 후보 하나를 곡에 놓는다 (목표음: 앱이 찍은 것 · 잇기: 고정). 놓았으면 true
+  function soloLickPut(c) {
+    const lay = SO.lickLayout(soloSlots(), c.notes, c.t0, c.t1, c.lick.id);
+    if (!lay) return false;
+    const i0 = lay.targets[0].i;
+    const pt = song.prevTarget(i0);
+    let prev = (pt && pt.place) || song.anchor;
+    const targets = [];
+    for (const x of lay.targets) {
+      const place = LN.closestPlace(x.midi, prev);
+      if (!place) return false;
+      targets.push({ i: x.i, place });
+      prev = place;
+    }
+    song.setTargets(targets, { auto: true });
+    song.setSolos(lay.picks);
+    return true;
+  }
+  const lickName = (id) => { const lk = id && LK ? LK.get(id) : null; return lk ? lk.name : ''; };
+  const lickBarsOf = (l) => { const lk = LK ? LK.get(l.id) : null; return lk ? lk.progBars : 1; };
   // 솔로 첫 자리(목표음 겨냥의 바닥, midi): 계획에 있으면 그것(다시 만들어도 음역이 밀려 올라가지 않게), 처음이면 내가 찍은 첫 목표음 · 없으면 지판 기준 자리를 E3~G4 안으로
   function soloHome() {
     const p = song.soloPlan;
@@ -2291,12 +2375,39 @@
     phs.forEach((p, k) => { if (plan.locks.includes(p.a)) landing.add(phs[(k + 1) % phs.length].a); });
     const keepAt = (bar, i) => lockedBar(bar) || (landing.has(bar) && song.barSlots(bar)[0] === i);
     const was = song.barsTotal;
+    const lickBars = new Set();
     song.batch(() => {
       if (song.barsTotal !== L) song.repeatTo(L);
+      const aim = SO.aimOf(plan, phs, L);
       if (set.degree !== 'keep') {
         song.clearAutoTargets(keepAt);
-        song.setTargets(soloTargetList(set.degree, (i) => keepAt(song.view(i).bar, i), Object.assign({ home: plan.home }, SO.aimOf(plan, phs, L))), { auto: true });
-      }
+        // 클리셰: 잠근 프레이즈 · 이미 놓은 라인과 겹치지 않게. 직접 고른 라인(pin)은 다시 만들어도 그대로, 나머지는 '클리셰' 정도대로 새로
+        const rng2 = rngOf(plan.seed + 7);
+        const pinned = same && prev.licks ? prev.licks.filter((l) => l.pin) : [];
+        const byPh = new Map();
+        const licks = [];
+        phs.forEach((ph, k) => {
+          if (lockedBar(ph.a) || lickBars.has(ph.a)) return;
+          const st = SO.phraseSet(plan, phs, ph);
+          const pin = pinned.find((l) => l.a === ph.a);
+          const free = (c) => { for (let b = ph.a; b < c.t1 / 16; b++) if (lockedBar(b) || lickBars.has(b) || landing.has(b)) return false; return true; };
+          const cands = soloLickCands(ph.a, plan.home + aim.at(ph.a * 16)).filter(free);
+          let c = null;
+          if (pin) c = cands.find((x) => x.lick.id === pin.id) || null;
+          else if (st.copy >= 0) c = byPh.has(st.copy) ? cands.find((x) => x.lick.id === byPh.get(st.copy)) || null : null;
+          else { // 아무렇게나 놓을 때는 프레이즈 밀도에 맞는 라인만 (보통: 마디에 3음 이상 · 촘촘: 4.5음 이상. 온음표 가이드톤 라인은 세부에서 직접)
+            const per = { low: 0, mid: 3, high: 4.5 }[st.density] || 0;
+            const ok = cands.filter((x) => x.notes.length / x.bars >= per);
+            if (ok.length && rng2() < SO.CLICHE_P[plan.cliche]) c = ok[Math.floor(rng2() * ok.length)];
+          }
+          if (!c || !soloLickPut(c)) return;
+          for (let b = ph.a; b < c.t1 / 16; b++) lickBars.add(b);
+          byPh.set(k, c.lick.id);
+          licks.push(pin ? { a: ph.a, id: c.lick.id, pin: 1 } : { a: ph.a, id: c.lick.id });
+        });
+        plan.licks = licks;
+        song.setTargets(soloTargetList(set.degree, (i) => keepAt(song.view(i).bar, i) || lickBars.has(song.view(i).bar), Object.assign({ home: plan.home }, aim)), { auto: true });
+      } else plan.licks = same && prev.licks ? prev.licks : []; // '내가 찍은 것만': 라인을 새로 놓지 않는다 (놓아 둔 것은 그대로)
       if (song.filled) song.setSolos(SO.compose(soloSlots(), plan, rngOf(plan.seed)));
       song.soloPlan = plan;
     });
@@ -2305,7 +2416,8 @@
     if (!song.filled) { ltStatus('목표음이 없어요. 목표음을 [가이드톤] · [3도] · [7도] 가운데 고르거나 [코드 · 목표음] 탭에서 지판으로 찍은 다음 다시 눌러요.'); return; }
     const secs = SO.formOf(L, base);
     const locked = plan.locks.length;
-    ltStatus(`${L}마디 솔로를 짰어요: ${secs.map((x) => x.letter).join(' ')} · ${SO.NAMES.phrase[plan.phrase]} 프레이즈 ${phs.length}개${locked ? ` (잠근 프레이즈 ${locked}개는 그대로)` : ''}${lostLocks ? ` (잠금 ${lostLocks}개는 풀었어요: ${same ? '목표음이 비었거나 마디가 옮겨져 프레이즈 자리와 안 맞아서' : '길이나 프레이즈 길이가 바뀌어서'})` : ''}${was !== L ? ` · 진행을 ${L > was ? '되풀이해 늘렸어요' : '잘랐어요'}` : ''}. 시작(Space)으로 들어 보고, 마음에 드는 프레이즈는 잠근 다음 다시 만들어 봐요.`);
+    const nl = plan.licks.length;
+    ltStatus(`${L}마디 솔로를 짰어요: ${secs.map((x) => x.letter).join(' ')} · ${SO.NAMES.phrase[plan.phrase]} 프레이즈 ${phs.length}개${nl ? ` · 클리셰 ${nl}곳(${[...new Set(plan.licks.map((l) => `‘${lickName(l.id)}’`))].join(', ')})` : ''}${locked ? ` (잠근 프레이즈 ${locked}개는 그대로)` : ''}${lostLocks ? ` (잠금 ${lostLocks}개는 풀었어요: ${same ? '목표음이 비었거나 마디가 옮겨져 프레이즈 자리와 안 맞아서' : '길이나 프레이즈 길이가 바뀌어서'})` : ''}${was !== L ? ` · 진행을 ${L > was ? '되풀이해 늘렸어요' : '잘랐어요'}` : ''}. 시작(Space)으로 들어 보고, 마음에 드는 프레이즈는 잠근 다음 다시 만들어 봐요.`);
   }
   // 프레이즈 하나만 새로: change(모양 · 밀도 · 색 · 끝 · 따라 하기)를 그 프레이즈에 남기고 (잠금은 푼다)
   function soloPhraseRedo(idx, change = null, msg = null) {
@@ -2354,6 +2466,42 @@
     soloAt = i;
     if (!playing) { select(i); soloHearGaps(gs); } else renderLineTools();
     if (!gs.length) ltStatus(`${barsLabel(ph)}에는 목표음이 없어서 앞 잇기가 이 마디를 지나가요. 지판으로 목표음을 찍거나 [솔로 만들기]의 목표음 줄로 채우면 이 프레이즈를 따로 짤 수 있어요.`);
+  }
+  function soloPhraseLick(idx, id) {
+    const plan0 = soloPlanOf();
+    const phs = SO.phrasesOf(song.barsTotal, plan0.base || song.barsTotal, plan0.phrase);
+    const ph = phs[idx];
+    if (!ph) return;
+    const old = (plan0.licks || []).filter((l) => l.a <= ph.b && ph.a < l.a + lickBarsOf(l)); // 이 프레이즈에 걸친 라인
+    const cur = old.find((l) => l.a === ph.a);
+    if ((cur ? cur.id : '') === id) return;
+    const aim = SO.aimOf(plan0, phs, song.barsTotal);
+    const home = plan0.home != null ? plan0.home : soloHome();
+    const c = id ? soloLickCands(ph.a, home + aim.at(ph.a * 16)).find((x) => x.lick.id === id) : null;
+    if (id && !c) { ltStatus('이 프레이즈에는 그 라인을 놓을 수 없어요 (진행 · 내가 찍은 목표음).'); return; }
+    // 다시 짤 마디: 이 프레이즈 · 빼는 라인들 · 새 라인이 덮는 마디
+    let lo = ph.a;
+    let hi = ph.b;
+    old.forEach((l) => { lo = Math.min(lo, l.a); hi = Math.max(hi, l.a + lickBarsOf(l) - 1); });
+    if (c) hi = Math.max(hi, c.t1 / 16 - 1);
+    const lockIn = phs.filter((p) => plan0.locks.includes(p.a) && p.a <= hi && lo <= p.b);
+    if (lockIn.length) { ltStatus(`${lockIn.map(barsLabel).join(', ')} 프레이즈가 잠겨 있어서 바꿀 수 없어요. 잠금을 먼저 풀어요.`); return; }
+    const inRange = (bar) => bar >= lo && bar <= hi;
+    const licks = (plan0.licks || []).filter((l) => !old.includes(l)).concat(c ? [{ a: ph.a, id, pin: 1 }] : []);
+    const plan = SO.cleanPlan(Object.assign({}, plan0, { home, seed: newSeed(), licks }));
+    const deg = plan.degree === 'keep' ? 'g' : plan.degree;
+    song.batch(() => {
+      song.clearAutoTargets((bar) => !inRange(bar));
+      if (c) soloLickPut(c);
+      const cover = (bar) => !!c && bar >= ph.a && bar < c.t1 / 16;
+      song.setTargets(soloTargetList(deg, (i) => !inRange(song.view(i).bar) || cover(song.view(i).bar), Object.assign({ home }, aim)), { auto: true });
+      song.soloPlan = plan;
+      song.setSolos(SO.compose(soloSlots(), plan, rngOf(plan.seed), (p) => p.a <= hi && lo <= p.b));
+    });
+    afterSongEdit();
+    ltStatus(c ? `${barsLabel(ph)}에 클리셰 ‘${c.lick.name}’을(를) 놓았어요${c.bars > ph.b - ph.a + 1 ? ` (${c.bars}마디: 뒤 프레이즈까지)` : ''}. 라인 음이 그 자리 목표음이 돼요. [다시 만들기]에도 그대로 남아요.`
+      : `${barsLabel(ph)}의 클리셰를 뺐어요: 잇기 조합으로 다시 짰어요.`);
+    soloHearPhrase(idx);
   }
   // [앞 프레이즈 따라]: 같은 자리 · 같은 길이 잇기(고른 것이 있는)가 하나도 없으면 따라 할 수 없다고만
   function soloPhraseCopy(idx) {
@@ -2497,9 +2645,14 @@
         g += `<text class="tab-ch" x="${L + (x.t - b * 16) * W}" y="24">${esc(x.v.chord.symbol)}${dg ? `<tspan class="tab-dg" dx="4">${esc(dg)}</tspan>` : ''}</text>`;
       });
       for (let q = 0; q < 4; q++) g += `<text class="tab-beat" x="${xOf(q * 4)}" y="${H - 3}">${q + 1}</text>`;
+      const tri3 = new Set(); // 셋잇단 무리마다 '3' 한 번
       so.notes.forEach((n) => {
         const t0 = n.bar * 16 + n.at;
         const t1 = t0 + n.len;
+        if (n.tri && n.bar === b) {
+          const g0 = SO.snap3(n.at - (n.tri.k * n.tri.s) / 3);
+          if (!tri3.has(g0)) { tri3.add(g0); g += `<text class="tab-3" x="${L + (g0 + n.tri.s / 2) * W}" y="${TOP + GAP * 5 + 21}">3</text>`; }
+        }
         if (!n.place || t1 <= b * 16 || t0 >= b * 16 + 16) return;
         const cls = isT(n) ? ' is-t' : '';
         if (n.bar === b) { g += dur(n.at, Math.min(16, n.at + n.len), cls); g += fretMark(xOf(n.at), n.place.string, n.place.fret, cls); }
@@ -2587,6 +2740,7 @@
     const cur = soloGap();
     if (b.dataset.soRow) { if (cur) soloChoose(cur.g, b.dataset.soRow, b.dataset.soRow === 'x' ? Number(b.dataset.soVal) : b.dataset.soVal); return; }
     if (b.dataset.soSet) { soloSetPick(b.dataset.soSet, b.dataset.soVal); return; }
+    if (b.dataset.soLk != null && cur) { const { phs } = soloPhraseList(); soloPhraseLick(phraseAt(phs, song.view(soloSlotNow()).bar), b.dataset.soLk); return; }
     if (b.dataset.soPh && cur) { // 세부: 고른 프레이즈의 모양 · 밀도 · 색 · 끝
       const { plan, phs } = soloPhraseList();
       const idx = phraseAt(phs, song.view(soloSlotNow()).bar);
