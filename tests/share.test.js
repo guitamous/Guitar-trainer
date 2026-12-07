@@ -1,7 +1,7 @@
 /* share.js 단위 테스트 — node tests/share.test.js (곡 링크: 줄이기 · 되돌리기 · 깨진 링크) */
 'use strict';
 const path = require('path');
-['theory', 'fretboard', 'presets', 'lines', 'licks', 'draft', 'song', 'solo', 'share'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
+['theory', 'fretboard', 'presets', 'lines', 'licks', 'draft', 'song', 'share'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
 const { share: SH, Song, presets: PR } = globalThis.TT;
 
 let pass = 0;
@@ -17,23 +17,21 @@ function ok(c, msg) { if (!c) throw new Error(msg || '조건 불만족'); }
   const C = { pc: 0, mode: 'major' };
   const song = Song.fromProgression({ text: '| Dm7 | G7 | Cmaj7 | Cmaj7 |', key: C, name: 'ii–V–I 솔로 연습' });
   song.setTargets([{ i: 0, place: { string: 1, fret: 1 } }, { i: 1, place: { string: 1, fret: 7 } }, { i: 2, place: { string: 1, fret: 0 } }]);
-  song.setSolos([{ i: 0, pick: { p: 'arp', a: 'enclose', r: 'e8', x: 1, v: 2 } }, { i: 1, pick: { p: 'echo', a: 'step', r: 'sy', x: 0, v: 0 } }]);
   song.groove = { bpm: 132, drums: true, click: false, drumPattern: 'swing', drumSwing: 60 };
   const data = song.toJSON();
 
-  await test('곡 → 링크 → 곡: 코드 · 목표음 · 솔로 잇기 · 템포 · 이름이 그대로 (줄여서: z)', async () => {
+  await test('곡 → 링크 → 곡: 코드 · 목표음 · 템포 · 이름이 그대로 (줄여서: z)', async () => {
     const url = await SH.songLink(data, 'https://example.test/app/');
     ok(/^https:\/\/example\.test\/app\/#song=z[A-Za-z0-9_-]+$/.test(url), url.slice(0, 80));
     const back = await SH.songFromHash(url.slice(url.indexOf('#')));
     eq(back, data, '그대로');
     const g = Song.fromJSON(back);
-    eq([g.name, g.soloCount, g.toText()], ['ii–V–I 솔로 연습', 2, song.toText()]);
+    eq([g.name, g.filled, g.toText()], ['ii–V–I 솔로 연습', 3, song.toText()]);
   });
-  await test('긴 곡(리듬 체인지 32마디, 칸마다 목표음 · 잇기)도 링크가 짧다 (3000자 안)', async () => {
+  await test('긴 곡(리듬 체인지 32마디, 칸마다 목표음)도 링크가 짧다 (3000자 안)', async () => {
     const rc = Song.fromProgression({ text: PR.textIn(PR.byId('rhythm-changes'), 10), key: { pc: 10, mode: 'major' }, name: 'rc' });
     const n = rc.length;
     rc.setTargets(Array.from({ length: n }, (_, i) => ({ i, place: { string: 2, fret: 3 + (i % 5) } })));
-    rc.setSolos(Array.from({ length: n }, (_, i) => ({ i, pick: { p: ['arp', 'scale', 'bebop'][i % 3], a: 'enclose', r: 'e8', x: i % 2, v: i % 3 } })));
     const url = await SH.songLink(rc.toJSON(), 'https://g.test/');
     ok(url.length < 3000, `${url.length}자 (${n}칸)`);
     eq(await SH.songFromHash(url.slice(url.indexOf('#'))), rc.toJSON());

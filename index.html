@@ -133,7 +133,7 @@
         <!-- 탭 (2026-12-03): 코드 · 목표음 / 솔로 만들기 (목표음 사이를 잇는 방법을 칩으로 고르기, solo.js) -->
         <div class="lt-tabs" id="ltTabs" role="tablist" aria-label="작곡 패널">
           <button type="button" role="tab" id="ltTabChords" data-tab="chords" aria-selected="true" aria-controls="ltChordsPane">코드 · 목표음</button>
-          <button type="button" role="tab" id="ltTabSolo" data-tab="solo" aria-selected="false" aria-controls="ltSoloPane" tabindex="-1">솔로 만들기</button>
+          <button type="button" role="tab" id="ltTabDrill" data-tab="drill" aria-selected="false" aria-controls="ltDrillPane" tabindex="-1" title="진행 위의 하농: 단계마다 규칙 하나를 진행 전체에">연습</button>
         </div>
           <p class="lt-status" id="ltStatus" role="status"></p>
         <div id="ltChordsPane" role="tabpanel" aria-labelledby="ltTabChords">
@@ -195,11 +195,11 @@
           <button type="button" class="btn small" id="ltRedo">다시 실행</button>
           <button type="button" class="btn small" id="ltClearAll">목표음 모두 비우기</button>
           <button type="button" class="btn small" id="ltNew">새 빈 곡</button>
-          <button type="button" class="btn small" id="ltShare" title="이 곡(목표음 · 솔로 · 템포 · 드럼까지)을 링크 하나로. 카톡 나와의 채팅 등에 보내 두고 다른 기기에서 열면 그대로 열려요">링크로 보내기</button>
+          <button type="button" class="btn small" id="ltShare" title="이 곡(목표음 · 템포 · 드럼까지)을 링크 하나로. 카톡 나와의 채팅 등에 보내 두고 다른 기기에서 열면 그대로 열려요">링크로 보내기</button>
         </div>
         </div>
-        <div class="so-pane" id="ltSoloPane" role="tabpanel" aria-labelledby="ltTabSolo" hidden>
-          <div class="so-body" id="soBody"></div>
+        <div class="so-pane" id="ltDrillPane" role="tabpanel" aria-labelledby="ltTabDrill" hidden>
+          <div class="so-body" id="dlBody"></div>
         </div>
       </div>
     </aside>
@@ -515,17 +515,17 @@
     </div>
   </dialog>
 
-  <!-- 솔로 악보 (TAB): 솔로 만들기로 짠 솔로 전체를 한눈에. 이어폰 없이도 눈으로 보고 고치게 · 인쇄 -->
+  <!-- 연습 악보 (TAB): 연습 줄 전체를 한눈에. 이어폰 없이도 눈으로 보게 · 인쇄 -->
   <dialog class="editor tab-dlg" id="soTabDlg" aria-labelledby="soTabTitle" tabindex="-1">
     <div class="ed-wrap">
       <header class="ed-head">
-        <h2 class="ed-title" id="soTabTitle">솔로 악보</h2>
+        <h2 class="ed-title" id="soTabTitle">연습 악보</h2>
         <p class="tab-meta" id="soTabMeta"></p>
         <button type="button" class="btn small" id="soTabPrint">인쇄</button>
         <button type="button" class="ed-x" id="soTabClose" aria-label="악보 닫기">×</button>
       </header>
       <div class="ed-body tab-body">
-        <p class="tab-key"><b class="tab-key-t">금색</b> 목표음(코드 이름 옆 금색 글자는 그 도수) · 숫자는 프렛 (위에서부터 1번줄, 가는 줄) · 숫자 아래 선은 음 길이 · (괄호)는 앞 마디에서 이어지는 음. 마디를 누르면 그 자리를 고치러 가요.</p>
+        <p class="tab-key"><b class="tab-key-t">금색</b> 코드가 바뀌는 첫 박의 착지 음(코드 이름 옆 금색 글자는 그 도수) · 숫자는 프렛 (위에서부터 1번줄, 가는 줄) · 숫자 아래 선은 음 길이 · 3은 셋잇단. 마디를 누르면 그 칸으로 가요.</p>
         <div class="tab-sheet" id="soTabBody"></div>
       </div>
     </div>
@@ -543,7 +543,7 @@
   <script src="js/jazzstats.js"></script>
   <script src="js/draft.js"></script>
   <script src="js/song.js"></script>
-  <script src="js/solo.js"></script>
+  <script src="js/drill.js"></script>
   <script src="js/share.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/drums.js"></script>
