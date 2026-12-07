@@ -93,7 +93,126 @@
     if (Number.isInteger(x.n) && x.n >= 0 && x.n < 1000) o.n = x.n; // 라인 안에서 몇 번째 잇기 (0 = 라인 첫 잇기)
     return o;
   }
-  const cleanPick = (x) => (x && x.f ? cleanFixed(x) : okPick(x) ? { p: x.p, a: x.a, r: x.r, x: x.x ? 1 : 0, v: Number.isInteger(x.v) && x.v >= 0 ? x.v : 0 } : null);
+  /* ---------- 달리기 잇기 (12-07 새 뼈대) ----------
+   *  { k: 'run', tl: 목표음 길이(16분: 2 · 4 · 6 · 8), mat: 음 재료(pent · scale · chord · tens), rh: 박자(e8 · t8 · s16), sq: 시퀀스(0 걷기 · 2 · 3 · 4음 묶음), dir: 갔다 오는 쪽(1 위로 먼저 · -1 아래로 먼저) }
+   *  목표음 A를 첫 박에 tl만큼 → 남은 시간을 그 박자로 달려 다음 목표음 B 첫 박에 착지. 달리기는 재료 음을 한 칸씩 (시퀀스면 N음 묶음),
+   *  B가 재료에 없으면 마지막 음만 반음 · 한 칸으로 들어간다. 음이 남으면 넘어갔다 돌아오고(짝이 안 맞으면 반음 하나), 모자라면 건너뛴다 */
+  const RUN_TL = [2, 4, 6, 8];
+  const RUN_MAT = ['pent', 'scale', 'chord', 'tens'];
+  const RUN_RH = { e8: 2, t8: 4 / 3, s16: 1 };
+  const RUN_SQ = [0, 2, 3, 4];
+  const RUN_DEFAULT = Object.freeze({ k: 'run', tl: 4, mat: 'pent', rh: 'e8', sq: 0, dir: 1 });
+  const RUN_NAMES = {
+    tl: { 2: '8분', 4: '4분', 6: '점4분', 8: '2분' },
+    mat: { pent: '펜타토닉', scale: '스케일', chord: '코드톤', tens: '코드톤 + 텐션' },
+    rh: { e8: '8분', t8: '셋잇단', s16: '16분' },
+    sq: { 0: '걷기', 2: '2음 묶음', 3: '3음 묶음', 4: '4음 묶음' },
+    dir: { 1: '위로 먼저', '-1': '아래로 먼저' },
+  };
+  const cleanRun = (x) => ({
+    k: 'run', tl: RUN_TL.includes(x.tl) ? x.tl : RUN_DEFAULT.tl, mat: RUN_MAT.includes(x.mat) ? x.mat : RUN_DEFAULT.mat,
+    rh: RUN_RH[x.rh] ? x.rh : RUN_DEFAULT.rh, sq: RUN_SQ.includes(x.sq) ? x.sq : 0, dir: x.dir === -1 ? -1 : 1,
+  });
+  // 재료 음 (그 순간 칸): 텐션은 코드톤 + 스케일 안 텐션(9 · 11 · 13, 어보이드는 빼고)
+  const runSet = (c, mat) => (mat === 'pent' ? c.pentPcs : mat === 'scale' ? c.scalePcs : mat === 'chord' ? c.chordPcs
+    : [...new Set(c.chordPcs.concat(c.scalePcs.filter((pc) => c.kind[pc] === 'tension')))].sort((p, q) => p - q));
+  function resolveRun(g, ctx, p) {
+    const S = g.span;
+    const u = RUN_RH[p.rh];
+    let tl = Math.min(p.tl, S);
+    if (p.rh === 't8') tl = Math.ceil(tl / 4) * 4; // 셋잇단은 박 머리에서
+    if (tl >= S || S - tl < u * 2) return { option: { events: [{ midi: g.a, len: S }], seq: [], prep: [], prepT: [], score: 0, dir: 0, turn: 0, side: 0, antic: false, how: null, run: true, chrom: [] }, combo: p, count: 1, exact: true };
+    const N = Math.round((S - tl) / u);
+    const times = Array.from({ length: N }, (_, k) => snap3(tl + k * u));
+    const setAt = (t) => runSet(ctx(t), p.mat);
+    const A = g.a;
+    const B = g.b;
+    const tEnd = times[N - 1];
+    // 착지 음 Y (달리기의 마지막 음): B가 재료에 있으면 B 옆 재료 음, 없으면 B에서 반음 · 한 칸 안 재료 음, 그것도 없으면 반음 아래
+    const lastSet = setAt(tEnd);
+    const sideFrom = A <= B ? -1 : 1; // 오는 쪽
+    const near = (side) => { for (const d of [1, 2]) { const q = B + side * d; if (lastSet.includes(mod(q, 12))) return q; } return null; };
+    let Y = lastSet.includes(mod(B, 12)) ? stepBy(B, sideFrom, lastSet) : near(sideFrom);
+    if (Y == null || Math.abs(Y - B) > 4) Y = near(-sideFrom);
+    if (Y == null) Y = B - 1;
+    // 길: A에서 Y까지 N걸음 (재료 음 한 칸 = 한 걸음). 시퀀스면 묶음 머리(뼈대)를 걷고 묶음 안은 그 쪽으로 한 칸씩
+    const k = p.sq || 1;
+    const groups = Math.ceil(N / k);
+    const dist = (() => { let n = 0; let q = A; const d = Y >= A ? 1 : -1; for (let i = 0; i < 40 && (d > 0 ? q < Y : q > Y); i++) { q = stepBy(q, d, lastSet); n++; } return d * n; })();
+    const spineMoves = groups; // 뼈대: A → 묶음 머리들
+    const target = dist - (k > 1 ? Math.sign(dist || p.dir) * (k - 1) : 0); // 마지막 묶음이 Y에서 끝나게 뼈대는 그만큼 덜
+    const dirs = [];
+    const D = Math.abs(target);
+    const sd = Math.sign(target) || p.dir;
+    if (spineMoves >= D) {
+      const extra = spineMoves - D;
+      const out = Math.floor(extra / 2);
+      const cap = 6;
+      const first = p.dir;
+      // 넘어갔다 돌아오기 (cap 넘으면 물결): first 쪽으로 먼저
+      let left = out;
+      const segs = [];
+      while (left > 0) { const a2 = Math.min(cap, left); segs.push(a2); left -= a2; }
+      if (first === sd || target === 0) {
+        for (let i = 0; i < D; i++) dirs.push(sd);
+        segs.forEach((a2) => { for (let i = 0; i < a2; i++) dirs.push(first); for (let i = 0; i < a2; i++) dirs.push(-first); });
+      } else {
+        segs.forEach((a2) => { for (let i = 0; i < a2; i++) dirs.push(first); for (let i = 0; i < a2; i++) dirs.push(-first); });
+        for (let i = 0; i < D; i++) dirs.push(sd);
+      }
+      if (extra % 2 && k === 1) dirs.push(0); // 하나 남음: 반음으로 메운다 (걷기에서만. 묶음이면 마지막 묶음이 맞춘다)
+    } else {
+      const jump = Math.ceil(D / Math.max(1, spineMoves)); // 모자라면 건너뛰기 (한 번에 여러 칸)
+      let left = D;
+      for (let i = 0; i < spineMoves; i++) { const m = Math.min(jump, left); dirs.push(sd * m); left -= m; }
+    }
+    const notes = [];
+    const chrom = [];
+    let q = A;
+    let ti = 0;
+    const walk = (from, d, t) => { let x = from; for (let i = 0; i < Math.abs(d); i++) { const nx = stepBy(x, Math.sign(d), setAt(t)); if (nx == null || nx < LO || nx > HI) return null; x = nx; } return x; };
+    for (let gI = 0; gI < dirs.length && notes.length < N; gI++) {
+      const d = dirs[gI];
+      let head;
+      if (d === 0) { // 반음 하나: 뼈대를 반음 옮긴다 (다음 걸음에서 스케일로 돌아온다)
+        head = q + sd;
+        chrom.push(notes.length);
+      } else head = walk(q, d, times[Math.min(ti, N - 1)]);
+      if (head == null) head = walk(q, -d, times[Math.min(ti, N - 1)]) || q + Math.sign(d || 1);
+      q = head;
+      const gd = (dirs[gI + 1] != null && dirs[gI + 1] !== 0 ? Math.sign(dirs[gI + 1]) : Math.sign(d) || sd);
+      let x = head;
+      for (let j = 0; j < k && notes.length < N; j++) {
+        if (j > 0) { const nx = walk(x, gd, times[Math.min(ti, N - 1)]); x = nx == null ? x - gd : nx; }
+        notes.push(x);
+        ti++;
+      }
+    }
+    while (notes.length < N) notes.push(notes.length ? notes[notes.length - 1] : A);
+    notes[N - 1] = Y;
+    // 마지막 몇 음이 Y에서 멀면 Y 쪽으로 걸어 들어가게 (뛰지 않게)
+    for (let i = N - 2; i >= 0 && Math.abs(notes[i] - notes[i + 1]) > 4; i--) {
+      const back = stepBy(notes[i + 1], notes[i] > notes[i + 1] ? 1 : -1, setAt(times[i]));
+      notes[i] = back == null ? notes[i] : back;
+    }
+    // 같은 음 되풀이 없게: 뒤에서부터, 겹친 앞 음을 온 쪽으로 한 칸 (착지 음 Y는 그대로). 그래도 겹치면 반음
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = N - 2; i >= 0; i--) {
+        const before = i ? notes[i - 1] : A;
+        if (notes[i] !== notes[i + 1] && notes[i] !== before) continue;
+        const nxt = notes[i + 1];
+        const away = before >= nxt ? 1 : -1;
+        const cands = [stepBy(nxt, away, setAt(times[i])), stepBy(nxt, -away, setAt(times[i])), nxt + away, nxt - away];
+        const c = cands.find((m) => m != null && m !== before && m !== nxt && m >= LO && m <= HI);
+        if (c != null) notes[i] = c;
+      }
+    }
+    chrom.length = 0;
+    notes.forEach((m, i) => { if (i < N - 1 && !setAt(times[i]).includes(mod(m, 12))) chrom.push(i); }); // 재료 밖 음 (짝 맞추는 반음)
+    const events = [{ midi: A, len: tl }].concat(notes.map((m, i) => (p.rh === 't8' ? { midi: m, len: u, tri: { s: 4, k: i % 3 } } : { midi: m, len: u })));
+    return { option: { events, seq: notes, prep: notes.slice(0, -1), prepT: times.slice(0, -1), score: 0, dir: p.dir, turn: 0, side: 0, antic: false, how: null, run: true, chrom }, combo: p, count: 1, exact: true };
+  }
+  const cleanPick = (x) => (x && x.k === 'run' ? cleanRun(x) : x && x.f ? cleanFixed(x) : okPick(x) ? { p: x.p, a: x.a, r: x.r, x: x.x ? 1 : 0, v: Number.isInteger(x.v) && x.v >= 0 ? x.v : 0 } : null);
 
   // ---------- 칸 준비: 코드톤 · 스케일 음 · 펜타토닉 · 비밥 음 · 음마다 종류 (chord · tension · scale · out) ----------
   const semisOf = (chord) => chord.tones.map((t) => mod(t.pc - chord.rootPc, 12));
@@ -553,6 +672,7 @@
     const p = cleanPick(pick);
     if (!p) return null;
     if (p.f) return resolveFixed(g, p);
+    if (p.k === 'run') return resolveRun(g, ctx, p);
     const tryCombo = (c) => { const list = variants(g, ctx, c); return list.length ? { option: list[mod(c.v || 0, list.length)], combo: Object.assign({}, c, { v: mod(c.v || 0, list.length) }), count: list.length } : null; };
     const exact = tryCombo(p);
     if (exact) return Object.assign(exact, { exact: true });
@@ -981,6 +1101,7 @@
 
   // 고른 것 글: '코드톤 훑기(위로) → 반음 아래 · 8분음표 · 앞당겨 도착'
   function describe(combo, option) {
+    if (combo && combo.k === 'run') return `목표음 ${RUN_NAMES.tl[combo.tl]} → ${RUN_NAMES.mat[combo.mat]} · ${RUN_NAMES.rh[combo.rh]} · ${RUN_NAMES.sq[combo.sq]}`;
     if (combo && combo.f) { const lk = combo.id && TT.licks ? TT.licks.get(combo.id) : null; return `클리셰${lk ? ` ‘${lk.name}’` : ''}의 음 그대로`; }
     const p = PREPS.find((x) => x.id === combo.p);
     const a = APPROACHES.find((x) => x.id === combo.a);
@@ -999,5 +1120,6 @@
   TT.solo = {
     LO, HI, PREPS, APPROACHES, RHYTHMS, FALLBACK_P, snap3, shapeOf, shuffle, frame, variants, resolve, feasible, randomPick, gapsOf, build, describe, cleanPick, prepSlots, ctxFor, echoWhy, pentOf, bebopOf, bluesOf, scaleSteps,
     PLAN_OPTS, PLAN_DEFAULT, SHAPES, ENDS, NAMES, cleanPlan, formOf, phrasesOf, phraseSet, compose, registerRise, targetMidi, aimOf, lickLayout, cleanFixed, CLICHE_P, cellFam, cellLabel, cellsOf, CELL_DEG, jazzWhy,
+    RUN_TL, RUN_MAT, RUN_RH, RUN_SQ, RUN_DEFAULT, RUN_NAMES, runSet,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

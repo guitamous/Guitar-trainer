@@ -801,5 +801,27 @@ test('리뷰(rv17) 고친 것: 앞당긴 B → 셋잇단 A는 다시 친다(저�
   eq(song.soloOf(0), null, '다른 음높이: 뺀다');
 });
 
+test('12-07 달리기 잇기: 첫 음 A(목표음 길이) · 길이 합 · 마지막 음은 B 바로 옆(반음 · 한 칸 · 재료 이웃) · 같은 음 되풀이 없음 · 셋잇단은 박 머리부터', () => {
+  let n = 0;
+  for (const prog of [IIVI, '| Cmaj7 A7 | Dm7 G7 |', '| C7 | F7 | C7 | G7 |']) {
+    for (const tl of SO.RUN_TL) for (const mat of SO.RUN_MAT) for (const rh of Object.keys(SO.RUN_RH)) for (const sq of SO.RUN_SQ) for (const dir of [1, -1]) {
+      const b = SO.build(slotsOf(prog, C, [65, 59, 64, 59], [0, 1, 2, 3].map(() => ({ k: 'run', tl, mat, rh, sq, dir }))));
+      b.gaps.forEach((g) => {
+        const ev = g.res.option.events;
+        eq(ev[0].midi, g.a, 'A');
+        eq(SO.snap3(ev.reduce((s2, e) => s2 + e.len, 0)), g.span, '길이');
+        if (ev.length < 2) return;
+        n++;
+        const ms = ev.map((e) => e.midi);
+        ok(Math.abs(ms[ms.length - 1] - g.b) <= 4 && ms[ms.length - 1] !== g.b, `착지 ${ms[ms.length - 1]} → ${g.b}`);
+        for (let i = 1; i < ms.length; i++) ok(ms[i] !== ms[i - 1], '같은 음 되풀이');
+        if (rh === 't8') ok(ev[0].len % 4 === 0 && ev.slice(1).every((e) => e.tri), '셋잇단');
+      });
+    }
+  }
+  ok(n > 1000, `달린 잇기 ${n}개`);
+  eq(SO.cleanPick({ k: 'run', tl: 3, mat: 'x', rh: 'q', sq: 9, dir: 5 }), SO.RUN_DEFAULT && { k: 'run', tl: 4, mat: 'pent', rh: 'e8', sq: 0, dir: 1 }, '모르는 값은 기본');
+});
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

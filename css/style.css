@@ -1005,3 +1005,7 @@ dialog.tab-dlg { width: min(1180px, calc(100vw - 32px)); }
   body.tab-print .tab-no, body.tab-print .tab-beat, body.tab-print .tab-tie { fill: #555; }
   body.tab-print .tab-ph, body.tab-print .tab-3 { fill: #c0431f; }
 }
+
+/* 12-07 새 뼈대: 잇기 편집기 */
+.so-nt.so-x { text-decoration: underline wavy #ff7a59; text-underline-offset: 3px; } /* 재료 밖에서 끼운 음 */
+.so-gap { display: inline-block; width: 10px; }

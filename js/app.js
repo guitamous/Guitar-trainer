@@ -551,7 +551,7 @@
     let start = 0;
     for (let i = 0; i < song.length; i++) {
       const v = song.view(i);
-      out.push({ chord: v.chord, key: v.key, start, len: v.beats * 4, target: v.target ? v.target.midi : null, pick: song.soloOf(i) });
+      out.push({ chord: v.chord, key: v.key, start, len: v.beats * 4, target: v.target ? v.target.midi : null, pick: song.soloOf(i) || SO.RUN_DEFAULT }); // 고르지 않은 잇기는 기본 달리기 (12-07)
       start += v.beats * 4;
     }
     return out;
@@ -1965,9 +1965,10 @@
     const one = (midi, t, cls = '') => { const x = soloTone(g, midi, t); return `<span class="so-nt k-${x.kind}${cls}" title="${esc(x.intervalName || x.degree)}">${esc(x.name)}<small>${esc(x.degree)}</small></span>`; };
     const parts = [];
     let t = 0;
-    ev.forEach((e) => {
+    const xs = new Set(g.res && g.res.option.chrom ? g.res.option.chrom.map((k) => k + 1) : []);
+    ev.forEach((e, ei) => {
       if (e.midi == null) parts.push('<span class="so-rest">쉼</span>');
-      else parts.push((e.antic ? '<span class="so-arrow">→</span>' : '') + (e.tri && e.tri.k === 0 ? '<span class="so-3" title="셋잇단">³</span>' : '') + one(e.midi, t, e.antic ? ' so-b' : ''));
+      else parts.push((e.antic ? '<span class="so-arrow">→</span>' : '') + (e.tri && e.tri.k === 0 ? '<span class="so-3" title="셋잇단">³</span>' : '') + one(e.midi, t, (e.antic ? ' so-b' : '') + (xs.has(ei) ? ' so-x' : '')));
       t = SO.snap3(t + e.len);
     });
     if (!(g.res && g.res.option.antic)) parts.push(`<span class="so-arrow">→</span>${one(g.b, g.span, ' so-b')}`);
@@ -2185,7 +2186,7 @@
   }
   // 진행 줄의 프레이즈 표시 (솔로 탭에서만): 프레이즈마다 위 띠 색을 번갈아, 첫 마디에 'A1' 같은 이름, 고른 프레이즈는 또렷하게
   function markSoloPhrases() {
-    const on = soloOn() && !!song && song.barsTotal > 0;
+    const on = false; // 12-07: 프레이즈 · 전체 솔로는 나중에 (새 뼈대는 잇기 하나씩)
     let phs = [];
     let at = -1;
     if (on) {
@@ -2205,6 +2206,54 @@
       if (tag) { if (name) tag.textContent = name; else tag.remove(); }
     });
   }
+  // ---------- 12-07 새 뼈대: 잇기 하나 = 목표음 길이 · 음 재료 · 박자 · 시퀀스 · 다음 목표음 옥타브 ----------
+  const RUN_DESC = {
+    tl: '목표음을 첫 박에서 이만큼 끌고, 남은 시간을 달려요 (길게 끌수록 쉬는 느낌)',
+    mat: { pent: '그 코드의 펜타토닉으로 달려요', scale: '그 코드의 스케일로 달려요 (Dm7은 도리안 · G7은 믹솔리디안처럼 코드마다)', chord: '코드톤만 밟아요 (한 칸이 3도라 같은 음 수로 더 멀리)', tens: '코드톤에 어울리는 텐션(9 · 11 · 13)을 더해요' },
+    rh: '달리는 박자',
+    sq: '걷기는 한 칸씩, N음 묶음은 도레미 · 레미파 · 미파솔처럼 묶어서 한 칸씩 옮겨요',
+  };
+  // 다음 목표음이 가장 가까운 자리에서 몇 옥타브 떨어져 있나
+  const octOf = (g) => { const near = g.a + (((mod(g.b - g.a, 12) + 6) % 12) - 6); return Math.round((g.b - near) / 12); };
+  function soloRunHTML({ so, g, gi }) {
+    const n = so.gaps.length;
+    const p = g.res && g.res.combo && g.res.combo.k === 'run' ? g.res.combo : SO.RUN_DEFAULT;
+    const va = song.view(g.i);
+    const vb = song.view(g.j);
+    const ta = targetTone(va);
+    const tb = targetTone(vb);
+    const at = (v, t) => `${v.bar + 1}마디 <span class="so-ch">${chordHTML(v.chord)}</span>의 <b>${esc(t.name)}</b><small>(${esc(t.degree)})</small>`;
+    const head = '<div class="so-head">' + soloBtn('gprev', '◀', { off: n < 2, title: '앞 잇기' })
+      + `<p class="so-where"><b>잇기 ${gi + 1}/${n}</b> · ${soloLen(g.span)}<br>${at(va, ta)} → ${at(vb, tb)}</p>`
+      + soloBtn('gnext', '▶', { off: n < 2, title: '다음 잇기' }) + '</div>';
+    const chip = (row, val, name, on, title = '') => `<button type="button" class="so-chip" data-run="${row}" data-so-val="${val}" data-so-key="run:${row}:${val}" aria-pressed="${on}"${title ? ` title="${esc(title)}"` : ''}>${esc(name)}</button>`;
+    const row = (title, key, list, desc) => soloRow(title, list.map((v) => chip(key, v, SO.RUN_NAMES[key][v], String(p[key]) === String(v), typeof desc === 'object' ? desc[v] : desc)).join(''));
+    const oc = octOf(g);
+    const ocChips = [-2, -1, 0, 1, 2].map((o) => {
+      const near = g.b - oc * 12;
+      const m = near + o * 12;
+      const ok = m >= SO.LO && m <= SO.HI;
+      return `<button type="button" class="so-chip${ok ? '' : ' dim'}" data-oct="${o}" data-so-key="oct:${o}" aria-pressed="${o === oc}"${ok ? '' : ' disabled'} title="${o === 0 ? '가장 가까운 자리: 갔다가 돌아와요' : `한 옥타브씩 ${o > 0 ? '위' : '아래'}의 ${esc(tb.name)}로`}">${o > 0 ? `+${o}` : o}</button>`;
+    }).join('');
+    const dirChips = oc === 0 ? [1, -1].map((d) => chip('dir', d, SO.RUN_NAMES.dir[d], p.dir === d)).join('') : '';
+    const res = g.res;
+    const fixedOld = res && !res.option.run; // 예전 방식(조합 · 클리셰)으로 고른 잇기
+    const now = fixedOld ? `<p class="so-now">${esc(SO.describe(res.combo, res.option))} <span class="so-hint">(예전 방식이에요. 아래에서 고르면 새 방식으로 바뀌어요)</span></p>`
+      : `<p class="so-now">${esc(SO.describe(p))}${oc ? ` · 다음 목표음 ${oc > 0 ? `+${oc}` : oc} 옥타브` : ` · ${SO.RUN_NAMES.dir[p.dir]}`}</p>`;
+    const chrom = res && res.option.chrom && res.option.chrom.length ? '<p class="so-hint">밑줄 음은 재료 밖 음이에요 (짝을 맞추거나 착지하려고 끼운 반음 · 한 칸).</p>' : '';
+    return '<section class="so-sec"><h4>잇기 (목표음 → 다음 목표음)</h4>' + head + now
+      + row('목표음', 'tl', SO.RUN_TL, RUN_DESC.tl) + row('재료', 'mat', SO.RUN_MAT, RUN_DESC.mat) + row('박자', 'rh', Object.keys(SO.RUN_RH), RUN_DESC.rh) + row('시퀀스', 'sq', SO.RUN_SQ, RUN_DESC.sq)
+      + soloRow('다음 목표음', ocChips + (dirChips ? `<span class="so-gap"></span>${dirChips}` : ''))
+      + `<p class="so-notes">${soloNotesHTML(g)}</p>` + chrom
+      + '<div class="so-acts">' + soloBtn('hear', '▶ 이 잇기 듣기', { off: playing }) + soloBtn('loop', '이 잇기만 반복') + soloBtn('runall', '이 설정을 모든 잇기에', { title: '목표음 길이 · 재료 · 박자 · 시퀀스 · 방향을 모든 잇기에 (옥타브는 그대로)' }) + '</div></section>';
+  }
+  // 목표음 찍기 (빈 칸에 고른 도수로): 가이드톤 · 3도 · 7도
+  function soloTargetsHTML() {
+    const empty = song.length - song.filled;
+    return '<section class="so-sec"><h4>목표음</h4>'
+      + `<p class="so-form">${song.filled ? `목표음 ${song.filled}개${empty ? ` · 빈 칸 ${empty}개` : ''}` : '목표음이 아직 없어요.'} 지판을 누르면 고른 칸의 목표음이 돼요.</p>`
+      + '<div class="so-acts">' + ['g', '3', '7'].map((k) => soloBtn(`fill:${k}`, `${{ g: '가이드톤으로', 3: '3도로', 7: '7도로' }[k]} ${empty < song.length ? '빈 칸 ' : ''}채우기`, { off: !empty })).join('') + '</div></section>';
+  }
   function renderSolo() {
     const box = $('soBody');
     const cur = soloGap();
@@ -2215,9 +2264,9 @@
     let html;
     if (isEmpty()) html = '<p class="so-intro">빈 곡이에요. [코드 · 목표음] 탭에서 코드를 먼저 넣어요.</p>';
     else {
-      html = soloWholeHTML();
-      if (!cur) html += '<p class="so-intro">큰 틀(길이 · 목표음 · 프레이즈 · 밀도 · 색 · 음역)을 고르고 [솔로 만들기]를 누르면 곡 전체 솔로가 짜여요. 그다음 프레이즈마다, 잇기마다 고쳐요. 목표음을 직접 찍고 싶으면 [코드 · 목표음] 탭에서 칸을 고르고 지판을 눌러요(이 탭에서도 지판을 누르면 고른 칸의 목표음이 돼요).</p>';
-      else html += soloPhrasesHTML(cur) + soloDetailHTML(cur);
+      html = soloTargetsHTML();
+      if (!cur) html += '<p class="so-intro">목표음을 찍으면 목표음과 다음 목표음 사이(잇기)를 달리기로 채워요: 목표음 길이 · 재료(펜타토닉부터) · 박자 · 시퀀스 · 다음 목표음 옥타브를 골라요.</p>';
+      else html += soloRunHTML(cur);
     }
     box.innerHTML = html + soloSaveHTML();
     markSoloPhrases();
@@ -2801,6 +2850,32 @@
     if (!b || b.disabled) return;
     if (e.detail) b.blur(); // 마우스로 눌렀으면 Space는 그대로 시작·정지
     const cur = soloGap();
+    if (b.dataset.run && cur) { // 달리기 줄 하나 바꾸기
+      const g0 = cur.g;
+      const p0 = g0.res && g0.res.combo && g0.res.combo.k === 'run' ? g0.res.combo : SO.RUN_DEFAULT;
+      const key = b.dataset.run;
+      const v = key === 'mat' || key === 'rh' ? b.dataset.soVal : Number(b.dataset.soVal);
+      songAct(() => song.setSolo(g0.i, Object.assign({}, p0, { [key]: v })));
+      soloHearNow();
+      return;
+    }
+    if (b.dataset.oct != null && cur) { // 다음 목표음을 옥타브째 옮긴다 (그 칸 목표음 자리를 바꾼다)
+      const g0 = cur.g;
+      const o = Number(b.dataset.oct);
+      const m = g0.b - octOf(g0) * 12 + o * 12;
+      const pl = song.view(g0.i).target;
+      const place = LN.closestPlace(m, pl ? { string: pl.string, fret: pl.fret } : song.anchor);
+      if (!place) { ltStatus('지판 밖이라 그 옥타브로는 못 가요.'); return; }
+      songAct(() => song.setTarget(g0.j, place), { msg: `다음 목표음을 ${o === 0 ? '가장 가까운 자리로' : `${o > 0 ? '+' : ''}${o} 옥타브로`} 옮겼어요.` });
+      soloHearNow();
+      return;
+    }
+    if (b.dataset.so && b.dataset.so.startsWith('fill:')) { soloFillTargets(b.dataset.so.slice(5)); return; }
+    if (b.dataset.so === 'runall' && cur) {
+      const p0 = cur.g.res && cur.g.res.combo && cur.g.res.combo.k === 'run' ? cur.g.res.combo : SO.RUN_DEFAULT;
+      songAct(() => song.setSolos(cur.so.gaps.map((x) => ({ i: x.i, pick: p0 }))), { msg: `모든 잇기를 ‘${SO.describe(p0)}’로 바꿨어요.` });
+      return;
+    }
     if (b.dataset.soRow) { if (cur) soloChoose(cur.g, b.dataset.soRow, b.dataset.soRow === 'x' ? Number(b.dataset.soVal) : b.dataset.soVal); return; }
     if (b.dataset.soSet) { soloSetPick(b.dataset.soSet, b.dataset.soVal); return; }
     if (b.dataset.soLk != null && cur) { const { phs } = soloPhraseList(); soloPhraseLick(phraseAt(phs, song.view(soloSlotNow()).bar), b.dataset.soLk); return; }

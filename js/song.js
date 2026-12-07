@@ -25,8 +25,8 @@
   // 솔로 잇기: solo.js가 아는 값만 (모르는 값 · solo.js가 없으면 버린다)
   const cleanSolo = (o) => (o && TT.solo ? TT.solo.cleanPick(o) : null);
   // 잇기: 조합 { p, a, r, x, v } 또는 고정 잇기 { f, id } (클리셰 라인을 놓은 잇기, solo.js cleanFixed)
-  const copySolo = (o) => (!o ? null : o.f ? Object.assign({ f: o.f.map((e) => e.slice()), id: o.id || null }, Number.isInteger(o.n) ? { n: o.n } : {}) : { p: o.p, a: o.a, r: o.r, x: o.x ? 1 : 0, v: o.v | 0 });
-  const sameSolo = (a, b) => (!a && !b) || (!!a && !!b && (a.f || b.f ? JSON.stringify(copySolo(a)) === JSON.stringify(copySolo(b))
+  const copySolo = (o) => (!o ? null : o.k === 'run' ? { k: 'run', tl: o.tl, mat: o.mat, rh: o.rh, sq: o.sq, dir: o.dir } : o.f ? Object.assign({ f: o.f.map((e) => e.slice()), id: o.id || null }, Number.isInteger(o.n) ? { n: o.n } : {}) : { p: o.p, a: o.a, r: o.r, x: o.x ? 1 : 0, v: o.v | 0 });
+  const sameSolo = (a, b) => (!a && !b) || (!!a && !!b && (a.f || b.f || a.k || b.k ? JSON.stringify(copySolo(a)) === JSON.stringify(copySolo(b))
     : a.p === b.p && a.a === b.a && a.r === b.r && !!a.x === !!b.x && (a.v | 0) === (b.v | 0)));
 
   // 같은 줄에서 반음 수만큼 옮긴 자리 (프렛을 벗어나면 가까운 다른 줄, 지판 밖이면 옥타브를 바꿔서)
