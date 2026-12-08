@@ -263,6 +263,7 @@ v1은 앱이 목표음을 골라 주고 따라 치는 방식이었는데, 따라
 | `tests/core.test.js` | `node tests/core.test.js` |
 | `tests/drill.test.js` | `node tests/drill.test.js` (연습 · 이 곡 연습의 저장 · 구간 따라가기) |
 | `docs/drills.md` | 연습 기획 · 만드는 방법 · 단계 |
+| `CLAUDE.md` · `docs/handover.md` | Claude와 일하는 약속 · 인수인계 (집 · 회사 컴퓨터를 오갈 때 이어받는 글) |
 | `docs/solo-maker.md` | 예전 솔로 만들기 기록 (12-07 저녁에 뺐다) |
 | `docs/v2-design.md` | v2를 이렇게 만든 이유 (설계 기록) |
 | `docs/drum-machine.md` | 드럼머신 기획 |
