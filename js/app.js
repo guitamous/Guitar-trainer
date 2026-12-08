@@ -1651,7 +1651,8 @@
     const items = [];
     if (isLine() && !drillOn()) items.push(['pearl', S.pearlAll ? '고른 목표음 (같은 음 전부)' : '고른 목표음'], ['next', '다음 목표음'], ['from', '앞 목표음']);
     const mel = melodyNow();
-    if (mel && mel.def.drill) items.push(['lick', DRILL_NOW_FLASH ? '지금 친 음 (톡 치고 사라져요)' : '지금 음'], ['lick-soon', '바로 다음 음 (확 커지면 칠 때)'], ['lick-far', '그다음에 올 음'], ['lick-base', '이 마디에서 아직 칠 자리']);
+    if (mel && mel.def.drill && playing) items.push(['lick', DRILL_NOW_FLASH ? '지금 친 음 (톡 치고 사라져요)' : '지금 음'], ['lick-soon', '바로 다음 음 (확 커지면 칠 때)'], ['lick-far', '그다음에 올 음'], ['lick-base', '이 마디에서 아직 칠 자리']);
+    else if (mel && mel.def.drill) items.push(['lick-next', '이 칸의 첫 세 음 (먼저 칠수록 진하게)'], ['lick-base', '이 마디에서 칠 자리']); // 멈춰 있을 때: 지판에 실제로 보이는 것만
     else if (mel) items.push(['lick', '라인 음 (재생 중 지금 음 · 멈추면 이 칸의 음과 차례)'], ['lick-next', '라인 다음 음']);
     const view = viewNow();
     if (view !== 'off') items.push(['target', `${allTonesOn() ? '타겟 1·3·5·7' : '타겟 3·7도'}${isLine() && !drillOn() ? ' (빈 칸)' : ''}`]);
@@ -1679,7 +1680,7 @@
   $('viewMore').querySelector('summary').addEventListener('click', (e) => { if (e.detail) { const sm = e.currentTarget; setTimeout(() => sm.blur(), 0); } }); // 마우스로 펼쳤으면 Space는 그대로 시작·정지
   function renderHowto() {
     $('howto').textContent = drillOn()
-      ? '진행 줄 칸을 누르면 그 칸의 연습 음이 패널에 나와요. 진행 줄을 Shift+클릭하면 연습 구간(마디)을 골라 그 구간만 되풀이해요. 지판을 누르면 그 프렛이 박스의 검지 자리가 돼요(박스 4프렛 안에서만 오르내려요). 이 탭에서는 곡의 목표음을 숨겨 둬요([코드 · 목표음] 탭에 그대로). ← → 칸 옮기기 · Shift+← → 구간 끝 · Ctrl+Z 되돌리기 · Esc 연습 구간 풀기(곡 전체로) · Space 시작/정지'
+      ? (inTrash('drill-notes') ? '진행 줄 칸을 누르면 그 칸의 첫 음들이 지판에 나와요.' : '진행 줄 칸을 누르면 그 칸의 연습 음이 패널에 나와요.') + ' 진행 줄을 Shift+클릭하면 연습 구간(마디)을 골라 그 구간만 되풀이해요(구간 템포로 그 구간만 느리게도). 지판을 누르면 그 프렛이 박스의 검지 자리가 돼요(박스 4프렛 안에서만 오르내려요). 이 탭에서는 곡의 목표음을 숨겨 둬요([코드 · 목표음] 탭에 그대로). ← → 칸 옮기기 · Shift+← → 구간 끝 · Ctrl+Z 되돌리기 · Esc 연습 구간 풀기(곡 전체로) · Space 시작/정지'
       : isLine()
       ? '칸을 고르고 지판을 누르면 그 칸의 목표음, 근음·종류 단추를 누르면 그 칸의 코드가 돼요. 끝의 ＋ 자리에서 근음을 누르면 코드가 붙어요. 진행 줄을 Shift+클릭하면 마디 범위를 골라 복사·끼워넣기·덮어쓰기·지우기·조옮김, 그 구간만 반복해요. ← → 칸 옮기기 · Shift+← → 범위 · Delete 목표음 비우기 · Ctrl+C/V 복사·끼워넣기(Ctrl+Shift+V 덮어쓰기) · Ctrl+Z 되돌리기 · Esc 범위 풀기 · Space 시작/정지'
       : '금색 점이 지금 코드의 타겟(3·7도), 점선 고리가 다음 코드의 타겟이에요. 코드가 바뀌기 전에 가까운 고리로 옮겨 가 보세요. 금색 점에 고리가 겹친 자리는 다음 코드에서도 타겟인 공통음이에요. 멈췄을 때 ← → 로 코드를 넘겨 볼 수 있고, 재생 중에 진행 줄을 누르면 거기로 건너뛰어요. Space 시작/정지';
@@ -2169,7 +2170,7 @@
     const STG = drillStages();
     const done = STG.filter((s) => S.drillDone[s.id]).length;
     const cur = drillStage().id;
-    return `<details class="dl-more" data-dl-det="list"${drillOpen.list ? ' open' : ''}><summary>단계 목록 (${done}/${STG.length} 통과)</summary>`
+    return `<details class="dl-more" data-dl-det="list"${drillOpen.list ? ' open' : ''}><summary>단계 목록 (${inTrash('drill-pass') ? `${STG.length}단계` : `${done}/${STG.length} 통과`})</summary>`
       + DRL.PARTS.filter((p) => STG.some((s) => s.part === p.n)).map((p) => `<p class="dl-part"><b>${p.n}부 ${esc(p.name)}</b> <small>${esc(p.desc)}</small></p><div class="dl-stages">`
         + STG.map((s, k) => (s.part !== p.n ? '' : `<button type="button" class="dl-st" data-dl-stage="${s.id}" data-dl-key="st:${s.id}" aria-pressed="${s.id === cur}" title="${esc(DRL.describe(s.rule))}">${k + 1}. ${esc(s.name)}${S.drillDone[s.id] ? ` <span class="dl-ok">✓ ♩${S.drillDone[s.id].bpm}</span>` : ''}</button>`)).join('')
         + '</div>').join('') + '</details>';
@@ -2236,7 +2237,7 @@
     const nm = song.name ? `‘${esc(song.name)}’` : '이 곡';
     if (!p) {
       return '<section class="so-sec dl-sec">'
-        + `<p class="so-intro">${nm}의 진행에서 연습할 거리를 직접 짜 두는 곳이에요. 구간(마디)을 고르고 재료 · 박자 · 모양 · 착지를 골라요. 연습은 곡에 붙어서 같이 저장돼요.</p>`
+        + `<p class="so-intro">${nm}의 진행에서 연습할 거리를 직접 짜 두는 곳이에요. 박스(줄 · 검지)와 재료 · 착지 · 방향을 고르면 박자는 앱이 맞춰요. 연습은 곡에 붙어서 같이 저장돼요.</p>`
         + `<div class="so-acts">${drBtn('add', '＋ 새 연습 만들기')}</div>`
         + '<p class="so-hint">진행 줄을 Shift+클릭해 마디를 고르면 그 구간으로 바로 만들어요. [단계 연습]에서 단계를 골라 [이 곡 연습에 넣기]로 가져와도 돼요.</p>'
         + '</section>';
@@ -2278,7 +2279,7 @@
       + `<p class="so-where"><b>${k + 1}단계</b> / ${N} · ${part.n}부 ${esc(part.name)}${rec ? ` · <span class="dl-ok">✓ ♩${rec.bpm} 통과</span>` : ''}<br><span class="dl-name">${esc(st.name)}</span></p>`
       + drBtn('next', '▶', { off: k >= N - 1, title: '다음 단계' }) + '</div>';
     const body = `<p class="dl-goal">${esc(st.goal)}</p><p class="dl-ear"><b>들을 것</b> ${esc(st.ear)}</p>`
-      + `<p class="so-now">${esc(DRL.describe(st.rule))}</p>` + drillNotesBlock(dr, at);
+      + `<p class="so-now">${esc(DRL.describe(st.rule))}</p>` + (inTrash('drill-notes') ? '' : drillNotesBlock(dr, at)); // 이 칸의 음: 휴지통 (이 곡 연습과 같게)
     const acts = '<div class="so-acts">'
       + (inTrash('drill-tab') ? '' : drBtn('tab', '악보 보기', { title: '연습 줄 전체를 TAB 악보로 (금색은 착지). 인쇄도 돼요' }))
       + (inTrash('drill-pass') ? '' : drBtn('pass', rec && rec.bpm >= S.bpm ? `통과 ✓ (♩${rec.bpm})` : `통과 ✓ ♩${S.bpm}`, { title: `지금 템포(♩${S.bpm})로 이 단계를 쳤다고 남겨요. 목표는 ♩${L.to}` }))
@@ -2392,7 +2393,7 @@
       return id;
     });
     if (!ok) { ltStatus('연습을 더 만들 수 없어요 (한 곡에 50개까지).'); return; }
-    ltStatus(`${song.drills.length}번 연습을 만들었어요: ${spanText(spanIn(x.sp ? x.sp[0] : null, x.sp ? x.sp[1] : null))} · ${how}. 구간 · 재료 · 박자 · 착지를 바꿔요.`);
+    ltStatus(`${song.drills.length}번 연습을 만들었어요: ${spanText(spanIn(x.sp ? x.sp[0] : null, x.sp ? x.sp[1] : null))} · ${how}. 박스 · 재료 · 착지 · 방향을 바꿔 봐요. 구간은 진행 줄 Shift+클릭.`);
   }
   function drillRename() {
     const p = drillPr();
@@ -3523,6 +3524,7 @@
     playing = true;
     keepAwake(true);
     document.body.classList.add('is-playing');
+    renderLegend(); // 범례는 치는 중 · 멈춤이 다르다 (연습)
     $('playText').textContent = '정지';
     const n = cycleLen();
     let start = mod(from != null ? from : isLine() ? Math.min(sel, n - 1) : isLearn() && lkEdit ? 0 : viewK, n); // 학습에서 내 라인을 적는 중이면 라인 처음부터 듣는다
@@ -3581,6 +3583,7 @@
     $('status').textContent = '';
     board.setSoon(false);
     if (isLine()) { renderLineTools(); renderStep(sel); } else renderStep(mod(viewK, cycleLen()));
+    renderLegend();
   }
   // 재생 중 그 칸으로 건너뛰기 (카운트인 없이 그 칸이 든 마디부터). 구간 반복 중이면 구간 밖은 구간 처음으로
   function seek(i) {
