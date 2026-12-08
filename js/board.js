@@ -130,7 +130,7 @@
      *  links: [{ a, b }]  자리 둘을 잇는 화살표
      *  stack: [{ string, fret, label, nums }]  작곡 끝 자리에서 먼저 찍은 음 여러 개 (nums = 몇 번째 음인지 '1·3')
      *  boxes: [{ rows: [{ string, lo, hi }], root: { string, fret }, cut }]  모양 상자 (점보다 먼저, 맨 밑에)
-     *  lick: 라인(프리) { now: [자리], next: [자리 + n(1·2번째 다음)], steps: [자리 + n(칸 안 차례)] }. 같은 음높이의 자리를 다 (상자가 켜져 있으면 상자 안) */
+     *  lick: 라인(프리) { now: [자리], next: [자리 + n(1·2번째 다음)], steps: [자리 + n(칸 안 차례)] }. 연습(작곡)은 now에 지금 음, next에 앞으로 올 음(first: 바로 다음 음, grow: 자라는 시간표), base에 이 마디에서 아직 칠 자리. 같은 음높이의 자리를 다 (상자가 켜져 있으면 상자 안) */
     render({ dots = [], rings = [], pearl = null, from = null, next = null, links = [], stack = [], twins = [], boxes = [], lick = null, stepKey = null }) {
       const out = [];
       boxes.forEach((b, i) => out.push(boxMarkup(Object.assign({ n: i % 2 }, b)))); // 이웃한 상자는 색을 번갈아 (1번+2번이면 1번 상아색 · 2번 분홍)
@@ -172,6 +172,8 @@
       });
       if (lick) {
         // 멈춰 있을 때: 지금 칸의 라인 음들 (차례 번호). 재생 중: 다음 음(점선, 두 번째는 흐리게) → 지금 음(밝은 진주)
+        // 연습 바탕: 이 마디에서 (아직) 칠 자리 = 작은 회색 점. 맨 아래에 깔려서 올 음 · 지금 음이 그 위를 덮는다
+        (lick.base || []).forEach((q) => { out.push(`<circle class="lick-base" cx="${r1(xOf(q.fret))}" cy="${yOf(q.string)}" r="6"/>`); });
         (lick.steps || []).forEach((q) => {
           const x = r1(xOf(q.fret)), y = yOf(q.string);
           out.push(`<g class="lick-step"><circle class="body" cx="${x}" cy="${y}" r="13.5"/><text x="${x}" y="${r1(y + 4)}">${esc(q.label || '')}</text>`
@@ -179,11 +181,14 @@
         });
         (lick.next || []).forEach((q) => {
           const x = r1(xOf(q.fret)), y = yOf(q.string);
-          out.push(`<g class="lick-next n${q.n}"><circle cx="${x}" cy="${y}" r="15"/>${q.n === 1 && q.label ? `<text x="${x}" y="${r1(y + 4)}">${esc(q.label)}</text>` : ''}</g>`);
+          // 연습(치는 중): grow가 있으면 그 음이 울릴 때 제 크기가 되게 자라난다 (lead초 동안, delay초 뒤에 시작. 음수면 자라는 중)
+          const grow = q.grow ? ` style="--lead:${q.grow.lead}s;--delay:${q.grow.delay}s"` : ''; // 크기 · 색 · 글자가 같은 시간표로 움직이게 변수로
+          out.push(`<g class="lick-next n${q.n}${q.grow ? ' grow' : ''}${q.first ? ' first' : ''}"${grow}><circle cx="${x}" cy="${y}" r="15"/>${(q.n === 1 || q.lab) && q.label ? `<text x="${x}" y="${r1(y + 4)}">${esc(q.label)}</text>` : ''}</g>`);
         });
         (lick.now || []).forEach((q) => {
           const x = r1(xOf(q.fret)), y = yOf(q.string);
-          out.push(`<g class="lick-now"><circle class="halo" cx="${x}" cy="${y}" r="28"/><circle class="body" cx="${x}" cy="${y}" r="16"/><text x="${x}" y="${r1(y + 4.6)}">${esc(q.label || '')}</text></g>`);
+          // flash(연습): 울리기 시작한 때부터 몇 초 지났나(음수)로 시작을 맞춘다 — 톡 커졌다가 작아지며 사라진다
+          out.push(`<g class="lick-now${q.pop ? ' pop' : ''}${q.flash != null ? ' flash' : ''}"${q.flash != null ? ` style="--delay:${q.flash}s"` : ''}><circle class="halo" cx="${x}" cy="${y}" r="28"/><circle class="body" cx="${x}" cy="${y}" r="16"/><text x="${x}" y="${r1(y + 4.6)}">${esc(q.label || '')}</text></g>`);
         });
       }
       if (pearl) out.push(pearlMarkup(pearl, ''));

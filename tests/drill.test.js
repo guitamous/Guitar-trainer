@@ -95,9 +95,9 @@ test('규칙 정리: 모르는 값은 기본 · 글자로 온 값(화면 data-*)
   eq(DR.cleanRule({ mat: 'x', rh: 'q', sq: 0, land: 4, reg: 'up', appr: 'y', at: 'z', hold: 3, dir: 0 }), Object.assign({}, DR.DEFAULT));
   eq(DR.cleanRule({ sq: '3', hold: '4', dir: '-1', land: '9' }), Object.assign({}, DR.DEFAULT, { sq: 3, hold: 4, dir: -1, land: '9' }));
   eq(DR.describe(DR.stageById('ctg3').rule), '코드톤 · 셋잇단 · 3음 묶음 · 이어서');
-  eq(DR.describe(DR.stageById('or-o8').rule), '코드톤 · 8분 · 코드톤 착지 · 넘었다 돌아오기 (음마다)');
-  eq(DR.describe(DR.stageById('ap-b3').rule), '코드톤 · 8분 · 3도 착지 · 반음 아래에서 (착지에)');
-  eq(DR.describe(DR.cleanRule({ mat: 'up', rh: 'h2', appr: 'encl', at: 'all' })), '3·5·7·9 · 2분 · 코드톤 착지 · 감싸기 (착지에)', '2분은 음마다 붙일 틈이 없다');
+  eq(DR.describe(DR.stageById('or-o8').rule), '코드톤 · 8분 · 코드톤 착지 · 위로 · 넘었다 돌아오기 (음마다)');
+  eq(DR.describe(DR.stageById('ap-b3').rule), '코드톤 · 8분 · 3도 착지 · 위로 · 반음 아래에서 (착지에)');
+  eq(DR.describe(DR.cleanRule({ mat: 'up', rh: 'h2', appr: 'encl', at: 'all' })), '3·5·7·9 · 2분 · 코드톤 착지 · 위로 · 감싸기 (착지에)', '2분은 음마다 붙일 틈이 없다');
 });
 test('예전 규칙(12-08 밤에 뺀 것)은 가까운 새 규칙으로: 텐션 → 3·5·7·9 · 스케일 → 코드톤 + 음마다 윗음 · 긴 묶음 → 4음 · 음역은 없어짐', () => {
   const D = DR.DEFAULT;
@@ -145,6 +145,34 @@ test('맞춤(fit): 박자를 코드마다 — 박스 안 재료 음을 한 번�
   ok(trill(DR.build(slotsOf(II), { mat: 'guide', rh: 'e8', land: 'any' }, { key: KEYC, box: { set: '321' } }), 4), '직접(하농)은 그대로 떤다');
   eq(DR.describe(DR.cleanRule({ mat: 'guide', land: 'any', fit: 1, sq: 3, hold: 4 })), '가이드톤(3·7도) · 맞춤 박자 · 이어서');
   ok(DR.STAGES.every((s) => s.rule.fit === 0), '단계는 박자까지 정해 둔 규칙');
+});
+test('방향: 착지를 정하면 코드마다 착지 음에서 고른 방향으로 다시 시작 · 박스 끝(벽)에서만 돈다 · 이어서는 흘러가듯', () => {
+  const slots = slotsOf('| Dm7 | G7 | Cmaj7 | Cmaj7 |');
+  const line = (rule, box) => bySeg(DR.build(slots, Object.assign({ mat: 'chord', rh: 'q4' }, rule), { key: KEYC, box }), 4).map((ns) => ns.map((x) => x.midi));
+  // 3·2·1번줄 C 자리(도4~도5). G7의 3도(시)는 박스 꼭대기라 위로를 골라도 내려갈 수밖에 없다
+  eq(line({ land: '3', dir: 1 }, { set: '321' }), [[65, 69, 72, 69], [71, 67, 65, 62], [64, 67, 71, 72], [64, 67, 71, 72]], '3도에서 위로');
+  eq(line({ land: '3', dir: -1 }, { set: '321' }), [[65, 62, 60, 62], [71, 67, 65, 62], [64, 60, 64, 67], [64, 60, 64, 67]], '3도에서 아래로');
+  // 넓은 박스: 벽에 닿기 전에는 방향이 안 바뀐다 (칸 끝을 다음 착지에 맞춰 고치지도 않는다)
+  [1, -1].forEach((dir) => DR.AXES.land.filter((l) => l !== 'any').forEach((land) => {
+    const b = DR.build(slots, { mat: 'chord', rh: 'e8', land, dir }, { key: KEYC, box: { set: 'all' } });
+    const G = DR.boxGeom({ set: 'all' }, KEYC);
+    const ps = slots.map(DR.prep);
+    for (let cy = 0; cy < b.cycles; cy++) bySeg(b, 4, cy).forEach((ns, i) => {
+      const tones = [...G.main.keys(), ...[...G.side.keys()].filter((m) => G.kind(m) === 'side')].filter((m) => ps[i].chordPcs.includes(mod(m, 12))).sort((a, c) => a - c);
+      let d = dir;
+      ns.forEach((x, j) => {
+        ok(!x.ap, `${land}/${dir} 고친 음 없음`);
+        if (!j) return;
+        const p = ns[j - 1].midi;
+        const wall = d > 0 ? p >= tones[tones.length - 1] : p <= tones[0];
+        if (wall) d = -d;
+        ok(Math.sign(x.midi - p) === d, `${land}/${dir} ${cy}바퀴 ${i}칸 ${j}번째: 벽이 아닌데 방향이 바뀜 (${p} → ${x.midi})`);
+      });
+    });
+  }));
+  // 이어서: 방향은 맨 처음만. 코드가 바뀌어도 가던 쪽으로
+  const flow = line({ land: 'any', rh: 'q4', dir: 1 }, { set: 'all' });
+  ok(flow[1][0] > flow[0][3] && flow[0].every((m, j) => !j || m > flow[0][j - 1]), '이어서는 코드가 바뀌어도 올라가던 쪽으로');
 });
 test('3·5·7·9: 3도에서 쌓은 아르페지오 (근음 대신 9도) · 3화음은 스케일의 7도 · 9도 착지', () => {
   const names = (text, key) => slotsOf(text, key).map(DR.prep).map((c) => [c.third, c.fifth, c.seventh, c.ninth]);
@@ -212,13 +240,13 @@ test('박스 모양: 사용자 그림(C · 5·4·3번줄 · 검지 2프렛) — 
   eq(DR.cleanBox({ set: 'x', fret: 13 }), { set: 'all', fret: null });
   eq(DR.cleanBox({ set: '321', fret: 7 }), { set: '321', fret: 7 });
 });
-test('모든 단계 × 진행 여섯 × 박스 넷: 바퀴마다 칸마다 첫 박 착지 · 길이 · 착지 음 · 들어가기 · 박스 칸 안 · 크게 안 뜀(10반음까지)', () => {
+test('모든 단계 × 진행 여섯 × 박스 넷: 바퀴마다 칸마다 첫 박 착지 · 길이 · 착지 음 · 들어가기 · 박스 칸 안 · 크게 안 뜀(12반음까지)', () => {
   PROGS.forEach(([name, text, key]) => {
     const slots = slotsOf(text, key);
     BOXES.forEach((box) => DR.STAGES.forEach((s) => {
       const b = DR.build(slots, s.rule, { key: key || KEYC, box });
       check(b, slots, s.rule, `${name}/${box.set}/${s.id}`, box);
-      ok(leaps(b) <= 10, `${name}/${box.set}/${s.id} 뜀 ${leaps(b)}`);
+      ok(leaps(b) <= 12, `${name}/${box.set}/${s.id} 뜀 ${leaps(b)}`); // 착지를 정한 연습은 코드마다 착지 음으로 돌아간다: 한 옥타브 박스에서는 옥타브까지
     }));
   });
 });

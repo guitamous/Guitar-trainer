@@ -870,6 +870,51 @@ body:not(.is-learn) .learn-only { display: none !important; } /* 학습에서만
 .board .lick-now text { fill: #3a1208; font-size: 12px; font-weight: 800; text-anchor: middle; pointer-events: none; }
 .board .lick-next circle { fill: rgba(15, 47, 57, .55); stroke: #ff7a59; stroke-width: 2.2; stroke-dasharray: 4 3; }
 .board .lick-next.n2 circle { opacity: .45; }
+.board .lick-next.n2 text { opacity: .6; }
+.board .lick-next.n3 circle { opacity: .24; } /* 연습: 세 번째로 올 음 */
+.board .lick-next.n3 text { opacity: .38; }
+/* 연습(치는 중): 올 음이 두 박 전에 작은 청록 점으로 미리 뜨고, 마지막에 주황으로 바뀌며 확 커져서 울리는 순간 제 크기가 된다 (리듬 게임처럼).
+   시간(--lead) · 시작(--delay)은 board.js가 준다. 크기는 <g>, 색은 원, 글자는 text가 같은 시간표로 */
+.board .lick-next.grow, .board .lick-next.grow circle, .board .lick-next.grow text { animation-duration: var(--lead, 1s); animation-delay: var(--delay, 0s); animation-timing-function: linear; animation-fill-mode: both; }
+.board .lick-next.grow { transform-box: fill-box; transform-origin: center; animation-name: lick-grow; }
+.board .lick-next.grow circle { stroke-dasharray: none; stroke-width: 2; animation-name: lick-heat; }
+.board .lick-next.grow text { animation-name: lick-ink; }
+@keyframes lick-grow { /* 미리 작게 떠서 천천히 → 마지막 30%에 확 */
+  0% { transform: scale(.3); opacity: 0; }
+  8% { transform: scale(.42); opacity: .8; }
+  70% { transform: scale(.52); opacity: .9; animation-timing-function: cubic-bezier(.55, 0, .9, .45); }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes lick-heat { /* 청록(아직 멀다) → 주황(지금이다) */
+  0%, 62% { fill: rgba(88, 190, 198, .34); stroke: #6fd3da; }
+  88% { fill: rgba(255, 122, 89, .6); stroke: #ff9a80; }
+  100% { fill: #ff7a59; stroke: #fff1ec; }
+}
+@keyframes lick-ink { 0%, 62% { fill: #d9f6f7; } 100% { fill: #3a1208; } }
+/* 연습(치는 중): 바로 다음 음은 청록이 아니라 빨간 점 (조금 더 크고 꽉 찬 색). 치는 순간의 진주와 같은 계열이라 '다음에 이게 진주가 된다'로 읽힌다 */
+.board .lick-next.grow.first { animation-name: lick-grow-first; }
+.board .lick-next.grow.first circle { animation-name: lick-heat-first; stroke-width: 2.4; }
+.board .lick-next.grow.first text { animation-name: none; fill: #3a1208; }
+@keyframes lick-grow-first {
+  0% { transform: scale(.5); opacity: 1; }
+  70% { transform: scale(.62); opacity: 1; animation-timing-function: cubic-bezier(.55, 0, .9, .45); }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes lick-heat-first { 0%, 70% { fill: #ff4f33; stroke: #fff1ec; } 100% { fill: #ff7a59; stroke: #fff1ec; } }
+/* 연습 바탕: 이 마디에서 (아직) 칠 자리는 작은 회색 점 (가만히 있는 지도) */
+.board .lick-base { fill: rgba(214, 224, 222, .5); stroke: none; pointer-events: none; }
+.lg-lick-base::before { background: rgba(214, 224, 222, .6); transform: scale(.55); }
+.lg-lick-soon::before { background: #ff4f33; border: 1.5px solid #fff1ec; transform: scale(.75); }
+.lg-lick-far::before { background: rgba(88, 190, 198, .5); border: 1.5px solid #6fd3da; transform: scale(.6); }
+/* 울리는 순간: 진주가 한 번 톡 튀고 후광이 퍼진다 */
+.board .lick-now.pop .body, .board .lick-now.pop text { transform-box: fill-box; transform-origin: center; animation: lick-pop .16s ease-out both; }
+.board .lick-now.pop .halo { transform-box: fill-box; transform-origin: center; animation: lick-halo .45s ease-out both; }
+@keyframes lick-pop { from { transform: scale(1.28); } to { transform: scale(1); } }
+/* 연습: 친 음은 톡 커졌다가 작아지며 바로 사라진다 (음이 울리는 동안 남아 있지 않는다: 눈은 이미 다음 음에 가 있다) */
+.board .lick-now.flash { transform-box: fill-box; transform-origin: center; animation: lick-flash .42s ease-out var(--delay, 0s) both; }
+@keyframes lick-flash { 0% { transform: scale(.62); opacity: 1; } 22% { transform: scale(1.22); opacity: 1; } 55% { transform: scale(.9); opacity: .9; } 100% { transform: scale(.25); opacity: 0; } }
+@keyframes lick-halo { from { transform: scale(.55); opacity: .9; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .board .lick-now.flash { animation-duration: .2s; } .board .lick-next.grow, .board .lick-next.grow circle, .board .lick-next.grow text, .board .lick-now.pop .body, .board .lick-now.pop text, .board .lick-now.pop .halo { animation: none; } }
 .board .lick-next text { fill: #ff9a80; font-size: 10.5px; font-weight: 800; text-anchor: middle; pointer-events: none; }
 .board .lick-step .body { fill: #ff8a6b; stroke: #fff1ec; stroke-width: 1.5; opacity: .95; }
 .board .lick-step text { fill: #3a1208; font-size: 10.5px; font-weight: 800; text-anchor: middle; pointer-events: none; }

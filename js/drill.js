@@ -45,19 +45,19 @@
     appr: { none: '없음', above: '윗음에서', below: '반음 아래에서', over: '넘었다 돌아오기', encl: '감싸기' },
     at: { land: '착지에만', all: '음마다' },
     hold: { 0: '박자대로', 4: '4분', 8: '2분' },
-    dir: { 1: '위로 먼저', '-1': '아래로 먼저' },
+    dir: { 1: '위로', '-1': '아래로' },
     fit: { 1: '앱이 맞춤', 0: '직접' },
   };
-  const AXIS_NAMES = { mat: '재료', rh: '박자', sq: '모양', land: '착지', appr: '꾸밈', at: '꾸밈 자리', hold: '착지 음 길이', dir: '처음 방향', fit: '박자 정하기' };
+  const AXIS_NAMES = { mat: '재료', rh: '박자', sq: '모양', land: '착지', appr: '꾸밈', at: '꾸밈 자리', hold: '착지 음 길이', dir: '방향', fit: '박자 정하기' };
   const DESC = {
     mat: { guide: '코드마다 3도와 7도만', chord: '코드톤(1·3·5·7)만', up: '3도에서 쌓은 아르페지오: 3·5·7·9도 (Cmaj7이면 미 솔 시 레). 근음 대신 9도가 들어가요' },
     rh: '음 하나 길이',
     sq: '걷기는 한 칸씩. N음 묶음은 1·3·5 · 3·5·7처럼 N음을 묶어 한 칸씩 옮겨요',
-    land: { any: '재료 음 그대로 이어서 (코드가 바뀌면 가던 쪽의 가장 가까운 재료 음)', chord: '코드가 바뀌는 첫 박엔 코드톤', root: '첫 박엔 근음', 3: '첫 박엔 3도 (sus는 4도)', 5: '첫 박엔 5도', 7: '첫 박엔 7도 (6코드는 6도, 3화음은 3도)', 9: '첫 박엔 9도 (그 코드의 스케일에서)', guide: '첫 박엔 3도나 7도 가운데 가까운 쪽' },
+    land: { any: '흘러가듯 이어서: 가던 쪽으로 계속 가고, 코드가 바뀌면 가던 쪽의 가장 가까운 재료 음 (방향은 안 골라요)', chord: '코드가 바뀌는 첫 박엔 코드톤', root: '첫 박엔 근음', 3: '첫 박엔 3도 (sus는 4도)', 5: '첫 박엔 5도', 7: '첫 박엔 7도 (6코드는 6도, 3화음은 3도)', 9: '첫 박엔 9도 (그 코드의 스케일에서)', guide: '첫 박엔 3도나 7도 가운데 가까운 쪽' },
     appr: { none: '꾸밈음 없이 재료 음만', above: '스케일 한 칸 위에서 내려 들어가요 (레→도 · 파→미)', below: '반음 아래에서 올라 들어가요 (시→도 · 레#→미)', over: '가던 쪽으로 넘었다가 돌아와요: 올라갈 땐 윗음에서, 내려갈 땐 반음 아래에서', encl: '위아래로 감싸요: 스케일 한 칸 위 → 반음 아래 → 그 음' },
     at: { land: '코드가 바뀌는 첫 박(착지 음) 앞에만 꾸밈음', all: '재료 음마다 앞에 꾸밈음. 재료 음이 박 머리에 오고 꾸밈음이 그 사이를 채워요 (셋잇단은 꾸밈음 둘, 2분은 착지에만)' },
     hold: { 0: '착지 음도 다른 음과 같은 길이', 4: '착지 음을 4분음표로 길게 잡고 나머지를 달려요', 8: '착지 음을 2분음표로 길게 잡고 나머지를 달려요' },
-    dir: { 1: '처음엔 위로 (박스 바닥 쪽에서 시작)', '-1': '처음엔 아래로 (박스 꼭대기 쪽에서 시작)' },
+    dir: { 1: '코드마다 착지 음에서 위로. 박스 끝(벽)에 닿을 때만 내려와요', '-1': '코드마다 착지 음에서 아래로. 박스 끝(벽)에 닿을 때만 올라와요' },
     fit: { 1: '코드마다 박스 안 재료 음을 한 번쯤 훑는 박자로 앱이 맞춰요. 좁은 박스에서 두 음을 떨지 않아요 (아래 박자는 가장 빠를 때)', 0: '고른 박자 · 모양 · 착지 음 길이를 진행 전체에 똑같이 (하농처럼)' },
   };
   const okVal = (k, v) => AXES[k].find((x) => String(x) === String(v));
@@ -82,7 +82,7 @@
   function describe(r) {
     const p = [NAMES.mat[r.mat], r.fit ? '맞춤 박자' : NAMES.rh[r.rh]];
     if (r.sq > 1 && !r.fit) p.push(NAMES.sq[r.sq]);
-    p.push(r.land === 'any' ? '이어서' : `${NAMES.land[r.land]} 착지`);
+    p.push(r.land === 'any' ? '이어서' : `${NAMES.land[r.land]} 착지 · ${NAMES.dir[r.dir]}`);
     if (r.hold && !r.fit) p.push(`착지 음 ${NAMES.hold[r.hold]}`);
     if (r.appr !== 'none') p.push(`${NAMES.appr[r.appr]} ${ornAll(r) ? '(음마다)' : '(착지에)'}`);
     return p.join(' · ');
@@ -344,6 +344,10 @@
     const all = ornAll(r); // 꾸밈을 음마다: 뼈대(재료 음)를 덩이마다 하나씩 짠 뒤 꾸밈음을 끼운다
     const playable = (m) => G.kind(m) != null;
     const sufN = all || r.appr === 'none' ? 0 : r.appr === 'encl' ? 2 : 1; // 착지 앞에 붙는 꾸밈음 수
+    /* 방향 (12-08 밤, 사용자: "상행, 하행 정해서 벽에 부딪히기 전까진 상행 하행 안 바꾸기 … 박스로 가둔 게 그 벽에 부딪히면 어떻게 빠져나오지? 하는 개념이었어").
+     *  착지를 정했으면(이어서가 아니면) 코드마다 착지 음에서 고른 방향으로 다시 시작하고, 박스 끝(벽)에 닿을 때만 돈다. 칸 끝을 다음 착지에 맞춰 고치지 않는다 (모양 그대로).
+     *  이어서는 흘러가듯: 가던 쪽으로 이어 가고 칸 끝을 다음 음에 맞춰 다듬는다 (방향은 맨 처음만) */
+    const restart = r.land !== 'any';
     /* 맞춤: 이 칸의 박자 { rh, hold }. 고른 박자(가장 빠를 때)부터 느린 쪽으로 보면서, 칸에 들어가는 재료 음 수가 박스 안 재료 음 수(n)를 넘지 않는 가장 빠른 것.
      *  하나 남으면(n + 1) 착지 음을 두 배로 길게: 3음이면 2분 · 4분 · 4분. 착지 앞 꾸밈음(sufN)은 재료 음 자리를 따로 차지한다.
      *  셋잇단은 직접 골랐을 때만. 맞는 게 없으면(재료 음이 하나) 가장 느린 박자 */
@@ -413,6 +417,10 @@
      *  느린 연습(칸에 음 둘 이하)은 지금 음에서. 느린 연습은 코드가 바뀔 때 같은 음(공통음)이 착지 음이면 그대로 */
     function nextLanding(s, c, ns) {
       const q = s.q;
+      if (restart) { // 착지를 정했다: 지금 음에서 가장 가까운 착지 음으로 (같은 거리면 가는 쪽), 거기서 다시 고른 방향으로
+        const L = ns.Lq.reduce((b, x) => (b == null || Math.abs(x - q) < Math.abs(b - q) || (Math.abs(x - q) === Math.abs(b - q) && (x - q) * r.dir > 0) ? x : b), null);
+        return { L: L == null ? q : L, d: r.dir };
+      }
       if (c.slow) {
         if (c.times.length >= 2 && ns.chord.symbol !== c.chord.symbol && ns.Lq.includes(q)) return { L: q, d: s.d };
         let d = s.d;
@@ -553,7 +561,7 @@
         return { c: best.c, path };
       };
       let best = null;
-      for (let K = 0; K <= (c.slow && sN ? 0 : Math.min(6, room - sN)); K++) { // 느린 칸은 꾸밈음만 붙이고 재료 음은 안 고친다
+      for (let K = 0; K <= ((c.slow && sN) || restart ? 0 : Math.min(6, room - sN)); K++) { // 느린 칸은 꾸밈음만 붙이고 재료 음은 안 고친다
         const iA = n - sN - K - 1;
         const a = notes[iA].midi;
         const aDir = iA > 0 ? Math.sign(a - notes[iA - 1].midi) : 0;
@@ -585,7 +593,7 @@
         });
         const ns = segs[(i + 1) % segs.length];
         const nl = nextLanding(from || s, c, ns);
-        if (sufN || !c.slow || !(nl.L === s.q && notes.length >= 2 && notes[notes.length - 1].midi === nl.L)) planTail(notes, c, nl.L, nl.d); // 느린 칸의 공통음(그대로 남는 음)은 고치지 않는다
+        if (restart ? sufN : (sufN || !c.slow || !(nl.L === s.q && notes.length >= 2 && notes[notes.length - 1].midi === nl.L))) planTail(notes, c, nl.L, nl.d); // 느린 칸의 공통음(그대로 남는 음)은 고치지 않는다
         lines.push(notes);
         nexts.push(nl.L);
         Object.assign(s, { q: nl.L, head: nl.L, j: 0, turn: false, d: nl.d });
@@ -632,7 +640,7 @@
         nexts[nexts.length - 1] = st.L;
         lines = lines.map((ns) => ns.map((x) => Object.assign({}, x)));
         const last = lines[lines.length - 1];
-        if (!segs[segs.length - 1].slow) planTail(last, segs[segs.length - 1], st.L, Math.sign(st.L - last[last.length - 1].midi) || st.d);
+        if (!segs[segs.length - 1].slow && !restart) planTail(last, segs[segs.length - 1], st.L, Math.sign(st.L - last[last.length - 1].midi) || st.d);
       }
       lines.forEach((sk, si) => (all ? expand(sk, segs[si], nexts[si]) : sk).forEach((x) => {
         const bar = Math.floor(x.t / 16);

@@ -60,7 +60,7 @@
     viewMore: false, // 지판 아래 [보기 ▾]를 펼쳐 두었나 (12-04)
     // 연습 (drill.js): 단계 연습의 지금 단계 · 박스({ set: 줄, fret: 검지 프렛 | null 키에 맞춘 자리 } | null) · 템포 사다리 · 단계 통과 기록 { 단계 id: { bpm, at } }
     //  drillMode: 'song' 이 곡 연습(곡에 붙은 내 연습, song.drills) · 'stage' 단계 연습 (12-07 밤). drillPick: 이 곡 연습에서 고른 연습 id
-    drill: { stage: 'gt2', box: null }, drillLadder: false, drillDone: {}, drillMode: 'song', drillPick: null, trashOut: [],
+    drill: { stage: 'gt2', box: null }, drillLadder: false, drillDone: {}, drillMode: 'song', drillPick: null, trashOut: [], drillView: 'off', // drillView: 연습 탭에서 지판에 보일 음 (기본 끔: 연습 음과 박스만)
   };
   const STORE = 'chordtone-target/v2';
   const OLD_STORE = 'chordtone-target/v1'; // 예전 버전 설정: 처음 한 번 템포·반주·드럼·진행을 옮겨 온다
@@ -84,7 +84,8 @@
   if (!['free', 'line', 'learn'].includes(S.mode)) S.mode = DEFAULTS.mode;
   S.bpm = clampNum(S.bpm, 40, 240, DEFAULTS.bpm, true);
   S.volume = clampNum(S.volume, 0, 1, DEFAULTS.volume);
-  if (!['scale', 'penta', 'chord', 'guide'].includes(S.scaleView)) S.scaleView = DEFAULTS.scaleView;
+  if (!['off', 'scale', 'penta', 'chord', 'guide'].includes(S.scaleView)) S.scaleView = DEFAULTS.scaleView;
+  if (!['off', 'scale', 'penta', 'chord', 'guide'].includes(S.drillView)) S.drillView = DEFAULTS.drillView;
   if (!['degree', 'key', 'note'].includes(S.labelMode)) S.labelMode = DEFAULTS.labelMode;
   if (!['degree', 'both', 'note'].includes(S.cellTarget)) S.cellTarget = DEFAULTS.cellTarget;
   if (!['off', 'low', 'always'].includes(S.targetOct)) S.targetOct = DEFAULTS.targetOct;
@@ -119,6 +120,7 @@
   })();
   if (!['song', 'stage'].includes(S.drillMode)) S.drillMode = DEFAULTS.drillMode;
   S.trashOut = (Array.isArray(S.trashOut) ? S.trashOut : []).filter((id) => typeof id === 'string' && TT.trash && TT.trash.byId(id)); // 휴지통에서 꺼내 쓰는 기능 (이 기기)
+  if (TT.trash && TT.trash.byId('shape-box') && !S.trashOut.includes('shape-box')) S.boxShape = 'off'; // 모양 상자: 휴지통에 있는 동안은 꺼 둔다
   if (typeof S.drillPick !== 'string' || !/^[A-Za-z0-9_-]{1,32}$/.test(S.drillPick)) S.drillPick = null;
   S.drillDone = (() => { const o = {}; const d = S.drillDone && typeof S.drillDone === 'object' ? S.drillDone : {}; Object.keys(d).forEach((k) => { const x = d[k]; if (x && Number.isFinite(x.bpm)) o[k] = { bpm: clampNum(x.bpm, 40, 240, 60, true), at: String(x.at || '').slice(0, 10) }; }); return o; })();
   delete S.soloSet; // 예전 솔로 만들기 설정 (12-07에 뺐다)
@@ -278,16 +280,22 @@
   const cellKey = (c) => `${c.string}-${c.fret}`;
   // box(모양 상자)가 있으면 타겟(금색)은 상자 안 자리에서만. 상자 밖 자리의 3·7도는 코드톤(흰 점)으로 그대로 둔다
   // 상자 안 타겟을 '코드톤 전부'로 두면 1·5도도 상자 안에서 금색
+  /* 지판에 보일 음 (12-08 밤): 끔 · 스케일 · 펜타 · 코드톤 · 3·7도. 연습 탭은 따로 기억한다 (S.drillView, 기본 끔: 연습 음과 박스만 보이게)
+   *  사용자: "스케일 펜타 코드톤 3,7도 있는데 끄기도 만들고, 일단 연습에서는 꺼야겠어" */
+  const viewKey = () => (drillOn() ? 'drillView' : 'scaleView');
+  const viewNow = () => S[viewKey()];
   const boxTarget = (t, box) => t.kind === 'chord' && (t.guide || (!!box && S.boxTones === 'chord'));
   function scaleDots(chord, key, { guideAsTarget, box = null }) {
+    const view = viewNow();
+    if (view === 'off') return []; // 끔: 스케일 · 코드톤 점을 안 그린다
     const sc = TH.keyChordScale(chord, key);
     const dots = [];
-    const penta = S.scaleView === 'penta' ? new Set(LN.pentaTones(chord, key).map((t) => t.pc)) : null;
+    const penta = view === 'penta' ? new Set(LN.pentaTones(chord, key).map((t) => t.pc)) : null;
     sc.tones.forEach((t) => {
       if (penta && !penta.has(t.pc)) return;
       const guide = t.kind === 'chord' && t.guide;
-      if (S.scaleView === 'chord' && t.kind !== 'chord') return;
-      if (S.scaleView === 'guide' && !guide) return;
+      if (view === 'chord' && t.kind !== 'chord') return;
+      if (view === 'guide' && !guide) return;
       const tgt = boxTarget(t, box);
       const inBox = tgt && guideAsTarget && box ? new Set(boxCellsOf(box, t).map(cellKey)) : null;
       PLACES[t.pc].forEach((p) => {
@@ -420,7 +428,7 @@
     if (nextTone && cycleLen() > 1) {
       item.next = { string: n.target.string, fret: n.target.fret, label: toneLabel(nextTone) };
       if (S.showLinks && item.pearl) item.links.push({ a: item.pearl, b: item.next, r0: 18, r2: 16 });
-    } else if (S.showNext) {
+    } else if (S.showNext && viewNow() !== 'off') { // 끔이면 다음 코드 타겟 고리도 안 그린다
       item.rings = ringsOf(n.chord, new Set(dots.map(cellKey)), n.key, bx);
     }
     if (isLine() && !drillOn() && !playing && S.showPrev) { // 고치는 중: 앞 목표음 자리와 거기서 오는 화살표 (끄면 다음 코드로 가는 길만)
@@ -538,6 +546,10 @@
   //  멈춰 있으면 보던 칸에서 시작하는 음들에 차례 번호. 진행 줄 칸 아래에는 16분 박자 띠
   let lickCache = { sig: '', res: null };
   let lickShown = -1; // 재생 중 지금 울리는 라인 음 번호 (-1: 쉼표·멈춤)
+  let lickShownT = 0; // 그 음이 울리기 시작한 때 (오디오 시계): 연습의 '톡 치고 사라지기'를 다시 그려도 이어지게
+  /* 연습: 친 음은 톡 커졌다가 작아지며 바로 사라진다 (12-09, 사용자: "음이 나오고 있는데도 시선이 다음 거에 가 있어").
+   *  false로 바꾸면 예전처럼 음이 울리는 동안 빨간 진주가 남는다 (사용자: "이거는 롤백 가능성 다분하다") */
+  const DRILL_NOW_FLASH = true;
   let lickNext = 0;   // 쉼표일 때 다음에 올 음 번호
   let lickQueue = []; // 재생: 라인 음이 시작·끝나는 시각 (화면을 소리에 맞춘다)
   let lickCycle = -1; // 재생: 바퀴 수를 마지막으로 센 바퀴
@@ -777,10 +789,65 @@
       .filter((c) => FB.midiAt(c.string, c.fret) === midi && !seen.has(cellKey(c)) && seen.add(cellKey(c)));
     return inside.length ? inside : all;
   }
+  // 치는 중: 앞으로 올 연습 음이 울릴 시각 (오디오 시계). 방금 예약한 박에서 박 수로 센다 (4/4. 스윙 · 템포 사다리가 걸린 자리는 조금 어긋날 수 있다)
+  function drillNoteTime(n) {
+    if (!playing || !sched || !sched.win) return null;
+    const wl = sched.win.wl;
+    const gPrev = sched.win.ws + mod(sched.rel0 + sched.beat - 1, wl); // 가장 최근에 예약한 박
+    let d = n.bar * 4 + n.at / 4 - gPrev;
+    d -= Math.floor(d / wl) * wl;
+    return sched.nextTime - sched.spb + d * sched.spb;
+  }
   function lickOverlay(lk, k) {
     const bx = boxNow();
     const at = (n, extra) => (n.place ? [n.place] : lickPlaces(n.midi, bx)).map((p) => Object.assign({ string: p.string, fret: p.fret, label: lickLabel(n) }, extra));
     const notes = lk.notes;
+    /* 연습 (12-08 밤): 지금 울리는 음은 빨간 진주, 앞으로 올 음 셋을 점선 고리로 — 가까울수록 진하게 (칸을 넘어서도 이어진다).
+     *  멈춰 있으면 이 칸의 첫 음부터 셋. 사용자와 세 번 고쳤다:
+     *   ① 이 칸의 음 전부(번호) + 친 음 흐리게 + 바로 다음 음 + 다음 칸 모양 → "너무 복잡해"
+     *   ② 이 칸의 음 전부를 점선으로 + 지금 음 진주 → "한 번에 보여 주는 모습이 문제가 있는 것 같다"
+     *   ③ "다시 미래 것들을 점진적으로 보여 주는 거로" (지금) */
+    if (lk.def.drill) {
+      const AHEAD = 3;
+      if (!notes.length) return { next: [] };
+      const now = playing && lickShown >= 0 ? notes[lickShown] : null;
+      let from;
+      if (playing) from = now ? lickShown + 1 : lickNext;
+      else { // 멈춤: 고른 칸의 첫 음부터 (여러 바퀴 줄이면 보고 있는 바퀴)
+        const i = mod(k, cycleLen());
+        const s0 = slotStart16(i);
+        const s1 = s0 + song.view(i).beats * 4;
+        from = notes.findIndex((n) => (!(lk.cycles > 1) || n.cyc === drillCyc) && n.bar * 16 + n.at >= s0 && n.bar * 16 + n.at < s1);
+        if (from < 0) return { next: [] }; // 연습 구간 밖 칸
+      }
+      const out = { now: now ? at(now, DRILL_NOW_FLASH ? { flash: Math.round((lickShownT - (backing.now - backing.latency)) * 1000) / 1000 } : { pop: true }) : [], next: [], base: [] };
+      /* 바탕 (사용자: "해당 마디에 쳐야 할 거 회색 점"): 이 마디에서 칠 자리는 작은 회색 점. 가만히 있는 지도이고, 그 위로 청록 → 빨강 → 진주가 덮으며 지나간다.
+       *  치는 중에는 이미 친 음(지금 울리는 음까지)의 자리를 뺀다 — 남은 회색 점이 '이 마디에서 아직 칠 자리'. 같은 자리를 또 칠 거면 남는다.
+       *  다음 마디 자리(회색 점선, 마지막 박에 뿅)도 해 봤는데 "너무 복잡해진다"고 해서 뺐다 */
+      {
+        const bar = song.view(mod(k, cycleLen())).bar;
+        const done = !playing ? -1 : lickShown >= 0 ? lickShown : lickNext >= notes.length ? -1 : lickNext - 1; // 여기까지 쳤다 (줄 끝에서 처음으로 넘어가는 틈은 -1)
+        const cells = new Map();
+        notes.forEach((n) => { if (n.bar === bar && (!(lk.cycles > 1) || n.cyc === drillCyc) && n.place && n.i > done) cells.set(`${n.place.string}:${n.place.fret}`, n.place); });
+        cells.forEach((p) => out.base.push({ string: p.string, fret: p.fret }));
+      }
+      const seen = new Set(); // 더 가까운 음이 이미 있는 자리는 건너뛴다
+      /* 치는 중 (사용자: "템포를 낮췄는데도 따라 치기 매우 어렵네 … fade in으로 리듬 게임처럼 나타나거나 작아지는 거에서 커지는 애니메이션"):
+       *  올 음마다 작고 흐린 점에서 자라나서, 그 음이 울리는 순간 제 크기가 된다 (그때 빨간 진주로 바뀐다). 언제 칠지가 크기로 보인다.
+       *  다듬기(같은 날, "점은 미리 생겼는데 칠 때 가까이 될 때 확 온다든지, 색을 바꿔 준다든지"): 두 박 전에 작은 청록 점으로 미리 나타나 천천히 있다가,
+       *  마지막 한 박 안쪽에서 주황으로 바뀌며 확 커진다. 울리는 순간의 진주는 한 번 톡 튄다 (pop).
+       *  자라는 시간(lead)은 두 박. 그림은 음이 바뀔 때마다 다시 그리므로, 시작 시각을 오디오 시계에서 계산해 이어지게 한다 (delay가 음수면 자라는 중) */
+      const lead = playing && sched ? Math.max(0.7, Math.min(2, sched.spb * 2)) : 0; // 두 박 전에 나타난다
+      const tVis = playing ? backing.now - backing.latency : 0;
+      for (let q = 0; q < Math.min(playing ? AHEAD + 1 : AHEAD, notes.length); q++) {
+        const n = notes[mod(from + q, notes.length)];
+        const T = playing ? drillNoteTime(n) : null;
+        // 바로 다음 음(first)은 청록이 아니라 빨간 점: 올 음들 사이에서 '다음은 이것'이 바로 보이게 (큰 고리 · 조여 오는 고리 · 선, 날아다니는 길잡이는 해 보고 뺐다)
+        const extra = T == null ? { n: q + 1, lab: true } : { n: 1, lab: true, first: q === 0, grow: { lead: Math.round(lead * 1000) / 1000, delay: Math.round((T - lead - tVis) * 1000) / 1000 } };
+        at(n, extra).forEach((p) => { const key = `${p.string}:${p.fret}`; if (!seen.has(key)) { seen.add(key); out.next.push(p); } });
+      }
+      return out;
+    }
     if (playing) {
       const cur = lickShown >= 0 ? notes[lickShown] : null; // 재생 중 음 목록이 줄었으면 없을 수 있다
       const from = cur ? lickShown + 1 : lickNext;
@@ -1577,17 +1644,19 @@
     const items = [];
     if (isLine() && !drillOn()) items.push(['pearl', S.pearlAll ? '고른 목표음 (같은 음 전부)' : '고른 목표음'], ['next', '다음 목표음'], ['from', '앞 목표음']);
     const mel = melodyNow();
-    if (mel) { const w = mel.def.drill ? '연습' : '라인'; items.push(['lick', `${w} 음 (재생 중 지금 음 · 멈추면 이 칸의 음과 차례)`], ['lick-next', `${w} 다음 음`]); }
-    items.push(['target', `${allTonesOn() ? '타겟 1·3·5·7' : '타겟 3·7도'}${isLine() && !drillOn() ? ' (빈 칸)' : ''}`]);
-    if (S.scaleView !== 'guide') items.push(['chord', '코드톤']);
-    if (S.scaleView === 'scale' || S.scaleView === 'penta') items.push(['tension', '텐션'], ['scale', '지나가는 음']);
-    if (S.showNext) items.push(['ring', '다음 코드 타겟']);
+    if (mel && mel.def.drill) items.push(['lick', DRILL_NOW_FLASH ? '지금 친 음 (톡 치고 사라져요)' : '지금 음'], ['lick-soon', '바로 다음 음 (확 커지면 칠 때)'], ['lick-far', '그다음에 올 음'], ['lick-base', '이 마디에서 아직 칠 자리']);
+    else if (mel) items.push(['lick', '라인 음 (재생 중 지금 음 · 멈추면 이 칸의 음과 차례)'], ['lick-next', '라인 다음 음']);
+    const view = viewNow();
+    if (view !== 'off') items.push(['target', `${allTonesOn() ? '타겟 1·3·5·7' : '타겟 3·7도'}${isLine() && !drillOn() ? ' (빈 칸)' : ''}`]);
+    if (view !== 'guide' && view !== 'off') items.push(['chord', '코드톤']);
+    if (view === 'scale' || view === 'penta') items.push(['tension', '텐션'], ['scale', '지나가는 음']);
+    if (S.showNext && view !== 'off') items.push(['ring', '다음 코드 타겟']);
     const bx = boxNow();
     if (bx) items.push(['box', `모양 상자: ${esc(boxSummary(bx))}`]);
     $('legend').innerHTML = items.map(([c, t]) => `<li class="lg-${c}">${t}</li>`).join('');
   }
   function renderViewTools() {
-    $('viewSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === S.scaleView)));
+    $('viewSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === viewNow())));
     $('labelSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.label === S.labelMode)));
     $('pearlSeg').hidden = !isLine(); // 고른 목표음은 작곡에만 있다
     $('pearlSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.pearl === 'all') === S.pearlAll)));
@@ -1595,7 +1664,7 @@
     document.querySelector('.stage').classList.toggle('no-now', !S.showNow);
     // [보기 ▾] 접힌 줄에 지금 고른 것 (점 글자 · 상자 · 진주)
     const lab = { degree: '코드 도수', key: '키 도수', note: '음이름' }[S.labelMode] || '';
-    const box = S.boxShape === 'off' ? '상자 끔' : `상자 ${{ 1: '1번', 2: '2번', 12: '1+2', 21: '2+1' }[S.boxShape] || S.boxShape}`;
+    const box = inTrash('shape-box') ? '' : S.boxShape === 'off' ? '상자 끔' : `상자 ${{ 1: '1번', 2: '2번', 12: '1+2', 21: '2+1' }[S.boxShape] || S.boxShape}`; // 모양 상자: 휴지통 (trash.js)
     $('viewMoreSum').textContent = [lab, box, isLine() && S.pearlAll ? '같은 음 전부' : ''].filter(Boolean).join(' · ');
     if ($('viewMore').open !== !!S.viewMore) $('viewMore').open = !!S.viewMore;
   }
@@ -1619,11 +1688,14 @@
     renderLineTools();
     renderStep(viewK);
   }
-  $('viewSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setView('scaleView', b.dataset.view); });
+  $('viewSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setView(viewKey(), b.dataset.view); });
   // 모양 상자 켜고 끄기와 1도 줄 (지판 바로 아래). 계열·옥타브는 설정에서. 키보드: B 모양 바꾸기, 3~6 1도 줄
   function renderBoxTools() {
     $('boxSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.box === S.boxShape)));
-    const on = S.boxShape !== 'off';
+    const gone = inTrash('shape-box'); // 휴지통에 있으면 단추 · 설정 칸을 다 숨긴다 (늘 꺼져 있다)
+    const on = S.boxShape !== 'off' && !gone;
+    $('boxSeg').hidden = gone;
+    $('boxSet').hidden = gone;
     $('boxStrSeg').hidden = !on;
     $('boxToneSeg').hidden = !on;
     $('boxToneSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tones === S.boxTones)));
@@ -1973,6 +2045,7 @@
     renderTimeline();
     renderLineTools();
     renderLegend();
+    renderViewTools(); // 지판에 보일 음은 탭마다 따로
     renderHowto();
     renderStep(playing || !isLine() ? viewK : sel);
     renderRepeat();
@@ -2057,10 +2130,12 @@
   function drillAxesHTML(r, fit, set) {
     const desc = (axis, v) => { const d = DRL.DESC[axis]; return typeof d === 'object' ? d[v] : d; };
     /* 지금 못 쓰는 칩은 숨기지 않고 회색으로 (12-08 밤, 사용자: "숨기지 말고 회색으로 표시하는 거로 하자"): [까닭, 고른 값 표시를 남길지]
+     *  - 방향: 착지가 '이어서'일 때 (흘러가듯 가서 고를 게 없다)
      *  - 꾸밈 자리: 꾸밈을 고르기 전 · 착지: 맞춤 가이드톤은 늘 '이어서' · 모양 · 착지 음 길이: 박자를 앱이 맞출 때 · 가이드톤: 6줄 전체 박스 */
     const offOf = (axis, v) => {
       if (axis === 'at' && r.appr === 'none') return ['꾸밈(윗음에서 · 반음 아래에서 …)을 먼저 골라요. 그러면 꾸밈음을 어디에 붙일지 고를 수 있어요', false];
       if (axis === 'land' && r.fit && r.mat === 'guide') return ['가이드톤은 늘 이어서 가요: 코드가 바뀔 때 같은 음이면 그대로, 아니면 가까운 음으로. 코드톤 · 3·5·7·9에서 착지를 골라요', true];
+      if (axis === 'dir' && r.land === 'any') return ['이어서는 흘러가듯 가요: 가던 쪽으로 계속 가고 박스 끝에서만 돌아요. 착지(3도 · 근음 …)를 고르면 코드마다 그 음에서 위로 · 아래로를 정할 수 있어요', false];
       if ((axis === 'sq' || axis === 'hold') && r.fit) return ['박자를 앱이 맞출 때는 안 써요 (걷기만, 착지 음 길이는 앱이). 위의 [직접]을 누르면 고를 수 있어요', false];
       if (axis === 'mat' && v === 'guide' && set === 'all' && r.mat !== 'guide') return [GUIDE_WIDE, true];
       return null;
@@ -2230,6 +2305,7 @@
     renderStep(playing ? viewK : sel);
     renderDrill();
     renderRepeat();
+    renderLegend(); // 연습이 생기거나 없어지면 범례의 '연습 음'도
     if (msg) ltStatus(msg);
   }
   // 재생 중 재생 구간이 바뀌었으면(연습 · 구간 · 탭을 바꿨다) 새 구간으로 다시 친다
@@ -2245,7 +2321,7 @@
   function drillSongEdit(fn, msg = null) {
     drillShown = '';
     const r = songAct(fn, { msg });
-    if (r) drillRewindow();
+    if (r) { drillRewindow(); renderLegend(); } // 범례의 '연습 음'도 (연습이 생기거나 없어졌다)
     return r;
   }
   function drillSetMode(m) {
@@ -3321,9 +3397,10 @@
     if (!id) return;
     e.stopPropagation(); // 설정 칸이 아니다 (onSetting으로 가지 않게)
     S.trashOut = S.trashOut.filter((x) => x !== id).concat(e.target.checked ? [id] : []);
+    if (id === 'shape-box' && !e.target.checked) S.boxShape = 'off';
     save();
     drillShown = '';
-    renderDrill();
+    renderAll();
     const t = TT.trash.byId(id);
     notice(e.target.checked ? `‘${t.name}’을(를) 휴지통에서 꺼냈어요. ${t.where}에 다시 보여요.` : `‘${t.name}’을(를) 휴지통에 다시 넣었어요.`, 4000);
   });
@@ -3608,6 +3685,7 @@
       const e = lickQueue.shift();
       if (!e.off) {
         lickShown = e.i;
+        lickShownT = e.t;
         lickMoved = true;
         const lk = lickNow();
         const n = lk && lk.def.placed ? lk.notes[e.i] : null;
@@ -3723,7 +3801,7 @@
       return;
     }
     // 모양 상자: B 모양 바꾸기(끔 → 1번 → 2번 → 1+2 → 2+1), 3~6 1도 줄 (켜져 있을 때). 한글 자판이어도 되게 e.code로 본다
-    if (e.code === 'KeyB' && !e.shiftKey) {
+    if (e.code === 'KeyB' && !e.shiftKey && !inTrash('shape-box')) {
       e.preventDefault();
       setBox('boxShape', BOX_CYCLE[(BOX_CYCLE.indexOf(S.boxShape) + 1) % BOX_CYCLE.length], { tell: true });
       return;

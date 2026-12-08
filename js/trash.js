@@ -67,6 +67,15 @@
       since: '2026-12-08',
       why: '학습 모드로 넘기는 길이라 지금 흐름에서는 안 써요. 연습 소리는 숨기기 전 상태 그대로예요.',
     }),
+    Object.freeze({
+      id: 'shape-box',
+      name: '모양 상자 (상자 끔 · 1번 · 2번 · 1+2 · 2+1)',
+      where: '지판 아래 [보기 ▾]의 상자 단추 · 타겟 3·7 / 1·3·5·7 · 1도 줄, 설정 창의 모양 상자, 키보드 B · 3~6',
+      what: '타겟(금색)이 지판 전체가 아니라 정한 모양(1번: 3줄 · 2번: 4줄)의 상자 안에만 나오게 해요. 11-28에 만든 것.',
+      code: 'js/shapes.js, js/app.js boxNow · lickBoxes · setBox · syncBox(BOX_KEYS) · 키보드 B, index.html boxSeg · boxToneSeg · boxStrSeg · boxSet, docs/shape-box.md, tests/core.test.js의 모양 상자',
+      since: '2026-12-08',
+      why: '사용자: "상자 끔 1번 2번 이거 삭제해야겠다." 지금은 연습 탭의 박스(4프렛 × 줄 묶음)로 자리를 가둬요. 학습 모드의 라인도 이 코드를 같이 써서 지우지 않고 숨겼어요. 숨겨 둔 동안은 늘 꺼져 있어요.',
+    }),
   ]);
   const byId = (id) => LIST.find((x) => x.id === id) || null;
   TT.trash = { LIST, byId };
