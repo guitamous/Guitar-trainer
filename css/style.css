@@ -1019,6 +1019,7 @@ dialog.tab-dlg { width: min(1180px, calc(100vw - 32px)); }
 .dl-ok { color: #7fd6a0; font-weight: 700; white-space: nowrap; }
 .so-nt.dl-land { color: var(--brass); font-weight: 800; }
 .so-nt.dl-ap { text-decoration: underline dotted #ff7a59; text-underline-offset: 3px; }
+.so-nt.dl-orn { font-size: 0.86em; opacity: 0.62; } /* 꾸밈음 (다음 음으로 들어가는 음): 뼈대보다 작고 흐리게 */
 .dl-ladder .lt-check { font-weight: 600; }
 .dl-start { margin: 0; }
 .dl-start .btn { margin-left: 4px; }

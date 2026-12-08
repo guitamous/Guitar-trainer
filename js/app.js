@@ -2037,20 +2037,20 @@
     if (!ns.length) return `<span class="so-ch">${chordHTML(v.chord)}</span> <span class="so-hint">연습 구간 밖 칸이에요 (${spanText(dr.a > 0 || dr.b < song.barsTotal - 1 ? [dr.a, dr.b] : null)})</span>`;
     return `<span class="so-ch">${chordHTML(v.chord)}</span> ` + ns.map((n) => {
       const x = LN.toneOf(v.chord, mod(n.midi, 12), v.key);
-      const tip = `${x.intervalName || x.degree}${n.land ? ' · 착지' : ''}${n.x ? ' · 재료 밖 (들어가려고 끼운 음)' : n.ap ? ' · 착지로 들어가려고 고친 음' : ''}${n.place ? ` · ${FB.placeLabel(n.place.string, n.place.fret)}` : ''}`;
-      return `${n.tri && n.tri.k === 0 ? '<span class="so-3" title="셋잇단">³</span>' : ''}<span class="so-nt k-${x.kind}${n.land ? ' dl-land' : ''}${n.x ? ' so-x' : n.ap ? ' dl-ap' : ''}" title="${esc(tip)}">${esc(x.name)}<small>${esc(x.degree)}</small></span>`;
+      const tip = `${x.intervalName || x.degree}${n.land ? ' · 착지' : ''}${n.orn ? ' · 꾸밈음 (다음 음으로 들어가는 음)' : n.x ? ' · 재료 밖 (들어가려고 끼운 음)' : n.ap ? ' · 착지로 들어가려고 고친 음' : ''}${n.place ? ` · ${FB.placeLabel(n.place.string, n.place.fret)}` : ''}`;
+      return `${n.tri && n.tri.k === 0 ? '<span class="so-3" title="셋잇단">³</span>' : ''}<span class="so-nt k-${x.kind}${n.land ? ' dl-land' : ''}${n.orn ? ' dl-orn' : n.x ? ' so-x' : n.ap ? ' dl-ap' : ''}" title="${esc(tip)}">${esc(x.name)}<small>${esc(x.degree)}</small></span>`;
     }).join(' ');
   }
   const drillNotesBlock = (dr, at) => (!dr ? '' : (dr.cycles > 1 ? `<p class="so-hint dl-cyc">박스를 끊지 않고 오르내려서 <b>${dr.cycles}바퀴</b>마다 같은 줄이 돌아와요. ${playing ? '지금' : '아래는'} <b>${drillCyc + 1}바퀴째</b> 줄이에요 ([악보 보기]에 ${dr.cycles}바퀴가 다 있어요).</p>` : '')
     + `<p class="so-notes" data-at="${at}:${drillCyc}" aria-label="이 칸의 연습 음">${drillNotesHTML(dr, at)}</p>`
-    + (dr.notes.some((n) => n.x) ? '<p class="so-hint">굵은 음이 착지, 점선 밑줄은 착지로 들어가려고 고친 음, 물결 밑줄은 재료 밖 음(들어가려고 끼운 반음)이에요.</p>' : '<p class="so-hint">굵은 음이 코드가 바뀌는 첫 박의 착지예요. 진행 줄 칸을 누르면 그 칸의 음이 나와요.</p>'));
-  const DL_AXES = ['mat', 'rh', 'sq', 'land', 'reg', 'appr', 'hold', 'dir'];
+    + (dr.notes.some((n) => n.orn) ? '<p class="so-hint">굵은 음이 착지, 작고 흐린 음은 꾸밈음(다음 음으로 들어가는 음)이에요. 나머지가 뼈대(재료 음)예요.</p>' : dr.notes.some((n) => n.x) ? '<p class="so-hint">굵은 음이 착지, 점선 밑줄은 착지로 들어가려고 고친 음, 물결 밑줄은 재료 밖 음(들어가려고 끼운 반음)이에요.</p>' : '<p class="so-hint">굵은 음이 코드가 바뀌는 첫 박의 착지예요. 진행 줄 칸을 누르면 그 칸의 음이 나와요.</p>'));
+  const DL_AXES = ['mat', 'rh', 'sq', 'land', 'appr', 'at', 'hold', 'dir'];
   const dlShort = (axis, v) => (axis === 'sq' ? (Number(v) === 1 ? '걷기' : `${v}음`) : axis === 'mat' && v === 'guide' ? '가이드톤' : DRL.NAMES[axis][v]);
   // 축마다 칩 (이 곡 연습: 늘 펼쳐 둔다)
   function drillAxesHTML(r) {
     const desc = (axis, v) => { const d = DRL.DESC[axis]; return typeof d === 'object' ? d[v] : d; };
-    return '<div class="dl-axes">' + DL_AXES.map((axis) => `<div class="so-row" role="group" aria-label="${DRL.AXIS_NAMES[axis]}"><span class="so-rh">${DRL.AXIS_NAMES[axis]}</span><div class="so-chips">`
-      + DRL.AXES[axis].map((v) => `<button type="button" class="so-chip" data-dl-axis="${axis}" data-dl-val="${v}" data-dl-key="ax:${axis}:${v}" aria-pressed="${String(r[axis]) === String(v)}" title="${esc(desc(axis, v) || '')}">${esc(axis === 'reg' && v === 'arch' && r.dir < 0 ? '내려갔다 올라오기' : dlShort(axis, v))}</button>`).join('')
+    return '<div class="dl-axes">' + DL_AXES.filter((axis) => axis !== 'at' || r.appr !== 'none').map((axis) => `<div class="so-row" role="group" aria-label="${DRL.AXIS_NAMES[axis]}"><span class="so-rh">${DRL.AXIS_NAMES[axis]}</span><div class="so-chips">`
+      + DRL.AXES[axis].map((v) => `<button type="button" class="so-chip" data-dl-axis="${axis}" data-dl-val="${v}" data-dl-key="ax:${axis}:${v}" aria-pressed="${String(r[axis]) === String(v)}" title="${esc(desc(axis, v) || '')}">${esc(dlShort(axis, v))}</button>`).join('')
       + '</div></div>').join('') + '</div>';
   }
   function drillListHTML() {
@@ -2084,17 +2084,16 @@
     const sets = DRL.BOX_SET_ORDER.map((k) => `<option value="${k}"${k === g.set ? ' selected' : ''}>${DRL.BOX_SET_NAMES[k]}</option>`).join('');
     let frets = `<option value="auto"${g.auto ? ' selected' : ''}>자동 ${DRL.boxAutoFret(song.key)}</option>`;
     for (let f = 1; f <= 12; f++) frets += `<option value="${f}"${!g.auto && f === g.fret ? ' selected' : ''}>${f}</option>`;
-    const arch = src.rule.reg === 'arch';
     return '<div class="so-acts dl-box"><span class="so-rh">박스</span>'
       + `<select data-dl="boxset" data-dl-key="boxset" aria-label="박스 줄">${sets}</select>`
       + `<span>검지</span><select data-dl="boxfret" data-dl-key="boxfret" aria-label="박스 검지 프렛 (자동은 키에 맞춘 자리)">${frets}</select><span>프렛</span>`
-      + `<span class="so-hint">${arch ? '올라갔다 내려오기는 이 박스 둘레에서 시작해 지판을 넓게 써요' : `${g.fret}~${g.fret + 3}프렛 안에서만 오르내려요`} · 지판을 누르면 그 프렛이 검지 자리</span>`
+      + `<span class="so-hint">${g.fret}~${g.fret + 3}프렛 안에서만 오르내려요 · 지판을 누르면 그 프렛이 검지 자리</span>`
       + '</div>';
   }
   // 연습 탭 지판의 박스 테두리 (박스 안 연습일 때)
   function drillBoxDraw() {
     const src = drillSrc();
-    if (!src || isEmpty() || src.rule.reg !== 'box') return null;
+    if (!src || isEmpty()) return null;
     const g = DRL.boxGeom(src.box, song.key);
     return { rows: g.strings.map((st) => ({ string: st, lo: g.fret, hi: g.fret + 3 })), root: null };
   }
@@ -2422,7 +2421,7 @@
     if (!dr || !dr.notes.length) { ltStatus('악보로 볼 연습 줄이 없어요. 코드를 먼저 넣어요.'); return; }
     const sp = drillSpanOf(dr);
     $('soTabTitle').textContent = drillWhat(drillSrc());
-    const bx = dr.box && dr.rule.reg === 'box' ? `박스 ${DRL.BOX_SET_NAMES[dr.box.set]} ${dr.box.fret}~${dr.box.fret + 3}프렛` : '';
+    const bx = dr.box ? `박스 ${DRL.BOX_SET_NAMES[dr.box.set]} ${dr.box.fret}~${dr.box.fret + 3}프렛` : '';
     $('soTabMeta').textContent = [song.name || '', keyLabel(song.key), `♩=${S.bpm}`, sp ? `${barsText(sp)} (${dr.bars}마디)` : `${song.barsTotal}마디`, DRL.describe(dr.rule), bx, dr.cycles > 1 ? `${dr.cycles}바퀴에 한 줄` : ''].filter(Boolean).join(' · ');
     $('soTabBody').innerHTML = drillTabHTML(dr);
     $('soTabDlg').showModal();
