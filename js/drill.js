@@ -8,6 +8,8 @@
  *          at 꾸밈 자리(land 착지에만 · all 음마다), hold 착지 음 길이(0 박자대로 · 4 4분 · 8 2분), dir 처음 방향 }
  *  - 뼈대는 늘 아르페지오 (12-08 밤, 사용자: 스케일 · 텐션을 걸으면 "모드 스케일 치는 느낌"). 재료는 3도쯤씩 뛰는 것만:
  *    가이드톤 · 코드톤 · 3·5·7·9 (펜타토닉도 12-08 밤에 뺌). 스케일 음 · 반음은 재료가 아니라 꾸밈(다음 음으로 들어가는 음)으로만 쓴다
+ *  - 맞춤(12-08 밤, fit): 박자를 앱이 코드마다 맞춘다 — 그 코드 동안 박스 안 재료 음을 한 번쯤 훑는 빠르기 (좁은 박스의 가이드톤은 2분, 넓은 박스는 고른 박자까지).
+ *    사용자: "전체를 똑같은 거로 적용하기보다 알맞게 잘 적용하기가 맞는 것 같은데" · 좁은 박스에서 가이드톤 16분은 "개그하자는 거야". 직접(fit 0)이 예전 하농 방식
  *  - 박스(12-08): 4프렛 박스 안에서만. 꼭대기 · 바닥에서만 방향이 바뀐다. 바퀴를 넘어서도 이어 가서 몇 바퀴(cycles)에 한 줄 (buildBox)
  *  - 단계(STAGES): 앱이 미리 골라 둔 규칙. 1단계 '가이드톤 2음'(사용자가 정한 것)부터 한 번에 축 하나씩
  *  - 곡과는 칸 목록으로만: [{ chord, key, start(곡 처음부터 16분), len(16분) }]. 화면 · 소리 없음 (app.js)
@@ -31,9 +33,10 @@
     at: ['land', 'all'],
     hold: [0, 4, 8],
     dir: [1, -1],
+    fit: [1, 0],
   });
   const UNIT = { h2: 8, q4: 4, e8: 2, t8: 4 / 3, s16: 1 }; // 음 하나 길이 (16분)
-  const DEFAULT = Object.freeze({ mat: 'chord', rh: 'e8', sq: 1, land: 'chord', appr: 'none', at: 'land', hold: 0, dir: 1 });
+  const DEFAULT = Object.freeze({ mat: 'chord', rh: 'e8', sq: 1, land: 'chord', appr: 'none', at: 'land', hold: 0, dir: 1, fit: 0 }); // fit을 안 적은 예전 연습은 직접(하농). 새 연습은 화면에서 맞춤으로 만든다
   const NAMES = {
     mat: { guide: '가이드톤(3·7도)', chord: '코드톤', up: '3·5·7·9' },
     rh: { h2: '2분', q4: '4분', e8: '8분', t8: '셋잇단', s16: '16분' },
@@ -43,8 +46,9 @@
     at: { land: '착지에만', all: '음마다' },
     hold: { 0: '박자대로', 4: '4분', 8: '2분' },
     dir: { 1: '위로 먼저', '-1': '아래로 먼저' },
+    fit: { 1: '앱이 맞춤', 0: '직접' },
   };
-  const AXIS_NAMES = { mat: '재료', rh: '박자', sq: '모양', land: '착지', appr: '꾸밈', at: '꾸밈 자리', hold: '착지 음 길이', dir: '처음 방향' };
+  const AXIS_NAMES = { mat: '재료', rh: '박자', sq: '모양', land: '착지', appr: '꾸밈', at: '꾸밈 자리', hold: '착지 음 길이', dir: '처음 방향', fit: '박자 정하기' };
   const DESC = {
     mat: { guide: '코드마다 3도와 7도만', chord: '코드톤(1·3·5·7)만', up: '3도에서 쌓은 아르페지오: 3·5·7·9도 (Cmaj7이면 미 솔 시 레). 근음 대신 9도가 들어가요' },
     rh: '음 하나 길이',
@@ -54,6 +58,7 @@
     at: { land: '코드가 바뀌는 첫 박(착지 음) 앞에만 꾸밈음', all: '재료 음마다 앞에 꾸밈음. 재료 음이 박 머리에 오고 꾸밈음이 그 사이를 채워요 (셋잇단은 꾸밈음 둘, 2분은 착지에만)' },
     hold: { 0: '착지 음도 다른 음과 같은 길이', 4: '착지 음을 4분음표로 길게 잡고 나머지를 달려요', 8: '착지 음을 2분음표로 길게 잡고 나머지를 달려요' },
     dir: { 1: '처음엔 위로 (박스 바닥 쪽에서 시작)', '-1': '처음엔 아래로 (박스 꼭대기 쪽에서 시작)' },
+    fit: { 1: '코드마다 박스 안 재료 음을 한 번쯤 훑는 박자로 앱이 맞춰요. 좁은 박스에서 두 음을 떨지 않아요 (아래 박자는 가장 빠를 때)', 0: '고른 박자 · 모양 · 착지 음 길이를 진행 전체에 똑같이 (하농처럼)' },
   };
   const okVal = (k, v) => AXES[k].find((x) => String(x) === String(v));
   /* 규칙 고르기. 예전 값(12-08 밤에 뺀 것)은 가까운 새 규칙으로:
@@ -75,10 +80,10 @@
   // 꾸밈을 음마다 붙이는 규칙인지 (2분음표는 붙일 틈이 없어 착지에만)
   const ornAll = (r) => r.appr !== 'none' && r.at === 'all' && r.rh !== 'h2';
   function describe(r) {
-    const p = [NAMES.mat[r.mat], NAMES.rh[r.rh]];
-    if (r.sq > 1) p.push(NAMES.sq[r.sq]);
+    const p = [NAMES.mat[r.mat], r.fit ? '맞춤 박자' : NAMES.rh[r.rh]];
+    if (r.sq > 1 && !r.fit) p.push(NAMES.sq[r.sq]);
     p.push(r.land === 'any' ? '이어서' : `${NAMES.land[r.land]} 착지`);
-    if (r.hold) p.push(`착지 음 ${NAMES.hold[r.hold]}`);
+    if (r.hold && !r.fit) p.push(`착지 음 ${NAMES.hold[r.hold]}`);
     if (r.appr !== 'none') p.push(`${NAMES.appr[r.appr]} ${ornAll(r) ? '(음마다)' : '(착지에)'}`);
     return p.join(' · ');
   }
@@ -91,7 +96,7 @@
     { n: 3, name: '3·5·7·9', desc: '3도에서 쌓은 아르페지오. 근음을 빼고 9도를 넣으면 같은 코드가 넓게 들려요.' },
     { n: 4, name: '꾸밈', desc: '코드톤 앞에 스케일 윗음 · 반음 아랫음을 붙여요. 아르페지오 모양은 그대로. 비밥 말투의 바탕이에요.' },
   ]);
-  const st = (id, part, name, rule, bpm, goal, ear) => Object.freeze({ id, part, name, rule: Object.freeze(cleanRule(Object.assign({}, DEFAULT, rule))), bpm, goal, ear });
+  const st = (id, part, name, rule, bpm, goal, ear) => Object.freeze({ id, part, name, rule: Object.freeze(cleanRule(Object.assign({}, DEFAULT, rule, { fit: 0 }))), bpm, goal, ear }); // 단계는 박자까지 정해 둔 규칙
   const STAGES = Object.freeze([
     st('gt2', 1, '가이드톤 2음', { mat: 'guide', rh: 'h2', land: 'any' }, [60, 100],
       '코드마다 3도와 7도 두 음만 2분음표로, 박스 안을 오르내려요. 코드가 바뀔 때 같은 음이 있으면 그대로, 없으면 가던 쪽으로 가장 가까운 음.',
@@ -274,7 +279,16 @@
   const BOX_SET_ORDER = Object.freeze(['all', '654', '543', '432', '321']);
   const BOX_SETS = Object.freeze({ all: [6, 5, 4, 3, 2, 1], 654: [6, 5, 4], 543: [5, 4, 3], 432: [4, 3, 2], 321: [3, 2, 1] });
   const BOX_SET_NAMES = Object.freeze({ all: '6줄 전체', 654: '6·5·4번줄', 543: '5·4·3번줄', 432: '4·3·2번줄', 321: '3·2·1번줄' });
-  const boxAutoFret = (key) => { const pc = key && key.mode === 'minor' ? mod(key.pc + 3, 12) : mod(key ? key.pc : 0, 12); return ((2 + pc) % 12) || 12; };
+  /* 자동 자리 = '이 키의 자리' (12-08 밤, 사용자: 박스는 코드가 아니라 곡의 키에 붙는다. 3·2·1번줄 검지 5프렛이 "딱 C 키 자리").
+   *  줄 묶음마다 C 키의 검지 프렛을 정해 두고 다른 키는 같은 모양을 옮긴다 (마이너 키는 나란한 메이저로).
+   *  - 5·4·3번줄 2 (사용자 그림: 시 · 도~도) · 6·5·4번줄 7 (같은 모양을 한 줄 아래에서) · 3·2·1번줄 5 (도~도, 근음이 검지)
+   *  - 4·3·2번줄 9 (시~시: 2번줄이 반음 낮게 조율돼 도~도와 7음 전부를 같이 담을 수 없다. 7음이 4프렛 안에 다 들어오는 쪽)
+   *  - 6줄 전체 2 (5·4·3번줄 모양이 가운데 오는 자리) */
+  const BOX_HOME = Object.freeze({ all: 2, 654: 7, 543: 2, 432: 9, 321: 5 });
+  const boxAutoFret = (key, set) => {
+    const pc = key && key.mode === 'minor' ? mod(key.pc + 3, 12) : mod(key ? key.pc : 0, 12);
+    return mod((BOX_HOME[set] || BOX_HOME.all) + pc - 1, 12) + 1; // 1~12프렛
+  };
   function cleanBox(x) {
     const o = x && typeof x === 'object' ? x : {};
     return { set: BOX_SET_ORDER.includes(String(o.set)) ? String(o.set) : 'all', fret: Number.isInteger(o.fret) && o.fret >= 1 && o.fret <= 12 ? o.fret : null };
@@ -284,7 +298,7 @@
   function boxGeom(box0, key) {
     const FB = TT.fretboard;
     const box = cleanBox(box0);
-    const f = box.fret || boxAutoFret(key);
+    const f = box.fret || boxAutoFret(key, box.set);
     const strings = BOX_SETS[box.set];
     const main = new Map();
     strings.forEach((s) => { for (let fr = f; fr <= f + 3; fr++) main.set(FB.midiAt(s, fr), { string: s, fret: fr }); });
@@ -326,20 +340,39 @@
       if (!a.length) a = sides.filter((m) => pcs.includes(mod(m, 12)));
       return a;
     };
-    const k = r.sq;
+    const k = r.fit ? 1 : r.sq; // 맞춤은 걷기만 (묶음은 하농 모양)
     const all = ornAll(r); // 꾸밈을 음마다: 뼈대(재료 음)를 덩이마다 하나씩 짠 뒤 꾸밈음을 끼운다
     const playable = (m) => G.kind(m) != null;
+    const sufN = all || r.appr === 'none' ? 0 : r.appr === 'encl' ? 2 : 1; // 착지 앞에 붙는 꾸밈음 수
+    /* 맞춤: 이 칸의 박자 { rh, hold }. 고른 박자(가장 빠를 때)부터 느린 쪽으로 보면서, 칸에 들어가는 재료 음 수가 박스 안 재료 음 수(n)를 넘지 않는 가장 빠른 것.
+     *  하나 남으면(n + 1) 착지 음을 두 배로 길게: 3음이면 2분 · 4분 · 4분. 착지 앞 꾸밈음(sufN)은 재료 음 자리를 따로 차지한다.
+     *  셋잇단은 직접 골랐을 때만. 맞는 게 없으면(재료 음이 하나) 가장 느린 박자 */
+    const fitOf = (s) => {
+      const cap = UNIT[r.rh];
+      const cands = AXES.rh.filter((x) => UNIT[x] >= cap && (x !== 't8' || r.rh === 't8')).sort((a, b) => UNIT[a] - UNIT[b]);
+      // 가이드톤은 음 이름으로 센다 (12-08 밤): 옥타브만 다른 같은 음은 하나. 어느 박스에서든 한 코드에 3도 · 7도 한 번씩 (넓은 박스에서 옥타브를 뛰어다니지 않게)
+      const n = (r.mat === 'guide' ? new Set(s.Mp.map((m) => mod(m, 12))).size : s.Mp.length) + sufN;
+      for (const rh of cands) {
+        const rr = Object.assign({}, r, { rh, hold: 0 });
+        const c = (all ? groupsOf(s, rr) : timesOf(s, rr)).length;
+        if (c <= n) return { rh, hold: 0 };
+        if (!all && rh !== 't8' && c === n + 1 && c >= 3) return { rh, hold: UNIT[rh] * 2 };
+      }
+      return { rh: cands[cands.length - 1], hold: 0 };
+    };
     segs.forEach((s) => {
-      s.groups = all ? groupsOf(s, r) : null;
-      s.times = all ? s.groups.map((g) => ({ t: g.t, len: g.len })) : timesOf(s, r);
       s.M = matOf(s, r.mat);
       s.Mp = inBox(s.M);
       if (!s.Mp.length) s.Mp = inBox(s.chordPcs);
       s.MpSet = new Set(s.Mp);
+      s.fit = r.fit ? fitOf(s) : null;
+      const rs = s.fit ? Object.assign({}, r, s.fit) : r;
+      s.groups = all ? groupsOf(s, rs) : null;
+      s.times = all ? s.groups.map((g) => ({ t: g.t, len: g.len })) : timesOf(s, rs);
       s.Lq = inBox(landOf(s, r.land, r.mat));
       if (!s.Lq.length) s.Lq = s.Mp;
       s.Sp = inBox(s.scalePcs); // 감싸기의 윗음 (스케일 한 칸 위)
-      s.slow = s.times.length <= 2;
+      s.slow = s.times.length - sufN <= 2; // 느린 칸: 재료 음이 둘 이하 (착지 앞 꾸밈음은 빼고 센다)
     });
     const nextIn = (arr, p, d) => {
       if (d > 0) { for (let i = 0; i < arr.length; i++) if (arr[i] > p) return arr[i]; } else { for (let i = arr.length - 1; i >= 0; i--) if (arr[i] < p) return arr[i]; }
@@ -520,7 +553,7 @@
         return { c: best.c, path };
       };
       let best = null;
-      for (let K = 0; K <= Math.min(6, room - sN); K++) {
+      for (let K = 0; K <= (c.slow && sN ? 0 : Math.min(6, room - sN)); K++) { // 느린 칸은 꾸밈음만 붙이고 재료 음은 안 고친다
         const iA = n - sN - K - 1;
         const a = notes[iA].midi;
         const aDir = iA > 0 ? Math.sign(a - notes[iA - 1].midi) : 0;
@@ -534,7 +567,6 @@
       suf.forEach((m, j) => { const nt = notes[n - sN + j]; nt.midi = m; nt.ap = true; });
     }
     // 한 바퀴: 첫 칸 착지 L0 · 방향 d0에서. 마지막 칸 끝은 다음 바퀴 첫 착지로 들어간다 → next: 다음 바퀴의 { L, d }
-    const sufN = all || r.appr === 'none' ? 0 : r.appr === 'encl' ? 2 : 1; // 착지 앞에 붙는 꾸밈음 수
     function runCycle(L0, d0) {
       const s = { q: L0, d: d0, head: L0, j: 0, turn: false };
       if (k > 1 && !segs[0].slow && walkIn(segs[0].Mp, L0, s.d, k - 1) == null) s.d = -s.d; // 첫 묶음도 박스 안에
@@ -614,7 +646,7 @@
       }));
     });
     placeBox(notes, G);
-    return { notes, total, rule: r, cycles: orbit.length, forced, box: { set: G.set, fret: G.fret, auto: G.auto, strings: G.strings, lo: G.lo, hi: G.hi }, win: { lo: G.lo, hi: G.hi } };
+    return { notes, total, rule: r, cycles: orbit.length, forced, fit: r.fit ? segs.map((x) => x.fit) : null, box: { set: G.set, fret: G.fret, auto: G.auto, strings: G.strings, lo: G.lo, hi: G.hi }, win: { lo: G.lo, hi: G.hi } };
   }
 
   TT.drill = { LO, HI, AXES, UNIT, DEFAULT, NAMES, AXIS_NAMES, DESC, PARTS, STAGES, stageById, tempoOf, BOX_SET_ORDER, BOX_SETS, BOX_SET_NAMES, boxAutoFret, cleanBox, boxGeom, cleanRule, sameRule, describe, ornAll, build, place, prep, matOf, landOf, stepBy, snap3, timesOf, groupsOf };

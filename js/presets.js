@@ -53,7 +53,7 @@
     [6, ['blues-basic', 'turn-vi7', 'iii-vi-ii-v-i', 'bossa', 'secondary', 'ballad', 'turn-dim', 'jazz-blues', 'blues-minor']], // 기본 블루스가 맨 앞 (2026-12-01)
     [7, ['dorian-vamp', 'ii-v-whole-down', 'ii-v-12keys', 'ii-v-chain', 'ii-v-chromatic', 'ii-v-minor-chain', 'dom-cycle', 'dom-chromatic']],
     [8, ['ii-subv-i', 'turn-subv', 'backdoor', 'minor-turn', 'turn-maj7', 'cliche-major', 'cliche-minor', 'lydian', 'thirds-cycle', 'thirds-ii-v']],
-    [9, ['aaba-standard', 'minor-16', 'blues-bird', 'rhythm-changes']],
+    [9, ['aaba-standard', 'minor-16', 'blues-bird', 'rhythm-changes', 'drill-test']],
   ];
   const LEVEL_OF = {};
   const LEVEL_RANK = {};
@@ -158,6 +158,10 @@
       desc: '키 안 코드 앞마다 그 코드의 V7. V7의 ♭7은 반음·온음 내려 다음 코드의 3도가 되고, V7의 3도는 다음 코드가 maj7이면 그대로 7도, m7·7이면 반음 내려 ♭7이 돼요.' },
 
     // ---------- 턴어라운드 (C) ----------
+    // 연습 탭 시험용 (2026-12-08, 사용자: "테스트하기 좋은 곡 하나만 … 음악적이진 않아도 되는데 경우의 수 다양한 거"): docs/test-song.md
+    { id: 'drill-test', tags: '테스트 test 시험 경우 모음', group: 'turnaround', name: '연습 테스트 곡 (경우 모음 28마디)', key: K(0),
+      text: '| Dm7 | G7 | Cmaj7 | Cmaj7 | Cmaj7 A7 | Dm7 G7 | Gm7 C7 | Fmaj7 | Fm7 Bb7 | Cmaj7 | Bm7b5 E7 | Am7 | Em7 A7 Dm7 G7 | Dm7 G7 Db7 | Cmaj7 | Cmaj7 | C | Am | F | G | Cmaj7 C#dim7 | Dm7 D#dim7 | Em7 A7b9 | Dm7 G7sus4 | Fm7 Bb7 | Ebmaj7 | Ebmaj7 | Dm7 G7 |',
+      desc: '음악적이지는 않아요. 연습 탭을 시험하려고 여러 경우를 한 곡에 모았어요: ii–V–I, 반 마디 · 한 박 코드, 한 마디에 코드 셋, 세컨더리 도미넌트, 릴레이티드 ii–V, 빌려 온 코드, 마이너 ii–V, 트라이톤 대리, 3화음, 지나가는 디미니시드, ♭9 · sus4, 그리고 E♭으로 가는 전조.' },
     { id: 'i-vi-ii-v', group: 'turnaround', name: 'I–vi–ii–V', key: K(0),
       text: '| Cmaj7 | Am7 | Dm7 | G7 |',
       desc: '가장 흔한 턴어라운드. I에서 vi로 3도 내려간 다음, vi–ii–V–I은 4도씩(5도 아래로) 이어져요.' },

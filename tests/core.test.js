@@ -3,7 +3,7 @@
  *  - 진행 라이브러리(presets.js), 타겟 라인(lines.js), 프리 모드 도우미: v2 테스트 */
 'use strict';
 const path = require('path');
-for (const f of ['theory', 'fretboard', 'draft', 'drums', 'presets', 'lines', 'song', 'harmony', 'band', 'shapes']) require(path.join(__dirname, '..', 'js', f + '.js'));
+for (const f of ['theory', 'fretboard', 'draft', 'drums', 'presets', 'lines', 'song', 'harmony', 'band', 'shapes', 'trash']) require(path.join(__dirname, '..', 'js', f + '.js'));
 const { theory: TH, fretboard: FB, Draft } = globalThis.TT;
 let pass = 0;
 let fail = 0;
@@ -629,7 +629,7 @@ console.log('진행 라이브러리 (presets.js)');
     eq(all.filter((id) => !PRL.byId(id)), [], '없는 진행');
     eq(all.filter((id, i) => all.indexOf(id) !== i), [], '두 번 나온 진행');
     eq(PRL.LIST.filter((p) => !PRL.levelOf(p)).map((p) => p.id), [], '레벨 없는 진행');
-    eq(PRL.LEVELS.map((l) => PRL.LIST.filter((p) => PRL.levelOf(p) === l.n).length), [2, 5, 2, 9, 8, 9, 8, 10, 4]);
+    eq(PRL.LEVELS.map((l) => PRL.LIST.filter((p) => PRL.levelOf(p) === l.n).length), [2, 5, 2, 9, 8, 9, 8, 10, 5]); // 9: 연습 테스트 곡 (12-08)
   });
   test('레벨별 차례: 레벨 순서, 레벨 안은 쉬운 것부터 (1은 원코드, 3은 ii–V–I, 7은 도리안 뱀프부터)', () => {
     const lv = PRL.byLevel();
@@ -650,10 +650,16 @@ console.log('진행 라이브러리 (presets.js)');
     eq(PRL.LIST.filter((p) => PRL.matches(p, { level: '2' })).length, 5);
     eq(PRL.LIST.filter((p) => PRL.matches(p, { level: null, genre: null })).length, PRL.LIST.length);
     eq(PRL.search('레벨 3').length, 0);
-    eq(PRL.search('세컨더리').map((p) => p.id), ['dom-cycle', 'dom-chromatic', 'secondary'], '레벨 이름으로만 걸리던 진행(기본 블루스 등)은 안 나온다');
+    eq(PRL.search('세컨더리').map((p) => p.id), ['dom-cycle', 'dom-chromatic', 'secondary', 'drill-test'], '레벨 이름으로만 걸리던 진행(기본 블루스 등)은 안 나온다');
     eq(PRL.search('셔플').map((p) => p.id), ['blues-basic']);
   });
 }
+test('휴지통 (trash.js): 숨겨 둔 기능마다 id · 이름 · 있던 자리 · 무엇 · 코드 자리 · 날짜 · 까닭이 있고 id가 겹치지 않는다', () => {
+  const T = globalThis.TT.trash;
+  eq(new Set(T.LIST.map((x) => x.id)).size, T.LIST.length, 'id');
+  T.LIST.forEach((x) => ok(/^[a-z][a-z0-9-]*$/.test(x.id) && x.name && x.where && x.what && x.code && /^\d{4}-\d{2}-\d{2}$/.test(x.since) && x.why, x.id));
+  ok(T.byId('orn') && T.byId('drill-manual') && !T.byId('nope'));
+});
 test('내장 진행: id가 겹치지 않고, 모두 묶음이 있고, 연습용·음악용 둘 다 넉넉히', () => {
   eq(new Set(PR.LIST.map((p) => p.id)).size, PR.LIST.length);
   ok(PR.LIST.every((p) => PR.GROUPS.some((g) => g.id === p.group) && p.desc && p.name), '묶음·설명·이름');
