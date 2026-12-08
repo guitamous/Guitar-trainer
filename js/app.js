@@ -632,6 +632,13 @@
   }
   // 연습 탭의 구간 [a, b] (곡 전체면 null): 진행 줄에 구간으로 보이고, 재생은 이 구간만 되풀이
   const drillSpanNow = () => { const src = drillOn() ? drillSrc() : null; return src ? src.span : null; };
+  /* 구간 특훈 (12-09): 연습 구간(Shift+클릭으로 잡은 마디)만 잠깐 느리게. 곡의 템포는 그대로 둔다 — 구간을 풀면(Esc) 원래 빠르기로 돌아온다. 저장하지 않는다
+   *  사용자: "시프트로 구간 반복 잡으면 일시 템포 기능 넣어서 1/2 모드 이런 거 만들자 … 전체 속도 낮추면 다시 복귀하기 귀찮아지니까 여기만 특훈하고" */
+  const SPAN_SLOW = [[1, '원래'], [0.75, '3/4'], [0.5, '1/2']];
+  let spanSlow = { id: '', f: 1 }; // 어느 연습(단계 연습은 'stage')의 구간에 건 것인지 · 배수
+  const spanSlowId = () => { const src = drillOn() ? drillSrc() : null; return src && src.span ? (src.kind === 'song' ? src.p.id : 'stage') : ''; };
+  const spanSlowNow = () => { const id = spanSlowId(); return id && id === spanSlow.id ? spanSlow.f : 1; };
+  const bpmPlay = () => S.bpm * spanSlowNow(); // 실제로 치는 빠르기
   let drillCache = { sig: '', res: null };
   let drillCyc = 0; // 여러 바퀴 연습 줄(박스를 끊지 않고 오르내려서 몇 바퀴에 한 줄): 지금 보이는(재생 중이면 치는) 바퀴
   /* 지금 곡의 연습 줄: 라인과 같은 { def, notes } (+ rule · 구간 a~b · bars · cycles 몇 바퀴에 한 줄 · box). 음마다 지판 자리(place).
@@ -2169,6 +2176,22 @@
   }
   // 구간: 첫 마디 ~ 끝 마디 (진행 줄 Shift+클릭으로도). sp: [a, b] | null(곡 전체)
   // 구간 칸(첫 마디 ~ 끝 마디 · [곡 전체])은 12-08 밤에 지웠다 (사용자: UI가 맘에 안 든다, 진행 줄 Shift+클릭이 낫다). 구간은 진행 줄 Shift+클릭 · Shift+← →로 고르고 Esc로 푼다
+  // 구간 특훈: 구간을 잡았을 때만 켜진다 (곡 전체면 회색). [원래 · 3/4 · 1/2]
+  function drillSlowHTML() {
+    const on = !!spanSlowId();
+    const now = spanSlowNow();
+    return '<div class="dl-axes dl-slow"><div class="so-row" role="group" aria-label="구간 템포"><span class="so-rh">구간 템포</span><div class="so-chips">'
+      + SPAN_SLOW.map(([f, name]) => `<button type="button" class="so-chip${on ? '' : ' dim'}" data-dl-slow="${f}" data-dl-key="slow:${f}" aria-pressed="${on && f === now}"${on ? '' : ' disabled'} title="${esc(on ? (f === 1 ? `곡 템포 그대로 (♩${S.bpm})` : `이 구간만 ${name} 빠르기로 (♩${Math.round(S.bpm * f)}). 구간을 풀면(Esc) 원래 템포로 돌아와요`) : '진행 줄에서 마디를 누르고 Shift+클릭으로 구간을 잡으면 그 구간만 느리게 칠 수 있어요')}">${esc(name)}${on && f !== 1 ? ` <small>♩${Math.round(S.bpm * f)}</small>` : ''}</button>`).join('')
+      + '</div></div></div>';
+  }
+  function drillSetSlow(f) {
+    const id = spanSlowId();
+    if (!id || !SPAN_SLOW.some(([x]) => x === f)) return;
+    spanSlow = { id, f };
+    drillShown = '';
+    renderDrill();
+    ltStatus(f === 1 ? `구간 템포: 원래대로 ♩${S.bpm}.` : `구간 템포: ♩${S.bpm} → ♩${Math.round(S.bpm * f)} (${SPAN_SLOW.find(([x]) => x === f)[1]}). 이 구간만이에요. Esc로 구간을 풀면 원래 템포로 돌아와요.${playing ? ' 다음 코드부터 바뀌어요.' : ''}`);
+  }
   function drillLadderCheck(L, withRange) {
     return `<label class="lt-check"><input type="checkbox" data-dl="ladder" data-dl-key="ladder"${S.drillLadder ? ' checked' : ''}> 템포 사다리${withRange ? ` ♩${L.from} → ♩${L.to}` : ''} (${L.every === 1 ? '바퀴마다' : `${L.every}바퀴마다`} +${LADDER_STEP})</label>`
       + `<span class="so-hint">${S.drillLadder ? (S.bpm >= L.to ? '목표 템포예요! 이 템포로 되면 [통과]' : `지금 ♩${S.bpm}${playing ? ' · 치는 대로 올라가요' : ' · [시작]하면 올라가요'}`) : `지금 ♩${S.bpm}`}</span>`;
@@ -2241,7 +2264,7 @@
       + `<span class="so-rh">템포</span><label class="dl-bpm">♩<input type="number" data-dl="bpm0" data-dl-key="bpm0" min="40" max="240" step="1" value="${p.bpm[0]}" aria-label="처음 템포"></label><span>→</span><label class="dl-bpm">♩<input type="number" data-dl="bpm1" data-dl-key="bpm1" min="40" max="240" step="1" value="${p.bpm[1]}" aria-label="목표 템포"></label>`
       + drillLadderCheck(L, false)
       + '</div>';
-    return listSec + `<section class="so-sec dl-edit">${head}${drillBoxHTML(drillSrc())}${body}${acts}${tempo}</section>`;
+    return listSec + `<section class="so-sec dl-edit">${head}${drillSlowHTML()}${drillBoxHTML(drillSrc())}${body}${acts}${tempo}</section>`;
   }
   // 단계 연습: 앱이 짠 단계 (◀ ▶ · 할 것 · 들을 것 · 통과 · 단계 목록). 구간은 이번에만 (곡을 바꾸면 풀린다)
   function drillStageHTML(dr, at) {
@@ -2264,13 +2287,14 @@
       + '</div>';
     const ladder = inTrash('drill-pass') ? '' : `<div class="so-acts dl-ladder">${drillLadderCheck(L, true)}</div>`;
     const sp = stageSpanNow();
-    return `<section class="so-sec dl-sec">${head}${body}${acts}${ladder}${drillBoxHTML(drillSrc())}</section>` + drillListHTML();
+    return `<section class="so-sec dl-sec">${head}${body}${acts}${ladder}${drillSlowHTML()}${drillBoxHTML(drillSrc())}</section>` + drillListHTML();
   }
   function renderDrill() {
     const box = $('dlBody');
+    syncBpmOut(); // 구간 · 연습 · 탭이 바뀌면 구간 템포 표시도
     const dr = drillFit();
     const at = isEmpty() ? -1 : Math.max(0, Math.min(song.length - 1, playing ? mod(viewK, song.length) : sel));
-    const sig = [drillCache.sig, playing, S.drillSound, S.drillLadder, S.bpm, S.drillMode, S.drillPick, JSON.stringify(S.drill), JSON.stringify(S.drillDone), JSON.stringify(song.drills), JSON.stringify(stageSpanNow()), song.barsTotal, song.name, drillOpen.list, isEmpty(), !!dr, drillCyc, song.key.pc, song.key.mode].join('|');
+    const sig = [drillCache.sig, spanSlowId(), spanSlowNow(), playing, S.drillSound, S.drillLadder, S.bpm, S.drillMode, S.drillPick, JSON.stringify(S.drill), JSON.stringify(S.drillDone), JSON.stringify(song.drills), JSON.stringify(stageSpanNow()), song.barsTotal, song.name, drillOpen.list, isEmpty(), !!dr, drillCyc, song.key.pc, song.key.mode].join('|');
     if (sig === drillShown && box.childElementCount) { drillNotesNow(box, dr, at); return; }
     drillShown = sig;
     const fk = box.contains(document.activeElement) ? document.activeElement.dataset.dlKey : null;
@@ -2391,6 +2415,7 @@
   //  이 곡 연습이 하나도 없으면 그 구간으로 새 연습을 만든다
   function drillSetSpan(sp) {
     const s2 = sp ? spanIn(sp[0], sp[1]) : null;
+    if (!s2) spanSlow = { id: '', f: 1 }; // 구간을 풀면 구간 템포도 원래대로 (다시 잡으면 원래 빠르기에서)
     const msg = s2 ? `연습 구간: ${barsText(s2)} (${s2[1] - s2[0] + 1}마디만 되풀이)` : '연습 구간: 곡 전체';
     if (drillSongMode()) {
       const p = drillPr();
@@ -2587,6 +2612,7 @@
     if (b.dataset.dlStage) { drillGo(b.dataset.dlStage); return; }
     if (b.dataset.dlPick) { drillPickPr(b.dataset.dlPick); return; }
     if (b.dataset.dlAxis) { drillAxis(b.dataset.dlAxis, b.dataset.dlVal); return; }
+    if (b.dataset.dlSlow) { drillSetSlow(Number(b.dataset.dlSlow)); return; }
     if (b.dataset.dlBox === 'key') { if (Number(b.dataset.dlVal) !== song.key.pc) transposeTo(Number(b.dataset.dlVal)); return; }
     if (b.dataset.dlBox) { const v = b.dataset.dlVal; drillSetBox(b.dataset.dlBox === 'set' ? { set: v } : { fret: v === 'auto' ? null : Number(v) }); return; }
     const act = b.dataset.dl;
@@ -3112,9 +3138,11 @@
   }
   window.addEventListener('hashchange', openSongLink);
   // ---------- 위쪽: 템포·반주 단추 ----------
+  // 템포 글자. 구간 특훈이면 '곡 템포 → 지금 치는 템포'
+  function syncBpmOut() { $('bpmOut').textContent = spanSlowNow() === 1 ? `${S.bpm} BPM` : `${S.bpm} → ${Math.round(bpmPlay())} BPM`; }
   function syncTop() {
     $('bpm').value = String(S.bpm);
-    $('bpmOut').textContent = `${S.bpm} BPM`;
+    syncBpmOut();
     syncSubBtn();
     $('bpm').setAttribute('aria-valuetext', `${S.bpm} BPM`);
     document.querySelectorAll('.tog').forEach((b) => b.setAttribute('aria-pressed', String(!!S[b.dataset.key])));
@@ -3510,7 +3538,7 @@
       startAt: start, // 한 번: 끝나면 여기로 돌아간다
       endTime: 0,  // 한 번: 끝나는 시각 (다 예약했으면)
       nextTime: backing.now + 0.1,
-      spb: 60 / S.bpm, // 한 박 길이. 템포를 바꾸면 다음 코드부터
+      spb: 60 / bpmPlay(), // 한 박 길이. 템포를 바꾸면 다음 코드부터 (구간 특훈이면 그 배수로)
       timer: 0,
       cyc: 0, // 예약한 마지막 바퀴 (라인 연습 흐름이 새 바퀴를 안다)
     };
@@ -3607,7 +3635,7 @@
     while (sched.nextTime < horizon) {
       if (sched.once && sched.beat >= 0 && sched.rel0 + sched.beat >= sched.win.wl) { sched.endTime = sched.nextTime; return; } // 한 번: 끝까지 쳤다
       if (sched.beat >= 0) lickTurn(sched.beat); // 라인 연습 흐름: 새 바퀴면 키 돌기·템포 올리기 (이 박부터 새 키·새 템포)
-      if (chordStartsAt(sched.beat)) sched.spb = 60 / S.bpm;
+      if (chordStartsAt(sched.beat)) sched.spb = 60 / bpmPlay();
       scheduleBeat(sched.beat, sched.nextTime, sched.spb);
       sched.nextTime += sched.spb;
       sched.beat += 1;
