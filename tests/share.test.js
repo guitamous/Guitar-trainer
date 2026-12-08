@@ -1,7 +1,7 @@
 /* share.js 단위 테스트 — node tests/share.test.js (곡 링크: 줄이기 · 되돌리기 · 깨진 링크) */
 'use strict';
 const path = require('path');
-['theory', 'fretboard', 'presets', 'lines', 'licks', 'draft', 'song', 'share'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
+['theory', 'fretboard', 'presets', 'lines', 'licks', 'draft', 'song', 'drill', 'share'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
 const { share: SH, Song, presets: PR } = globalThis.TT;
 
 let pass = 0;
@@ -35,6 +35,15 @@ function ok(c, msg) { if (!c) throw new Error(msg || '조건 불만족'); }
     const url = await SH.songLink(rc.toJSON(), 'https://g.test/');
     ok(url.length < 3000, `${url.length}자 (${n}칸)`);
     eq(await SH.songFromHash(url.slice(url.indexOf('#'))), rc.toJSON());
+  });
+  await test('이 곡 연습(구간 · 규칙 · 템포 · 시작 자리 · 통과)도 링크에 같이 간다', async () => {
+    const g = Song.fromJSON(JSON.parse(JSON.stringify(data)));
+    g.addDrill({ name: '2~3마디 3도', a: 1, b: 2, rule: { mat: 'scale', rh: 'e8', land: '3' }, bpm: [64, 112], box: { set: '543', fret: 3 }, done: { bpm: 80, at: '2026-12-07' } });
+    g.addDrill({ rule: { mat: 'guide', rh: 'h2', land: 'any' } });
+    const url = await SH.songLink(g.toJSON(), 'https://g.test/');
+    const back = Song.fromJSON(await SH.songFromHash(url.slice(url.indexOf('#'))));
+    eq(back.drills, g.drills);
+    eq(back.drills.map((d) => [d.name, d.a, d.b]), [['2~3마디 3도', 1, 2], ['', null, null]]);
   });
   await test('그대로(j) 글도 읽는다 (줄이기를 못 하는 브라우저에서 만든 링크)', async () => {
     const raw = Buffer.from(JSON.stringify({ v: 1, song: data })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

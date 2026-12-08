@@ -1,8 +1,8 @@
-/* drill.js 단위 테스트 — node tests/drill.test.js (연습: 코드 진행 위의 하농) */
+/* drill.js 단위 테스트 — node tests/drill.test.js (연습: 코드 진행 위의 하농 · 곡에 붙은 이 곡 연습 song.drills) */
 'use strict';
 const path = require('path');
-['theory', 'fretboard', 'presets', 'lines', 'drill'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
-const { theory: TH, lines: LN, drill: DR, fretboard: FB } = globalThis.TT;
+['theory', 'fretboard', 'presets', 'lines', 'draft', 'song', 'drill'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
+const { theory: TH, lines: LN, drill: DR, fretboard: FB, Song } = globalThis.TT;
 
 let pass = 0;
 let fail = 0;
@@ -27,126 +27,278 @@ const PROGS = [
   ['3화음', '| C | Am | F | G |'],
   ['한 박 코드', '| Cmaj7 Dm7 Em7 Dm7 | G7 |'],
 ];
-// 칸마다 음 묶기
-const bySeg = (b, n) => { const out = Array.from({ length: n }, () => []); b.notes.forEach((x) => out[x.seg].push(x)); return out; };
+// 칸마다 음 묶기 (여러 바퀴 줄이면 바퀴 cy만)
+const bySeg = (b, n, cy = 0) => { const out = Array.from({ length: n }, () => []); b.notes.forEach((x) => { if ((x.cyc || 0) === cy) out[x.seg].push(x); }); return out; };
 const t16 = (x) => x.bar * 16 + x.at;
+const KEYC = { pc: 0, mode: 'major' };
+const BOXES = [{ set: 'all' }, { set: '543' }, { set: '321' }, { set: '654', fret: 5 }];
 
-// 한 연습 줄 검사 (규칙 r, 칸 slots)
-function check(b, slots, r, tag) {
-  const segs = bySeg(b, slots.length);
+// 한 연습 줄 검사 (규칙 r, 칸 slots): 바퀴마다 칸마다 첫 박 착지 · 길이 · 착지 음 · 들어가기 · 셋잇단 박 머리 · 박스 칸 안
+function check(b, slots, r, tag, box) {
   const ps = slots.map(DR.prep);
-  segs.forEach((ns, i) => {
-    ok(ns.length > 0, `${tag} ${i}칸 음 없음`);
-    eq(DR.snap3(t16(ns[0])), slots[i].start, `${tag} ${i}칸 첫 음은 칸 처음`);
-    eq(DR.snap3(ns.reduce((s, x) => s + x.len, 0)), slots[i].len, `${tag} ${i}칸 길이`);
-    ok(ns[0].land && ns.slice(1).every((x) => !x.land), `${tag} 착지 표시`);
-    ok(DR.landOf(ps[i], r.land, r.mat).includes(mod(ns[0].midi, 12)), `${tag} ${i}칸 착지 ${ns[0].midi}가 착지 음이 아님`);
-    ns.forEach((x) => ok(!x.x || x.ap, `${tag} 재료 밖 음은 들어가기로 고친 음만`));
-    if (r.rh === 't8') ns.forEach((x) => { if (x.tri) ok(DR.snap3(t16(x) - (x.tri.k * 4) / 3) % 4 === 0, `${tag} 셋잇단은 박 머리부터`); });
-    // 들어가기: 다음 착지 바로 앞 (칸에 음이 셋 이상, 느린 연습 아님)
-    const next = segs[(i + 1) % segs.length][0].midi;
-    const slow = r.reg === 'home' && ns.length <= 2;
-    if (!slow && r.appr === 'below' && ns.length >= 2) eq(ns[ns.length - 1].midi, next - 1, `${tag} ${i}칸 반음 아래에서`);
-    if (!slow && r.appr === 'encl' && ns.length >= 3) eq([ns[ns.length - 2].midi, ns[ns.length - 1].midi], [DR.stepBy(next, 1, ps[i].scalePcs), next - 1], `${tag} ${i}칸 감싸기`);
-  });
-  b.notes.forEach((x) => ok(x.midi >= DR.LO - 1 && x.midi <= DR.HI + 1, `${tag} 지판 밖 ${x.midi}`));
+  const G = r.reg === 'box' ? DR.boxGeom(box, slots[0].key) : null;
+  const K = b.cycles || 1;
+  ok(K >= 1 && K <= 24, `${tag} 바퀴 수 ${K}`);
+  for (let cy = 0; cy < K; cy++) {
+    const segs = bySeg(b, slots.length, cy);
+    segs.forEach((ns, i) => {
+      ok(ns.length > 0, `${tag} ${cy}바퀴 ${i}칸 음 없음`);
+      eq(DR.snap3(t16(ns[0])), slots[i].start, `${tag} ${i}칸 첫 음은 칸 처음`);
+      eq(DR.snap3(ns.reduce((s, x) => s + x.len, 0)), slots[i].len, `${tag} ${i}칸 길이`);
+      ok(ns[0].land && ns.slice(1).every((x) => !x.land), `${tag} 착지 표시`);
+      ok(DR.landOf(ps[i], r.land, r.mat).includes(mod(ns[0].midi, 12)), `${tag} ${cy}바퀴 ${i}칸 착지 ${ns[0].midi}가 착지 음이 아님`);
+      ns.forEach((x) => ok(!x.x || x.ap, `${tag} 재료 밖 음은 들어가기로 고친 음만`));
+      if (r.rh === 't8') ns.forEach((x) => { if (x.tri) ok(DR.snap3(t16(x) - (x.tri.k * 4) / 3) % 4 === 0, `${tag} 셋잇단은 박 머리부터`); });
+      // 들어가기: 다음 착지 바로 앞 (공통음으로 그대로 남는 느린 칸은 빼고)
+      const nx = (cy * slots.length + i + 1) % (K * slots.length);
+      const next = bySeg(b, slots.length, Math.floor(nx / slots.length))[nx % slots.length][0].midi;
+      const last = ns[ns.length - 1].midi;
+      const dnOk = G ? !!G.kind(next - 1) : next - 1 >= DR.LO; // 반음 아래가 지판(박스)에 있을 때만
+      if (r.appr === 'below' && ns.length >= 2 && last !== next && dnOk) eq(last, next - 1, `${tag} ${cy}바퀴 ${i}칸 반음 아래에서`);
+      if (r.appr === 'encl' && ns.length >= 3 && last !== next && G && dnOk) {
+        eq(last, next - 1, `${tag} ${i}칸 감싸기 아래`);
+        const up = ns[ns.length - 2].midi;
+        if ([1, 2].some((dd) => G.kind(next + dd))) ok(up > next && up - next <= 2, `${tag} ${i}칸 감싸기 위 ${up} → ${next}`); // 박스 꼭대기(지판 끝)면 위 음이 없다
+      }
+    });
+  }
+  b.notes.forEach((x) => ok(x.place && FB.midiAt(x.place.string, x.place.fret) === x.midi, `${tag} 자리 ${x.midi}`));
+  if (G) b.notes.forEach((x) => ok(G.strings.includes(x.place.string) && x.place.fret >= G.fret - 1 && x.place.fret <= G.fret + 4, `${tag} 박스 밖 ${x.midi} ${x.place.string}-${x.place.fret}`));
 }
 const leaps = (b) => { let m = 0; for (let i = 1; i < b.notes.length; i++) m = Math.max(m, Math.abs(b.notes[i].midi - b.notes[i - 1].midi)); return m; };
 
 console.log('연습 (drill.js)');
-test('단계: id 겹침 없음 · 부마다 단계 · 규칙은 깨끗한 값 · 템포 처음 < 목표 · 1단계는 가이드톤 2음 제자리', () => {
+test('단계: id 겹침 없음 · 부마다 단계 · 규칙은 깨끗한 값 · 템포 처음 < 목표 · 1단계는 가이드톤 2음 · 박스 안', () => {
   eq(new Set(DR.STAGES.map((s) => s.id)).size, DR.STAGES.length, 'id');
   DR.PARTS.forEach((p) => ok(DR.STAGES.some((s) => s.part === p.n), `${p.n}부 단계 없음`));
   DR.STAGES.forEach((s) => { eq(DR.cleanRule(s.rule), Object.assign({}, s.rule), s.id); ok(s.bpm[0] < s.bpm[1] && s.goal && s.ear && s.name, s.id); });
   const s1 = DR.STAGES[0];
-  eq([s1.id, s1.rule.mat, s1.rule.rh, s1.rule.reg], ['gt2', 'guide', 'h2', 'home']);
+  eq([s1.id, s1.rule.mat, s1.rule.rh, s1.rule.reg], ['gt2', 'guide', 'h2', 'box']);
+  ok(DR.STAGES.every((s) => s.rule.reg === (s.part === 4 ? 'arch' : 'box')), '4부(넓게)만 박스 밖');
   ok(DR.STAGES.every((s, i) => i === 0 || s.part >= DR.STAGES[i - 1].part), '부 차례');
 });
-test('규칙 정리: 모르는 값은 기본 · 글자로 온 값(화면 data-*)도 받는다 · 설명 글', () => {
+test('규칙 정리: 모르는 값은 기본 · 글자로 온 값(화면 data-*)도 받는다 · 예전 제자리는 박스 · 설명 글', () => {
   eq(DR.cleanRule({ mat: 'x', rh: 'q', sq: 9, land: 5, reg: 'up', appr: 'y', hold: 3, dir: 0 }), Object.assign({}, DR.DEFAULT));
   eq(DR.cleanRule({ sq: '3', hold: '4', dir: '-1', land: '3' }), Object.assign({}, DR.DEFAULT, { sq: 3, hold: 4, dir: -1, land: '3' }));
-  eq(DR.describe(DR.stageById('g3').rule), '스케일 · 셋잇단 · 3음 묶음 · 코드톤 착지 · 제자리');
+  eq(DR.cleanRule({ reg: 'home' }).reg, 'box', '예전 제자리 → 박스');
+  eq(DR.describe(DR.stageById('g3').rule), '스케일 · 셋잇단 · 3음 묶음 · 코드톤 착지 · 박스 안');
   eq(DR.describe(Object.assign({}, DR.DEFAULT, { reg: 'arch', dir: -1 })), '스케일 · 8분 · 코드톤 착지 · 내려갔다 올라오기');
 });
-test('모든 단계 × 진행 여섯: 칸마다 첫 박 착지 · 길이 · 착지 음 · 들어가기 · 셋잇단 박 머리 · 지판 안 · 크게 안 뜀(8반음까지)', () => {
+test('박스 모양: 사용자 그림(C · 5·4·3번줄 · 검지 2프렛) — 초록 4프렛 · 옆 칸 D# · G# · 회색 A#(5번줄 1) · C#(3번줄 6)', () => {
+  const G = DR.boxGeom({ set: '543' }, KEYC);
+  eq([G.fret, G.auto, G.strings, G.lo, G.hi], [2, true, [5, 4, 3], 47, 60]);
+  eq([...G.main.keys()].sort((a, b) => a - b), [47, 48, 49, 50, 52, 53, 54, 55, 57, 58, 59, 60]);
+  eq([46, 51, 56, 61].map(G.kind), ['grey', 'side', 'side', 'grey']);
+  eq(G.side.get(46), [{ string: 5, fret: 1, grey: true }], 'A#2 = 5번줄 1프렛 (회색)');
+  eq(G.side.get(61), [{ string: 3, fret: 6, grey: true }], 'C#4 = 3번줄 6프렛 (회색)');
+  eq(G.side.get(56)[0], { string: 4, fret: 6, grey: false }, 'G#3은 4번줄 6프렛 먼저 (3번줄 1프렛은 둘째)');
+  eq([48, 45, 62].map(G.kind), ['in', null, null]);
+  // 자동 자리: C 아이오니안 검지 2프렛을 키마다 옮긴다 (마이너는 나란한 메이저)
+  eq([{ pc: 0, mode: 'major' }, { pc: 9, mode: 'minor' }, { pc: 7, mode: 'major' }, { pc: 5, mode: 'major' }, { pc: 10, mode: 'major' }, { pc: 11, mode: 'major' }].map(DR.boxAutoFret), [2, 2, 9, 7, 12, 1]);
+  eq(DR.cleanBox({ set: 'x', fret: 13 }), { set: 'all', fret: null });
+  eq(DR.cleanBox({ set: '321', fret: 7 }), { set: '321', fret: 7 });
+});
+test('모든 단계 × 진행 여섯 × 박스 넷: 바퀴마다 칸마다 첫 박 착지 · 길이 · 착지 음 · 들어가기 · 박스 칸 안 · 크게 안 뜀(10반음까지)', () => {
   PROGS.forEach(([name, text, key]) => {
     const slots = slotsOf(text, key);
-    DR.STAGES.forEach((s) => {
-      const b = DR.build(slots, s.rule);
-      check(b, slots, s.rule, `${name}/${s.id}`);
-      ok(leaps(b) <= 8, `${name}/${s.id} 뜀 ${leaps(b)}`);
-    });
+    BOXES.forEach((box) => DR.STAGES.forEach((s) => {
+      const b = DR.build(slots, s.rule, { key: key || KEYC, box });
+      check(b, slots, s.rule, `${name}/${box.set}/${s.id}`, box);
+      ok(leaps(b) <= 10, `${name}/${box.set}/${s.id} 뜀 ${leaps(b)}`);
+    }));
   });
 });
-test('축 조합 2,000개 × 진행 여섯: 같은 검사 · 흔한 연습은 12반음 넘게 안 뜀(드문 조합은 1옥타브 반) · 같은 입력이면 같은 줄', () => {
+test('축 조합 2,000개 × 진행 여섯: 같은 검사 · 흔한 연습은 12반음 넘게 안 뜀 · 같은 입력이면 같은 줄', () => {
   let seed = 7;
   const rnd = (n) => { seed = (seed * 16807) % 2147483647; return seed % n; };
   const A = DR.AXES;
   let n = 0;
   for (let k = 0; k < 2000; k++) {
-    const r = { mat: A.mat[rnd(5)], rh: A.rh[rnd(5)], sq: A.sq[rnd(8)], land: A.land[rnd(6)], reg: A.reg[rnd(2)], appr: A.appr[rnd(3)], hold: A.hold[rnd(3)], dir: A.dir[rnd(2)] };
+    const r = { mat: A.mat[rnd(5)], rh: A.rh[rnd(5)], sq: A.sq[rnd(8)], land: A.land[rnd(6)], reg: A.reg[rnd(4)] || 'box', appr: A.appr[rnd(3)], hold: A.hold[rnd(3)], dir: A.dir[rnd(2)] };
     const [name, text, key] = PROGS[k % PROGS.length];
     const slots = slotsOf(text, key);
-    const home = k % 3 === 0 ? 48 + rnd(24) : undefined;
-    const b = DR.build(slots, r, { home });
-    check(b, slots, r, `${name}/${JSON.stringify(r)}`);
-    // 흔한 연습(제자리 · 스케일 · 펜타 · 8분 이상 · 걷기 · 묶음 셋까지)은 12반음 안. 드문 조합(코드톤 큰 묶음 · 2분 · 4분+들어가기 · 올라갔다 내려오기의 이음매)은 1옥타브 반 안
-    const common = r.reg === 'home' && ['scale', 'pent'].includes(r.mat) && r.sq <= 3 && ['e8', 't8', 's16'].includes(r.rh);
-    const span = (r.sq - 1) * { scale: 1.7, pent: 2.4, chord: 3.4, tens: 2.4, guide: 6 }[r.mat]; // 묶음 하나가 덮는 음역 (머리로 돌아가는 뜀)
-    const tight = r.mat === 'guide' || r.rh === 'h2' || (r.rh === 'q4' && (r.appr !== 'none' || r.hold > 0)); // 칸마다 자유로운 음이 하나 안팎: 뜀을 못 피한다
-    if (!tight) ok(leaps(b) <= (common ? 12 : Math.max(19, span + 12)), `${name}/${JSON.stringify(r)} 뜀 ${leaps(b)}`);
-    if (k % 50 === 0) eq(DR.build(slots, r, { home }).notes, b.notes, '같은 줄');
+    const box = { set: DR.BOX_SET_ORDER[rnd(5)], fret: k % 3 === 0 ? 1 + rnd(12) : null };
+    const b = DR.build(slots, r, { key: key || KEYC, box });
+    check(b, slots, r, `${name}/${JSON.stringify(r)}/${JSON.stringify(box)}`, box);
+    const common = r.reg === 'box' && ['scale', 'pent'].includes(r.mat) && r.sq <= 3 && ['e8', 't8', 's16'].includes(r.rh) && box.set === 'all';
+    const span = (r.sq - 1) * { scale: 1.7, pent: 2.4, chord: 3.4, tens: 2.4, guide: 6 }[r.mat];
+    const free = Math.min(...slots.map((sl) => DR.timesOf(sl, DR.cleanRule(r)).length)) - 1 - (r.appr === 'encl' ? 2 : r.appr === 'below' ? 1 : 0); // 칸마다 자유로운 음 (착지 · 들어가기 빼고)
+    const tight = r.mat === 'guide' || r.rh === 'h2' || r.rh === 'q4' || free <= 1; // 자유로운 음이 하나 안팎: 뜀을 못 피한다
+    if (!tight) ok(leaps(b) <= (common ? 12 : Math.max(19, span + 12)), `${name}/${JSON.stringify(r)}/${JSON.stringify(box)} 뜀 ${leaps(b)}`);
+    if (k % 50 === 0) eq(DR.build(slots, r, { key: key || KEYC, box }).notes, b.notes, '같은 줄');
     n++;
   }
   ok(n === 2000);
 });
-test('1단계 가이드톤 2음(ii–V–I): 3·7도만 · 코드가 바뀔 때 2반음 안(같은 음 · 반음 · 온음) · 이음매도', () => {
-  const slots = slotsOf('| Dm7 | G7 | Cmaj7 | Cmaj7 |');
-  const b = DR.build(slots, DR.stageById('gt2').rule);
-  const segs = bySeg(b, 4);
-  const ps = slots.map(DR.prep);
-  segs.forEach((ns, i) => { eq(ns.length, 2); ns.forEach((x) => ok(ps[i].guidePcs.includes(mod(x.midi, 12)), '가이드톤만')); });
-  for (let i = 0; i < 4; i++) ok(Math.abs(segs[(i + 1) % 4][0].midi - segs[i][1].midi) <= 2, `${i} → ${i + 1}: ${segs[i][1].midi} → ${segs[(i + 1) % 4][0].midi}`);
+test('박스: 걷기는 박스 꼭대기 · 바닥(그 코드 재료의 끝)에서 돌거나, 착지 음 때문에만 돈다 · 바퀴가 넘어가도 끊기지 않는다', () => {
+  const inBox = (G, pcs) => [...G.main.keys(), ...[...G.side.keys()].filter((m) => G.kind(m) === 'side')].filter((m) => pcs.includes(mod(m, 12))).sort((a, b) => a - b);
+  [['| Dm7 | G7 | Cmaj7 | Cmaj7 |', 'all'], ['| Dm7 | G7 | Cmaj7 | Cmaj7 |', '543'], ['| C7 | F7 | C7 | C7 | F7 | F7 | C7 | A7 | Dm7 | G7 | C7 A7 | Dm7 G7 |', 'all']].forEach(([text, set]) => {
+    const slots = slotsOf(text);
+    const r = DR.stageById('sc8').rule;
+    const b = DR.build(slots, r, { key: KEYC, box: { set } });
+    const G = DR.boxGeom({ set }, KEYC);
+    const ps = slots.map(DR.prep);
+    const ns = b.notes;
+    let bad = 0;
+    for (let i = 1; i < ns.length; i++) {
+      const j = (i + 1) % ns.length;
+      const d0 = Math.sign(ns[i].midi - ns[i - 1].midi);
+      const d1 = Math.sign(ns[j].midi - ns[i].midi);
+      if (!d0 || !d1 || d0 === d1) continue;
+      const Mp = inBox(G, DR.matOf(ps[ns[i].seg], r.mat));
+      const edge = d0 > 0 ? ns[i].midi >= Mp[Mp.length - 1] : ns[i].midi <= Mp[0];
+      const byLanding = ns[i].land || ns[j].land || ns[(i + 2) % ns.length].land; // 착지 음 앞뒤 (가던 쪽에 착지 음이 없거나 멀어서)
+      if (!edge && !byLanding) bad++;
+    }
+    ok(bad === 0, `${set} ${text.slice(0, 20)}: 박스 끝도 착지 앞도 아닌 데서 ${bad}번 돎`);
+    // 바퀴 이음매: 마지막 음 → 첫 음도 다른 착지처럼 (5반음 안)
+    ok(Math.abs(ns[0].midi - ns[ns.length - 1].midi) <= 5, `이음매 ${ns[ns.length - 1].midi} → ${ns[0].midi}`);
+  });
 });
-test('제자리: 시작 자리 둘레(1옥타브 반) 안 · 고른 시작 자리를 따라간다', () => {
-  const slots = slotsOf('| Dm7 | G7 | Cmaj7 | Cmaj7 |');
-  [48, 60, 67].forEach((home) => DR.STAGES.filter((s) => s.rule.reg === 'home').forEach((s) => {
-    const b = DR.build(slots, s.rule, { home });
-    b.notes.forEach((x) => ok(Math.abs(x.midi - b.home) <= 14, `${s.id} home ${home}: ${x.midi}`));
-    ok(Math.abs(b.notes[0].midi - home) <= 9, `${s.id} 첫 음 ${b.notes[0].midi} (시작 ${home})`);
-  }));
+test('1단계 가이드톤 2음: 3·7도만 · 코드가 바뀔 때 같은 음이 있으면 그대로(공통음) · 바퀴마다 이어짐', () => {
+  ['all', '543'].forEach((set) => {
+    const slots = slotsOf('| Dm7 | G7 | Cmaj7 | Cmaj7 |');
+    const b = DR.build(slots, DR.stageById('gt2').rule, { key: KEYC, box: { set } });
+    const ps = slots.map(DR.prep);
+    for (let cy = 0; cy < b.cycles; cy++) {
+      const segs = bySeg(b, 4, cy);
+      segs.forEach((ns, i) => { eq(ns.length, 2); ns.forEach((x) => ok(ps[i].guidePcs.includes(mod(x.midi, 12)), '가이드톤만')); });
+      for (let i = 0; i < 3; i++) { // Dm7 → G7 → Cmaj7: 앞 칸 끝 음이 다음 코드의 3·7도면 그 음 그대로
+        const q = segs[i][1].midi;
+        if (slots[i].chord.symbol !== slots[i + 1].chord.symbol && ps[i + 1].guidePcs.includes(mod(q, 12))) eq(segs[i + 1][0].midi, q, `${set} ${cy}바퀴 ${i}→${i + 1} 공통음`);
+      }
+    }
+  });
 });
-test('올라갔다 내려오기: 앞 절반에 가장 높은 음 쪽으로 · 지판을 1옥타브 넘게 쓴다', () => {
+test('여러 바퀴 줄: 바퀴마다 길이가 같고 차례대로 · 다음 바퀴 첫 음은 앞 바퀴 끝에서 이어진다', () => {
   const slots = slotsOf('| Dm7 | G7 | Cmaj7 | Cmaj7 |');
-  const b = DR.build(slots, DR.stageById('arch8').rule);
+  const b = DR.build(slots, DR.stageById('sc8').rule, { key: KEYC, box: { set: 'all' } });
+  ok(b.cycles > 1, `바퀴 ${b.cycles}`);
+  const per = b.notes.filter((x) => x.cyc === 0).length;
+  for (let cy = 0; cy < b.cycles; cy++) eq(b.notes.filter((x) => x.cyc === cy).length, per, `${cy}바퀴 음 수`);
+  b.notes.forEach((x, i) => { eq(x.i, i); if (i) ok(x.cyc > b.notes[i - 1].cyc || t16(x) > t16(b.notes[i - 1]), '차례'); });
+  for (let cy = 1; cy < b.cycles; cy++) {
+    const a = b.notes.filter((x) => x.cyc === cy - 1).pop();
+    const c = b.notes.find((x) => x.cyc === cy);
+    ok(Math.abs(c.midi - a.midi) <= 5, `${cy}바퀴 이음 ${a.midi} → ${c.midi}`);
+  }
+});
+test('올라갔다 내려오기(4부): 박스를 벗어나 앞 절반에 가장 높은 음 쪽으로 · 지판을 1옥타브 넘게 쓴다', () => {
+  const slots = slotsOf('| Dm7 | G7 | Cmaj7 | Cmaj7 |');
+  const b = DR.build(slots, DR.stageById('arch8').rule, { key: KEYC });
+  eq(b.cycles, 1);
   const ms = b.notes.map((x) => x.midi);
   const top = ms.indexOf(Math.max(...ms));
-  ok(top >= ms.length * 0.35 && top <= ms.length * 0.65, `가장 높은 음 자리 ${top}/${ms.length}`);
+  ok(top >= ms.length * 0.25 && top <= ms.length * 0.7, `가장 높은 음 자리 ${top}/${ms.length}`);
   ok(Math.max(...ms) - Math.min(...ms) >= 12, '1옥타브 넘게');
   ok(ms[0] < ms[top] - 7 && ms[ms.length - 1] < ms[top] - 7, '처음 · 끝은 아래');
+  b.notes.forEach((x) => ok(x.place && x.place.fret <= 15, '지판 자리'));
 });
 test('묶음: 3음 묶음 셋잇단은 박마다 묶음 하나(도레미 · 레미파: 머리가 한 칸씩)', () => {
   const slots = slotsOf('| Cmaj7 | Cmaj7 |');
-  const b = DR.build(slots, Object.assign({}, DR.stageById('g3').rule, { land: 'any' }));
+  const b = DR.build(slots, Object.assign({}, DR.stageById('g3').rule, { land: 'any' }), { key: KEYC, box: { set: 'all' } });
   const ms = b.notes.map((x) => x.midi);
   const sc = DR.prep(slots[0]).scalePcs;
-  // 첫 박 세 음: 한 칸씩, 둘째 박 머리 = 첫 박 머리 한 칸 옆
   eq(ms[1], DR.stepBy(ms[0], Math.sign(ms[1] - ms[0]), sc));
   eq(ms[3], DR.stepBy(ms[0], Math.sign(ms[1] - ms[0]), sc), '머리가 한 칸');
 });
-test('지판 자리: 음마다 자리 · 그 음높이 · 15프렛 안 · 한 자리에 머문다(옆 음 사이 프렛 평균 2.5 안)', () => {
+test('지판 자리: 박스 연습은 박스 칸에만(옆 칸은 반음 · 줄 사이 음, 회색은 드물게) · 손이 안 움직인다', () => {
   const slots = slotsOf('| Dm7 | G7 | Cmaj7 | Cmaj7 |');
-  DR.STAGES.forEach((s) => {
-    const b = DR.build(slots, s.rule);
-    DR.place(b.notes);
-    b.notes.forEach((x) => { ok(x.place && FB.midiAt(x.place.string, x.place.fret) === x.midi && x.place.fret <= 15, `${s.id} 자리 ${x.midi}`); });
-    let sum = 0;
-    for (let i = 1; i < b.notes.length; i++) sum += Math.abs(b.notes[i].place.fret - b.notes[i - 1].place.fret);
-    ok(sum / (b.notes.length - 1) <= 2.5, `${s.id} 프렛 이동 평균 ${(sum / (b.notes.length - 1)).toFixed(2)}`);
-  });
-  const b = DR.build(slots, DR.stageById('sc8').rule, { home: FB.midiAt(3, 5) });
-  DR.place(b.notes, { string: 3, fret: 5 });
-  ok(Math.abs(b.notes[0].place.fret - 5) <= 3, '고른 자리 둘레에서 시작');
+  let grey = 0;
+  let all = 0;
+  DR.STAGES.filter((s) => s.rule.reg === 'box').forEach((s) => BOXES.forEach((box) => {
+    const b = DR.build(slots, s.rule, { key: KEYC, box });
+    const G = DR.boxGeom(box, KEYC);
+    b.notes.forEach((x) => {
+      all++;
+      if (x.grey) grey++;
+      const main = x.place.fret >= G.fret && x.place.fret <= G.fret + 3;
+      ok(main || x.side || x.grey, `${s.id} ${box.set} 옆 칸 표시 ${x.midi}`);
+      if (G.main.has(x.midi)) ok(main, `${s.id} 박스 안 음은 박스 칸에 ${x.midi}`);
+    });
+  }));
+  ok(grey / all < 0.01, `회색 ${grey}/${all}`);
+});
+test('빠르기: 긴 곡(블루스 12마디)도 단계마다 0.3초 안', () => {
+  const slots = slotsOf('| C7 | F7 | C7 | C7 | F7 | F7 | C7 | A7 | Dm7 | G7 | C7 A7 | Dm7 G7 |');
+  DR.STAGES.forEach((s) => { const t0 = Date.now(); DR.build(slots, s.rule, { key: KEYC, box: { set: 'all' } }); ok(Date.now() - t0 < 300, `${s.id} ${Date.now() - t0}ms`); });
+});
+
+// ---------- 이 곡의 연습 (song.drills, 12-07 밤): 곡에 붙은 내 연습 ----------
+const KC = { pc: 0, mode: 'major' };
+const song8 = () => Song.fromProgression({ text: '| Dm7 | G7 | Cmaj7 | Cmaj7 | Em7 A7 | Dm7 G7 | C | C |', key: KC });
+const spans = (g) => g.drills.map((d) => [d.a, d.b]);
+
+test('이 곡 연습: 고르기 · 고친 값만 남기기 (규칙 · 템포 · 곡 전체 · 박스 · 통과)', () => {
+  const g = song8();
+  const id = g.addDrill({ name: '  브릿지   3도 ', a: 6, b: 4, rule: { mat: 'scale', rh: 's16', land: '3', zzz: 1 }, bpm: [300, 10], box: { set: '543', fret: 99 }, done: { bpm: 96, at: '2026-12-07T10:00' } });
+  const d = g.drillById(id);
+  eq([d.name, d.a, d.b, d.bpm, d.box, d.done], ['브릿지 3도', 4, 6, [40, 240], { set: '543', fret: null }, { bpm: 96, at: '2026-12-07' }]);
+  eq(d.rule, Object.assign({}, DR.DEFAULT, { mat: 'scale', rh: 's16', land: '3' }), '모르는 축은 버리고 나머지는 기본값');
+  const w = g.addDrill({ a: 0, b: 7, rule: { rh: 't8' } });
+  eq([g.drillById(w).a, g.drillById(w).b, g.drillById(w).bpm], [null, null, DR.tempoOf({ rh: 't8' })], '곡 전체 구간은 null · 템포는 박자대로');
+  ok(g.drillById(w).id !== id, '새 id');
+  ok(!g.setDrill(id, { name: '브릿지 3도' }), '같은 값이면 안 바뀜');
+  ok(g.setDrill(id, { box: { set: 'all', fret: 5 } }) && g.drillById(id).box.fret === 5, '박스');
+  ok(!('start' in g.drillById(id)), '예전 시작 자리는 버린다');
+});
+
+test('이 곡 연습: 되돌리기 · 다시 하기 (만들기 · 고치기 · 빼기)', () => {
+  const g = song8();
+  const id = g.addDrill({ a: 4, b: 5, rule: { mat: 'chord' } });
+  g.setDrill(id, { rule: Object.assign({}, g.drillById(id).rule, { rh: 'q4' }) });
+  g.removeDrill(id);
+  eq(g.drills.length, 0);
+  g.undo(); eq(g.drillById(id).rule.rh, 'q4', '빼기 되돌리기');
+  g.undo(); eq(g.drillById(id).rule.rh, 'e8', '고치기 되돌리기');
+  g.undo(); eq(g.drills.length, 0, '만들기 되돌리기');
+  g.redo(); g.redo(); eq(g.drillById(id).rule.rh, 'q4', '다시 하기');
+});
+
+test('이 곡 연습: 마디를 지우고 · 끼우고 · 박을 나누고 · 글로 고쳐도 구간이 같은 마디를 따라간다', () => {
+  const g = song8();
+  g.addDrill({ a: 4, b: 5 }); // Em7 A7 | Dm7 G7
+  g.addDrill({ a: 2, b: 2 }); // Cmaj7
+  g.addDrill({});              // 곡 전체
+  g.deleteBars(0, 1);
+  eq(spans(g), [[2, 3], [0, 0], [null, null]], '앞 마디 지우기');
+  g.undo(); eq(spans(g), [[4, 5], [2, 2], [null, null]], '되돌리면 구간도');
+  g.copyBars(0, 0); g.pasteInsert(5);
+  eq(spans(g), [[4, 6], [2, 2], [null, null]], '구간 안에 끼우면 늘어난다');
+  g.undo();
+  g.select(4, 0); g.setPattern([2, 2]); // 4마디(구간 첫 마디)를 새로 만든다
+  eq(spans(g), [[4, 5], [2, 2], [null, null]], '박 나누기 (마디가 새로 생겨도 그 자리)');
+  g.select(5, 0); g.setPattern([4]);
+  eq(spans(g), [[4, 5], [2, 2], [null, null]], '구간 끝 마디 박 나누기');
+  g.deleteBars(5, 5);
+  eq(spans(g), [[4, 4], [2, 2], [null, null]], '구간 끝 마디 지우기');
+  g.deleteBars(2, 2);
+  eq(spans(g), [[3, 3], [null, null], [null, null]], '구간이 다 없어지면 곡 전체로 (연습은 남는다)');
+  ok(g.drills.length === 3);
+  g.appendChord(TH.parseChord('G7'));
+  eq(spans(g)[0], [3, 3], '끝에 붙이기는 그대로');
+  const r = g.setText('| Dm7 | G7 | Cmaj7 | Em7 |');
+  ok(r.ok);
+  eq(spans(g)[0], [3, 3], '글로 고치기: 마디 자리대로');
+  g.setText('| Dm7 | G7 |');
+  eq(spans(g)[0], [null, null], '새 길이 밖이면 줄이다가 곡 전체');
+});
+
+test('이 곡 연습: 곡 JSON에 같이 (저장 · 링크 · 백업) · 다른 곡을 열면 없다', () => {
+  const g = song8();
+  g.addDrill({ name: 'A', a: 4, b: 5, rule: { mat: 'pent', land: '3' }, bpm: [70, 110], box: { set: '321', fret: 7 }, done: { bpm: 88, at: '2026-12-07' } });
+  const j = JSON.parse(JSON.stringify(g.toJSON()));
+  ok(Array.isArray(j.drills) && j.drills.length === 1, 'JSON에 drills');
+  const h = Song.fromJSON(j);
+  eq(h.drills, g.drills, '그대로 읽힌다');
+  ok(!('drills' in song8().toJSON()), '연습이 없으면 JSON에 안 적는다');
+  const bad = Object.assign({}, j, { drills: [{ a: 99, b: 120, rule: 'x' }, null, 5, { id: j.drills[0].id }, { id: j.drills[0].id }] });
+  const k = Song.fromJSON(bad);
+  eq(k.drills.map((d) => [d.a, d.b]), [[7, 7], [null, null]], '깨진 연습은 고치거나 버리고, 같은 id는 하나만');
+  h.loadProgression({ text: '| C | F |', key: KC, name: '새 곡' });
+  eq(h.drills.length, 0, '진행 가져오기: 앞 곡 연습 없음');
+  h.undo(); eq(h.drills.length, 1, '되돌리면 돌아온다');
+  h.reset(''); eq(h.drills.length, 0, '새 빈 곡');
 });
 
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
