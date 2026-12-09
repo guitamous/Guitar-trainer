@@ -276,9 +276,24 @@
   //  - 방향은 박스 꼭대기 · 바닥에서만 바뀐다. 코드가 바뀌면 가던 쪽으로 가장 가까운 착지 음 (가던 쪽에 없으면 거기서 돈다)
   //  - 바퀴를 넘어서도 끊지 않고 이어 간다: 같은 줄이 다시 나올 때까지 몇 바퀴(cycles)를 한 줄로
   //  기본 자리: C 아이오니안(사용자 그림)이면 검지 2프렛, 다른 키는 같은 모양을 옮긴다 (마이너 키는 나란한 메이저로)
-  const BOX_SET_ORDER = Object.freeze(['all', '654', '543', '432', '321']);
-  const BOX_SETS = Object.freeze({ all: [6, 5, 4, 3, 2, 1], 654: [6, 5, 4], 543: [5, 4, 3], 432: [4, 3, 2], 321: [3, 2, 1] });
-  const BOX_SET_NAMES = Object.freeze({ all: '6줄 전체', 654: '6·5·4번줄', 543: '5·4·3번줄', 432: '4·3·2번줄', 321: '3·2·1번줄' });
+  /* 고정 박스 'fix5' (12-09 회사, 사용자: "처음 박스는 기타 세상은 5개의 프렛밖에 없다로 고정해야겠어. 어차피 12음은 다 들어갈 텐데 거기서부터 해 볼래 …
+   *  그냥 4검지 시작, 프렛 제한 무조건 5프렛 내에서로 해야겠다. 4 5 6 7 8프렛 쓰고 1 2 3번줄 외에는 절대 안 쓰는 거야"):
+   *  3·2·1번줄 4~8프렛(5프렛), 옆 칸 없음. 키가 바뀌어도 자리는 그대로 (12키를 이 자리에서). 12음이 다 들어오고 D#4만 두 자리(3번줄 8 · 2번줄 4) */
+  /* 12음 고정 자리 여섯 (12-09 회사, 사용자: "12음을 2줄에서만 챙긴다면? … 특히 1,2번줄에서 연습하면 옥타브 주법으로 연주할 때 엄청 좋아 … 4줄은 몇 프렛? 4개? 5줄은 3개?
+   *  6줄은 모양 조금 이상하게 2프렛 고정(?) … 이건 범위를 제한해서 지판 외우기, 다양성 느껴 보기인 것 같다"): 줄 수마다 12음이 다 들어오는 제일 좁은 자리 (4프렛 근처).
+   *  2줄 · 6줄은 엇갈려서 12음이 딱 한 번씩 (칸 12개). rows: 줄 → [첫 프렛, 끝 프렛] */
+  const BOX_SET_ORDER = Object.freeze(['fix21', 'fix32', 'fix5', 'fix4', 'fix3', 'fix6', 'all', '654', '543', '432', '321']);
+  const BOX_SETS = Object.freeze({ fix21: [2, 1], fix32: [3, 2], fix5: [3, 2, 1], fix4: [4, 3, 2, 1], fix3: [5, 4, 3, 2, 1], fix6: [6, 5, 4, 3, 2, 1], all: [6, 5, 4, 3, 2, 1], 654: [6, 5, 4], 543: [5, 4, 3], 432: [4, 3, 2], 321: [3, 2, 1] });
+  const BOX_SET_NAMES = Object.freeze({ fix21: '2줄 (2·1번줄)', fix32: '2줄 (3·2번줄)', fix5: '3·2·1번줄 4~8프렛', fix4: '4줄 4~7프렛', fix3: '5줄 4~6프렛', fix6: '6줄 2프렛씩', all: '6줄 전체', 654: '6·5·4번줄', 543: '5·4·3번줄', 432: '4·3·2번줄', 321: '3·2·1번줄' });
+  const BOX_FIXED = Object.freeze({ // 자리가 정해진 박스 (옆 칸 없음, 키가 바뀌어도 그 자리)
+    fix21: { rows: { 2: [4, 9], 1: [5, 10] } },
+    fix32: { rows: { 3: [4, 9], 2: [6, 11] } },
+    fix5: { rows: { 3: [4, 8], 2: [4, 8], 1: [4, 8] } },
+    fix4: { rows: { 4: [4, 7], 3: [4, 7], 2: [4, 7], 1: [4, 7] } },
+    fix3: { rows: { 5: [4, 6], 4: [4, 6], 3: [4, 6], 2: [4, 6], 1: [4, 6] } },
+    fix6: { rows: { 6: [4, 5], 5: [5, 6], 4: [4, 5], 3: [5, 6], 2: [5, 6], 1: [6, 7] } },
+  });
+  const fixedLo = (set) => Math.min(...Object.values(BOX_FIXED[set].rows).map((x) => x[0]));
   /* 자동 자리 = '이 키의 자리' (12-08 밤, 사용자: 박스는 코드가 아니라 곡의 키에 붙는다. 3·2·1번줄 검지 5프렛이 "딱 C 키 자리").
    *  줄 묶음마다 C 키의 검지 프렛을 정해 두고 다른 키는 같은 모양을 옮긴다 (마이너 키는 나란한 메이저로).
    *  - 5·4·3번줄 2 (사용자 그림: 시 · 도~도) · 6·5·4번줄 7 (같은 모양을 한 줄 아래에서) · 3·2·1번줄 5 (도~도, 근음이 검지)
@@ -286,6 +301,7 @@
    *  - 6줄 전체 2 (5·4·3번줄 모양이 가운데 오는 자리) */
   const BOX_HOME = Object.freeze({ all: 2, 654: 7, 543: 2, 432: 9, 321: 5 });
   const boxAutoFret = (key, set) => {
+    if (BOX_FIXED[set]) return fixedLo(set);
     const pc = key && key.mode === 'minor' ? mod(key.pc + 3, 12) : mod(key ? key.pc : 0, 12);
     return mod((BOX_HOME[set] || BOX_HOME.all) + pc - 1, 12) + 1; // 1~12프렛
   };
@@ -298,15 +314,25 @@
   function boxGeom(box0, key) {
     const FB = TT.fretboard;
     const box = cleanBox(box0);
-    const f = box.fret || boxAutoFret(key, box.set);
+    const fixed = BOX_FIXED[box.set] || null;
+    const f = fixed ? fixedLo(box.set) : box.fret || boxAutoFret(key, box.set);
     const strings = BOX_SETS[box.set];
-    const main = new Map();
-    strings.forEach((s) => { for (let fr = f; fr <= f + 3; fr++) main.set(FB.midiAt(s, fr), { string: s, fret: fr }); });
+    const rows = strings.map((s) => (fixed ? { string: s, lo: fixed.rows[s][0], hi: fixed.rows[s][1] } : { string: s, lo: f, hi: f + 3 })); // 줄마다 프렛 띠
+    const width = Math.max(...rows.map((x) => x.hi)) - f + 1;
+    const main = new Map(); // 음 → 자리 (같은 음이 두 자리면 낮은 프렛 쪽)
+    const mainAll = new Map(); // 음 → 자리들
+    rows.forEach(({ string: s, lo: r0, hi: r1 }) => { for (let fr = r0; fr <= r1; fr++) {
+      const m = FB.midiAt(s, fr);
+      const c = { string: s, fret: fr };
+      if (!main.has(m) || fr < main.get(m).fret) main.set(m, c);
+      if (!mainAll.has(m)) mainAll.set(m, []);
+      mainAll.get(m).push(c);
+    } });
     const ms = [...main.keys()].sort((a, b) => a - b);
     const lo = ms[0];
     const hi = ms[ms.length - 1];
     const side = new Map();
-    strings.forEach((s) => [f + 4, f - 1].forEach((fr) => { // 같은 음이 옆 칸 두 곳이면 새끼 쪽(f+4)을 먼저 (사용자 그림: 4번줄 6프렛 G#은 연한 칸, 3번줄 1프렛 G#은 회색)
+    if (!fixed) strings.forEach((s) => [f + 4, f - 1].forEach((fr) => { // 같은 음이 옆 칸 두 곳이면 새끼 쪽(f+4)을 먼저 (사용자 그림: 4번줄 6프렛 G#은 연한 칸, 3번줄 1프렛 G#은 회색)
       if (fr < 0 || fr > FB.MAX_FRET) return;
       const m = FB.midiAt(s, fr);
       if (main.has(m)) return;
@@ -314,12 +340,16 @@
       side.get(m).push({ string: s, fret: fr, grey: m < lo || m > hi });
     }));
     const kind = (m) => (main.has(m) ? 'in' : side.has(m) ? (side.get(m)[0].grey ? 'grey' : 'side') : null);
-    return { set: box.set, fret: f, auto: !box.fret, strings, main, side, lo, hi, kind };
+    return { set: box.set, fret: f, width, rows, fixed: !!fixed, auto: !fixed && !box.fret, strings, main, mainAll, side, lo, hi, kind };
   }
   // 박스 자리 놓기: 박스 안이면 그 칸, 아니면 옆 칸 (회색은 마지막, 같은 음 두 곳이면 새끼 쪽)
   function placeBox(notes, G) {
+    let prev = null;
     notes.forEach((n) => {
-      const c = G.main.get(n.midi) || (G.side.get(n.midi) || []).slice().sort((a, b) => (a.grey - b.grey))[0];
+      const two = G.mainAll && G.mainAll.get(n.midi);
+      const c = (two && two.length > 1 && prev && two.find((x) => x.string === prev.string)) // 같은 음이 박스에 두 자리면 앞 음의 줄에서
+        || G.main.get(n.midi) || (G.side.get(n.midi) || []).slice().sort((a, b) => (a.grey - b.grey))[0];
+      if (c) prev = c;
       if (c) { n.place = { string: c.string, fret: c.fret }; if (!G.main.has(n.midi)) n[c.grey ? 'grey' : 'side'] = true; }
     });
     const rest = notes.filter((n) => !n.place);
@@ -442,7 +472,7 @@
       return { L, d };
     }
     // 스케일 한 칸 위 (박스에 없거나 온음보다 멀면 반음 위)
-    const upOf = (c, y) => { const u = nextIn(c.Sp, y, 1); return u != null && u - y <= 2 && playable(u) ? u : playable(y + 1) ? y + 1 : null; };
+    const upOf = (c, y) => { const u = nextIn(c.Sp, y, 1); return u != null && u - y <= 2 && playable(u) ? u : playable(y + 1) ? y + 1 : playable(y + 2) ? y + 2 : null; }; // 줄 사이가 빈 고정 자리(4줄 · 5줄)에서는 반음 위가 없을 수 있다: 온음 위
     /* 꾸밈음 n개: cur(지금 재료 음) 다음, y(다음 재료 음) 앞. 규칙대로 못 놓으면(박스 밖) 다음 후보로.
      *  하나: 윗음에서 [위] · 반음 아래에서 [아래] · 감싸기가 한 자리뿐이면 [아래]
      *  둘:   감싸기 [위, 아래] · 윗음에서 [두 칸 위, 위] · 반음 아래에서 [온음 아래, 반음 아래] (셋잇단) */
@@ -654,8 +684,8 @@
       }));
     });
     placeBox(notes, G);
-    return { notes, total, rule: r, cycles: orbit.length, forced, fit: r.fit ? segs.map((x) => x.fit) : null, box: { set: G.set, fret: G.fret, auto: G.auto, strings: G.strings, lo: G.lo, hi: G.hi }, win: { lo: G.lo, hi: G.hi } };
+    return { notes, total, rule: r, cycles: orbit.length, forced, fit: r.fit ? segs.map((x) => x.fit) : null, box: { set: G.set, fret: G.fret, width: G.width, fixed: G.fixed, auto: G.auto, strings: G.strings, lo: G.lo, hi: G.hi }, win: { lo: G.lo, hi: G.hi } };
   }
 
-  TT.drill = { LO, HI, AXES, UNIT, DEFAULT, NAMES, AXIS_NAMES, DESC, PARTS, STAGES, stageById, tempoOf, BOX_SET_ORDER, BOX_SETS, BOX_SET_NAMES, boxAutoFret, cleanBox, boxGeom, cleanRule, sameRule, describe, ornAll, build, place, prep, matOf, landOf, stepBy, snap3, timesOf, groupsOf };
+  TT.drill = { LO, HI, AXES, UNIT, DEFAULT, NAMES, AXIS_NAMES, DESC, PARTS, STAGES, stageById, tempoOf, BOX_SET_ORDER, BOX_SETS, BOX_SET_NAMES, BOX_FIXED, boxAutoFret, cleanBox, boxGeom, cleanRule, sameRule, describe, ornAll, build, place, prep, matOf, landOf, stepBy, snap3, timesOf, groupsOf };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -77,7 +77,7 @@ function check(b, slots, r0, tag, box) {
     });
   }
   b.notes.forEach((x) => ok(x.place && FB.midiAt(x.place.string, x.place.fret) === x.midi, `${tag} 자리 ${x.midi}`));
-  b.notes.forEach((x) => ok(G.strings.includes(x.place.string) && x.place.fret >= G.fret - 1 && x.place.fret <= G.fret + 4, `${tag} 박스 밖 ${x.midi} ${x.place.string}-${x.place.fret}`));
+  b.notes.forEach((x) => ok(G.fixed ? G.rows.some((w) => w.string === x.place.string && x.place.fret >= w.lo && x.place.fret <= w.hi) : G.strings.includes(x.place.string) && x.place.fret >= G.fret - 1 && x.place.fret <= G.fret + 4, `${tag} 박스 밖 ${x.midi} ${x.place.string}-${x.place.fret}`));
 }
 const leaps = (b) => { let m = 0; for (let i = 1; i < b.notes.length; i++) m = Math.max(m, Math.abs(b.notes[i].midi - b.notes[i - 1].midi)); return m; };
 
@@ -266,7 +266,8 @@ test('축 조합 2,000개 × 진행 여섯: 같은 검사 · 같은 입력이면
     const span = (r.sq - 1) * { chord: 3.4, up: 3.4, guide: 6 }[r.mat];
     const free = Math.min(...bySeg(b, slots.length).map((ns) => ns.filter((x) => !x.orn).length)) - 1 - (all || r.appr === 'none' ? 0 : r.appr === 'encl' ? 2 : 1); // 칸마다 자유로운 음 (착지 · 꾸밈음 빼고)
     const tight = r.mat === 'guide' || r.rh === 'h2' || r.rh === 'q4' || free <= 1; // 자유로운 음이 하나 안팎: 뜀을 못 피한다
-    if (!tight) ok(leaps(b) <= Math.max(19, span + 12), `${name}/${JSON.stringify(r)}/${JSON.stringify(box)} 뜀 ${leaps(b)}`);
+    const GB = DR.boxGeom(box, key || KEYC); // 줄 사이가 빈 고정 자리(4줄 · 5줄 · 6줄)는 코드 음이 드문드문: 박스 음역까지
+    if (!tight) ok(leaps(b) <= Math.max(19, span + 12, GB.fixed ? GB.hi - GB.lo : 0), `${name}/${JSON.stringify(r)}/${JSON.stringify(box)} 뜀 ${leaps(b)}`);
     if (k % 50 === 0) eq(DR.build(slots, r, { key: key || KEYC, box }).notes, b.notes, '같은 줄');
     n++;
   }
@@ -353,6 +354,43 @@ test('지판 자리: 박스 연습은 박스 칸에만(옆 칸은 반음 · 줄 
 test('빠르기: 긴 곡(블루스 12마디)도 단계마다 0.3초 안', () => {
   const slots = slotsOf('| C7 | F7 | C7 | C7 | F7 | F7 | C7 | A7 | Dm7 | G7 | C7 A7 | Dm7 G7 |');
   DR.STAGES.forEach((s) => { const t0 = Date.now(); DR.build(slots, s.rule, { key: KEYC, box: { set: 'all' } }); ok(Date.now() - t0 < 300, `${s.id} ${Date.now() - t0}ms`); });
+});
+
+test('고정 박스 fix5 (12-09): 3·2·1번줄 4~8프렛 · 키가 바뀌어도 그 자리 · 12음 다 · 옆 칸 없음 · D#4만 두 자리 · 연습 음은 다 그 칸에', () => {
+  for (let pc = 0; pc < 12; pc++) {
+    const g = DR.boxGeom({ set: 'fix5', fret: 9 }, { pc, mode: pc % 2 ? 'minor' : 'major' });
+    eq([g.fret, g.width, g.strings, g.lo, g.hi, g.side.size, g.fixed, g.auto], [4, 5, [3, 2, 1], 59, 72, 0, true, false], `${pc}키`);
+  }
+  const g = DR.boxGeom({ set: 'fix5' }, KEYC);
+  eq(new Set([...g.main.keys()].map((m) => mod(m, 12))).size, 12, '12음');
+  eq([...g.mainAll.entries()].filter(([, c]) => c.length > 1).map(([m, c]) => [m, c.map((x) => `${x.string}-${x.fret}`)]), [[63, ['3-8', '2-4']]], 'D#4 두 자리');
+  eq(DR.boxAutoFret({ pc: 7, mode: 'major' }, 'fix5'), 4);
+  [['| Dm7 | G7 | Cmaj7 | Cmaj7 |', KEYC], ['| Gm7 | C7 | Fmaj7 | Fmaj7 |', { pc: 5, mode: 'major' }], ['| Dm7b5 | G7b9 | Cm6 | Cm6 |', { pc: 0, mode: 'minor' }]].forEach(([text, key]) => {
+    const slots = slotsOf(text, key);
+    DR.STAGES.forEach((s) => {
+      const b = DR.build(slots, s.rule, { key, box: { set: 'fix5' } });
+      b.notes.forEach((x) => ok(x.place && [1, 2, 3].includes(x.place.string) && x.place.fret >= 4 && x.place.fret <= 8, `${s.id} ${text.slice(0, 8)}: ${x.midi} → ${x.place && `${x.place.string}-${x.place.fret}`}`));
+    });
+  });
+});
+
+test('12음 고정 자리 여섯 (12-09): 줄 수마다 12음이 다 · 2줄 · 6줄은 딱 한 번씩(칸 12) · 키와 상관없이 그 자리 · 연습 음은 다 그 칸에', () => {
+  const cellsOf = (g) => [...g.mainAll.values()].reduce((n, c) => n + c.length, 0);
+  const want = { fix21: [2, 12], fix32: [2, 12], fix5: [3, 15], fix4: [4, 16], fix3: [5, 15], fix6: [6, 12] };
+  eq(Object.keys(DR.BOX_FIXED).sort(), Object.keys(want).sort());
+  Object.keys(want).forEach((set) => {
+    const g = DR.boxGeom({ set, fret: 9 }, { pc: 3, mode: 'minor' });
+    eq([g.strings.length, cellsOf(g), g.side.size, g.fixed, g.auto, g.fret], [want[set][0], want[set][1], 0, true, false, 4], set);
+    eq(new Set([...g.main.keys()].map((m) => mod(m, 12))).size, 12, `${set} 12음`);
+    if (want[set][1] === 12) eq(g.main.size, 12, `${set} 딱 한 번씩`);
+    [['| Dm7 | G7 | Cmaj7 | Cmaj7 |', KEYC], ['| Cm7 F7 | Bbmaj7 |', { pc: 10, mode: 'major' }]].forEach(([text, key]) => {
+      const slots = slotsOf(text, key);
+      DR.STAGES.forEach((s) => {
+        const b = DR.build(slots, s.rule, { key, box: { set } });
+        b.notes.forEach((x) => ok(x.place && g.rows.some((w) => w.string === x.place.string && x.place.fret >= w.lo && x.place.fret <= w.hi), `${set} ${s.id}: ${x.midi}`));
+      });
+    });
+  });
 });
 
 // ---------- 이 곡의 연습 (song.drills, 12-07 밤): 곡에 붙은 내 연습 ----------

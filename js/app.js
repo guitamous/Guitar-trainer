@@ -621,14 +621,22 @@
   const stageSpanNow = () => (stageSpan && song && stageSpan.sid === songSid() ? spanIn(stageSpan.a, stageSpan.b) : null);
   /* 지금 연습의 바탕 { kind: 'song' | 'stage', p | st, rule, box, span: [a, b] | null, bpm: [처음, 목표] }
    *  이 곡 연습: 고른 연습 (없으면 null) · 단계 연습: 지금 단계 + 단계 연습에서 고른 구간(stageSpan) */
+  /* 고정 박스 (12-09 회사, 사용자: "처음 박스는 기타 세상은 5개의 프렛밖에 없다로 고정해야겠어 … 4 5 6 7 8프렛 쓰고 1 2 3번줄 외에는 절대 안 쓰는 거야").
+   *  모든 연습이 3·2·1번줄 4~8프렛 박스를 쓴다 (키가 바뀌어도 그 자리). 곡 · 설정에 저장된 박스는 지우지 않고 안 쓸 뿐이다.
+   *  되돌리려면 null (예전처럼 줄 묶음 · 검지를 고른다) */
+  /* 같은 날 넓힘: 12음이 다 들어오는 고정 자리 여섯(2줄 둘 · 3줄 · 4줄 · 5줄 · 6줄, drill.js BOX_FIXED) 가운데 고른다. 처음은 3줄(fix5).
+   *  예전 박스(줄 묶음 · 검지)는 회색. 연습에 저장된 박스가 고정 자리가 아니면 fix5로 본다 */
+  const DRILL_BOX_FIXED = 'fix5';
+  const BOX_FIXED_TIP = '지금은 12음이 다 들어오는 고정 자리(2줄 ~ 6줄)만 써요. 키가 바뀌어도 자리는 그대로예요';
+  const fixBox = (b) => { const set = DRL.cleanBox(b).set; return { set: DRL.BOX_FIXED[set] ? set : DRILL_BOX_FIXED, fret: null }; };
   function drillSrc() {
     if (!DRL || !song) return null;
     if (drillSongMode()) {
       const p = drillPr();
-      return p ? { kind: 'song', p, rule: p.rule, box: p.box, span: spanIn(p.a, p.b), bpm: p.bpm } : null;
+      return p ? { kind: 'song', p, rule: p.rule, box: DRILL_BOX_FIXED ? fixBox(p.box) : p.box, span: spanIn(p.a, p.b), bpm: p.bpm } : null;
     }
     const st = drillStage();
-    return { kind: 'stage', st, rule: st.rule, box: S.drill.box, span: stageSpanNow(), bpm: st.bpm };
+    return { kind: 'stage', st, rule: st.rule, box: DRILL_BOX_FIXED ? fixBox(S.drill.box) : S.drill.box, span: stageSpanNow(), bpm: st.bpm };
   }
   // 연습 탭의 구간 [a, b] (곡 전체면 null): 진행 줄에 구간으로 보이고, 재생은 이 구간만 되풀이
   const drillSpanNow = () => { const src = drillOn() ? drillSrc() : null; return src ? src.span : null; };
@@ -1680,7 +1688,7 @@
   $('viewMore').querySelector('summary').addEventListener('click', (e) => { if (e.detail) { const sm = e.currentTarget; setTimeout(() => sm.blur(), 0); } }); // 마우스로 펼쳤으면 Space는 그대로 시작·정지
   function renderHowto() {
     $('howto').textContent = drillOn()
-      ? (inTrash('drill-notes') ? '진행 줄 칸을 누르면 그 칸의 첫 음들이 지판에 나와요.' : '진행 줄 칸을 누르면 그 칸의 연습 음이 패널에 나와요.') + ' 진행 줄을 Shift+클릭하면 연습 구간(마디)을 골라 그 구간만 되풀이해요(구간 템포로 그 구간만 느리게도). 지판을 누르면 그 프렛이 박스의 검지 자리가 돼요(박스 4프렛 안에서만 오르내려요). 이 탭에서는 곡의 목표음을 숨겨 둬요([코드 · 목표음] 탭에 그대로). ← → 칸 옮기기 · Shift+← → 구간 끝 · Ctrl+Z 되돌리기 · Esc 연습 구간 풀기(곡 전체로) · Space 시작/정지'
+      ? (inTrash('drill-notes') ? '진행 줄 칸을 누르면 그 칸의 첫 음들이 지판에 나와요.' : '진행 줄 칸을 누르면 그 칸의 연습 음이 패널에 나와요.') + ' 진행 줄을 Shift+클릭하면 연습 구간(마디)을 골라 그 구간만 되풀이해요(구간 템포로 그 구간만 느리게도). ' + (DRILL_BOX_FIXED ? '박스는 12음이 다 들어오는 고정 자리예요(2줄 ~ 6줄 가운데 골라요. 그 안에서만 오르내려요).' : '지판을 누르면 그 프렛이 박스의 검지 자리가 돼요(박스 4프렛 안에서만 오르내려요).') + ' 이 탭에서는 곡의 목표음을 숨겨 둬요([코드 · 목표음] 탭에 그대로). ← → 칸 옮기기 · Shift+← → 구간 끝 · Ctrl+Z 되돌리기 · Esc 연습 구간 풀기(곡 전체로) · Space 시작/정지'
       : isLine()
       ? '칸을 고르고 지판을 누르면 그 칸의 목표음, 근음·종류 단추를 누르면 그 칸의 코드가 돼요. 끝의 ＋ 자리에서 근음을 누르면 코드가 붙어요. 진행 줄을 Shift+클릭하면 마디 범위를 골라 복사·끼워넣기·덮어쓰기·지우기·조옮김, 그 구간만 반복해요. ← → 칸 옮기기 · Shift+← → 범위 · Delete 목표음 비우기 · Ctrl+C/V 복사·끼워넣기(Ctrl+Shift+V 덮어쓰기) · Ctrl+Z 되돌리기 · Esc 범위 풀기 · Space 시작/정지'
       : '금색 점이 지금 코드의 타겟(3·7도), 점선 고리가 다음 코드의 타겟이에요. 코드가 바뀌기 전에 가까운 고리로 옮겨 가 보세요. 금색 점에 고리가 겹친 자리는 다음 코드에서도 타겟인 공통음이에요. 멈췄을 때 ← → 로 코드를 넘겨 볼 수 있고, 재생 중에 진행 줄을 누르면 거기로 건너뛰어요. Space 시작/정지';
@@ -2200,21 +2208,23 @@
   // 박스: 줄 · 검지 프렛 (자동 = 키에 맞춘 자리: C면 2프렛). 지판을 누르면 그 프렛이 검지 자리
   function drillBoxHTML(src) {
     const g = DRL.boxGeom(src.box, song.key);
-    const chip = (kind, val, on, label, tip, off) => `<button type="button" class="so-chip${off ? ' dim' : ''}" data-dl-box="${kind}" data-dl-val="${val}" data-dl-key="box:${kind}:${val}" aria-pressed="${on}"${off ? ' disabled' : ''} title="${esc(off ? GUIDE_WIDE : tip)}">${esc(label)}</button>`;
+    const chip = (kind, val, on, label, tip, off) => `<button type="button" class="so-chip${off ? ' dim' : ''}" data-dl-box="${kind}" data-dl-val="${val}" data-dl-key="box:${kind}:${val}" aria-pressed="${on}"${off ? ' disabled' : ''} title="${esc(off ? (typeof off === 'string' ? off : GUIDE_WIDE) : tip)}">${esc(label)}</button>`;
+    const fx = !!DRILL_BOX_FIXED; // 고정 박스: 박스 줄 · 검지는 회색
     const noWide = src.kind === 'song' && src.rule.mat === 'guide' && g.set !== 'all';
-    const sets = DRL.BOX_SET_ORDER.map((k) => chip('set', k, k === g.set, DRL.BOX_SET_NAMES[k], `박스 줄: ${DRL.BOX_SET_NAMES[k]}`, k === 'all' && noWide)).join('');
+    const fixTip = (k) => { const gg = DRL.boxGeom({ set: k }, song.key); return `12음이 다 들어오는 자리: ${gg.rows.map((x) => `${x.string}번줄 ${x.lo}~${x.hi}`).join(' · ')}프렛 (칸 ${[...gg.mainAll.values()].reduce((n, c) => n + c.length, 0)}개). 키가 바뀌어도 그대로예요`; };
+    const sets = DRL.BOX_SET_ORDER.filter((k) => fx || !DRL.BOX_FIXED[k]).map((k) => chip('set', k, k === g.set, DRL.BOX_SET_NAMES[k], DRL.BOX_FIXED[k] ? fixTip(k) : `박스 줄: ${DRL.BOX_SET_NAMES[k]}`, fx ? (DRL.BOX_FIXED[k] ? false : BOX_FIXED_TIP) : k === 'all' && noWide)).join('');
     const auto = DRL.boxAutoFret(song.key, g.set);
-    let frets = chip('fret', 'auto', g.auto, `자동 ${auto}`, `이 키의 자리: 키가 바뀌면 박스가 따라가요 (지금 키 · 이 줄에서는 검지 ${auto}프렛)`);
-    for (let f = 1; f <= 12; f++) frets += chip('fret', f, !g.auto && f === g.fret, String(f), `검지 ${f}프렛 (${f}~${f + 3}프렛 박스)`);
+    let frets = chip('fret', 'auto', g.auto, fx ? '자동' : `자동 ${auto}`, `이 키의 자리: 키가 바뀌면 박스가 따라가요 (지금 키 · 이 줄에서는 검지 ${auto}프렛)`, fx ? BOX_FIXED_TIP : false);
+    for (let f = 1; f <= 12; f++) frets += chip('fret', f, !g.auto && f === g.fret, String(f), fx ? BOX_FIXED_TIP : `검지 ${f}프렛 (${f}~${f + g.width - 1}프렛 박스)`, fx ? (f === g.fret ? false : BOX_FIXED_TIP) : false);
     // 키 12개: 누르면 곡이 그 키로 옮겨 가고(위쪽 [키]와 같다), 자동 박스는 그 키의 자리로 따라간다
     const minor = song.key.mode === 'minor';
     const keys = (minor ? TH.MINOR_KEY_NAMES : TH.MAJOR_KEY_NAMES).map((nm, pc) => chip('key', pc, pc === song.key.pc, TH.pretty(nm) + (minor ? 'm' : ''),
-      `곡을 ${keyLabel({ pc, mode: song.key.mode })}로 옮겨요 · 이 줄의 자동 자리는 검지 ${DRL.boxAutoFret({ pc, mode: song.key.mode }, g.set)}프렛`)).join('');
+      fx ? `곡을 ${keyLabel({ pc, mode: song.key.mode })}로 옮겨요 · 박스는 그 자리 그대로` : `곡을 ${keyLabel({ pc, mode: song.key.mode })}로 옮겨요 · 이 줄의 자동 자리는 검지 ${DRL.boxAutoFret({ pc, mode: song.key.mode }, g.set)}프렛`)).join('');
     return '<div class="dl-axes dl-box">'
       + `<div class="so-row" role="group" aria-label="키"><span class="so-rh">키</span><div class="so-chips dl-frets">${keys}</div></div>`
       + `<div class="so-row" role="group" aria-label="박스 줄"><span class="so-rh">박스</span><div class="so-chips">${sets}</div></div>`
       + `<div class="so-row" role="group" aria-label="박스 검지 프렛"><span class="so-rh">검지</span><div class="so-chips dl-frets">${frets}</div></div>`
-      + `<p class="so-hint">${g.fret}~${g.fret + 3}프렛 안에서만 오르내려요 · 지판을 누르면 그 프렛이 검지 자리</p>`
+      + `<p class="so-hint">${fx ? `${g.rows.map((x) => `${x.string}번줄 ${x.lo}~${x.hi}`).join(' · ')}프렛에 고정이에요. 12음이 다 들어와요. 12키 모두 이 자리에서 오르내려요` : `${g.fret}~${g.fret + g.width - 1}프렛 안에서만 오르내려요 · 지판을 누르면 그 프렛이 검지 자리`}</p>`
       + '</div>';
   }
   // 연습 탭 지판의 박스 테두리 (박스 안 연습일 때)
@@ -2222,7 +2232,7 @@
     const src = drillSrc();
     if (!src || isEmpty()) return null;
     const g = DRL.boxGeom(src.box, song.key);
-    return { rows: g.strings.map((st) => ({ string: st, lo: g.fret, hi: g.fret + 3 })), root: null };
+    return { rows: g.rows.map((x) => ({ string: x.string, lo: x.lo, hi: x.hi })), root: null };
   }
   const drillKeepHTML = () => (inTrash('drill-keep') ? '' : '<section class="so-sec"><h4>저장 · 다른 곳에서 연습</h4><div class="so-acts">'
     + drBtn('save', '내 라인으로 저장', { title: '이 연습 줄을 진행 · 키와 같이 내 라인에 저장해요 (학습 모드의 키 돌기 · 느리게 시작 · 바퀴 수로 연습)' })
@@ -2256,7 +2266,7 @@
       + drBtn('del', '빼기', { title: '이 연습을 곡에서 빼요 (되돌리기로 돌아와요)' })
       + '</div>';
     // 휴지통 (trash.js): 규칙 한 줄 · 이 칸의 음 / 악보 보기 / 통과 · 템포
-    const body = drillAxesHTML(r, dr ? dr.fit : null, DRL.cleanBox(p.box).set) + (inTrash('drill-notes') ? '' : `<p class="so-now">${esc(DRL.describe(r))}</p>` + drillNotesBlock(dr, at));
+    const body = drillAxesHTML(r, dr ? dr.fit : null, (DRILL_BOX_FIXED ? fixBox(p.box) : DRL.cleanBox(p.box)).set) + (inTrash('drill-notes') ? '' : `<p class="so-now">${esc(DRL.describe(r))}</p>` + drillNotesBlock(dr, at));
     const acts = inTrash('drill-tab') && inTrash('drill-pass') ? '' : '<div class="so-acts">'
       + (inTrash('drill-tab') ? '' : drBtn('tab', '악보 보기', { off: !dr, title: '이 연습 줄을 TAB 악보로 (금색은 착지). 인쇄도 돼요' }))
       + (inTrash('drill-pass') ? '' : drBtn('pass', p.done && p.done.bpm >= S.bpm ? `통과 ✓ (♩${p.done.bpm})` : `통과 ✓ ♩${S.bpm}`, { title: `지금 템포(♩${S.bpm})로 이 연습을 쳤다고 남겨요. 목표는 ♩${L.to}` }))
@@ -2483,11 +2493,12 @@
   }
   // 박스 바꾸기 (patch: { set } | { fret: 1~12 | null 키에 맞춘 자리 }): 이 곡 연습은 그 연습에(곡에 저장), 단계 연습은 설정에
   function drillSetBox(patch) {
+    if (DRILL_BOX_FIXED && !(patch.set && DRL.BOX_FIXED[patch.set])) { ltStatus(BOX_FIXED_TIP + '.'); return; }
     const p = drillSongMode() ? drillPr() : null;
     if (drillSongMode() && !p) { ltStatus('먼저 [＋ 새 연습 만들기]로 연습을 만들어요. 그다음 박스를 옮겨요.'); return; }
-    const box = DRL.cleanBox(Object.assign({}, DRL.cleanBox(p ? p.box : S.drill.box), patch));
+    const box = DRILL_BOX_FIXED ? { set: patch.set, fret: null } : DRL.cleanBox(Object.assign({}, DRL.cleanBox(p ? p.box : S.drill.box), patch));
     const g = DRL.boxGeom(box, song.key);
-    const msg = `박스: ${DRL.BOX_SET_NAMES[g.set]} · 검지 ${g.fret}프렛 (${g.fret}~${g.fret + 3}프렛${g.auto ? ' · 키에 맞춘 자리' : ''}).`;
+    const msg = g.fixed ? `박스: ${DRL.BOX_SET_NAMES[g.set]} · ${g.rows.map((x) => `${x.string}번줄 ${x.lo}~${x.hi}`).join(' · ')}프렛. 12음이 다 들어오는 자리예요.` : `박스: ${DRL.BOX_SET_NAMES[g.set]} · 검지 ${g.fret}프렛 (${g.fret}~${g.fret + g.width - 1}프렛${g.auto ? ' · 키에 맞춘 자리' : ''}).`;
     if (p) { drillSongEdit(() => song.setDrill(p.id, { box }), msg); return; }
     S.drill = Object.assign({}, S.drill, { box });
     save();
@@ -2496,6 +2507,7 @@
   // 지판 누르기 (연습 탭): 누른 프렛이 박스의 검지 자리
   function drillBoxAt(cell) {
     backing.preview({ target: heard(FB.midiAt(cell.string, cell.fret)), targetVol: S.targetVol }).catch(() => {});
+    if (DRILL_BOX_FIXED) { const src = drillSrc(); const g = DRL.boxGeom(src ? src.box : { set: DRILL_BOX_FIXED }, song.key); ltStatus(g.rows.some((x) => x.string === cell.string && cell.fret >= x.lo && cell.fret <= x.hi) ? `박스 안 음이에요 (${FB.placeLabel(cell.string, cell.fret)}).` : `박스 밖이에요. ${BOX_FIXED_TIP}.`); return; }
     drillSetBox({ fret: Math.max(1, Math.min(12, cell.fret)) });
   }
 
@@ -2553,7 +2565,7 @@
     if (!dr || !dr.notes.length) { ltStatus('악보로 볼 연습 줄이 없어요. 코드를 먼저 넣어요.'); return; }
     const sp = drillSpanOf(dr);
     $('soTabTitle').textContent = drillWhat(drillSrc());
-    const bx = dr.box ? `박스 ${DRL.BOX_SET_NAMES[dr.box.set]} ${dr.box.fret}~${dr.box.fret + 3}프렛` : '';
+    const bx = dr.box ? (dr.box.fixed ? `박스 ${DRL.BOX_SET_NAMES[dr.box.set]}` : `박스 ${DRL.BOX_SET_NAMES[dr.box.set]} ${dr.box.fret}~${dr.box.fret + (dr.box.width || 4) - 1}프렛`) : '';
     $('soTabMeta').textContent = [song.name || '', keyLabel(song.key), `♩=${S.bpm}`, sp ? `${barsText(sp)} (${dr.bars}마디)` : `${song.barsTotal}마디`, DRL.describe(dr.rule), bx, dr.cycles > 1 ? `${dr.cycles}바퀴에 한 줄` : ''].filter(Boolean).join(' · ');
     $('soTabBody').innerHTML = drillTabHTML(dr);
     $('soTabDlg').showModal();
