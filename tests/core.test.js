@@ -1163,6 +1163,71 @@ console.log('작곡 모드 곡 (song.js)');
     eq(g.key.pc, 10);
     eq(g.view(1).target.midi, FB.midiAt(1, 1) - 2);
   });
+  test('키 돌기(rotateKey): 12키를 돌면 곡 · 목표음 · 되돌리기 기록이 돌기 전 그대로, 도는 중에는 되돌리기 한 번에 돌기 전으로', () => {
+    const text = '| Dm7 G7 | Cmaj7 C#dim7 | F#m7b5 B7 | Em7 A7b9 |';
+    const g = mk(text);
+    g.setTarget(0, { string: 2, fret: 6 });  // F4
+    g.setTarget(1, { string: 6, fret: 3 });  // G2: 지판 맨 아래 가까이
+    g.setTarget(3, { string: 1, fret: 14 }); // F#5: 맨 위 가까이
+    g.setTarget(5, { string: 3, fret: 4 });  // B3
+    const home = JSON.stringify(g.toJSON());
+    const n0 = g.undoStack.length;
+    // 그냥 조옮김을 +5씩 12번 하면 목표음이 다른 옥타브로 밀려 있다 (그래서 키 돌기를 따로 둔다)
+    const naive = Song.fromJSON(JSON.parse(home));
+    for (let k = 0; k < 12; k++) naive.transpose(5);
+    ok(JSON.stringify(naive.toJSON()) !== home, '그냥 조옮김 12번은 제자리가 아니다');
+    const seen = [];
+    for (let k = 1; k <= 12; k++) {
+      const was = JSON.stringify(g.toJSON());
+      const pre = g.rotated(5).toJSON(); // 미리 보기: 곡은 그대로 두고 다음 키의 곡을 복사본으로
+      eq(JSON.stringify(g.toJSON()), was, '미리 보기는 곡을 건드리지 않는다');
+      ok(g.rotateKey(5), `${k}번째`);
+      eq([pre.key, pre.bars], [g.toJSON().key, g.toJSON().bars], `${k}번째: 미리 본 곡 = 옮긴 곡`);
+      seen.push(g.key.pc);
+      if (k < 12) {
+        eq(g.undoStack.length, n0 + 1, `${k}번째: 기록은 하나만`);
+        // 온 길과 상관없다: 돌기 전 곡을 그 키로 바로 옮긴 것과 같다
+        const direct = Song.fromJSON(JSON.parse(home));
+        let d = (g.key.pc + 12) % 12; if (d > 6) d -= 12;
+        direct.transpose(d);
+        eq(g.toJSON(), direct.toJSON(), `${k}번째 키 ${g.key.pc}: 바로 옮긴 것과 같다`);
+      }
+    }
+    eq(seen, [5, 10, 3, 8, 1, 6, 11, 4, 9, 2, 7, 0], '4도씩 12키');
+    eq(JSON.stringify(g.toJSON()), home, '12키를 돌면 제자리');
+    eq(g.undoStack.length, n0, '기록도 돌기 전 그대로');
+    // 도는 중에 되돌리기 한 번 → 돌기 전
+    g.rotateKey(5); g.rotateKey(5); g.rotateKey(5);
+    eq([g.key.pc, g.undoStack.length], [3, n0 + 1]);
+    ok(g.undo());
+    eq(JSON.stringify(g.toJSON()), home, '되돌리기 한 번에 돌기 전');
+    ok(g.redo() && g.key.pc === 3, '다시 하기는 마지막 키로');
+    // 두 키 돌고 손으로 처음 키로 돌아와도 제자리 (C → F → B♭ → 손으로 C)
+    const h = Song.fromJSON(JSON.parse(home));
+    h.rotateKey(5); h.rotateKey(5);
+    h.transpose(2);
+    eq(JSON.stringify(h.toJSON()), home, '손으로 돌아와도 제자리');
+  });
+  test('키 돌기: 도는 사이에 곡을 고치면 거기가 새 돌기 전 (기록이 따로 남고, 고친 것은 그대로)', () => {
+    const g = mk('| Dm7 | G7 | Cmaj7 | Cmaj7 |');
+    g.setTarget(0, { string: 2, fret: 6 });
+    const n0 = g.undoStack.length;
+    g.rotateKey(5); g.rotateKey(5); // C → F → B♭
+    eq([syms(g), g.undoStack.length], ['Cm7 F7 B♭maj7 B♭maj7', n0 + 1]);
+    g.selectIndex(2); // 칸을 고르는 것은 고친 게 아니다
+    g.rotateKey(5);
+    eq([g.key.pc, g.undoStack.length], [3, n0 + 1], '칸만 골랐으면 이어진다');
+    ok(g.setTarget(2, { string: 1, fret: 3 }), 'E♭ 키에서 목표음을 찍었다'); // G4
+    const mid = JSON.stringify(g.toJSON());
+    g.rotateKey(5); g.rotateKey(5);
+    eq([g.key.pc, g.undoStack.length], [1, n0 + 3], '찍은 것 + 새 돌기 하나');
+    ok(g.view(2).target, '찍은 목표음도 같이 옮겨 간다');
+    g.undo();
+    eq(JSON.stringify(g.toJSON()), mid, '되돌리기 한 번: 목표음을 찍은 E♭ 곡');
+    g.undo(); g.undo();
+    eq([g.key.pc, syms(g)], [0, 'Dm7 G7 Cmaj7 Cmaj7'], '세 번이면 처음 C');
+    ok(!mk('| C |').rotateKey(0) && !mk('| C |').rotateKey(12) && !new Song({ key: KC }).rotateKey(5), '0 · 12반음 · 빈 곡은 안 한다');
+  });
   test('저장 → 읽기 그대로, 글로 바꿔도 칸 순서대로 목표음 유지', () => {
     const g = mk('| Dm7 G7(b9) | Cmaj7/E |');
     g.name = '연습';

@@ -73,48 +73,22 @@
       <div class="board-foot">
         <ul class="legend" id="legend" aria-label="지판 표시"></ul>
         <div class="view-tools">
-          <div class="seg-btns" id="viewSeg" role="group" aria-label="지판에 보일 음">
-            <button type="button" data-view="off" aria-pressed="false" title="스케일 · 코드톤 점을 안 보여요 (연습 탭은 따로 기억해요: 연습 음과 박스만)">끔</button>
+          <span class="view-title" id="viewTitle">지판에 보일 음</span>
+          <div class="seg-btns" id="viewSeg" role="group" aria-labelledby="viewTitle">
+            <button type="button" data-view="off" aria-pressed="false" title="지판을 꺼요 (악보만 보고 쳐요)">끔</button>
             <button type="button" data-view="scale" aria-pressed="true" title="키 기준 스케일 전체">스케일</button>
             <button type="button" data-view="penta" aria-pressed="false" title="코드에 맞춘 펜타토닉 5음 (장3도 코드 메이저 펜타, 단3도 코드 마이너 펜타)">펜타</button>
             <button type="button" data-view="chord" aria-pressed="false" title="코드톤만">코드톤</button>
             <button type="button" data-view="guide" aria-pressed="false" title="타겟(3·7도)만">3·7도</button>
           </div>
-          <details class="view-more" id="viewMore">
-            <summary title="점 안 글자 · 고른 목표음 진주">보기 ▾ <span class="vm-sum" id="viewMoreSum"></span></summary>
-            <div class="view-more-body">
-          <div class="seg-btns" id="labelSeg" role="group" aria-label="점 안 글자">
-            <button type="button" data-label="degree" aria-pressed="true" title="코드 기준 도수 (G7의 F는 ♭7)">코드 도수</button>
-            <button type="button" data-label="key" aria-pressed="false" title="키 기준 도수 (상자를 켜면 상자의 1도 기준. C 키의 F는 4)">키 도수</button>
-            <button type="button" data-label="note" aria-pressed="false">음이름</button>
-          </div>
-          <div class="seg-btns" id="pearlSeg" role="group" aria-label="고른 목표음 (작곡)" hidden>
-            <button type="button" data-pearl="one" aria-pressed="true" title="고른 자리 하나만 진주로">진주 하나</button>
-            <button type="button" data-pearl="all" aria-pressed="false" title="고른 목표음과 같은 음을 지판 전체(모든 옥타브)에 진주로. 고른 음을 따라가되 옥타브·자리는 치면서 자유롭게. 누르면 그 자리로 옮겨 찍혀요">같은 음 전부</button>
-          </div>
-          <div class="seg-btns" id="boxSeg" role="group" aria-label="모양 상자 (타겟이 나오는 자리)">
-            <button type="button" data-box="off" aria-pressed="true" title="상자 끄기: 타겟이 지판 전체에 (키보드 B로 끔 → 1번 → 2번 → 1+2 → 2+1)">상자 끔</button>
-            <button type="button" data-box="1" aria-pressed="false" title="1번 모양: 3줄, 옥타브가 오른쪽으로">1번</button>
-            <button type="button" data-box="2" aria-pressed="false" title="2번 모양: 4줄, 왼쪽 대각으로 올라감">2번</button>
-            <button type="button" data-box="12" aria-pressed="false" title="1번부터 2번과 번갈아 잇기 (옥타브 제한 없음이면 1+2+1)">1+2</button>
-            <button type="button" data-box="21" aria-pressed="false" title="2번부터 1번과 번갈아 잇기 (옥타브 제한 없음이면 2+1+2)">2+1</button>
-          </div>
-          <div class="seg-btns" id="boxToneSeg" role="group" aria-label="상자 안 타겟" hidden>
-            <button type="button" data-tones="guide" aria-pressed="true" title="상자 안 타겟을 3·7도로">타겟 3·7</button>
-            <button type="button" data-tones="chord" aria-pressed="false" title="상자 안 타겟을 코드톤 전부(1·3·5·7)로">1·3·5·7</button>
-          </div>
-          <div class="seg-btns" id="boxStrSeg" role="group" aria-label="상자의 1도 줄" hidden>
-            <button type="button" data-str="6" aria-pressed="true" title="1도가 6번줄에 오는 상자 (키보드 6)">6번줄</button>
-            <button type="button" data-str="5" aria-pressed="false" title="1도가 5번줄에 오는 상자 (키보드 5)">5번줄</button>
-            <button type="button" data-str="4" aria-pressed="false" title="1도가 4번줄에 오는 상자 (키보드 4)">4번줄</button>
-            <button type="button" data-str="3" aria-pressed="false" title="1도가 3번줄에 오는 상자 (키보드 3)">3번줄</button>
-          </div>
-            </div>
-          </details>
         </div>
       </div>
 
       <div class="work">
+        <div class="score-tools"><div class="seg-btns" id="scoreSeg" role="group" aria-label="악보 보기">
+          <button type="button" data-rows="one" aria-pressed="true" title="지금 치는 줄(4마디)을 크게, 그다음 줄을 작게 보여요. 치는 대로 다음 줄로 넘어가요">두 줄</button>
+          <button type="button" data-rows="all" aria-pressed="false" title="곡 전체를 여러 줄로 보여요 (고치거나 전체를 볼 때)">여러 줄</button>
+        </div></div>
         <section class="timeline" id="timeline" aria-label="진행"></section>
 
       </div>
@@ -250,6 +224,38 @@
 
           <fieldset>
             <legend>지판 표시</legend>
+            <p class="set-label">점 안 글자</p>
+          <details class="view-more in-settings" id="viewMore" open>
+            <summary hidden title="점 안 글자 · 고른 목표음 진주">보기 ▾ <span class="vm-sum" id="viewMoreSum"></span></summary>
+            <div class="view-more-body">
+          <div class="seg-btns" id="labelSeg" role="group" aria-label="점 안 글자">
+            <button type="button" data-label="degree" aria-pressed="true" title="코드 기준 도수 (G7의 F는 ♭7)">코드 도수</button>
+            <button type="button" data-label="key" aria-pressed="false" title="키 기준 도수 (상자를 켜면 상자의 1도 기준. C 키의 F는 4)">키 도수</button>
+            <button type="button" data-label="note" aria-pressed="false">음이름</button>
+          </div>
+          <div class="seg-btns" id="pearlSeg" role="group" aria-label="고른 목표음 (작곡)" hidden>
+            <button type="button" data-pearl="one" aria-pressed="true" title="고른 자리 하나만 진주로">진주 하나</button>
+            <button type="button" data-pearl="all" aria-pressed="false" title="고른 목표음과 같은 음을 지판 전체(모든 옥타브)에 진주로. 고른 음을 따라가되 옥타브·자리는 치면서 자유롭게. 누르면 그 자리로 옮겨 찍혀요">같은 음 전부</button>
+          </div>
+          <div class="seg-btns" id="boxSeg" role="group" aria-label="모양 상자 (타겟이 나오는 자리)">
+            <button type="button" data-box="off" aria-pressed="true" title="상자 끄기: 타겟이 지판 전체에 (키보드 B로 끔 → 1번 → 2번 → 1+2 → 2+1)">상자 끔</button>
+            <button type="button" data-box="1" aria-pressed="false" title="1번 모양: 3줄, 옥타브가 오른쪽으로">1번</button>
+            <button type="button" data-box="2" aria-pressed="false" title="2번 모양: 4줄, 왼쪽 대각으로 올라감">2번</button>
+            <button type="button" data-box="12" aria-pressed="false" title="1번부터 2번과 번갈아 잇기 (옥타브 제한 없음이면 1+2+1)">1+2</button>
+            <button type="button" data-box="21" aria-pressed="false" title="2번부터 1번과 번갈아 잇기 (옥타브 제한 없음이면 2+1+2)">2+1</button>
+          </div>
+          <div class="seg-btns" id="boxToneSeg" role="group" aria-label="상자 안 타겟" hidden>
+            <button type="button" data-tones="guide" aria-pressed="true" title="상자 안 타겟을 3·7도로">타겟 3·7</button>
+            <button type="button" data-tones="chord" aria-pressed="false" title="상자 안 타겟을 코드톤 전부(1·3·5·7)로">1·3·5·7</button>
+          </div>
+          <div class="seg-btns" id="boxStrSeg" role="group" aria-label="상자의 1도 줄" hidden>
+            <button type="button" data-str="6" aria-pressed="true" title="1도가 6번줄에 오는 상자 (키보드 6)">6번줄</button>
+            <button type="button" data-str="5" aria-pressed="false" title="1도가 5번줄에 오는 상자 (키보드 5)">5번줄</button>
+            <button type="button" data-str="4" aria-pressed="false" title="1도가 4번줄에 오는 상자 (키보드 4)">4번줄</button>
+            <button type="button" data-str="3" aria-pressed="false" title="1도가 3번줄에 오는 상자 (키보드 3)">3번줄</button>
+          </div>
+            </div>
+          </details>
             <div class="checks col">
               <label><input type="checkbox" id="showNow"> 큰 코드 칸 보이기 (위쪽 막대와 지판 사이: 지금 코드·목표음·다음 코드)</label>
               <label><input type="checkbox" id="showNext"> 다음 코드 타겟 미리 보기 (점선 고리)</label>

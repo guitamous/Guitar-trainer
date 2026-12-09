@@ -284,7 +284,7 @@
    *  2줄 · 6줄은 엇갈려서 12음이 딱 한 번씩 (칸 12개). rows: 줄 → [첫 프렛, 끝 프렛] */
   const BOX_SET_ORDER = Object.freeze(['fix21', 'fix32', 'fix5', 'fix4', 'fix3', 'fix6', 'all', '654', '543', '432', '321']);
   const BOX_SETS = Object.freeze({ fix21: [2, 1], fix32: [3, 2], fix5: [3, 2, 1], fix4: [4, 3, 2, 1], fix3: [5, 4, 3, 2, 1], fix6: [6, 5, 4, 3, 2, 1], all: [6, 5, 4, 3, 2, 1], 654: [6, 5, 4], 543: [5, 4, 3], 432: [4, 3, 2], 321: [3, 2, 1] });
-  const BOX_SET_NAMES = Object.freeze({ fix21: '2줄 (2·1번줄)', fix32: '2줄 (3·2번줄)', fix5: '3·2·1번줄 4~8프렛', fix4: '4줄 4~7프렛', fix3: '5줄 4~6프렛', fix6: '6줄 2프렛씩', all: '6줄 전체', 654: '6·5·4번줄', 543: '5·4·3번줄', 432: '4·3·2번줄', 321: '3·2·1번줄' });
+  const BOX_SET_NAMES = Object.freeze({ fix21: '2줄 (2·1번줄)', fix32: '2줄 (3·2번줄)', fix5: '3·2·1번줄 4~8프렛', fix4: '4줄 4~7프렛', fix3: '5줄 4~6프렛', fix6: '6줄 2프렛씩', all: '6줄 전체', 654: '6·5·4번줄', 543: '5·4·3번줄', 432: '4·3·2번줄', 321: '3·2·1번줄', free: '내 박스' });
   const BOX_FIXED = Object.freeze({ // 자리가 정해진 박스 (옆 칸 없음, 키가 바뀌어도 그 자리)
     fix21: { rows: { 2: [4, 9], 1: [5, 10] } },
     fix32: { rows: { 3: [4, 9], 2: [6, 11] } },
@@ -294,6 +294,25 @@
     fix6: { rows: { 6: [4, 5], 5: [5, 6], 4: [4, 5], 3: [5, 6], 2: [5, 6], 1: [6, 7] } },
   });
   const fixedLo = (set) => Math.min(...Object.values(BOX_FIXED[set].rows).map((x) => x[0]));
+  /* 내 박스 (12-09 밤, 사용자: "박스는 새로운 박스인데 몇 개의 프렛, 몇 개의 줄, (박스가) 몇 번째 프렛에서 시작, (박스가) 몇 번줄에서 시작 이걸 정해서 …
+   *  그 4개 음으로만 부족하게 코드 진행을 연습하는 거야" → "박스 제한하는 기능부터 만들어 줘"): 크기와 자리를 내가 정하는 박스. set 'free' + free { s, n, f, w }
+   *  - s: 첫 줄 (굵은 쪽, 1~6) · n: 줄 수 (s번줄부터 가는 쪽으로 n줄: s, s−1, …) · f: 첫 프렛 (0 = 개방현) · w: 프렛 수
+   *  - 고정 자리처럼 옆 칸이 없고 키가 바뀌어도 그 자리. 12음이 다 안 들어와도 된다 (부족한 채로 치는 게 연습) */
+  const FREE_MAX_W = 8;
+  const FREE_DEFAULT = Object.freeze({ s: 3, n: 3, f: 4, w: 5 }); // 처음은 고정 3줄 자리와 같다 (3·2·1번줄 4~8프렛)
+  function cleanFree(x) {
+    const o = x && typeof x === 'object' ? x : {};
+    const MAXF = TT.fretboard.MAX_FRET;
+    const int = (v, lo, hi, d) => (Number.isInteger(v) ? Math.max(lo, Math.min(hi, v)) : d);
+    const s = int(o.s, 1, 6, FREE_DEFAULT.s);
+    const n = int(o.n, 1, s, Math.min(s, FREE_DEFAULT.n));
+    const w = int(o.w, 1, FREE_MAX_W, FREE_DEFAULT.w);
+    const f = int(o.f, 0, MAXF - w + 1, Math.min(MAXF - w + 1, FREE_DEFAULT.f));
+    return { s, n, f, w };
+  }
+  const freeRows = (fr) => { const rows = {}; for (let k = 0; k < fr.n; k++) rows[fr.s - k] = [fr.f, fr.f + fr.w - 1]; return rows; };
+  const freeStrings = (fr) => Array.from({ length: fr.n }, (_, k) => fr.s - k);
+  const freeName = (fr) => `${freeStrings(fr).join('·')}번줄 ${fr.w === 1 ? `${fr.f}프렛` : `${fr.f}~${fr.f + fr.w - 1}프렛`}`;
   /* 자동 자리 = '이 키의 자리' (12-08 밤, 사용자: 박스는 코드가 아니라 곡의 키에 붙는다. 3·2·1번줄 검지 5프렛이 "딱 C 키 자리").
    *  줄 묶음마다 C 키의 검지 프렛을 정해 두고 다른 키는 같은 모양을 옮긴다 (마이너 키는 나란한 메이저로).
    *  - 5·4·3번줄 2 (사용자 그림: 시 · 도~도) · 6·5·4번줄 7 (같은 모양을 한 줄 아래에서) · 3·2·1번줄 5 (도~도, 근음이 검지)
@@ -307,17 +326,35 @@
   };
   function cleanBox(x) {
     const o = x && typeof x === 'object' ? x : {};
-    return { set: BOX_SET_ORDER.includes(String(o.set)) ? String(o.set) : 'all', fret: Number.isInteger(o.fret) && o.fret >= 1 && o.fret <= 12 ? o.fret : null };
+    if (String(o.set) === 'free') return { set: 'free', fret: null, free: cleanFree(o.free) }; // 내 박스
+    const out = { set: BOX_SET_ORDER.includes(String(o.set)) ? String(o.set) : 'all', fret: Number.isInteger(o.fret) && o.fret >= 1 && o.fret <= 12 ? o.fret : null };
+    if (BOX_FIXED[out.set] && Number.isInteger(o.shift) && o.shift && boxSlideFits(out.set, o.shift)) out.shift = o.shift; // 박스 밀기: 고정 자리를 통째로 옮긴 프렛 수 (0이면 적지 않는다)
+    return out;
+  }
+  /* 박스 밀기 (12-09 밤, 사용자: "반복할 때마다 키가 바뀌는 게 아니라 박스가 밀려나는 거야 … 박스가 한 프렛씩 이동 …
+   *  3개 프렛의 음은 동일하니까 익숙한 건 익숙하고, 버려진 프렛과 새로운 프렛에 적응하면서 한 칸씩 올라가면 12키 훈련과 비슷한 느낌").
+   *  고정 자리를 통째로 shift프렛 옮긴다. 박스를 한 프렛 올리는 것은 박스를 두고 키를 반음 내리는 것과 손 모양이 같아서, 12번 밀면 12키의 모양을 다 지난다.
+   *  걸음 o(0~11: 처음 자리에서 몇 프렛 위인가)마다 지판(0~MAX_FRET) 안에 들어오는 쪽(o 또는 한 옥타브 아래 o−12)을 쓴다. 어느 쪽도 안 들어오면 그 걸음은 건너뛴다 */
+  function boxSlideFits(set, shift) {
+    const rows = Object.values(BOX_FIXED[set].rows);
+    return rows.every((x) => x[0] + shift >= 0 && x[1] + shift <= TT.fretboard.MAX_FRET);
+  }
+  const boxSlideShift = (set, o) => (!BOX_FIXED[set] ? null : boxSlideFits(set, mod(o, 12)) ? mod(o, 12) : boxSlideFits(set, mod(o, 12) - 12) ? mod(o, 12) - 12 : null);
+  // 다음 걸음 (한 프렛 위. 지판을 넘으면 한 옥타브 아래로 내려와 이어 간다)
+  function boxSlideNext(set, o) {
+    for (let k = 1; k <= 12; k++) if (boxSlideShift(set, o + k) != null) return mod(o + k, 12);
+    return mod(o, 12);
   }
   /* 박스 모양: { set, fret(검지), auto, strings, main: Map(음 → 자리), side: Map(음 → [자리 + grey]), lo, hi, kind(음) }
    *  kind: 'in' 박스 안 · 'side' 옆 칸(박스 범위 안) · 'grey' 옆 칸(범위 밖) · null 박스로 칠 수 없음 */
   function boxGeom(box0, key) {
     const FB = TT.fretboard;
     const box = cleanBox(box0);
-    const fixed = BOX_FIXED[box.set] || null;
-    const f = fixed ? fixedLo(box.set) : box.fret || boxAutoFret(key, box.set);
-    const strings = BOX_SETS[box.set];
-    const rows = strings.map((s) => (fixed ? { string: s, lo: fixed.rows[s][0], hi: fixed.rows[s][1] } : { string: s, lo: f, hi: f + 3 })); // 줄마다 프렛 띠
+    const fixed = box.set === 'free' ? { rows: freeRows(box.free) } : BOX_FIXED[box.set] || null; // 내 박스도 고정 자리처럼 (옆 칸 없음)
+    const sh = fixed ? box.shift || 0 : 0; // 박스 밀기
+    const f = box.set === 'free' ? box.free.f : fixed ? fixedLo(box.set) + sh : box.fret || boxAutoFret(key, box.set);
+    const strings = box.set === 'free' ? freeStrings(box.free) : BOX_SETS[box.set];
+    const rows = strings.map((s) => (fixed ? { string: s, lo: fixed.rows[s][0] + sh, hi: fixed.rows[s][1] + sh } : { string: s, lo: f, hi: f + 3 })); // 줄마다 프렛 띠
     const width = Math.max(...rows.map((x) => x.hi)) - f + 1;
     const main = new Map(); // 음 → 자리 (같은 음이 두 자리면 낮은 프렛 쪽)
     const mainAll = new Map(); // 음 → 자리들
@@ -340,7 +377,7 @@
       side.get(m).push({ string: s, fret: fr, grey: m < lo || m > hi });
     }));
     const kind = (m) => (main.has(m) ? 'in' : side.has(m) ? (side.get(m)[0].grey ? 'grey' : 'side') : null);
-    return { set: box.set, fret: f, width, rows, fixed: !!fixed, auto: !fixed && !box.fret, strings, main, mainAll, side, lo, hi, kind };
+    return { set: box.set, fret: f, width, rows, fixed: !!fixed, shift: sh, auto: !fixed && !box.fret, strings, main, mainAll, side, lo, hi, kind };
   }
   // 박스 자리 놓기: 박스 안이면 그 칸, 아니면 옆 칸 (회색은 마지막, 같은 음 두 곳이면 새끼 쪽)
   function placeBox(notes, G) {
@@ -405,6 +442,7 @@
       s.M = matOf(s, r.mat);
       s.Mp = inBox(s.M);
       if (!s.Mp.length) s.Mp = inBox(s.chordPcs);
+      if (!s.Mp.length) s.Mp = mains.slice(); // 내 박스가 작아서 이 코드의 음이 하나도 없다: 박스에 있는 음으로 친다 (사용자: "부족하게 코드 진행을 연습")
       s.MpSet = new Set(s.Mp);
       s.fit = r.fit ? fitOf(s) : null;
       const rs = s.fit ? Object.assign({}, r, s.fit) : r;
@@ -695,5 +733,5 @@
     return { notes, total, rule: r, cycles: orbit.length, forced, fit: r.fit ? segs.map((x) => x.fit) : null, box: { set: G.set, fret: G.fret, width: G.width, fixed: G.fixed, auto: G.auto, strings: G.strings, lo: G.lo, hi: G.hi }, win: { lo: G.lo, hi: G.hi } };
   }
 
-  TT.drill = { LO, HI, AXES, UNIT, DEFAULT, NAMES, AXIS_NAMES, DESC, PARTS, STAGES, stageById, tempoOf, BOX_SET_ORDER, BOX_SETS, BOX_SET_NAMES, BOX_FIXED, boxAutoFret, cleanBox, boxGeom, cleanRule, sameRule, describe, ornAll, build, place, prep, matOf, landOf, stepBy, snap3, timesOf, groupsOf };
+  TT.drill = { LO, HI, AXES, UNIT, DEFAULT, NAMES, AXIS_NAMES, DESC, PARTS, STAGES, stageById, tempoOf, BOX_SET_ORDER, BOX_SETS, BOX_SET_NAMES, BOX_FIXED, boxAutoFret, FREE_DEFAULT, FREE_MAX_W, cleanFree, freeName, boxSlideShift, boxSlideNext, cleanBox, boxGeom, cleanRule, sameRule, describe, ornAll, build, place, prep, matOf, landOf, stepBy, snap3, timesOf, groupsOf };
 })(typeof window !== 'undefined' ? window : globalThis);

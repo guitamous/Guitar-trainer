@@ -502,5 +502,60 @@ test('이 곡 연습: 곡 JSON에 같이 (저장 · 링크 · 백업) · 다른 
   h.reset(''); eq(h.drills.length, 0, '새 빈 곡');
 });
 
+test('박스 밀기: 고정 자리를 한 프렛씩 위로, 지판 끝에서는 한 옥타브 아래로 내려와 12걸음에 처음 자리', () => {
+  const MAXF = FB.MAX_FRET;
+  Object.keys(DR.BOX_FIXED).forEach((set) => {
+    const home = DR.boxGeom({ set }, KEYC);
+    let o = 0; const seen = [];
+    for (let k = 0; k < 12; k++) {
+      const sh = DR.boxSlideShift(set, o);
+      ok(sh != null, `${set} ${o}걸음은 지판 안`);
+      const g = DR.boxGeom({ set, shift: sh }, KEYC);
+      ok(g.rows.every((x) => x.lo >= 0 && x.hi <= MAXF), `${set} +${o} 지판 안`);
+      eq(g.rows.map((x) => [x.lo, x.hi]), home.rows.map((x) => [x.lo + sh, x.hi + sh]), `${set} +${o}: 모양은 그대로`);
+      eq(mod(sh, 12), o, '옮긴 프렛 수는 걸음과 같은 음');
+      if (seen.includes(o)) break;
+      seen.push(o);
+      o = DR.boxSlideNext(set, o);
+    }
+    eq(o, 0, `${set}: 돌아오면 처음 자리`);
+    ok(seen.length >= 9, `${set}: ${seen.length}자리`); // 넓은 2줄 자리(8프렛 폭)는 지판 16프렛에 아홉 자리
+  });
+  eq([0, 1, 7, 8, 11].map((o) => DR.boxSlideShift('fix5', o)), [0, 1, 7, -4, -1], '3줄 4~8프렛: 11~15 다음은 0~4');
+  eq([DR.cleanBox({ set: 'fix5', shift: 3 }), DR.cleanBox({ set: 'fix5', shift: 0 }), DR.cleanBox({ set: 'fix5', shift: 9 }), DR.cleanBox({ set: '321', shift: 2 })],
+    [{ set: 'fix5', fret: null, shift: 3 }, { set: 'fix5', fret: null }, { set: 'fix5', fret: null }, { set: '321', fret: null }], '0 · 지판 밖 · 고정 자리가 아니면 적지 않는다');
+  // 민 자리에서도 연습 줄은 박스 칸 안
+  const slots = slotsOf('| Dm7 G7 | Cmaj7 |');
+  [1, 5, -4].forEach((shift) => {
+    const G = DR.boxGeom({ set: 'fix5', shift }, KEYC);
+    const b = DR.build(slots, { mat: 'chord', land: 'any', rh: 'e8', fit: 1 }, { key: KEYC, box: { set: 'fix5', shift } });
+    ok(b.notes.length > 0 && b.notes.every((n) => n.place && G.rows.some((x) => x.string === n.place.string && n.place.fret >= x.lo && n.place.fret <= x.hi)), `+${shift}: 박스 안`);
+  });
+});
+
+test('내 박스: 줄 수 · 첫 줄 · 프렛 수 · 첫 프렛을 정한 박스. 아주 작아도 줄이 나오고 박스 칸 안에서만', () => {
+  eq(DR.cleanBox({ set: 'free' }), { set: 'free', fret: null, free: { s: 3, n: 3, f: 4, w: 5 } }, '처음은 3·2·1번줄 4~8프렛');
+  eq(DR.cleanBox({ set: 'free', free: { s: 2, n: 5, f: 14, w: 4 } }).free, { s: 2, n: 2, f: 12, w: 4 }, '줄 수는 첫 줄까지 · 첫 프렛은 지판 안으로');
+  eq(DR.cleanBox({ set: 'free', free: { s: 9, n: 0, f: -3, w: 99 } }).free, { s: 6, n: 1, f: 0, w: DR.FREE_MAX_W }, '범위 밖 값은 끝으로');
+  eq(DR.cleanBox({ set: 'free', free: 'x' }).free, DR.cleanBox({ set: 'free' }).free, '깨진 값은 처음 박스');
+  const g = DR.boxGeom({ set: 'free', free: { s: 2, n: 2, f: 0, w: 2 } }, KEYC);
+  eq([g.rows, g.strings, g.fixed, g.side.size, g.main.size], [[{ string: 2, lo: 0, hi: 1 }, { string: 1, lo: 0, hi: 1 }], [2, 1], true, 0, 4], '2줄 × 2프렛 · 개방현부터: 음 넷, 옆 칸 없음');
+  eq([DR.freeName({ s: 3, n: 2, f: 4, w: 3 }), DR.freeName({ s: 1, n: 1, f: 5, w: 1 })], ['3·2번줄 4~6프렛', '1번줄 5프렛']);
+  const rules = [{ mat: 'guide', land: 'any' }, { mat: 'chord', land: 'any' }, { mat: 'up', land: 'any' }, { mat: 'chord', land: '3' }, { mat: 'chord', land: 'root', dir: -1 }];
+  ['| Dm7 G7 | Cmaj7 |', '| Em7 A7 Dm7 G7 | Cmaj7 |', '| C | Am | F | G |'].forEach((text) => {
+    const slots = slotsOf(text);
+    const total = slots.reduce((n, x) => n + x.len, 0);
+    [[1, 1, 5, 1], [1, 1, 0, 2], [2, 2, 0, 2], [3, 2, 4, 3], [3, 3, 4, 2], [6, 6, 4, 2], [4, 2, 7, 4], [6, 1, 0, 8], [6, 6, 8, 8]].forEach(([s0, n, f, w]) => rules.forEach((r) => {
+      const box = { set: 'free', free: { s: s0, n, f, w } };
+      const G = DR.boxGeom(box, KEYC);
+      const b = DR.build(slots, Object.assign({ rh: 'e8', fit: 1 }, r), { key: KEYC, box });
+      const tag = `${text} ${DR.freeName(box.free)} ${r.mat}/${r.land}`;
+      ok(b.notes.length > 0, `${tag}: 줄이 있다`);
+      ok(b.notes.every((x) => x.place && G.rows.some((q) => q.string === x.place.string && x.place.fret >= q.lo && x.place.fret <= q.hi)), `${tag}: 박스 안`);
+      eq(b.total, total, `${tag}: 길이`);
+    }));
+  });
+});
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

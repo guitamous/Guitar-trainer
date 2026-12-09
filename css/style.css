@@ -1116,3 +1116,53 @@ dialog.tab-dlg { width: min(1180px, calc(100vw - 32px)); }
 .tr-item { padding: 6px 0; border-top: 1px solid var(--line); }
 .tr-item:first-child { border-top: 0; }
 .tr-item .hint { margin: 4px 0 0 24px; }
+
+/* ---------- 악보를 위로 · 한 줄 보기 · 마디 안 박 게이지 (12-09 밤) ---------- */
+.score-tools { display: flex; justify-content: flex-end; margin: 0 0 6px; }
+.stage.score-top .work { margin-bottom: 14px; }
+.timeline.one-row { max-height: none; overflow: visible; }
+.timeline.one-row .tl-bar.off-row { display: none; }
+.timeline.one-row .tl-bar { border-right: 0; }
+.timeline.one-row .tl-bar:not(.off-row):last-child, .timeline.one-row .tl-bar.row-end { border-right: 1px solid rgba(232, 239, 238, .42); }
+.timeline.one-row .tl-bar.last { border-right: 4px double var(--ink); }
+.timeline.one-row .tl-cell { min-height: 92px; padding: 10px 10px 14px; }
+.timeline.one-row .tl-sym .cs { font-size: clamp(26px, 3.1vw, 44px); }
+.timeline.one-row .tl-cell.b1 .tl-sym .cs { font-size: clamp(17px, 1.9vw, 26px); }
+.timeline.one-row .tl-cell.b2 .tl-sym .cs { font-size: clamp(22px, 2.5vw, 34px); }
+/* 박 게이지: 마디 바탕 전체가 왼쪽에서 차오른다 (사용자: "바탕 전체로 해야 해"). 코드 글씨는 그 위에 */
+.tl-prog { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(241, 181, 69, .26); border-right: 2px solid var(--brass); pointer-events: none; z-index: 0; }
+.tl-prog.count { background: rgba(143, 216, 200, .20); border-right-color: var(--glass); }
+.tl-bar > .tl-slots, .tl-bar > .tl-num { position: relative; z-index: 1; }
+.tl-bar > .tl-num { position: absolute; }
+/* 한 줄 보기는 코드만 (사용자: "코드만 나와야 해. 타겟음이고 뭐고 필요 없어"): 칸 아래의 3·7도 음 · 목표음 · 박자 띠는 여러 줄 보기에서 */
+.timeline.one-row .tl-cell > :not(.tl-sym) { display: none; }
+.timeline.one-row .tl-cell { justify-content: center; }
+/* 두 줄 보기: 지금 줄은 크게, 다음 줄은 작고 흐리게 */
+.timeline.one-row .tl-bar.next-row { opacity: .55; padding-top: 10px; }
+.timeline.one-row .tl-bar.next-row .tl-cell { min-height: 44px; padding: 4px 10px 6px; }
+.timeline.one-row .tl-bar.next-row .tl-sym .cs { font-size: clamp(16px, 1.7vw, 24px); }
+.timeline.one-row .tl-bar.next-row .tl-cell.b1 .tl-sym .cs { font-size: clamp(12px, 1.2vw, 17px); }
+.timeline.one-row .tl-bar.next-row .tl-cell.b2 .tl-sym .cs { font-size: clamp(14px, 1.5vw, 20px); }
+/* 줄 넘김: 보던 줄(ghost)은 위로 올라가며 사라지고, 아랫줄이 한 줄 위로 올라오며 커져 지금 줄이 된다. 새 아랫줄은 밑에서 떠오른다 */
+.timeline.one-row { position: relative; }
+.timeline.one-row.page-turn { overflow: clip; }
+/* 세 줄이 한 장처럼 같이 움직인다 (사용자: "굳이 안 때려도 같이 샥~ 이동해도 돼"): 같은 거리(--page-h) · 같은 빠르기 · 같은 시간 */
+.tl-ghost { position: absolute; pointer-events: none; z-index: 2; animation: tl-page-out var(--page-t) var(--page-ease) forwards; }
+.timeline { --page-t: .42s; --page-ease: cubic-bezier(.4, 0, .2, 1); }
+@keyframes tl-page-out { to { transform: translateY(calc(-1 * var(--page-h, 100px))); opacity: 0; } }
+@keyframes tl-page-up { from { transform: translateY(var(--page-h, 100px)); opacity: .55; } }
+@keyframes tl-page-grow { from { transform: scale(.55); } }
+@keyframes tl-page-in { from { transform: translateY(var(--page-h, 100px)); opacity: 0; } }
+.timeline.one-row.page-turn .tl-bars:not(.tl-ghost) > .tl-bar:not(.off-row):not(.next-row) { animation: tl-page-up var(--page-t) var(--page-ease); }
+.timeline.one-row.page-turn .tl-bars:not(.tl-ghost) > .tl-bar:not(.off-row):not(.next-row) .tl-sym { animation: tl-page-grow var(--page-t) var(--page-ease); transform-origin: left center; }
+.timeline.one-row.page-turn .tl-bars:not(.tl-ghost) > .tl-bar.next-row { animation: tl-page-in var(--page-t) var(--page-ease); }
+@media (prefers-reduced-motion: reduce) { .timeline.one-row.page-turn .tl-bar, .timeline.one-row.page-turn .tl-sym, .tl-ghost { animation: none !important; } .tl-ghost { display: none; } }
+/* 두 줄 보기: 지금 코드 칸의 노란 칠 · 밑줄을 뺀다 (12-09 밤, 사용자: "노란 칠하는 거 없애 볼까?? 모습을 한번 보고 싶네"). 지금 코드는 글씨 색(금색)과 마디 게이지로 본다. 되돌리려면 이 줄을 지운다 */
+.timeline.one-row .tl-cell.is-now { background: none; box-shadow: none; }
+.view-title { align-self: center; color: var(--muted); font-size: 12px; font-weight: 700; }
+.legend[hidden] { display: none; }
+/* [보기 ▾]는 설정 창으로 옮겼다 (12-09 밤): 늘 펼쳐 두고 단추(summary)는 숨긴다 */
+.view-more.in-settings { display: flex; margin: 0 0 10px; }
+.view-more.in-settings > summary { display: none; }
+.view-more.in-settings .view-more-body { margin-top: 0; }
+.set-label { margin: 0 0 6px; color: var(--muted); font-size: 12px; font-weight: 700; }

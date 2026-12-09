@@ -244,6 +244,11 @@
     transpose(semis) {
       if (!semis) return false;
       this._record();
+      this._shiftKey(semis);
+      return true;
+    }
+    // 옮기기만 (되돌리기 기록 없이: 기록은 부르는 쪽이 — transpose · 곡의 키 돌기)
+    _shiftKey(semis) {
       const to = { pc: TH().mod(this.key.pc + semis, 12), mode: this.key.mode };
       this.bars.forEach((bar) => bar.forEach((s) => {
         s.root = TH().transposeRoot(s.root, s.quality, this.key, to);
@@ -255,7 +260,6 @@
         this.melody = this.melody.map((n) => { const sp = TH().readNote(n); return sp ? TH().spellText(TH().transposeSpell(sp, this.key, to), false) : n; });
       }
       this.key = to;
-      return true;
     }
 
     // ---------- 글·불러오기 ----------

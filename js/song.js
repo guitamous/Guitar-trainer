@@ -65,6 +65,13 @@
   };
 
   // 같은 줄에서 반음 수만큼 옮긴 자리 (프렛을 벗어나면 가까운 다른 줄, 지판 밖이면 옥타브를 바꿔서)
+  // 조옮김 반음 수 → 목표음을 옮길 반음 수 (가까운 쪽 −5~+5. 트라이톤은 출발 키의 으뜸음이 C~F면 아래로, G♭~B면 위로)
+  function nearShift(fromPc, semis) {
+    let sh = mod(semis, 12);
+    if (sh > 6) sh -= 12;
+    if (sh === 6 && fromPc <= 5) sh = -6;
+    return sh;
+  }
   function shiftPlace(p, semis) {
     if (!p || !semis) return copyPlace(p);
     const lo = FB().midiAt(6, 0);
@@ -375,13 +382,57 @@
     transpose(semis) {
       const fromPc = mod(this.key.pc, 12);
       if (!super.transpose(semis)) return false;
-      let sh = mod(semis, 12);
-      if (sh > 6) sh -= 12;
-      if (sh === 6 && fromPc <= 5) sh = -6;
+      const sh = nearShift(fromPc, semis);
       this.lastShift = sh;
       this.bars.forEach((bar) => bar.forEach((s) => { s.target = shiftPlace(s.target, sh); }));
       return true;
     }
+    /* 키 돌기 (2026-12-09 밤, 연습 탭이 N바퀴마다 4도 위 키로 옮길 때): 곡 전체 조옮김인데, 지금 곡이 아니라 '돌기 전 곡'에서 바로 옮긴다.
+     *  ① 되돌리기 기록은 이어진 키 돌기를 하나로 — 되돌리기 한 번이면 돌기 전 곡 (C → F → B♭ … 을 키마다 한 번씩 되돌리지 않는다. 기록 200개를 키 돌기가 밀어내지도 않는다)
+     *  ② 코드 이름 · 멜로디 · 목표음이 온 길과 상관없다 — 12키를 돌아 처음 키로 오면 돌기 전 그대로
+     *     (transpose는 지금 자리에서 가까운 쪽으로 옮겨서, +5를 되풀이하면 목표음이 지판 꼭대기 옥타브로 올라가 버린다)
+     *  '이어진'은 앞의 키 돌기 뒤로 곡을 고치지 않았다는 뜻 (기록 수와 곡 내용이 그대로: 그때 기록의 맨 위가 돌기 전 곡). 고쳤으면 지금 곡이 새 '돌기 전' */
+    rotateKey(semis) {
+      if (!mod(semis, 12) || !this.bars.length) return false;
+      const chain = this._rotChain();
+      const to = mod(this.key.pc + semis, 12);
+      if (chain) this.redoStack = []; else this._record();
+      const sh = this._rotFrom(this.undoStack[this.undoStack.length - 1], to); // 맨 위 기록 = 돌기 전 곡 (이어진 돌기면 처음 것 그대로)
+      this.lastShift = sh;
+      if (chain && !sh) { this.undoStack.pop(); this._rot = null; } // 한 바퀴 돌아 처음 키: 곡도 기록도 돌기 전 그대로
+      else this._rot = { n: this.undoStack.length, sig: this._rotSig() };
+      return true;
+    }
+    // 키 돌기를 하면 될 곡을 복사본으로 (이 곡은 그대로 둔다: 다음 키의 연습 줄을 미리 만들 때). 코드 · 키 · 목표음만 든 곡
+    rotated(semis) {
+      const cp = new Song({ key: this.key });
+      cp.bars = clone(this.bars);
+      cp.melody = this.melody ? clone(this.melody) : null;
+      if (!mod(semis, 12) || !this.bars.length) return cp;
+      cp._rotFrom(this._rotChain() ? this.undoStack[this.undoStack.length - 1] : this._state(), mod(this.key.pc + semis, 12));
+      return cp;
+    }
+    // 앞의 키 돌기에서 이어지는가 (그 뒤로 곡을 고치지 않았다)
+    _rotChain() {
+      const n = this.undoStack.length;
+      const top = n ? this.undoStack[n - 1] : null;
+      return !!this._rot && this._rot.n === n && this._rot.sig === this._rotSig()
+        && !!top && Array.isArray(top.bars) && top.bars.length === this.bars.length && top.bars.every((b, i) => b.length === this.bars[i].length);
+    }
+    // 돌기 전 곡(home: 되돌리기 기록 하나)에서 으뜸음 to인 키로 바로 옮긴다. 목표음을 옮긴 반음 수를 돌려준다
+    _rotFrom(home, to) {
+      this.bars.forEach((bar, bi) => bar.forEach((s, si) => { Object.assign(s, clone(home.bars[bi][si])); })); // 마디 · 칸(객체)은 그대로 두고 내용만 (솔로 계획이 마디 객체를 본다)
+      this.melody = home.melody ? clone(home.melody) : null;
+      this.key = { pc: home.key.pc, mode: home.key.mode };
+      const sh = nearShift(mod(home.key.pc, 12), to - home.key.pc);
+      if (sh) {
+        this._shiftKey(sh);
+        this.bars.forEach((bar) => bar.forEach((s) => { s.target = shiftPlace(s.target, sh); }));
+      }
+      return sh;
+    }
+    // 곡 내용 (고른 칸은 빼고): 키 돌기 뒤로 곡을 고쳤는지 본다
+    _rotSig() { const st = this._state(); delete st.cur; return JSON.stringify(st); }
     // 진행을 가져와서 시작 (목표음 없이. 되돌리기로 돌아갈 수 있다)
     loadProgression({ text, key, name }) {
       const r = this.load({ text, key, name });

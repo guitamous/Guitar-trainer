@@ -27,7 +27,7 @@
   const DEFAULTS = {
     mode: 'free', bpm: 90, volume: 0.8,
     chords: true, bass: true, click: true, countIn: true, targetSound: false,
-    scaleView: 'scale', labelMode: 'degree', showNext: true, showLinks: true, showPrev: true, showNow: true, autoAdvance: true, panelOpen: true,
+    scaleView: 'scale', labelMode: 'note', showNext: true, showLinks: true, showPrev: true, showNow: true, scoreRows: 'one', autoAdvance: true, panelOpen: true,
     pearlAll: false,     // 작곡: 고른 목표음과 같은 음(모든 옥타브·모든 줄)을 지판 전체에 진주로. 고른 음을 따라가되 옥타브·자리는 자유롭게
     cellTarget: 'degree', // 진행 줄 칸의 목표음: 'degree' 도수만 · 'both' 음이름+도수 · 'note' 음이름만
     quiet: false,        // 조용히 듣기 (압축을 세게: 작게 틀어도 약한 음·저음이 들리게)
@@ -60,7 +60,7 @@
     viewMore: false, // 지판 아래 [보기 ▾]를 펼쳐 두었나 (12-04)
     // 연습 (drill.js): 단계 연습의 지금 단계 · 박스({ set: 줄, fret: 검지 프렛 | null 키에 맞춘 자리 } | null) · 템포 사다리 · 단계 통과 기록 { 단계 id: { bpm, at } }
     //  drillMode: 'song' 이 곡 연습(곡에 붙은 내 연습, song.drills) · 'stage' 단계 연습 (12-07 밤). drillPick: 이 곡 연습에서 고른 연습 id
-    drill: { stage: 'gt2', box: null }, drillLadder: false, drillDone: {}, drillMode: 'song', drillPick: null, trashOut: [], drillView: 'off', // drillView: 연습 탭에서 지판에 보일 음 (기본 끔: 연습 음과 박스만)
+    drill: { stage: 'gt2', box: null }, drillLadder: false, drillRotate: 0, drillSlide: 0, drillDone: {}, drillMode: 'song', drillPick: null, trashOut: [], drillView: 'off', // drillView: 연습 탭에서 지판에 보일 음 (기본 끔: 연습 음과 박스만)
   };
   const STORE = 'chordtone-target/v2';
   const OLD_STORE = 'chordtone-target/v1'; // 예전 버전 설정: 처음 한 번 템포·반주·드럼·진행을 옮겨 온다
@@ -111,7 +111,11 @@
   if (S.composeTab === 'solo') S.composeTab = 'drill'; // 12-07: 솔로 만들기 탭 → 연습 탭
   if (!['chords', 'drill'].includes(S.composeTab)) S.composeTab = DEFAULTS.composeTab;
   if (typeof S.viewMore !== 'boolean') S.viewMore = DEFAULTS.viewMore;
+  if (!S.labelStd) { S.labelMode = 'note'; S.labelStd = 1; } // 점 안 글자의 기본을 음이름으로 (12-09 밤, 사용자: "음이름을 스탠다드로"). 이 기기에서 한 번만 바꾼다: 그 뒤에 고른 것은 그대로
   ['drillSound', 'drillLadder'].forEach((k) => { if (typeof S[k] !== 'boolean') S[k] = DEFAULTS[k]; });
+  if (!['one', 'all'].includes(S.scoreRows)) S.scoreRows = 'one'; // 악보: 한 줄(지금 4마디만) · 여러 줄(곡 전체)
+  if (![0, 1, 2, 4].includes(S.drillRotate)) S.drillRotate = 0; // 연습 탭의 키 돌기: 0 끔 · N바퀴마다 4도 위 키로 (휴지통)
+  if (![0, 1, 2, 4].includes(S.drillSlide)) S.drillSlide = 0;   // 연습 탭의 박스 밀기: 0 끔 · N바퀴마다 박스를 한 프렛 위로
   S.drill = (() => {
     const D = window.TT.drill;
     const d = S.drill && typeof S.drill === 'object' ? S.drill : {};
@@ -190,6 +194,7 @@
   let repeatBeforeRange = 'all'; // 범위를 골라 구간 반복이 되기 전의 재생 방식 (풀면 돌아간다)     // 작곡에서 Shift로 고른 마디 범위 { a: 시작한 마디, b: 끝 마디 } (a > b일 수 있다)
   let timeline = null;  // 박 단위 시간표
   let viewK = 0;        // 화면에 보이는 칸 (한 바퀴를 넘어서도 이어서 센 번호)
+  let viewEv = null;    // 재생 중 화면에 마지막으로 그린 박 (scheduleBeat가 넣은 { k, info, … }). 멈추면 null
   let sel = 0;          // 작곡에서 고치는 칸 (0 ~ song.length. length는 끝 자리). 재생 중에는 지금 연주되는 칸
   let playing = false;
   let sched = null;
@@ -595,7 +600,7 @@
   const lickNow = () => (isLearn() ? lickFit() : null); // 라인은 학습 모드에서만 보이고 들린다
   // ---------- 연습의 음 (drill.js): 작곡의 [연습] 탭에서만 보이고 들린다 ----------
   const DRL = window.TT.drill || null;
-  const drillOn = () => isLine() && S.composeTab === 'drill' && !!DRL;
+  const drillOn = () => isLine() && S.composeTab === 'drill' && !!DRL && !inTrash('drill-all'); // 연습 탭 전체가 휴지통에 있으면 꺼진 것 (12-09 밤)
   // 연습 탭은 둘: 'song' 이 곡 연습(곡에 붙은 내 연습: 구간 · 규칙을 내가 고른다, song.drills) · 'stage' 단계 연습(앱이 짠 단계)
   const drillSongMode = () => S.drillMode === 'song';
   /* 휴지통 (trash.js, 12-08): 숨겨 둔 기능인가. 설정 창에서 꺼내 쓰면(S.trashOut) 다시 보인다 */
@@ -628,7 +633,11 @@
    *  예전 박스(줄 묶음 · 검지)는 회색. 연습에 저장된 박스가 고정 자리가 아니면 fix5로 본다 */
   const DRILL_BOX_FIXED = 'fix5';
   const BOX_FIXED_TIP = '지금은 12음이 다 들어오는 고정 자리(2줄 ~ 6줄)만 써요. 키가 바뀌어도 자리는 그대로예요';
-  const fixBox = (b) => { const set = DRL.cleanBox(b).set; return { set: DRL.BOX_FIXED[set] ? set : DRILL_BOX_FIXED, fret: null }; };
+  /* 박스 밀기 (12-09 밤): 고정 자리를 처음 자리에서 drillSlideO걸음(프렛) 위로 민 자리. 저장하지 않는다 (새로 고침하면 처음 자리). drill.js boxSlideShift */
+  let drillSlideO = 0;
+  const slideN = () => (inTrash('drill-slide') ? 0 : S.drillSlide); // 박스 밀기도 휴지통에 (숨겨 둔 동안은 안 밀리고 처음 자리)
+  const slideBox = (b, o = inTrash('drill-slide') ? 0 : drillSlideO) => { const sh = DRL.boxSlideShift(b.set, o); return sh ? { set: b.set, fret: null, shift: sh } : b; };
+  const fixBox = (b) => { const c = DRL.cleanBox(b); return c.set === 'free' ? c : slideBox({ set: DRL.BOX_FIXED[c.set] ? c.set : DRILL_BOX_FIXED, fret: null }); }; // 내 박스(free)는 그대로
   function drillSrc() {
     if (!DRL || !song) return null;
     if (drillSongMode()) {
@@ -648,30 +657,51 @@
   const spanSlowNow = () => { const id = spanSlowId(); return id && id === spanSlow.id ? spanSlow.f : 1; };
   const bpmPlay = () => S.bpm * spanSlowNow(); // 실제로 치는 빠르기
   let drillCache = { sig: '', res: null };
+  let drillNext = { from: '', sig: '', res: null, sg: null }; // 키 돌기: 다음 키의 줄을 미리 (from: 어느 줄의 다음인지 · sg: 그 키로 옮긴 곡의 복사본)
   let drillCyc = 0; // 여러 바퀴 연습 줄(박스를 끊지 않고 오르내려서 몇 바퀴에 한 줄): 지금 보이는(재생 중이면 치는) 바퀴
   /* 지금 곡의 연습 줄: 라인과 같은 { def, notes } (+ rule · 구간 a~b · bars · cycles 몇 바퀴에 한 줄 · box). 음마다 지판 자리(place).
    *  빈 곡 · 이 곡 연습이 없으면 null. 구간이면 그 마디들의 칸만으로 만든다 (구간 끝 → 구간 처음이 이어지게). 음의 마디 번호는 곡 처음부터, 바퀴는 cyc */
+  // 곡 sg(지금 곡 · 키 돌기로 올 다음 키의 곡)의 마디 a~b로 만든 연습 줄. sig가 같으면 같은 줄
+  const drillSigOf = (sg, src, a, b) => `${sg.key.pc}:${sg.key.mode}|${sg.toSlots().map((x) => `${x.chord.symbol}:${x.beats}`).join(' ')}|${a}-${b}|${JSON.stringify(src.rule)}|${JSON.stringify(src.box)}`;
+  function drillBuild(sg, src, a, b) {
+    const i0 = sg.barSlots(a)[0];
+    const i1 = sg.barSlots(b)[1];
+    const slots = [];
+    for (let i = i0, t = 0; i <= i1; i++) { const v = sg.view(i); slots.push({ chord: v.chord, key: v.key, start: t, len: v.beats * 4 }); t += v.beats * 4; }
+    const bl = DRL.build(slots, src.rule, { key: sg.key, box: src.box }); // 지판 자리까지 (박스 칸)
+    bl.notes.forEach((n) => { n.bar += a; });
+    return { def: { id: '__drill', drill: true, name: '연습', bpm: S.bpm }, notes: bl.notes, total: bl.total, rule: bl.rule, oct: 0, a, b, bars: b - a + 1, cycles: bl.cycles || 1, box: bl.box, fit: bl.fit || null };
+  }
   function drillFit() {
     if (!DRL || !song || isEmpty()) return null;
     const src = drillSrc();
     if (!src) return null;
     const a = src.span ? src.span[0] : 0;
     const b = src.span ? src.span[1] : song.barsTotal - 1;
-    const sig = `${song.key.pc}:${song.key.mode}|${song.toSlots().map((x) => `${x.chord.symbol}:${x.beats}`).join(' ')}|${a}-${b}|${JSON.stringify(src.rule)}|${JSON.stringify(src.box)}`;
+    const sig = drillSigOf(song, src, a, b);
     if (drillCache.sig !== sig) {
-      const i0 = song.barSlots(a)[0];
-      const i1 = song.barSlots(b)[1];
-      const slots = [];
-      for (let i = i0, t = 0; i <= i1; i++) { const v = song.view(i); slots.push({ chord: v.chord, key: v.key, start: t, len: v.beats * 4 }); t += v.beats * 4; }
-      const bl = DRL.build(slots, src.rule, { key: song.key, box: src.box }); // 지판 자리까지 (박스 칸)
-      bl.notes.forEach((n) => { n.bar += a; });
-      drillCache = { sig, res: { def: { id: '__drill', drill: true, name: '연습', bpm: S.bpm }, notes: bl.notes, total: bl.total, rule: bl.rule, oct: 0, a, b, bars: b - a + 1, cycles: bl.cycles || 1, box: bl.box, fit: bl.fit || null } };
+      drillCache = { sig, res: drillNext.sig === sig ? drillNext.res : drillBuild(song, src, a, b) }; // 키 돌기: 미리 만들어 둔 다음 키의 줄이면 그대로
       drillCyc = 0;
       lickQueue = []; // 음 목록이 바뀌었다 (재생 중이면 다음 박부터 새 음)
       lickShown = -1;
       lickNext = 0;
     }
     return drillCache.res;
+  }
+  /* 키 돌기로 올 다음 키의 연습 줄 { res, sg } (곡은 그대로 두고 복사본으로 만든다. 없으면 null).
+   *  키가 넘어가기 전에 '올 음'을 새 키의 음으로 미리 보여 주려고 쓴다. 키가 넘어가면 drillFit이 이 줄을 그대로 이어받는다 */
+  function drillNextFit() {
+    const cur = drillFit();
+    const src = cur ? drillSrc() : null;
+    if (!src) return null;
+    const slide = !!slideN();
+    const from = `${slide ? 'slide' : 'rot'}|${drillCache.sig}`;
+    if (drillNext.from !== from) {
+      const sg = slide ? song : song.rotated(mod(keyAfter(song.key).pc - song.key.pc, 12)); // 박스 밀기: 곡은 그대로, 박스만 다음 자리
+      const src2 = slide ? Object.assign({}, src, { box: slideBox({ set: src.box.set, fret: null }, DRL.boxSlideNext(src.box.set, drillSlideO)) }) : src;
+      drillNext = { from, sig: drillSigOf(sg, src2, cur.a, cur.b), res: drillBuild(sg, src2, cur.a, cur.b), sg };
+    }
+    return drillNext;
   }
   // 지판 · 진행 줄 띠 · 소리로 낼 음: 학습은 라인, 작곡의 연습 탭은 연습 줄
   const melodyNow = () => (isLearn() ? lickFit() : drillOn() ? drillFit() : null);
@@ -791,8 +821,8 @@
     return 0;
   }
   // 라인 음 하나가 그 순간 코드의 무엇인지 (점 안 글자와 같은 설정: 코드 도수 · 키 도수 · 음이름)
-  function lickLabel(n) {
-    const v = song.view(slotOf16(n.bar * 16 + n.at));
+  function lickLabel(n, sg = song) { // sg: 키 돌기로 올 다음 키의 곡 (칸 자리는 지금 곡과 같다)
+    const v = sg.view(slotOf16(n.bar * 16 + n.at));
     return toneLabel(LN.toneOf(v.chord, mod(n.midi, 12), v.key));
   }
   // 같은 음높이의 자리 (상자가 켜져 있으면 상자 안. 상자 음역 밖 음이면 상자 밖 자리 그대로)
@@ -815,7 +845,7 @@
   }
   function lickOverlay(lk, k) {
     const bx = boxNow();
-    const at = (n, extra) => (n.place ? [n.place] : lickPlaces(n.midi, bx)).map((p) => Object.assign({ string: p.string, fret: p.fret, label: lickLabel(n) }, extra));
+    const at = (n, extra, sg) => (n.place ? [n.place] : lickPlaces(n.midi, bx)).map((p) => Object.assign({ string: p.string, fret: p.fret, label: lickLabel(n, sg) }, extra));
     const notes = lk.notes;
     /* 연습 (12-08 밤): 지금 울리는 음은 빨간 진주, 앞으로 올 음 셋을 점선 고리로 — 가까울수록 진하게 (칸을 넘어서도 이어진다).
      *  멈춰 있으면 이 칸의 첫 음부터 셋. 사용자와 세 번 고쳤다:
@@ -835,11 +865,16 @@
         from = notes.findIndex((n) => (!(lk.cycles > 1) || n.cyc === drillCyc) && n.bar * 16 + n.at >= s0 && n.bar * 16 + n.at < s1);
         if (from < 0) return { next: [] }; // 연습 구간 밖 칸
       }
-      const out = { now: now ? at(now, DRILL_NOW_FLASH ? { flash: Math.round((lickShownT - (backing.now - backing.latency)) * 1000) / 1000 } : { pop: true }) : [], next: [], base: [] };
+      const nowExtra = (t0) => (DRILL_NOW_FLASH ? { flash: Math.round((t0 - (backing.now - backing.latency)) * 1000) / 1000 } : { pop: true });
+      const out = { now: now ? at(now, nowExtra(lickShownT)) : [], next: [], base: [] };
+      /* 키 돌기 (12-09 밤): 소리는 조금 앞서 예약해서, 키가 넘어가는 바퀴 끝에서는 줄이 먼저 새 키의 것이 되고 화면은 아직 앞 키의 마지막 박에 있다 (gap).
+       *  그 틈에는 앞 키의 마지막 음 진주만 남기고(drillGap), 이 마디의 회색 점은 비운다 (새 줄의 그 마디 음이 아니다) */
+      const gap = playing && !!sched && sched.cyc0 > viewCyc();
+      if (gap && !now && drillGap) out.now = [Object.assign({ string: drillGap.place.string, fret: drillGap.place.fret, label: drillGap.label }, nowExtra(drillGap.t))];
       /* 바탕 (사용자: "해당 마디에 쳐야 할 거 회색 점"): 이 마디에서 칠 자리는 작은 회색 점. 가만히 있는 지도이고, 그 위로 청록 → 빨강 → 진주가 덮으며 지나간다.
        *  치는 중에는 이미 친 음(지금 울리는 음까지)의 자리를 뺀다 — 남은 회색 점이 '이 마디에서 아직 칠 자리'. 같은 자리를 또 칠 거면 남는다.
        *  다음 마디 자리(회색 점선, 마지막 박에 뿅)도 해 봤는데 "너무 복잡해진다"고 해서 뺐다 */
-      {
+      if (!gap) {
         const bar = song.view(mod(k, cycleLen())).bar;
         const done = !playing ? -1 : lickShown >= 0 ? lickShown : lickNext >= notes.length ? -1 : lickNext - 1; // 여기까지 쳤다 (줄 끝에서 처음으로 넘어가는 틈은 -1)
         const cells = new Map();
@@ -854,12 +889,32 @@
        *  자라는 시간(lead)은 두 박. 그림은 음이 바뀔 때마다 다시 그리므로, 시작 시각을 오디오 시계에서 계산해 이어지게 한다 (delay가 음수면 자라는 중) */
       const lead = playing && sched ? Math.max(0.7, Math.min(2, sched.spb * 2)) : 0; // 두 박 전에 나타난다
       const tVis = playing ? backing.now - backing.latency : 0;
+      /* 키 돌기: 올 음이 키가 넘어간 뒤의 것이면 다음 키의 줄에서 가져온다 (사용자가 다듬은 '두 박 전부터 미리 보이기'가 키 경계에서도 이어지게).
+       *  올 음을 차례로 보면서 줄 처음으로 돌아가면(자리가 앞으로 간다) 다음 바퀴로 센다. 그 바퀴가 rot.at부터면 다음 키 줄의 첫 음부터 */
+      const rot = drillTurnNow();
+      let nx = null; // 다음 키의 줄 (넘어가는 음이 있을 때만 만든다: 키마다 한 번, 넘어가기 전 마디에서)
+      let pc = null; // 올 음이 울릴 바퀴
+      let pos0 = 0;
+      let sub = 0;   // 다음 키의 줄에서 가져온 음 수
       for (let q = 0; q < Math.min(playing ? AHEAD + 1 : AHEAD, notes.length); q++) {
-        const n = notes[mod(from + q, notes.length)];
+        let n = notes[mod(from + q, notes.length)];
+        let sg;
+        if (rot) {
+          const pos = n.bar * 4 + n.at / 4;
+          if (pc == null) pc = gap ? sched.cyc0 : pos >= viewBeat() ? viewCyc() : viewCyc() + 1;
+          else if (pos <= pos0) pc++;
+          pos0 = pos;
+          if (pc >= rot.at) {
+            nx = nx || drillNextFit();
+            n = nx ? nx.res.notes[sub++] : null;
+            if (!n) break;
+            sg = nx.sg;
+          }
+        }
         const T = playing ? drillNoteTime(n) : null;
         // 바로 다음 음(first)은 청록이 아니라 빨간 점: 올 음들 사이에서 '다음은 이것'이 바로 보이게 (큰 고리 · 조여 오는 고리 · 선, 날아다니는 길잡이는 해 보고 뺐다)
         const extra = T == null ? { n: q + 1, lab: true } : { n: 1, lab: true, first: q === 0, grow: { lead: Math.round(lead * 1000) / 1000, delay: Math.round((T - lead - tVis) * 1000) / 1000 } };
-        at(n, extra).forEach((p) => { const key = `${p.string}:${p.fret}`; if (!seen.has(key)) { seen.add(key); out.next.push(p); } });
+        at(n, extra, sg).forEach((p) => { const key = `${p.string}:${p.fret}`; if (!seen.has(key)) { seen.add(key); out.next.push(p); } });
       }
       return out;
     }
@@ -1529,7 +1584,10 @@
         + `<button type="button" class="tl-cell tl-add" data-i="${n}" style="--beats:4" aria-label="끝에 코드 붙이기">＋ 코드 붙이기</button></div></div>`;
     }
     $('timeline').innerHTML = `<div class="tl-loop"><div class="tl-bars">${cells}</div></div>`;
+    $('timeline').classList.toggle('one-row', S.scoreRows === 'one');
+    $('scoreSeg').querySelectorAll('button').forEach((b) => press(b, b.dataset.rows === S.scoreRows));
     markTimeline();
+    if (playing && barProgAt) barProgress(barProgAt.bar, barProgAt.beat, barProgAt.count, true); // 다시 그렸으면 게이지도 다시
   }
   function cellHTML(s) {
     let sub;
@@ -1573,8 +1631,72 @@
       if (i === now) el.setAttribute('aria-current', 'step'); else el.removeAttribute('aria-current');
       el.setAttribute('aria-pressed', String(isLine() && i === sel));
     });
+    /* 한 줄 보기 (12-09 밤, 사용자: "악보를 위로 올려서 한 줄, 4개 마디 보는 걸로 … 악보 편집하거나 전체적으로 코드 보고 싶을 때는 악보 여러 줄 보기 모드"):
+     *  지금 칸(작곡에서 멈춰 있으면 고른 칸)이 든 줄(4마디)만 보인다. 치는 대로 다음 줄로 넘어간다 */
+    if (S.scoreRows === 'one') {
+      const cur = isLine() && !playing ? sel : now;
+      const bars = [...$('timeline').querySelectorAll('.tl-bars:not(.tl-ghost) > .tl-bar')];
+      const curBar = cur >= 0 && cur < n ? slotAt(cur).bar : bars.length - 1; // 끝 자리(코드 붙이기)는 마지막 줄
+      const idx = bars.findIndex((el) => Number(el.dataset.bar) === curBar);
+      const row = Math.floor((idx < 0 ? bars.length - 1 : idx) / 4);
+      // 다음 줄도 작게 (사용자: "두 줄로 가 볼까 … 두 번째 줄이 좀 작게"): 넷째 마디를 칠 때 다음 코드가 보이게. 마지막 줄 다음은 첫 줄 (되풀이해서 칠 때)
+      const rows = Math.ceil(bars.length / 4);
+      const wrap = !isLine() || playing;
+      const next = row + 1 < rows ? row + 1 : wrap && rows > 1 ? 0 : -1;
+      /* 줄 넘김 (사용자: "보던 줄은 위로 올라가면서 사라지고 밑에 줄이 올라가면서 메인이 되는 느낌"):
+       *  보던 줄을 그 자리에 복사해 두고(ghost) 위로 올리며 지우고, 아랫줄은 제 자리(한 줄 아래)에서 올라오며 커진다. 새 아랫줄은 밑에서 떠오른다 */
+      if (row !== rowShown) {
+        const tl = $('timeline');
+        const old = rowShown >= 0 ? bars.filter((el) => !el.classList.contains('off-row') && !el.classList.contains('next-row')) : [];
+        tl.querySelectorAll('.tl-ghost').forEach((x) => x.remove());
+        if (old.length && old[0].offsetParent) {
+          const grid = old[0].parentNode;
+          const ghost = document.createElement('div');
+          ghost.className = 'tl-bars tl-ghost';
+          ghost.setAttribute('aria-hidden', 'true');
+          ghost.style.cssText = `top:${old[0].offsetTop}px;left:${grid.offsetLeft}px;width:${grid.clientWidth}px`;
+          old.forEach((el) => { const c = el.cloneNode(true); c.style.order = ''; c.querySelectorAll('.tl-prog').forEach((x) => x.remove()); c.querySelectorAll('.is-now, .is-next, .is-sel').forEach((x) => x.classList.remove('is-now', 'is-next', 'is-sel')); c.querySelectorAll('button').forEach((x) => { x.tabIndex = -1; }); c.removeAttribute('data-bar'); c.querySelectorAll('[data-i]').forEach((x) => x.removeAttribute('data-i')); ghost.appendChild(c); }); // 복사본은 번호를 떼서 다른 코드가 진짜 마디로 보지 않게
+          tl.appendChild(ghost);
+          tl.style.setProperty('--page-h', `${old[0].offsetHeight + 8}px`);
+          tl.classList.remove('page-turn'); void tl.offsetWidth; tl.classList.add('page-turn');
+          clearTimeout(pageTimer);
+          pageTimer = setTimeout(() => { tl.classList.remove('page-turn'); tl.querySelectorAll('.tl-ghost').forEach((x) => x.remove()); }, 500);
+        }
+        rowShown = row;
+      }
+      bars.forEach((el, j) => { const r = Math.floor(j / 4); el.classList.toggle('off-row', r !== row && r !== next); el.classList.toggle('next-row', r === next); el.style.order = r === next ? '2' : r === row ? '1' : ''; });
+    }
     keepCellInView(isLine() ? sel : now);
   }
+  /* 마디 안 박 게이지 (12-09 밤, 사용자: "시작 옆에 박자 세 주는 거 있는데 거기까지 눈이 안 가 … 게이지가 차든지 마디에서 진행되는 게 보여야 해"):
+   *  지금 치는 마디의 아래 변이 박마다 차오른다 (한 박 동안 부드럽게). 카운트인은 시작할 마디에 청록으로 */
+  let barProgAt = null;
+  let rowShown = -1; // 두 줄 보기에서 지금 보이는 줄
+  let pageTimer = 0;
+  function barProgress(bar, beat, count = false, again = false) {
+    const tl = $('timeline');
+    let g = tl.querySelector('.tl-prog');
+    const el = bar == null ? null : tl.querySelector(`.tl-bar[data-bar="${bar}"]`);
+    if (!el) { if (g) g.remove(); barProgAt = null; return; }
+    barProgAt = { bar, beat, count };
+    if (!g || g.parentNode !== el) { if (g) g.remove(); g = document.createElement('i'); g.className = 'tl-prog'; g.setAttribute('aria-hidden', 'true'); el.appendChild(g); }
+    g.classList.toggle('count', !!count);
+    const spb = sched ? sched.spb : 0.5;
+    g.style.transition = 'none';
+    g.style.width = `${((again ? beat + 1 : beat) / 4) * 100}%`;
+    if (again) return;
+    void g.offsetWidth; // 여기서부터 한 박 동안 다음 눈금까지
+    g.style.transition = `width ${Math.max(0.05, spb * 0.96)}s linear`;
+    g.style.width = `${((beat + 1) / 4) * 100}%`;
+  }
+  $('scoreSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (e.detail) b.blur();
+    S.scoreRows = S.scoreRows === 'one' ? 'all' : 'one'; // 어느 쪽을 눌러도 서로 바뀐다 (사용자: "on off 토글처럼")
+    save();
+    renderTimeline();
+  });
   // 진행 줄은 따로 스크롤된다: 지금(고른) 칸이 보이게 진행 줄만 움직인다 (페이지는 그대로)
   function keepCellInView(i) {
     const box = $('timeline');
@@ -1644,7 +1766,7 @@
     document.body.classList.toggle('is-line', isLine());
     document.body.classList.toggle('is-free', !isLine());
     document.body.classList.toggle('is-learn', isLearn());
-    document.querySelectorAll('input[name="mode"]').forEach((r) => { r.checked = r.value === S.mode; });
+    document.querySelectorAll('input[name="mode"]').forEach((r) => { r.checked = r.value === S.mode; if (r.value === 'learn') r.closest('label').style.display = inTrash('learn-mode') ? 'none' : ''; }); // 학습 모드는 휴지통에 (12-09 밤)
     renderProgBits();
     renderTimeline();
     renderLineTools();
@@ -1677,12 +1799,15 @@
     $('pearlSeg').hidden = !isLine(); // 고른 목표음은 작곡에만 있다
     $('pearlSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.pearl === 'all') === S.pearlAll)));
     renderBoxTools();
-    document.querySelector('.stage').classList.toggle('no-now', !S.showNow);
+    document.querySelector('.stage').classList.toggle('no-now', !S.showNow || inTrash('now-big')); // 큰 코드 칸은 휴지통에 (12-09 밤): 악보가 그 자리로
+    $('showNow').closest('label').style.display = inTrash('now-big') ? 'none' : '';
+    { const off = viewNow() === 'off' && !drillOn(); $('boardScroll').hidden = off; $('legend').hidden = off; } // 지판에 보일 음이 [끔]이면 지판도 끈다 (12-09 밤, 사용자: "끔이면 지판도 꺼 버려"). 연습 탭의 끔은 연습 음만 보는 것이라 그대로
+    $('beats').style.display = inTrash('beat-dots') ? 'none' : ''; // [시작] 옆 박 점도 휴지통에: 박은 악보의 마디 게이지로 본다
     // [보기 ▾] 접힌 줄에 지금 고른 것 (점 글자 · 상자 · 진주)
     const lab = { degree: '코드 도수', key: '키 도수', note: '음이름' }[S.labelMode] || '';
     const box = inTrash('shape-box') ? '' : S.boxShape === 'off' ? '상자 끔' : `상자 ${{ 1: '1번', 2: '2번', 12: '1+2', 21: '2+1' }[S.boxShape] || S.boxShape}`; // 모양 상자: 휴지통 (trash.js)
     $('viewMoreSum').textContent = [lab, box, isLine() && S.pearlAll ? '같은 음 전부' : ''].filter(Boolean).join(' · ');
-    if ($('viewMore').open !== !!S.viewMore) $('viewMore').open = !!S.viewMore;
+    if (!$('viewMore').open) $('viewMore').open = true; // 설정 창으로 옮겼다 (12-09 밤): 늘 펼쳐 둔다
   }
   $('viewMore').addEventListener('toggle', () => { if (S.viewMore !== $('viewMore').open) { S.viewMore = $('viewMore').open; save(); } });
   $('viewMore').querySelector('summary').addEventListener('click', (e) => { if (e.detail) { const sm = e.currentTarget; setTimeout(() => sm.blur(), 0); } }); // 마우스로 펼쳤으면 Space는 그대로 시작·정지
@@ -1691,7 +1816,8 @@
       ? (inTrash('drill-notes') ? '진행 줄 칸을 누르면 그 칸의 첫 음들이 지판에 나와요.' : '진행 줄 칸을 누르면 그 칸의 연습 음이 패널에 나와요.') + ' 진행 줄을 Shift+클릭하면 연습 구간(마디)을 골라 그 구간만 되풀이해요(구간 템포로 그 구간만 느리게도). ' + (DRILL_BOX_FIXED ? '박스는 12음이 다 들어오는 고정 자리예요(2줄 ~ 6줄 가운데 골라요. 그 안에서만 오르내려요).' : '지판을 누르면 그 프렛이 박스의 검지 자리가 돼요(박스 4프렛 안에서만 오르내려요).') + ' 이 탭에서는 곡의 목표음을 숨겨 둬요([코드 · 목표음] 탭에 그대로). ← → 칸 옮기기 · Shift+← → 구간 끝 · Ctrl+Z 되돌리기 · Esc 연습 구간 풀기(곡 전체로) · Space 시작/정지'
       : isLine()
       ? '칸을 고르고 지판을 누르면 그 칸의 목표음, 근음·종류 단추를 누르면 그 칸의 코드가 돼요. 끝의 ＋ 자리에서 근음을 누르면 코드가 붙어요. 진행 줄을 Shift+클릭하면 마디 범위를 골라 복사·끼워넣기·덮어쓰기·지우기·조옮김, 그 구간만 반복해요. ← → 칸 옮기기 · Shift+← → 범위 · Delete 목표음 비우기 · Ctrl+C/V 복사·끼워넣기(Ctrl+Shift+V 덮어쓰기) · Ctrl+Z 되돌리기 · Esc 범위 풀기 · Space 시작/정지'
-      : '금색 점이 지금 코드의 타겟(3·7도), 점선 고리가 다음 코드의 타겟이에요. 코드가 바뀌기 전에 가까운 고리로 옮겨 가 보세요. 금색 점에 고리가 겹친 자리는 다음 코드에서도 타겟인 공통음이에요. 멈췄을 때 ← → 로 코드를 넘겨 볼 수 있고, 재생 중에 진행 줄을 누르면 거기로 건너뛰어요. Space 시작/정지';
+      : ''; // 프리 모드의 도움 글은 지웠다 (12-09 밤, 사용자: "이 글씨 지워 줘")
+    $('howto').hidden = !$('howto').textContent;
   }
   // 지판 표시 단추 (지판 바로 아래)
   function setView(k, v) {
@@ -1822,10 +1948,12 @@
   $('progBtn').addEventListener('click', (e) => openPicker(e));
   // 키: 곡 전체(코드·목표음)를 가까운 쪽으로 옮긴다
   // say: 알림 글을 바꿀 때 (옮긴 키 → 글). 없으면 '곡을 F로 옮겼어요 (+5반음)'
-  function transposeTo(pc, say = null) {
+  // rotate: 연습 탭의 키 돌기 (song.rotateKey: 되돌리기 한 번에 돌기 전 곡 · 목표음은 12키 돌면 제자리)
+  function transposeTo(pc, say = null, rotate = false) {
     let semis = mod(pc - song.key.pc, 12);
     if (semis > 6) semis -= 12;
-    if (!song.transpose(semis)) return false;
+    if (!(rotate ? song.rotateKey(semis) : song.transpose(semis))) return false;
+    if (!rotate && playing && sched && rotN() && drillOn()) sched.rot0 = sched.cyc + 1; // 키 돌기 중에 손으로 키를 골랐다: 그 키에서 N바퀴를 온전히 (지금 바퀴는 세지 않는다)
     afterSongEdit();
     const sh = song.lastShift != null ? song.lastShift : semis;
     const msg = say ? say(song.key) : `곡을 ${keyLabel(song.key)}로 옮겼어요 (코드·목표음 ${sh > 0 ? '+' : ''}${sh}반음).`;
@@ -1878,6 +2006,7 @@
   }
   function setMode(m) {
     if (!['free', 'line', 'learn'].includes(m) || m === S.mode) return;
+    if (m === 'learn' && inTrash('learn-mode')) return; // 휴지통에 있는 동안은 안 들어간다
     const was = playing;
     const cross = sideOf(m) !== sideOf(S.mode);
     let at = isLine() ? Math.min(sel, Math.max(0, song.length - 1)) : mod(viewK, Math.max(1, song.length));
@@ -2039,13 +2168,14 @@
   //  지판 · 진행 줄 띠 · 소리는 라인과 같은 길(melodyNow). 이 탭에서는 곡의 목표음을 안 보여 준다 (곡에는 그대로 남는다)
   function renderComposeTabs() {
     const dr = drillOn();
-    $('ltTabs').hidden = !DRL;
+    $('ltTabs').hidden = !DRL || inTrash('drill-all'); // 탭이 하나뿐이면 탭 줄도 숨긴다
     $('ltTabs').querySelectorAll('[data-tab]').forEach((b) => { const on = (b.dataset.tab === 'drill') === dr; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
     $('ltChordsPane').hidden = dr;
     $('ltDrillPane').hidden = !dr;
   }
   function setComposeTab(t) {
     if (!['chords', 'drill'].includes(t) || t === S.composeTab) return;
+    if (t === 'drill' && inTrash('drill-all')) return;
     S.composeTab = t;
     save();
     if (t === 'drill' && song.length && sel >= song.length && !playing) { // 연습 탭에는 끝 자리(코드 붙이기)가 없다: 마지막 칸으로
@@ -2108,13 +2238,87 @@
   }
   // 새 바퀴 (lickTurn): 사다리를 켰으면 N바퀴마다 +4 (목표 템포까지)
   function drillTurn(cyc) {
-    if (!S.drillLadder || !drillSrc()) return;
-    const L = drillLadder();
-    if (cyc > 0 && cyc % L.every === 0 && S.bpm < L.to) {
+    if (!drillSrc()) return;
+    const L = S.drillLadder ? drillLadder() : null;
+    if (L && cyc > 0 && cyc % L.every === 0 && S.bpm < L.to) {
       setBpm(Math.min(L.to, S.bpm + LADDER_STEP));
       drillShown = '';
       renderDrill();
     }
+    if (slideN()) { if (cyc - sched.rot0 >= slideN()) drillSlideTurn(cyc); } // 박스 밀기가 먼저 (둘을 같이 켜지 않는다)
+    else if (rotN() && cyc - sched.rot0 >= rotN()) drillKeyTurn(cyc);
+  }
+  /* 연습 탭의 키 돌기 (12-09 밤, 사용자: "일단 키 돌기 붙여 보자". 목적 ②: 여러 키를 연습하는 방법):
+   *  N바퀴(바퀴 = 연습 구간이나 곡 한 번)마다 곡을 4도 위 키로 (C → F → B♭ …, 12번이면 처음 키). 고정 박스라 키가 돌아도 자리는 그대로다.
+   *  학습 모드의 키 돌기와 같은 흐름(lickTurn)인데 세 가지를 더 챙긴다:
+   *  - 곡은 song.rotateKey로 옮긴다: 되돌리기 한 번에 돌기 전 곡, 목표음은 12키 돌면 제자리 (작곡의 곡은 사용자가 만든 것이라)
+   *  - 새 키의 줄은 첫 바퀴부터 (sched.cyc0). 여러 바퀴에 한 줄이어도 키마다 같은 자리에서 시작한다
+   *  - 키가 넘어가기 전부터 '올 음'은 새 키의 음 (lickOverlay의 rot · drillNextFit). 안 그러면 넘어가는 순간에야 첫 음이 보인다
+   *  소리는 0.1초쯤 앞서 예약해서, 화면은 그만큼 일찍 새 키가 된다 (학습과 같다). 그 틈(gap)에는 앞 키의 마지막 음 진주만 남긴다 (drillGap) */
+  const DRILL_ROTATE = [[0, '끔'], [1, '1바퀴마다'], [2, '2바퀴마다'], [4, '4바퀴마다']];
+  const keyRound = (k) => { const k1 = keyAfter(k); return `${keyShort(k)} → ${keyShort(k1)} → ${keyShort(keyAfter(k1))} …`; };
+  const rotN = () => (inTrash('drill-rot') ? 0 : S.drillRotate); // 키 돌기는 휴지통에 (꺼내면 다시 돈다)
+  let drillGap = null; // 키 · 박스가 막 넘어간 틈: 앞 줄의 마지막 음 { place, label, t(울리기 시작한 때) }
+  const gapNow = () => { const lk = drillCache.res; const cur = lk && lickShown >= 0 ? lk.notes[lickShown] : null; return cur && cur.place ? { place: cur.place, label: lickLabel(cur), t: lickShownT } : null; };
+  /* 박스 밀기 (12-09 밤, 사용자: "반복할 때마다 키가 바뀌는 게 아니라 박스가 밀려나는 거야"): N바퀴마다 박스를 한 프렛 위로. 곡 · 키 · 반주는 그대로다.
+   *  키 돌기와 같은 틀을 쓴다 (새 줄은 첫 바퀴부터 sched.cyc0 · 넘어가기 전부터 올 음은 새 자리의 음 drillNextFit · 넘어가는 틈 drillGap). 곡을 고치지 않으니 되돌리기와는 상관없다 */
+  const slideRange = (set, o) => { const g = DRL.boxGeom(slideBox({ set, fret: null }, o), song.key); return `${g.fret}~${g.fret + g.width - 1}프렛`; };
+  function drillSlideTurn(cyc) {
+    const src = drillSrc();
+    const next = DRL.boxSlideNext(src.box.set, drillSlideO);
+    if (next === drillSlideO) return;
+    drillGap = gapNow();
+    sched.cyc0 = cyc;
+    sched.rot0 = cyc;
+    drillSlideO = next;
+    drillChanged(`박스 밀기: ${slideRange(src.box.set, next)}으로 옮겼어요. 그다음은 ${slideRange(src.box.set, DRL.boxSlideNext(src.box.set, next))}.`);
+  }
+  function drillSetSlide(v) {
+    if (v === 'home') { // 처음 자리로
+      if (!drillSlideO) return;
+      drillSlideO = 0;
+      if (playing && sched) sched.rot0 = sched.cyc + 1;
+      drillChanged('박스를 처음 자리로 돌려놨어요.');
+      return;
+    }
+    if (!DRILL_ROTATE.some(([x]) => x === v) || v === S.drillSlide) return;
+    S.drillSlide = v;
+    if (v) S.drillRotate = 0;
+    save();
+    if (playing && sched) sched.rot0 = sched.cyc; // 치는 중에 바꾸면 지금 바퀴부터 센다
+    const src = drillSrc();
+    drillChanged(v ? `박스 밀기: ${v}바퀴마다 박스가 한 프렛 위로 가요 (${src ? `${slideRange(src.box.set, drillSlideO)} → ${slideRange(src.box.set, DRL.boxSlideNext(src.box.set, drillSlideO))} …` : ''}). 키와 반주는 그대로예요.${S.repeat === 'once' ? ' 재생이 [한 번]이면 안 밀려요: [전체 반복]으로 바꿔요.' : playing ? '' : ' [시작]하면 밀려요.'}` : '박스 밀기를 껐어요. 박스는 지금 자리에 있어요.');
+  }
+  function drillKeyTurn(cyc) {
+    const gap = gapNow(); // 옮기기 전에 (도수는 앞 키의 코드로)
+    const was = [sched.cyc0, sched.rot0];
+    sched.cyc0 = cyc; // 옮기면서 화면을 다시 그리니까 먼저
+    sched.rot0 = cyc;
+    drillGap = gap;
+    if (transposeTo(keyAfter(song.key).pc, (k) => `키 돌기: ${keyLabel(k)}로 옮겼어요. 그다음은 ${keyLabel(keyAfter(k))}.`, true)) return;
+    [sched.cyc0, sched.rot0] = was;
+    drillGap = null;
+  }
+  // 화면이 지금 치는 바퀴(재생을 시작한 바퀴가 0)와 박(시간표의 박 번호). 소리 예약(sched.cyc)보다 조금 늦다
+  const viewCyc = () => (viewEv ? Math.floor(viewEv.k / cycleLen()) : 0);
+  const viewBeat = () => (viewEv ? timeline.starts[viewEv.info.slot] + viewEv.info.beatInSlot : sched ? sched.win.ws + mod(sched.rel0, sched.win.wl) : 0);
+  // 키 돌기: 지금 줄이 끝나는 바퀴(at: 그 바퀴부터 다음 키) · 화면 기준으로 몇 바퀴 남았나(left). 안 돌면 null
+  function drillTurnNow() {
+    const n = slideN() || rotN();
+    if (!playing || !sched || !n || sched.once || !drillOn()) return null;
+    const at = Math.max(sched.rot0 + n, sched.cyc + 1);
+    return { at, left: Math.max(1, at - Math.max(viewCyc(), sched.cyc0)) };
+  }
+  function drillSetRotate(v) {
+    if (!DRILL_ROTATE.some(([x]) => x === v) || v === S.drillRotate) return;
+    S.drillRotate = v;
+    if (v) S.drillSlide = 0;
+    save();
+    if (playing && sched) sched.rot0 = sched.cyc; // 치는 중에 바꾸면 지금 바퀴부터 센다
+    drillShown = '';
+    renderDrill();
+    if (playing) renderBoard(viewK); // 올 음 미리 보기도
+    ltStatus(v ? `키 돌기: ${v}바퀴마다 4도 위 키로 옮겨요 (${keyRound(song.key)}). 박스는 그 자리 그대로예요.${S.repeat === 'once' ? ' 재생이 [한 번]이면 안 돌아요: [전체 반복]으로 바꿔요.' : playing ? '' : ' [시작]하면 돌아요.'}` : '키 돌기를 껐어요. 지금 키에 머물러요.');
   }
   const drBtn = (act, text, { off = false, title = '', cls = 'btn small', on = null } = {}) =>
     `<button type="button" class="${cls}" data-dl="${act}" data-dl-key="${act}"${on == null ? '' : ` aria-pressed="${on}"`}${off ? ' disabled' : ''}${title ? ` title="${esc(title)}"` : ''}>${text}</button>`;
@@ -2213,6 +2417,18 @@
     const noWide = src.kind === 'song' && src.rule.mat === 'guide' && g.set !== 'all';
     const fixTip = (k) => { const gg = DRL.boxGeom({ set: k }, song.key); return `12음이 다 들어오는 자리: ${gg.rows.map((x) => `${x.string}번줄 ${x.lo}~${x.hi}`).join(' · ')}프렛 (칸 ${[...gg.mainAll.values()].reduce((n, c) => n + c.length, 0)}개). 키가 바뀌어도 그대로예요`; };
     const sets = DRL.BOX_SET_ORDER.filter((k) => fx || !DRL.BOX_FIXED[k]).map((k) => chip('set', k, k === g.set, DRL.BOX_SET_NAMES[k], DRL.BOX_FIXED[k] ? fixTip(k) : `박스 줄: ${DRL.BOX_SET_NAMES[k]}`, fx ? (DRL.BOX_FIXED[k] ? false : BOX_FIXED_TIP) : k === 'all' && noWide)).join('');
+    /* 내 박스 (12-09 밤, 사용자: "몇 개의 프렛, 몇 개의 줄, 몇 번째 프렛에서 시작, 몇 번줄에서 시작 이걸 정해서 … 부족하게 코드 진행을 연습"): 박스 줄의 [내 박스]를 고르면 네 줄이 나온다 */
+    const isFree = src.box.set === 'free';
+    const fr = isFree ? src.box.free : null;
+    const freeSet = chip('set', 'free', isFree, '내 박스', '줄 수 · 첫 줄 · 프렛 수 · 첫 프렛을 내가 정하는 박스예요. 12음이 다 안 들어와도 돼요: 부족한 음으로 치는 연습', false);
+    const fchip = (k, v, label, tip, off) => `<button type="button" class="so-chip${off ? ' dim' : ''}" data-dl-free="${k}" data-dl-val="${v}" data-dl-key="free:${k}:${v}" aria-pressed="${fr[k] === v}"${off ? ' disabled' : ''} title="${esc(tip)}">${esc(label)}</button>`;
+    const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+    const maxF = isFree ? FB.MAX_FRET - fr.w + 1 : 0;
+    const freeRows = !isFree ? '' : `<div class="so-row" role="group" aria-label="내 박스 줄 수"><span class="so-rh">줄 수</span><div class="so-chips dl-frets">${range(1, 6).map((v) => fchip('n', v, String(v), `${v}줄`)).join('')}</div></div>`
+      + `<div class="so-row" role="group" aria-label="내 박스 첫 줄"><span class="so-rh">첫 줄</span><div class="so-chips dl-frets">${range(1, 6).reverse().map((v) => fchip('s', v, String(v), `${v}번줄부터 가는 줄 쪽으로 (지금 ${fr.n}줄)${v < fr.n ? `. ${v}번줄부터면 ${v}줄까지만 돼서 줄 수가 줄어요` : ''}`)).join('')}</div></div>`
+      + `<div class="so-row" role="group" aria-label="내 박스 프렛 수"><span class="so-rh">프렛 수</span><div class="so-chips dl-frets">${range(1, DRL.FREE_MAX_W).map((v) => fchip('w', v, String(v), `${v}프렛`)).join('')}</div></div>`
+      + `<div class="so-row" role="group" aria-label="내 박스 첫 프렛"><span class="so-rh">첫 프렛</span><div class="so-chips dl-frets">${range(0, FB.MAX_FRET).map((v) => fchip('f', v, String(v), v > maxF ? `${fr.w}프렛 박스는 ${maxF}프렛까지에서 시작해요 (지판이 ${FB.MAX_FRET}프렛까지)` : v === 0 ? '개방현부터' : `${v}프렛부터 (${v}~${v + fr.w - 1}프렛)`, v > maxF)).join('')}</div></div>`;
+    const freeHint = !isFree ? '' : `${DRL.freeName(fr)} · 칸 ${fr.n * fr.w}개 · 12음 가운데 ${new Set([...g.main.keys()].map((m) => mod(m, 12))).size}음. 이 안에서만 쳐요 (코드의 음이 박스에 없으면 있는 음으로 쳐요) · 지판을 누르면 그 칸이 굵은 줄 쪽 첫 프렛`;
     const auto = DRL.boxAutoFret(song.key, g.set);
     let frets = chip('fret', 'auto', g.auto, fx ? '자동' : `자동 ${auto}`, `이 키의 자리: 키가 바뀌면 박스가 따라가요 (지금 키 · 이 줄에서는 검지 ${auto}프렛)`, fx ? BOX_FIXED_TIP : false);
     for (let f = 1; f <= 12; f++) frets += chip('fret', f, !g.auto && f === g.fret, String(f), fx ? BOX_FIXED_TIP : `검지 ${f}프렛 (${f}~${f + g.width - 1}프렛 박스)`, fx ? (f === g.fret ? false : BOX_FIXED_TIP) : false);
@@ -2220,11 +2436,25 @@
     const minor = song.key.mode === 'minor';
     const keys = (minor ? TH.MINOR_KEY_NAMES : TH.MAJOR_KEY_NAMES).map((nm, pc) => chip('key', pc, pc === song.key.pc, TH.pretty(nm) + (minor ? 'm' : ''),
       fx ? `곡을 ${keyLabel({ pc, mode: song.key.mode })}로 옮겨요 · 박스는 그 자리 그대로` : `곡을 ${keyLabel({ pc, mode: song.key.mode })}로 옮겨요 · 이 줄의 자동 자리는 검지 ${DRL.boxAutoFret({ pc, mode: song.key.mode }, g.set)}프렛`)).join('');
+    // 키 돌기 (12-09 밤): N바퀴마다 4도 위 키로. 치는 중에는 몇 바퀴 뒤 어느 키로 가는지
+    const k1 = keyAfter(song.key);
+    const rn = drillTurnNow();
+    const rotTip = (v) => (v ? `${v}바퀴(연습 구간이나 곡 한 번)를 칠 때마다 곡이 4도 위 키로 옮겨 가요 (${keyRound(song.key)}). 12번이면 처음 키예요. 박스는 그 자리 그대로` : '키를 돌지 않고 지금 키에 머물러요');
+    const rots = DRILL_ROTATE.map(([v, name]) => `<button type="button" class="so-chip" data-dl-rot="${v}" data-dl-key="rot:${v}" aria-pressed="${v === S.drillRotate}" title="${esc(rotTip(v))}">${esc(name)}</button>`).join('');
+    const sl = S.drillSlide;
+    const slNext = slideRange(g.set, DRL.boxSlideNext(g.set, drillSlideO));
+    const slides = !fx ? '' : DRILL_ROTATE.map(([v, name]) => `<button type="button" class="so-chip" data-dl-slide="${v}" data-dl-key="slide:${v}" aria-pressed="${v === sl}" title="${esc(v ? `${v}바퀴(연습 구간이나 곡 한 번)를 칠 때마다 박스가 한 프렛 위로 가요. 키와 반주는 그대로예요. 한 프렛 빼고는 같은 음이라 조금씩 새 자리에 익숙해져요. 지판 끝에 닿으면 아래로 내려와 이어 가요` : '박스를 밀지 않고 지금 자리에 둬요')}">${esc(name)}</button>`).join('')
+      + (drillSlideO ? `<button type="button" class="so-chip" data-dl-slide="home" data-dl-key="slide:home" aria-pressed="false" title="박스를 처음 자리(${esc(slideRange(g.set, 0))})로 돌려놔요">처음 자리로</button>` : '')
+      + `<span class="so-hint dl-rot-now">${esc(sl && rn ? (rn.left === 1 ? `이번 바퀴가 끝나면 ${slNext}으로` : `${rn.left}바퀴 뒤 ${slNext}으로`) : sl && S.repeat === 'once' ? '재생이 [한 번]이면 안 밀려요' : `지금 ${slideRange(g.set, drillSlideO)}${sl ? ` → ${slNext} … 한 프렛씩` : ''}`)}</span>`;
+    const rotNow = !S.drillRotate ? '' : `<span class="so-hint dl-rot-now">${esc(rn ? (rn.left === 1 ? `이번 바퀴가 끝나면 ${keyShort(k1)}로` : `${rn.left}바퀴 뒤 ${keyShort(k1)}로`) : S.repeat === 'once' ? '재생이 [한 번]이면 안 돌아요' : `${keyRound(song.key)} 4도씩`)}</span>`;
     return '<div class="dl-axes dl-box">'
       + `<div class="so-row" role="group" aria-label="키"><span class="so-rh">키</span><div class="so-chips dl-frets">${keys}</div></div>`
-      + `<div class="so-row" role="group" aria-label="박스 줄"><span class="so-rh">박스</span><div class="so-chips">${sets}</div></div>`
+      + (inTrash('drill-rot') ? '' : `<div class="so-row" role="group" aria-label="키 돌기"><span class="so-rh">키 돌기</span><div class="so-chips">${rots}${rotNow}</div></div>`)
+      + (fx && !inTrash('drill-slide') ? `<div class="so-row" role="group" aria-label="박스 밀기"><span class="so-rh">박스 밀기</span><div class="so-chips">${slides}</div></div>` : '')
+      + `<div class="so-row" role="group" aria-label="박스 줄"><span class="so-rh">박스</span><div class="so-chips">${fx ? freeSet : ''}${sets}</div></div>`
+      + freeRows
       + `<div class="so-row" role="group" aria-label="박스 검지 프렛"><span class="so-rh">검지</span><div class="so-chips dl-frets">${frets}</div></div>`
-      + `<p class="so-hint">${fx ? `${g.rows.map((x) => `${x.string}번줄 ${x.lo}~${x.hi}`).join(' · ')}프렛에 고정이에요. 12음이 다 들어와요. 12키 모두 이 자리에서 오르내려요` : `${g.fret}~${g.fret + g.width - 1}프렛 안에서만 오르내려요 · 지판을 누르면 그 프렛이 검지 자리`}</p>`
+      + `<p class="so-hint">${isFree ? esc(freeHint) : fx ? `${g.rows.map((x) => `${x.string}번줄 ${x.lo}~${x.hi}`).join(' · ')}프렛에 고정이에요. 12음이 다 들어와요. 12키 모두 이 자리에서 오르내려요` : `${g.fret}~${g.fret + g.width - 1}프렛 안에서만 오르내려요 · 지판을 누르면 그 프렛이 검지 자리`}</p>`
       + '</div>';
   }
   // 연습 탭 지판의 박스 테두리 (박스 안 연습일 때)
@@ -2305,7 +2535,8 @@
     syncBpmOut(); // 구간 · 연습 · 탭이 바뀌면 구간 템포 표시도
     const dr = drillFit();
     const at = isEmpty() ? -1 : Math.max(0, Math.min(song.length - 1, playing ? mod(viewK, song.length) : sel));
-    const sig = [drillCache.sig, spanSlowId(), spanSlowNow(), playing, S.drillSound, S.drillLadder, S.bpm, S.drillMode, S.drillPick, JSON.stringify(S.drill), JSON.stringify(S.drillDone), JSON.stringify(song.drills), JSON.stringify(stageSpanNow()), song.barsTotal, song.name, drillOpen.list, isEmpty(), !!dr, drillCyc, song.key.pc, song.key.mode].join('|');
+    const rn = drillTurnNow();
+    const sig = [drillCache.sig, S.drillRotate, S.drillSlide, drillSlideO, inTrash('drill-rot'), inTrash('drill-slide'), rn ? rn.left : '', S.repeat, spanSlowId(), spanSlowNow(), playing, S.drillSound, S.drillLadder, S.bpm, S.drillMode, S.drillPick, JSON.stringify(S.drill), JSON.stringify(S.drillDone), JSON.stringify(song.drills), JSON.stringify(stageSpanNow()), song.barsTotal, song.name, drillOpen.list, isEmpty(), !!dr, drillCyc, song.key.pc, song.key.mode].join('|');
     if (sig === drillShown && box.childElementCount) { drillNotesNow(box, dr, at); return; }
     drillShown = sig;
     const fk = box.contains(document.activeElement) ? document.activeElement.dataset.dlKey : null;
@@ -2493,12 +2724,24 @@
   }
   // 박스 바꾸기 (patch: { set } | { fret: 1~12 | null 키에 맞춘 자리 }): 이 곡 연습은 그 연습에(곡에 저장), 단계 연습은 설정에
   function drillSetBox(patch) {
-    if (DRILL_BOX_FIXED && !(patch.set && DRL.BOX_FIXED[patch.set])) { ltStatus(BOX_FIXED_TIP + '.'); return; }
+    const free = patch.set === 'free' || !!patch.free; // 내 박스: 크기 · 자리를 내가 정한다
+    if (DRILL_BOX_FIXED && !free && !(patch.set && DRL.BOX_FIXED[patch.set])) { ltStatus(BOX_FIXED_TIP + '.'); return; }
     const p = drillSongMode() ? drillPr() : null;
     if (drillSongMode() && !p) { ltStatus('먼저 [＋ 새 연습 만들기]로 연습을 만들어요. 그다음 박스를 옮겨요.'); return; }
-    const box = DRILL_BOX_FIXED ? { set: patch.set, fret: null } : DRL.cleanBox(Object.assign({}, DRL.cleanBox(p ? p.box : S.drill.box), patch));
+    if (DRILL_BOX_FIXED) drillSlideO = 0; // 다른 자리: 박스 밀기는 처음 자리부터
+    let box;
+    if (free) {
+      const cur = drillSrc().box;
+      const g0 = DRL.boxGeom(cur, song.key); // 처음 켜면 지금 박스의 줄 · 프렛에서 시작
+      const base = cur.set === 'free' ? cur.free : { s: Math.max(...g0.strings), n: g0.strings.length, f: g0.fret, w: Math.min(DRL.FREE_MAX_W, g0.width) };
+      const fr = Object.assign({}, base, patch.free || {});
+      if (patch.free && patch.free.n != null) fr.s = Math.max(fr.s, fr.n); // 줄 수를 늘리면 첫 줄을 굵은 쪽으로
+      if (patch.free && patch.free.s != null) fr.n = Math.min(fr.n, fr.s);
+      if (patch.free && patch.free.w != null) fr.f = Math.min(fr.f, FB.MAX_FRET - fr.w + 1);
+      box = DRL.cleanBox({ set: 'free', free: fr });
+    } else box = DRILL_BOX_FIXED ? { set: patch.set, fret: null } : DRL.cleanBox(Object.assign({}, DRL.cleanBox(p ? p.box : S.drill.box), patch));
     const g = DRL.boxGeom(box, song.key);
-    const msg = g.fixed ? `박스: ${DRL.BOX_SET_NAMES[g.set]} · ${g.rows.map((x) => `${x.string}번줄 ${x.lo}~${x.hi}`).join(' · ')}프렛. 12음이 다 들어오는 자리예요.` : `박스: ${DRL.BOX_SET_NAMES[g.set]} · 검지 ${g.fret}프렛 (${g.fret}~${g.fret + g.width - 1}프렛${g.auto ? ' · 키에 맞춘 자리' : ''}).`;
+    const msg = box.set === 'free' ? `내 박스: ${DRL.freeName(box.free)} · 칸 ${box.free.n * box.free.w}개 · 12음 가운데 ${new Set([...g.main.keys()].map((m) => mod(m, 12))).size}음.` : g.fixed ? `박스: ${DRL.BOX_SET_NAMES[g.set]} · ${g.rows.map((x) => `${x.string}번줄 ${x.lo}~${x.hi}`).join(' · ')}프렛. 12음이 다 들어오는 자리예요.` : `박스: ${DRL.BOX_SET_NAMES[g.set]} · 검지 ${g.fret}프렛 (${g.fret}~${g.fret + g.width - 1}프렛${g.auto ? ' · 키에 맞춘 자리' : ''}).`;
     if (p) { drillSongEdit(() => song.setDrill(p.id, { box }), msg); return; }
     S.drill = Object.assign({}, S.drill, { box });
     save();
@@ -2507,6 +2750,7 @@
   // 지판 누르기 (연습 탭): 누른 프렛이 박스의 검지 자리
   function drillBoxAt(cell) {
     backing.preview({ target: heard(FB.midiAt(cell.string, cell.fret)), targetVol: S.targetVol }).catch(() => {});
+    { const src = drillSrc(); if (src && src.box.set === 'free') { drillSetBox({ free: { f: Math.min(cell.fret, FB.MAX_FRET - src.box.free.w + 1), s: Math.max(cell.string, src.box.free.n) } }); return; } } // 내 박스: 누른 칸이 굵은 줄 쪽 첫 프렛
     if (DRILL_BOX_FIXED) { const src = drillSrc(); const g = DRL.boxGeom(src ? src.box : { set: DRILL_BOX_FIXED }, song.key); ltStatus(g.rows.some((x) => x.string === cell.string && cell.fret >= x.lo && cell.fret <= x.hi) ? `박스 안 음이에요 (${FB.placeLabel(cell.string, cell.fret)}).` : `박스 밖이에요. ${BOX_FIXED_TIP}.`); return; }
     drillSetBox({ fret: Math.max(1, Math.min(12, cell.fret)) });
   }
@@ -2627,6 +2871,9 @@
     if (b.dataset.dlAxis) { drillAxis(b.dataset.dlAxis, b.dataset.dlVal); return; }
     if (b.dataset.dlSlow) { drillSetSlow(Number(b.dataset.dlSlow)); return; }
     if (b.dataset.dlBox === 'key') { if (Number(b.dataset.dlVal) !== song.key.pc) transposeTo(Number(b.dataset.dlVal)); return; }
+    if (b.dataset.dlRot != null) { drillSetRotate(Number(b.dataset.dlRot)); return; }
+    if (b.dataset.dlFree) { drillSetBox({ free: { [b.dataset.dlFree]: Number(b.dataset.dlVal) } }); return; }
+    if (b.dataset.dlSlide != null) { drillSetSlide(b.dataset.dlSlide === 'home' ? 'home' : Number(b.dataset.dlSlide)); return; }
     if (b.dataset.dlBox) { const v = b.dataset.dlVal; drillSetBox(b.dataset.dlBox === 'set' ? { set: v } : { fret: v === 'auto' ? null : Number(v) }); return; }
     const act = b.dataset.dl;
     const k = drillIndex(drillStage().id);
@@ -3439,6 +3686,7 @@
     e.stopPropagation(); // 설정 칸이 아니다 (onSetting으로 가지 않게)
     S.trashOut = S.trashOut.filter((x) => x !== id).concat(e.target.checked ? [id] : []);
     if (id === 'shape-box' && !e.target.checked) S.boxShape = 'off';
+    if (id === 'learn-mode' && !e.target.checked && isLearn()) setMode('free'); // 학습 모드에 있었으면 프리로
     save();
     drillShown = '';
     renderAll();
@@ -3555,6 +3803,8 @@
       spb: 60 / bpmPlay(), // 한 박 길이. 템포를 바꾸면 다음 코드부터 (구간 특훈이면 그 배수로)
       timer: 0,
       cyc: 0, // 예약한 마지막 바퀴 (라인 연습 흐름이 새 바퀴를 안다)
+      cyc0: 0, // 연습 탭의 키 돌기: 지금 줄이 시작한 바퀴 (새 키의 줄은 첫 바퀴부터)
+      rot0: 0, // 키 돌기: 이 바퀴부터 N바퀴를 센다
     };
     queue = [];
     lickQueue = [];
@@ -3562,6 +3812,8 @@
     lickNext = 0;
     lickCycle = -1;
     lickHeard.clear();
+    viewEv = null;
+    drillGap = null;
     if (drillCyc) { drillCyc = 0; renderTimeline(); drillShown = ''; } // 여러 바퀴 연습 줄은 첫 바퀴부터
     bandLast = null;
     bandSt = null;
@@ -3587,11 +3839,14 @@
     lickQueue = [];
     lickShown = -1;
     lickCycle = -1;
+    viewEv = null;
+    drillGap = null;
     markLickStrip();
     renderLickMeta(); // 연습 흐름 글을 '재생 전' 글로
     document.body.classList.remove('is-playing');
     $('playText').textContent = '시작';
     setBeat(-1);
+    barProgress(null);
     $('status').textContent = '';
     board.setSoon(false);
     if (isLine()) { renderLineTools(); renderStep(sel); } else renderStep(mod(viewK, cycleLen()));
@@ -3713,8 +3968,9 @@
       if (isLine() && S.targetSound && s.target) backing.guide(t, Math.min(dur, 2 * spb), heard(s.target.midi), S.targetVol);
     }
     const lk = melodyNow();
-    if (lk) scheduleLick(lk, s, info, t, spb, cyc); // 라인(학습) · 솔로(작곡): 이 박에서 시작하는 음
-    queue.push({ t, k, info });
+    const dcy = lk && lk.def.drill ? cyc - sched.cyc0 : cyc; // 연습: 키 돌기로 줄이 새로 시작한 바퀴부터 센다
+    if (lk) scheduleLick(lk, s, info, t, spb, dcy); // 라인(학습) · 솔로(작곡): 이 박에서 시작하는 음
+    queue.push({ t, k, info, dcy, c0: sched.cyc0 });
   }
   function frame(gen) {
     if (!playing || gen !== frameGen) return;
@@ -3748,10 +4004,13 @@
   function apply(ev) {
     if (ev.count) {
       setBeat(ev.count - 1);
+      barProgress(slotAt(viewK).bar, ev.count - 1, true);
       $('status').textContent = `카운트인 ${ev.count}`;
       return;
     }
     if (ev.info.beatInSlot === 0 || $('status').textContent.startsWith('카운트인')) $('status').textContent = '';
+    viewEv = ev;
+    if (drillGap && ev.c0 === sched.cyc0) drillGap = null; // 화면도 새 키의 바퀴에 들어왔다
     if (ev.k !== viewK) {
       if (isLine()) { sel = mod(ev.k, song.length); song.selectIndex(sel); } // 재생 중에는 지금 연주되는 칸을 고친다
       renderStep(ev.k);
@@ -3770,12 +4029,13 @@
         markLickStrip();
       } else if (drillOn()) { // 연습: 여러 바퀴 줄이면 이번 바퀴의 줄로 (진행 줄 띠 · 패널)
         const dr = drillFit();
-        const cy = dr && dr.cycles > 1 ? mod(Math.floor(ev.k / cycleLen()), dr.cycles) : 0;
-        if (cy !== drillCyc) { drillCyc = cy; renderTimeline(); drillShown = ''; renderDrill(); }
+        const cy = dr && dr.cycles > 1 ? mod(ev.dcy, dr.cycles) : 0;
+        if (ev.c0 === sched.cyc0 && cy !== drillCyc) { drillCyc = cy; renderTimeline(); drillShown = ''; renderDrill(); } // 키가 넘어가기 전에 예약한 박이면 그대로 (새 키의 줄은 첫 바퀴)
         markLickStrip();
       }
     }
     setBeat(ev.info.beatInBar);
+    barProgress(slotAt(ev.k).bar, ev.info.beatInBar);
     // 코드의 마지막 박: 다음 코드 타겟을 밝게 (한 박짜리 코드는 그대로)
     const s = slotAt(ev.k);
     const soon = s.beats >= 2 && ev.info.beatInSlot === s.beats - 1;
@@ -3907,7 +4167,8 @@
    *  - 지금 곡이 이미 그 곡이면 다시 불러오지 않는다 (만들어 둔 이 곡 연습이 새로고침에 남게)
    *  - 링크로 받은 곡(#song=…)이 있으면 그 곡이 먼저. 테스트가 끝나면 TEST_SONG을 null로 (또는 이 덩이를 지운다) */
   const TEST_SONG = 'drill-test';
-  if (TEST_SONG && location.protocol === 'file:' && !/^#song=/.test(location.hash)) {
+  if (isLine()) setMode('free'); // 새로 열면 늘 프리 모드부터 (12-09 밤, 사용자: "기본은 프리 모드로 가게 해 줘"). 곡은 그대로다 (프리와 작곡은 같은 곡)
+  if (TEST_SONG && !inTrash('test-song-auto') && location.protocol === 'file:' && !/^#song=/.test(location.hash)) { // 휴지통에 (12-09 밤)
     const p = PR.byId(TEST_SONG);
     if (p) {
       if (!isLine()) setMode('line');
@@ -3916,5 +4177,7 @@
     }
   }
   openSongLink(); // 링크로 받은 곡 (#song=…)
+  if (isLearn() && inTrash('learn-mode')) setMode('free'); // 학습 모드로 닫았던 기기: 프리로 연다
+  { const st = document.querySelector('.stage'); st.insertBefore(document.querySelector('.work'), $('boardScroll')); st.classList.add('score-top'); } // 악보(진행 줄)를 지판 위로 (12-09 밤). 되돌리려면 이 줄을 뺀다
   window.TT.app = { get S() { return S; }, get song() { return song; }, get range() { return range; }, get viewK() { return viewK; }, get sel() { return sel; }, get playing() { return playing; }, get lkEdit() { return lkEdit; } }; // 점검용
 })();
