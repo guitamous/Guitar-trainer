@@ -393,6 +393,38 @@ test('12음 고정 자리 여섯 (12-09): 줄 수마다 12음이 다 · 2줄 · 
   });
 });
 
+/* 12-09 회사, 여섯 자리 × 12키 × 화면에 보이는 규칙을 다 만들어 세어 봤다 (줄 1만 개쯤): 줄 사이가 빈 자리(4줄 · 5줄 · 6줄)에서 착지 '이어서'일 때
+ *  칸 끝 다듬기가 뜀을 피하려고 코드톤이 아닌 음(다음 착지 옆 반음)을 끼우거나 같은 음을 두 번 쳤다 (6줄 자리의 가이드톤: B♭7에서 레 레).
+ *  재료는 가이드톤 · 코드톤 · 3·5·7·9뿐이고 그 자리의 뜀은 그 자리의 성격이다: 뜀을 박스 칸 수로 세고, 재료 음만으로 다듬는다 */
+test('고정 자리 여섯 × 12키, 이어서 (12-09): 재료 음만 · 한 코드 안에서 같은 음을 연달아 안 침 · 6줄 자리 가이드톤은 3도와 7도 둘 다', () => {
+  const TEXTS = [['| Dm7 | G7 | Cmaj7 | Cmaj7 |', KEYC], ['| C7 | F7 | C7 | C7 | F7 | F7 | C7 | A7 | Dm7 | G7 | C7 A7 | Dm7 G7 |', KEYC], ['| Dm7b5 | G7b9 | Cm6 | Cm6 |', { pc: 0, mode: 'minor' }], ['| Fm7 Bb7 | Cmaj7 | Bm7b5 E7 | Am7 | C | Am | F | G |', KEYC]];
+  const slotsIn = (song) => { const n = song.barSlots(song.barsTotal - 1)[1] + 1; const out = []; for (let i = 0, t = 0; i < n; i++) { const v = song.view(i); out.push({ chord: v.chord, key: v.key, start: t, len: v.beats * 4 }); t += v.beats * 4; } return out; };
+  Object.keys(DR.BOX_FIXED).forEach((set) => {
+    TEXTS.forEach(([text, key0]) => {
+      for (let s = 0; s < 12; s++) {
+        const song = Song.fromProgression({ text, key: key0 });
+        if (s) song.transpose(s);
+        const slots = slotsIn(song);
+        ['guide', 'chord', 'up'].forEach((mat) => {
+          const b = DR.build(slots, { mat, land: 'any', rh: 'e8', fit: 1 }, { key: song.key, box: { set } });
+          const tag = `${set} ${text.slice(0, 12)} +${s} ${mat}`;
+          b.notes.forEach((x, i) => {
+            ok(!x.x, `${tag}: ${x.seg}칸에 재료 밖 음 ${x.midi}`);
+            const y = b.notes[i + 1];
+            if (y && y.seg === x.seg && (y.cyc || 0) === (x.cyc || 0)) ok(y.midi !== x.midi, `${tag}: ${x.seg}칸에서 ${x.midi}를 연달아`);
+          });
+        });
+      }
+    });
+  });
+  // 6줄 자리(음이름마다 칸 하나)의 가이드톤: 코드마다 7도 · 3도를 다 치고 공통음은 그대로 (레m7 도 파 · 솔7 파 시 · 도maj7 시 미)
+  const b6 = DR.build(slotsOf('| Dm7 | G7 | Cmaj7 | Cmaj7 |'), { mat: 'guide', land: 'any', rh: 'e8', fit: 1 }, { key: KEYC, box: { set: 'fix6' } });
+  eq(b6.notes.map((x) => x.midi), [60, 65, 65, 71, 71, 64, 71, 64]);
+  // 음이 반음씩 다 이어지는 자리(2줄 · 3줄)는 줄 사이가 빈 자리가 아니다: 예전 박스와 똑같이 다듬는다 (같은 음들이면 같은 줄)
+  const a = DR.build(slotsOf('| Dm7 | G7 | Cmaj7 | Cmaj7 |'), { mat: 'chord', land: 'any', rh: 'e8', fit: 1 }, { key: KEYC, box: { set: 'fix5' } });
+  ok(a.notes.every((x, i) => i === 0 || Math.abs(x.midi - a.notes[i - 1].midi) <= 7), '3줄 자리의 이어서는 5도 안에서 걷는다');
+});
+
 // ---------- 이 곡의 연습 (song.drills, 12-07 밤): 곡에 붙은 내 연습 ----------
 const KC = { pc: 0, mode: 'major' };
 const song8 = () => Song.fromProgression({ text: '| Dm7 | G7 | Cmaj7 | Cmaj7 | Em7 A7 | Dm7 G7 | C | C |', key: KC });

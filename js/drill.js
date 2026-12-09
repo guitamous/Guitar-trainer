@@ -373,6 +373,13 @@
     const k = r.fit ? 1 : r.sq; // 맞춤은 걷기만 (묶음은 하농 모양)
     const all = ornAll(r); // 꾸밈을 음마다: 뼈대(재료 음)를 덩이마다 하나씩 짠 뒤 꾸밈음을 끼운다
     const playable = (m) => G.kind(m) != null;
+    /* 줄 사이가 빈 고정 자리 (4줄 · 5줄 · 6줄, 12-09 회사): 박스의 음이 반음씩 이어지지 않아 재료 음끼리 멀다. 그 뜀이 이 자리의 성격이라
+     *  칸 끝을 다듬을 때 뜀을 '박스 칸 수'로 세고(반음 수가 아니라), 뜀을 피하려고 재료 밖 음(착지 옆 반음)을 끼우거나 같은 음을 되풀이하지 않는다.
+     *  고치기 전에는 12키 × 이어서 줄 넷에 하나꼴로 코드톤이 아닌 음이 끼었고, 6줄 자리는 가이드톤 둘 가운데 하나만 두 번 치기도 했다.
+     *  음이 반음씩 다 이어지는 박스(예전 박스 · 2줄 · 3줄 고정 자리)는 칸 수 = 반음 수라 그대로다 */
+    const sparse = !!G.fixed && mains.some((m, i) => i > 0 && m - mains[i - 1] > 1);
+    const rankOf = new Map(mains.map((m, i) => [m, i]));
+    const gap = (p, q) => (sparse && rankOf.has(p) && rankOf.has(q) ? Math.abs(rankOf.get(p) - rankOf.get(q)) : Math.abs(p - q));
     const sufN = all || r.appr === 'none' ? 0 : r.appr === 'encl' ? 2 : 1; // 착지 앞에 붙는 꾸밈음 수
     /* 방향 (12-08 밤, 사용자: "상행, 하행 정해서 벽에 부딪히기 전까진 상행 하행 안 바꾸기 … 박스로 가둔 게 그 벽에 부딪히면 어떻게 빠져나오지? 하는 개념이었어").
      *  착지를 정했으면(이어서가 아니면) 코드마다 착지 음에서 고른 방향으로 다시 시작하고, 박스 끝(벽)에 닿을 때만 돈다. 칸 끝을 다음 착지에 맞춰 고치지 않는다 (모양 그대로).
@@ -526,8 +533,8 @@
       const isM = (m) => c.MpSet.has(m);
       const between = (p, q) => { let cnt = 0; const dd = Math.sign(q - p); for (let m = p + dd; m !== q; m += dd) if (isM(m)) cnt++; return cnt; };
       const move = (p, q) => {
-        if (p === q) return 6; // 같은 음 되풀이는 연습 줄에서 거의 안 쓴다
-        const dist = Math.abs(q - p);
+        if (p === q) return sparse ? 40 : 6; // 같은 음 되풀이는 연습 줄에서 거의 안 쓴다 (줄 사이가 빈 자리에서는 뜀을 피하는 길로도 안 쓴다)
+        const dist = gap(p, q);
         const bw = between(p, q);
         const kc = KIND_COST[G.kind(q)] || 0;
         if (isM(q) && bw === 0) return (isM(p) ? 0 : dist <= 2 ? 0.2 : 1) + kc;
@@ -537,7 +544,7 @@
       };
       const intoX = (p) => {
         if (p === x) return k === 2 ? 0.2 : 6; // 착지 음을 앞 음에서 미리 치지 않게 (박스에 그 음이 하나뿐이면 옆에서 들어가게)
-        const dist = Math.abs(x - p);
+        const dist = gap(x, p);
         const bw = between(p, x);
         if (bw === 0) return dist <= 5 ? 0 : 0.6;
         if (k > 1 && bw <= k - 2) return 0.2;
@@ -571,7 +578,8 @@
       const tail = (a, aDir, K) => {
         if (K === 0) return { c: fin(a, aDir), path: [] };
         const pool = [];
-        for (let m = Math.min(a, b) - 5; m <= Math.max(a, b) + 5; m++) if (playable(m) && (isM(m) || Math.abs(m - b) === 1)) pool.push(m);
+        if (sparse) c.Mp.forEach((m) => pool.push(m)); // 줄 사이가 빈 자리: 박스 안 재료 음 전부 (재료 밖 음은 안 끼운다)
+        else for (let m = Math.min(a, b) - 5; m <= Math.max(a, b) + 5; m++) if (playable(m) && (isM(m) || Math.abs(m - b) === 1)) pool.push(m);
         let layer = pool.map((m) => ({ m, dir: Math.sign(m - a), c: move(a, m) + turn(aDir, Math.sign(m - a)) + early(m), back: null }));
         for (let i = 1; i < K; i++) {
           const nx = new Map();
