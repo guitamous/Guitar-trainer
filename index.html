@@ -29,6 +29,7 @@
           <span class="pb-name" id="progName"></span><span class="pb-meta" id="progMeta"></span><span class="pb-caret" aria-hidden="true">▾</span>
         </button>
         <label class="tb-field"><span>키</span><select id="key"></select></label>
+        <button type="button" class="btn small key-mode" id="keyMode" title="이 곡의 키를 메이저 · 마이너로 바꿔요. 같은 음을 쓰는 키로 바뀌고(C 메이저 ↔ A 마이너) 코드는 그대로예요">메이저</button>
         <button id="saveBtn" class="btn small save-btn line-only" type="button" title="지금 곡을 내 곡에 저장 (Ctrl+S). 처음 저장할 때 이름을 물어요">저장</button>
         <button id="settingsBtn" class="btn small settings-btn" type="button" aria-haspopup="dialog">설정</button>
         <button id="subBtn" class="btn small sub-btn" type="button" aria-controls="tbSub" aria-expanded="false" title="템포 · 반주 줄 펼치기 (좁은 화면)"><span id="subBpm"></span> ▾</button>
@@ -73,6 +74,26 @@
       <div class="board-foot">
         <ul class="legend" id="legend" aria-label="지판 표시"></ul>
         <div class="view-tools">
+          <span class="view-title" id="markTitle">색</span>
+          <div class="seg-btns" id="markSeg" role="group" aria-labelledby="markTitle">
+            <button type="button" data-mark="tensionColor" aria-pressed="true" title="텐션(9 · 11 · 13도)을 청록색으로 (끄면 다른 음처럼 회색)">텐션 청록</button>
+            <button type="button" data-mark="guideRing" aria-pressed="true" title="타겟이 아닌 3 · 7도에 금색 고리를 둘러요 (끄면 고리 없이)">가이드톤 금색 고리</button>
+          </div>
+          <span class="view-sep" aria-hidden="true"></span>
+          <span class="view-title" id="tgtTitle">타겟음</span>
+          <div class="seg-btns" id="tgtSeg" role="group" aria-labelledby="tgtTitle">
+            <button type="button" data-tgt="R" aria-pressed="false" title="근음을 타겟으로 (켜고 끄기)">근음</button>
+            <button type="button" data-tgt="3" aria-pressed="true" title="3도를 타겟으로 (켜고 끄기)">3도</button>
+            <button type="button" data-tgt="5" aria-pressed="false" title="5도를 타겟으로 (켜고 끄기)">5도</button>
+            <button type="button" data-tgt="7" aria-pressed="true" title="7도를 타겟으로 (켜고 끄기. 6 코드는 6도)">7도</button>
+            <button type="button" data-tgt="9" aria-pressed="false" title="9도를 타겟으로 (켜고 끄기)">9도</button>
+            <button type="button" data-tgt="11" aria-pressed="false" title="11도를 타겟으로 (켜고 끄기)">11도</button>
+            <button type="button" data-tgt="13" aria-pressed="false" title="13도를 타겟으로 (켜고 끄기)">13도</button>
+          </div>
+          <div class="seg-btns" id="endSeg" role="group" aria-label="곡의 끝">
+            <button type="button" id="endTonic" aria-pressed="true" title="곡이 토닉(키의 1도 코드)으로 끝나면, 맨 마지막 코드에서는 타겟이 키의 1도음 하나예요. 되풀이할 때 바퀴마다 떠서 '여기가 끝'을 알려 줘요">끝은 1도음</button>
+          </div>
+          <span class="view-sep" aria-hidden="true"></span>
           <span class="view-title" id="viewTitle">지판에 보일 음</span>
           <div class="seg-btns" id="viewSeg" role="group" aria-labelledby="viewTitle">
             <button type="button" data-view="off" aria-pressed="false" title="지판을 꺼요 (악보만 보고 쳐요)">끔</button>
@@ -83,6 +104,24 @@
           </div>
         </div>
       </div>
+
+      <!-- 박스 만들기 (12-09 밤, 프리 모드): 지판 칸을 눌러 박스를 만들고 좌표로 뽑는다. 타겟(금색 점 · 다음 코드 고리)만 박스 안에 나온다 -->
+      <section class="box-lab" id="boxLab" aria-label="박스 만들기">
+        <div class="bl-row">
+          <button type="button" class="btn small" id="blEdit" aria-pressed="false" title="켜 두고 지판의 칸을 누르면 그 칸이 박스에 들어가요 (다시 누르면 빠져요)">박스 만들기</button>
+          <div class="seg-btns" id="blTool" role="group" aria-label="박스 커서" hidden>
+            <button type="button" data-tool="drag" aria-pressed="true" title="지판에서 끌면 그 범위가 바로 박스가 돼요 (앞의 박스는 바뀌어요)">드래그</button>
+            <button type="button" data-tool="click" aria-pressed="false" title="칸을 하나씩 눌러 넣고 빼요 (지금 박스에 더하거나 덜어요)">클릭</button>
+          </div>
+          <span class="so-hint" id="blNow"></span>
+          <button type="button" class="btn small" id="blClear" title="지금 박스의 칸을 모두 지워요 (타겟이 다시 지판 전체에 나와요)">비우기</button>
+          <button type="button" class="btn small" id="blSave" title="지금 박스를 이름 붙여 목록에 넣어요 (이 브라우저에 남아요)">목록에 넣기</button>
+          <button type="button" class="btn small" id="blCopy" title="지금 박스의 좌표를 글로 복사해요 (대화에 붙여 넣기)">좌표 복사</button>
+          <button type="button" class="btn small" id="blFile" title="목록 전체를 boxes.json 파일로 받아요 (저장소 폴더에 두면 Claude가 읽을 수 있어요)">파일로 받기</button>
+        </div>
+        <div class="bl-row" id="blList"></div>
+        <textarea id="blText" class="bl-text" rows="3" readonly aria-label="지금 박스의 좌표" hidden></textarea>
+      </section>
 
       <div class="work">
         <div class="score-tools"><div class="seg-btns" id="scoreSeg" role="group" aria-label="악보 보기">

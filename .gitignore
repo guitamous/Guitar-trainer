@@ -3,3 +3,4 @@ Claude outputs/
 *.log
 .DS_Store
 Thumbs.db
+boxes.json

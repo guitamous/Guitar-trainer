@@ -27,7 +27,7 @@
   const DEFAULTS = {
     mode: 'free', bpm: 90, volume: 0.8,
     chords: true, bass: true, click: true, countIn: true, targetSound: false,
-    scaleView: 'scale', labelMode: 'note', showNext: true, showLinks: true, showPrev: true, showNow: true, scoreRows: 'one', autoAdvance: true, panelOpen: true,
+    scaleView: 'scale', targetSet: ['3', '7'], tensionColor: true, guideRing: true, endTonic: true, labelMode: 'note', showNext: true, showLinks: true, showPrev: true, showNow: true, scoreRows: 'one', autoAdvance: true, panelOpen: true,
     pearlAll: false,     // 작곡: 고른 목표음과 같은 음(모든 옥타브·모든 줄)을 지판 전체에 진주로. 고른 음을 따라가되 옥타브·자리는 자유롭게
     cellTarget: 'degree', // 진행 줄 칸의 목표음: 'degree' 도수만 · 'both' 음이름+도수 · 'note' 음이름만
     quiet: false,        // 조용히 듣기 (압축을 세게: 작게 틀어도 약한 음·저음이 들리게)
@@ -60,7 +60,7 @@
     viewMore: false, // 지판 아래 [보기 ▾]를 펼쳐 두었나 (12-04)
     // 연습 (drill.js): 단계 연습의 지금 단계 · 박스({ set: 줄, fret: 검지 프렛 | null 키에 맞춘 자리 } | null) · 템포 사다리 · 단계 통과 기록 { 단계 id: { bpm, at } }
     //  drillMode: 'song' 이 곡 연습(곡에 붙은 내 연습, song.drills) · 'stage' 단계 연습 (12-07 밤). drillPick: 이 곡 연습에서 고른 연습 id
-    drill: { stage: 'gt2', box: null }, drillLadder: false, drillRotate: 0, drillSlide: 0, drillDone: {}, drillMode: 'song', drillPick: null, trashOut: [], drillView: 'off', // drillView: 연습 탭에서 지판에 보일 음 (기본 끔: 연습 음과 박스만)
+    drill: { stage: 'gt2', box: null }, drillLadder: false, drillRotate: 0, drillSlide: 0, boxLab: { tool: 'drag', cells: [], list: [] }, drillDone: {}, drillMode: 'song', drillPick: null, trashOut: [], drillView: 'off', // drillView: 연습 탭에서 지판에 보일 음 (기본 끔: 연습 음과 박스만)
   };
   const STORE = 'chordtone-target/v2';
   const OLD_STORE = 'chordtone-target/v1'; // 예전 버전 설정: 처음 한 번 템포·반주·드럼·진행을 옮겨 온다
@@ -74,6 +74,7 @@
       .forEach((k) => { if (k in old) keep[k] = old[k]; });
     return Object.assign({}, DEFAULTS, keep);
   })();
+  const TARGET_DEGS = ['R', '3', '5', '7', '9', '11', '13'];
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) { /* 저장할 수 없는 환경 */ } };
   /* 그루브 = 템포·드럼 설정. 곡마다 들고 있다가 곡을 부르면 같이 불러온다 (블루스면 셔플 드럼).
    * 작곡에서 템포·드럼을 바꾸면 지금 곡의 그루브도 바뀐다 */
@@ -87,6 +88,9 @@
   if (!['off', 'scale', 'penta', 'chord', 'guide'].includes(S.scaleView)) S.scaleView = DEFAULTS.scaleView;
   if (!['off', 'scale', 'penta', 'chord', 'guide'].includes(S.drillView)) S.drillView = DEFAULTS.drillView;
   if (!['degree', 'key', 'note'].includes(S.labelMode)) S.labelMode = DEFAULTS.labelMode;
+  if (typeof S.endTonic !== 'boolean') S.endTonic = true;
+  ['tensionColor', 'guideRing'].forEach((k) => { if (typeof S[k] !== 'boolean') S[k] = true; }); // 지판의 색: 텐션 청록 · 가이드톤 금색 고리
+  S.targetSet = Array.isArray(S.targetSet) ? TARGET_DEGS.filter((x) => S.targetSet.includes(x)) : ['3', '7']; // 타겟음: 켜 둔 도수들
   if (!['degree', 'both', 'note'].includes(S.cellTarget)) S.cellTarget = DEFAULTS.cellTarget;
   if (!['off', 'low', 'always'].includes(S.targetOct)) S.targetOct = DEFAULTS.targetOct;
   if (typeof S.quiet !== 'boolean') S.quiet = DEFAULTS.quiet;
@@ -113,6 +117,11 @@
   if (typeof S.viewMore !== 'boolean') S.viewMore = DEFAULTS.viewMore;
   if (!S.labelStd) { S.labelMode = 'note'; S.labelStd = 1; } // 점 안 글자의 기본을 음이름으로 (12-09 밤, 사용자: "음이름을 스탠다드로"). 이 기기에서 한 번만 바꾼다: 그 뒤에 고른 것은 그대로
   ['drillSound', 'drillLadder'].forEach((k) => { if (typeof S[k] !== 'boolean') S[k] = DEFAULTS[k]; });
+  { // 박스 만들기: cells ['줄:프렛'] · list [{ name, cells }]
+    const okCell = (c) => typeof c === 'string' && /^[1-6]:(\d|1[0-5])$/.test(c);
+    const b = S.boxLab && typeof S.boxLab === 'object' ? S.boxLab : {};
+    S.boxLab = { tool: b.tool === 'click' ? 'click' : 'drag', cells: (Array.isArray(b.cells) ? b.cells : []).filter(okCell), list: (Array.isArray(b.list) ? b.list : []).filter((x) => x && typeof x.name === 'string' && Array.isArray(x.cells)).map((x) => ({ name: x.name.slice(0, 40), cells: x.cells.filter(okCell) })) };
+  }
   if (!['one', 'all'].includes(S.scoreRows)) S.scoreRows = 'one'; // 악보: 한 줄(지금 4마디만) · 여러 줄(곡 전체)
   if (![0, 1, 2, 4].includes(S.drillRotate)) S.drillRotate = 0; // 연습 탭의 키 돌기: 0 끔 · N바퀴마다 4도 위 키로 (휴지통)
   if (![0, 1, 2, 4].includes(S.drillSlide)) S.drillSlide = 0;   // 연습 탭의 박스 밀기: 0 끔 · N바퀴마다 박스를 한 프렛 위로
@@ -289,19 +298,46 @@
    *  사용자: "스케일 펜타 코드톤 3,7도 있는데 끄기도 만들고, 일단 연습에서는 꺼야겠어" */
   const viewKey = () => (drillOn() ? 'drillView' : 'scaleView');
   const viewNow = () => S[viewKey()];
-  const boxTarget = (t, box) => t.kind === 'chord' && (t.guide || (!!box && S.boxTones === 'chord'));
-  function scaleDots(chord, key, { guideAsTarget, box = null }) {
+  /* 타겟음 (12-09 밤, 사용자: "지판에 보일 음 버튼이랑 타겟음으로 보일 음 부분을 구분해서" → "3도 5도 7도 9도 11도 13도 on off. 조합은 내가 하고"):
+   *  금색 타겟과 다음 코드 고리를 어느 도수에 둘지 도수마다 켜고 끈다 (S.targetSet: 켜 둔 도수들. 처음은 3 · 7 = 가이드톤).
+   *  손은 익숙한 자리에 두고 내리는 음만 바꿔 본다 (낯선 박스로 모는 대신). 도수는 ♭ · ♯을 떼고 센다 (♭9도 9도).
+   *  3 · 5 · 7은 그 코드의 코드톤일 때만 (3화음에 7도 타겟은 없다). 6 코드의 6도는 7도 자리로 친다 */
+  const targetHit = (t) => {
+    const n = String(t.degree).replace(/[♭♯b#]/g, '');
+    const on = (d) => S.targetSet.includes(d);
+    if (n === '3' || n === '5' || n === '7') return on(n) && t.kind === 'chord';
+    if (n === '6') return t.kind === 'chord' ? on('7') : on('13');
+    return on(n);
+  };
+  const targetIsGuide = () => S.targetSet.join() === '3,7';
+  const targetName = () => (S.targetSet.length ? S.targetSet.map((x) => (x === 'R' ? '근음' : x)).join('·') + (S.targetSet.join() === 'R' ? '' : '도') : '없음');
+  const boxTarget = (t, box) => (!targetIsGuide() ? targetHit(t) : t.kind === 'chord' && (t.guide || (!!box && S.boxTones === 'chord')));
+  /* 끝은 1도음 (12-09 밤, 사용자: "곡의 마지막에 키의 1도음으로 끝내게끔 … 전체 반복일 때 바퀴마다 뜨게 하고 싶은 게 핵심이야.
+   *  정신없이 따라가다 보면 곡이 끝나고 두 번째 반복인데 구분 못 지어서 흐름을 못 따라가는 거지"):
+   *  곡의 마지막 칸이 토닉(근음이 키의 으뜸음이고 메이저 키면 장3도 · 마이너 키면 단3도인 코드)이면, 그 칸의 타겟은 키의 1도음 하나.
+   *  앞 칸에서는 다음 코드 고리가 1도음 자리에 떠서 끝이 온다는 게 미리 보인다. 턴어라운드로 끝나는 곡(블루스의 V7 등)에서는 아무 일도 없다 */
+  function endTonicPc(slot) {
+    if (!S.endTonic || !song || cycleLen() < 2 || slot.i !== cycleLen() - 1) return null;
+    const key = song.key;
+    const tonic = mod(key.pc, 12);
+    if (mod(TH.pcOf(slot.chord.root), 12) !== tonic) return null;
+    const third = mod(tonic + (key.mode === 'minor' ? 3 : 4), 12);
+    return TH.keyChordScale(slot.chord, slot.key).tones.some((t) => t.kind === 'chord' && t.pc === third) ? tonic : null;
+  }
+  function scaleDots(chord, key, { guideAsTarget, box = null, tonic = null }) {
     const view = viewNow();
     if (view === 'off') return []; // 끔: 스케일 · 코드톤 점을 안 그린다
     const sc = TH.keyChordScale(chord, key);
     const dots = [];
     const penta = view === 'penta' ? new Set(LN.pentaTones(chord, key).map((t) => t.pc)) : null;
     sc.tones.forEach((t) => {
-      if (penta && !penta.has(t.pc)) return;
       const guide = t.kind === 'chord' && t.guide;
-      if (view === 'chord' && t.kind !== 'chord') return;
-      if (view === 'guide' && !guide) return;
-      const tgt = boxTarget(t, box);
+      const tgt = tonic != null ? t.pc === tonic : boxTarget(t, box); // 곡의 끝: 타겟은 키의 1도음 하나
+      if (!(tgt && guideAsTarget)) { // 타겟음은 '지판에 보일 음'이 무엇이든 그린다 (코드톤만 보면서 9·13도에 내릴 수 있게)
+        if (penta && !penta.has(t.pc)) return;
+        if (view === 'chord' && t.kind !== 'chord') return;
+        if (view === 'guide' && !guide) return;
+      }
       const inBox = tgt && guideAsTarget && box ? new Set(boxCellsOf(box, t).map(cellKey)) : null;
       PLACES[t.pc].forEach((p) => {
         const kind = tgt ? (guideAsTarget && (!inBox || inBox.has(cellKey(p))) ? 'target' : 'chord') : t.kind;
@@ -311,14 +347,16 @@
     return dots;
   }
   // 다음 코드의 3·7도 고리. 아래에 점이 없는 자리에는 그 음의 도수(또는 이름)를 적는다. 상자가 있으면 상자 안 자리에만
-  function ringsOf(chord, taken, key, box = null) {
+  function ringsOf(chord, taken, key, box = null, tonic = null) {
     const out = [];
     const ring = (t, p) => out.push({ string: p.string, fret: p.fret, label: taken.has(cellKey(p)) ? null : toneLabel(t) });
+    if (tonic != null) { TH.keyChordScale(chord, key).tones.filter((t) => t.pc === tonic).forEach((t) => PLACES[t.pc].forEach((p) => ring(t, p))); return out; } // 다음이 곡의 끝: 1도음 자리에만
     if (box) {
       TH.keyChordScale(chord, key).tones.filter((t) => boxTarget(t, box)).forEach((t) => boxCellsOf(box, t).forEach((p) => ring(t, p)));
       return out;
     }
-    LN.guideTones(chord).forEach((t) => PLACES[t.pc].forEach((p) => ring(t, p)));
+    if (!targetIsGuide()) TH.keyChordScale(chord, key).tones.filter(targetHit).forEach((t) => PLACES[t.pc].forEach((p) => ring(t, p)));
+    else LN.guideTones(chord).forEach((t) => PLACES[t.pc].forEach((p) => ring(t, p)));
     return out;
   }
 
@@ -422,7 +460,7 @@
     const pearlTone = targetTone(s);
     const bx = drillOn() ? null : boxNow(); // 연습 탭: 모양 상자 대신 연습 박스
     const dbx = drillOn() ? drillBoxDraw() : null;
-    const dots = scaleDots(s.chord, s.key, { guideAsTarget: !pearlTone, box: bx });
+    const dots = scaleDots(s.chord, s.key, { guideAsTarget: !pearlTone, box: bx, tonic: endTonicPc(s) });
     let item = { dots, rings: [], links: [], stepKey: `${isLine()}:${k}`, boxes: bx ? bx.boxes.map((b, i) => boxDraw(b, i, bx)) : [] };
     if (pearlTone) {
       item.pearl = { string: s.target.string, fret: s.target.fret, label: toneLabel(pearlTone) };
@@ -434,7 +472,7 @@
       item.next = { string: n.target.string, fret: n.target.fret, label: toneLabel(nextTone) };
       if (S.showLinks && item.pearl) item.links.push({ a: item.pearl, b: item.next, r0: 18, r2: 16 });
     } else if (S.showNext && viewNow() !== 'off') { // 끔이면 다음 코드 타겟 고리도 안 그린다
-      item.rings = ringsOf(n.chord, new Set(dots.map(cellKey)), n.key, bx);
+      item.rings = ringsOf(n.chord, new Set(dots.map(cellKey)), n.key, bx, endTonicPc(n));
     }
     if (isLine() && !drillOn() && !playing && S.showPrev) { // 고치는 중: 앞 목표음 자리와 거기서 오는 화살표 (끄면 다음 코드로 가는 길만)
       const p = song.prevTarget(s.i);
@@ -442,6 +480,16 @@
         item.from = p.place;
         if (S.showLinks && item.pearl) item.links.push({ a: p.place, b: item.pearl, r0: 17, r2: 19, kind: 'in' });
       }
+    }
+    /* 박스 만들기 (12-09 밤, 사용자: "박스 밖의 점은 그려 줘야 하고, 타겟음 가이드 잡는 것만 박스 안으로"): 프리 모드에서 만든 박스가 있으면
+     *  타겟(금색 점 · 다음 코드 고리)은 박스 칸에만. 지판에 보일 음(스케일 등)은 지판 전체에 그대로 */
+    // 색 켜고 끄기 (사용자: "텐션 청록색 on off, 가이드톤 금색 고리 on off"): 끄면 그 음들도 다른 음처럼 회색 동그라미
+    if (!S.tensionColor || !S.guideRing) item.dots.forEach((d) => { if (!S.tensionColor && d.kind === 'tension') d.kind = 'chord'; if (!S.guideRing) d.guide = false; });
+    const lab = labOn() ? new Set(S.boxLab.cells) : null;
+    if (lab) {
+      item.dots.forEach((d) => { if (!lab.has(`${d.string}:${d.fret}`)) { if (d.kind === 'target' || d.kind === 'tension') d.kind = 'chord'; d.guide = false; } }); // 박스 밖은 전부 회색 동그라미로: 3·7도의 금색 · 테두리도, 텐션의 청록도 안 준다 (사용자: "텐션도!!!!")
+      item.rings = item.rings.filter((r) => lab.has(`${r.string}:${r.fret}`));
+      item.boxes = labBoxes();
     }
     if (isLine() && atEnd() && pendingNotes.length && !playing) item = pendingItem(item); // 끝 자리에서 먼저 찍은 음
     const lk = melodyNow();
@@ -1668,6 +1716,148 @@
     }
     keepCellInView(isLine() ? sel : now);
   }
+  $('markSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (e.detail) b.blur();
+    S[b.dataset.mark] = !S[b.dataset.mark];
+    save();
+    renderViewTools();
+    renderBoard(playing || !isLine() ? viewK : sel);
+  });
+  $('endTonic').addEventListener('click', (e) => {
+    if (e.detail) e.currentTarget.blur();
+    S.endTonic = !S.endTonic;
+    save();
+    renderViewTools();
+    renderBoard(playing || !isLine() ? viewK : sel);
+  });
+  $('tgtSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (e.detail) b.blur();
+    const d = b.dataset.tgt;
+    S.targetSet = TARGET_DEGS.filter((x) => (x === d ? !S.targetSet.includes(x) : S.targetSet.includes(x))); // 도수마다 켜고 끄기
+    save();
+    renderViewTools();
+    renderLegend();
+    renderBoard(playing || !isLine() ? viewK : sel);
+  });
+  /* ---------- 박스 만들기 (12-09 밤) ----------
+   *  사용자: "너가 박스 만들기 버튼을 만들어 줘 봐. 그럼 내가 클릭클릭해서 박스 만들고, 너랑 대화하기 위해서 좌표로 뽑기 기능을 만들어서 … json으로 저장해서 임시 db처럼 써도 되고."
+   *  박스를 어떻게 정할지는 아직 안 정했다. 이건 그걸 정하려고 쓰는 도구다: 칸을 눌러 아무 모양이나 만들고, 이름 붙여 모아 두고, 좌표를 글 · 파일로 뽑는다.
+   *  S.boxLab = { cells: ['줄:프렛'], list: [{ name, cells }] } (이 브라우저에 남는다). 프리 모드에서만 */
+  let labEdit = false;
+  const labOn = () => !isLine() && !isLearn() && S.boxLab.cells.length > 0;
+  const labSort = (cells) => cells.slice().sort((a, b) => { const [s1, f1] = a.split(':').map(Number); const [s2, f2] = b.split(':').map(Number); return s2 - s1 || f1 - f2; }); // 굵은 줄부터 · 낮은 프렛부터
+  // 줄마다 이어진 프렛 묶음 [{ string, lo, hi }]
+  function labRuns(cells) {
+    const by = new Map();
+    cells.forEach((c) => { const [st, fr] = c.split(':').map(Number); if (!by.has(st)) by.set(st, []); by.get(st).push(fr); });
+    const out = [];
+    [...by.keys()].sort((a, b) => b - a).forEach((st) => { const fs = by.get(st).sort((a, b) => a - b); let lo = fs[0]; fs.forEach((f, i) => { if (i === fs.length - 1 || fs[i + 1] !== f + 1) { out.push({ string: st, lo, hi: f }); lo = fs[i + 1]; } }); });
+    return out;
+  }
+  // 지판에 그릴 테두리: 줄마다 한 묶음이면 한 덩어리(계단 모양), 한 줄에 떨어진 묶음이 있으면 묶음마다
+  function labBoxes() {
+    const runs = labRuns(S.boxLab.cells);
+    const one = new Set(runs.map((r) => r.string)).size === runs.length;
+    return one ? [{ rows: runs, root: null, n: 0 }] : runs.map((r) => ({ rows: [r], root: null, n: 0 }));
+  }
+  const labText = (cells) => labRuns(cells).map((r) => `${r.string}번줄 ${r.lo === r.hi ? r.lo : `${r.lo}~${r.hi}`}`).join(' · ') + (cells.length ? `프렛 (칸 ${cells.length}개 · 12음 가운데 ${new Set(cells.map((c) => { const [st, fr] = c.split(':').map(Number); return mod(FB.midiAt(st, fr), 12); })).size}음)` : '');
+  const labJSON = (name, cells) => ({ name, cells: labSort(cells).map((c) => c.split(':').map(Number)), rows: labRuns(cells).map((r) => [r.string, r.lo, r.hi]) }); // cells [줄, 프렛] · rows [줄, 첫 프렛, 끝 프렛]
+  function renderBoxLab() {
+    const L = S.boxLab;
+    $('blEdit').setAttribute('aria-pressed', String(labEdit));
+    $('blEdit').textContent = labEdit ? '박스 만들기 ✓ (지판을 눌러요)' : '박스 만들기';
+    $('board').classList.toggle('box-edit', labEdit && !isLine());
+    $('blTool').hidden = !labEdit;
+    $('blTool').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === L.tool)));
+    $('blNow').textContent = L.cells.length ? labText(L.cells) : labEdit ? (L.tool === 'drag' ? '지판에서 끌면 그 범위가 박스가 돼요.' : '지판의 칸을 누르면 박스에 들어가요. 다시 누르면 빠져요.') : '박스가 없어요: 타겟이 지판 전체에 나와요';
+    ['blClear', 'blSave', 'blCopy'].forEach((id) => { $(id).disabled = !L.cells.length; });
+    $('blFile').disabled = !L.list.length && !L.cells.length;
+    $('blList').innerHTML = L.list.map((x, i) => `<span class="bl-item"><button type="button" data-bl-load="${i}" title="${esc(labText(x.cells))}">${esc(x.name)}</button><button type="button" class="bl-del" data-bl-del="${i}" aria-label="${esc(x.name)} 지우기" title="목록에서 지워요">×</button></span>`).join('');
+    const t = $('blText');
+    t.hidden = !L.cells.length || !labEdit;
+    if (!t.hidden) t.value = JSON.stringify(labJSON('지금 박스', L.cells));
+  }
+  function labChanged(msg) { save(); renderBoxLab(); renderBoard(viewK); if (msg) notice(msg, 3000); }
+  function labToggle(c) {
+    const key = `${c.string}:${c.fret}`;
+    const L = S.boxLab;
+    L.cells = L.cells.includes(key) ? L.cells.filter((x) => x !== key) : L.cells.concat([key]);
+    labChanged();
+  }
+  /* 박스 커서 (사용자: "기본적으로 드래그로 범위 바로 지정 … 클릭 모드로 지금처럼 추가 제거 … 박스 커서 토글"):
+   *  드래그(기본) = 누른 칸에서 놓은 칸까지의 네모가 바로 박스 (앞의 박스를 바꾼다) · 클릭 = 칸 하나씩 넣고 빼기 */
+  $('blTool').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (e.detail) b.blur();
+    S.boxLab.tool = S.boxLab.tool === 'drag' ? 'click' : 'drag'; // 어느 쪽을 눌러도 서로 바뀐다
+    save();
+    renderBoxLab();
+  });
+  let labDrag = null; // 끄는 중: 처음 누른 칸
+  const labRect = (a, b) => { const out = []; for (let st = Math.max(a.string, b.string); st >= Math.min(a.string, b.string); st--) for (let fr = Math.min(a.fret, b.fret); fr <= Math.max(a.fret, b.fret); fr++) out.push(`${st}:${fr}`); return out; };
+  $('board').addEventListener('pointerdown', (e) => {
+    if (!labEdit || isLine() || isLearn() || S.boxLab.tool !== 'drag' || e.button > 0) return;
+    const c = board.cellAt(e.clientX, e.clientY);
+    if (!c) return;
+    labDrag = c;
+    try { $('board').setPointerCapture(e.pointerId); } catch (err) { /* 잡지 못해도 끌 수는 있다 */ }
+    S.boxLab.cells = labRect(c, c);
+    renderBoxLab();
+    renderBoard(viewK);
+    e.preventDefault();
+  });
+  $('board').addEventListener('pointermove', (e) => {
+    if (!labDrag) return;
+    const c = board.cellAt(e.clientX, e.clientY);
+    if (!c) return;
+    const next = labRect(labDrag, c);
+    if (next.length === S.boxLab.cells.length && next[next.length - 1] === S.boxLab.cells[S.boxLab.cells.length - 1] && next[0] === S.boxLab.cells[0]) return;
+    S.boxLab.cells = next;
+    renderBoxLab();
+    renderBoard(viewK);
+  });
+  const labDragEnd = () => { if (!labDrag) return; labDrag = null; save(); };
+  $('board').addEventListener('pointerup', labDragEnd);
+  $('board').addEventListener('pointercancel', labDragEnd);
+  $('blEdit').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); labEdit = !labEdit; renderBoxLab(); renderBoard(viewK); });
+  $('blClear').addEventListener('click', () => { S.boxLab.cells = []; labChanged('박스를 비웠어요. 타겟이 지판 전체에 나와요.'); });
+  $('blSave').addEventListener('click', () => {
+    const L = S.boxLab;
+    const name = (window.prompt('이 박스의 이름', `박스 ${L.list.length + 1}`) || '').trim().slice(0, 40);
+    if (!name) return;
+    const at = L.list.findIndex((x) => x.name === name);
+    const it = { name, cells: labSort(L.cells) };
+    if (at >= 0) L.list[at] = it; else L.list.push(it);
+    labChanged(`‘${name}’을(를) 목록에 넣었어요.`);
+  });
+  $('blCopy').addEventListener('click', () => {
+    const text = JSON.stringify(labJSON('지금 박스', S.boxLab.cells));
+    const done = () => notice('좌표를 복사했어요. 대화에 붙여 넣어요.', 3000);
+    const fallback = () => { const t = $('blText'); t.hidden = false; t.value = text; t.focus(); t.select(); notice('아래 칸의 글을 복사해요 (Ctrl+C).', 4000); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+  });
+  $('blFile').addEventListener('click', () => {
+    const L = S.boxLab;
+    const data = { made: new Date().toISOString().slice(0, 10), note: 'cells: [줄, 프렛] (프렛 0 = 개방현) · rows: [줄, 첫 프렛, 끝 프렛]', now: L.cells.length ? labJSON('지금 박스', L.cells) : null, boxes: L.list.map((x) => labJSON(x.name, x.cells)) };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
+    a.download = 'boxes.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    notice('boxes.json으로 받았어요. 저장소 폴더(Guitar-trainer)에 두면 Claude가 읽을 수 있어요.', 5000);
+  });
+  $('blList').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const L = S.boxLab;
+    if (b.dataset.blLoad != null) { const x = L.list[Number(b.dataset.blLoad)]; if (x) { L.cells = x.cells.slice(); labChanged(`‘${x.name}’ 박스를 불러왔어요.`); } }
+    else if (b.dataset.blDel != null) { const x = L.list[Number(b.dataset.blDel)]; if (x && window.confirm(`‘${x.name}’을(를) 목록에서 지울까요?`)) { L.list.splice(Number(b.dataset.blDel), 1); labChanged(); } }
+  });
   /* 마디 안 박 게이지 (12-09 밤, 사용자: "시작 옆에 박자 세 주는 거 있는데 거기까지 눈이 안 가 … 게이지가 차든지 마디에서 진행되는 게 보여야 해"):
    *  지금 치는 마디의 아래 변이 박마다 차오른다 (한 박 동안 부드럽게). 카운트인은 시작할 마디에 청록으로 */
   let barProgAt = null;
@@ -1773,6 +1963,7 @@
     renderViewTools();
     renderLegend();
     renderHowto();
+    renderBoxLab();
     renderRepeat();
     renderPanel();
     renderStep(isLine() && !playing ? sel : viewK);
@@ -1785,7 +1976,7 @@
     else if (mel && mel.def.drill) items.push(['lick-next', '이 칸의 첫 세 음 (먼저 칠수록 진하게)'], ['lick-base', '이 마디에서 칠 자리']); // 멈춰 있을 때: 지판에 실제로 보이는 것만
     else if (mel) items.push(['lick', '라인 음 (재생 중 지금 음 · 멈추면 이 칸의 음과 차례)'], ['lick-next', '라인 다음 음']);
     const view = viewNow();
-    if (view !== 'off') items.push(['target', `${allTonesOn() ? '타겟 1·3·5·7' : '타겟 3·7도'}${isLine() && !drillOn() ? ' (빈 칸)' : ''}`]);
+    if (view !== 'off') items.push(['target', `${!targetIsGuide() ? `타겟 ${targetName()}` : allTonesOn() ? '타겟 1·3·5·7' : '타겟 3·7도'}${isLine() && !drillOn() ? ' (빈 칸)' : ''}`]);
     if (view !== 'guide' && view !== 'off') items.push(['chord', '코드톤']);
     if (view === 'scale' || view === 'penta') items.push(['tension', '텐션'], ['scale', '지나가는 음']);
     if (S.showNext && view !== 'off') items.push(['ring', '다음 코드 타겟']);
@@ -1796,6 +1987,9 @@
   function renderViewTools() {
     $('viewSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === viewNow())));
     $('labelSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.label === S.labelMode)));
+    $('markSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(!!S[b.dataset.mark])));
+    $('endTonic').setAttribute('aria-pressed', String(S.endTonic));
+    $('tgtSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(S.targetSet.includes(b.dataset.tgt))));
     $('pearlSeg').hidden = !isLine(); // 고른 목표음은 작곡에만 있다
     $('pearlSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.pearl === 'all') === S.pearlAll)));
     renderBoxTools();
@@ -1892,6 +2086,7 @@
       .map((nm, pc) => `<option value="${pc}">${TH.pretty(nm)}${minor ? 'm' : ''}</option>`).join('');
     $('key').value = String(key.pc);
     $('key').setAttribute('aria-label', `키 (${keyLabel(key)}). 바꾸면 조옮김`);
+    $('keyMode').textContent = minor ? '마이너' : '메이저';
   }
 
   // 진행을 가져와 곡을 새로 시작 (되돌리기로 돌아갈 수 있다). 프리·작곡 같이
@@ -1961,6 +2156,17 @@
     return true;
   }
   $('key').addEventListener('change', () => transposeTo(Number($('key').value)));
+  /* 메이저 · 마이너 토글 (12-09 밤, 사용자: "마이너 키 저장 시스템이 없어!!!" → "토글 고!"): 누르면 같은 음을 쓰는 키로 (C 메이저 ↔ A 마이너).
+   *  코드와 목표음은 그대로 두고 키 이름표만 바꾼다. 자동으로 알아맞히지 않는다: 플라이 미 투 더 문(Am7로 시작해 C로 끝남)처럼 진행만으로는 갈리는 곡이 많다 */
+  $('keyMode').addEventListener('click', (e) => {
+    if (e.detail) e.currentTarget.blur();
+    const k = song.key;
+    const to = k.mode === 'minor' ? { pc: mod(k.pc + 3, 12), mode: 'major' } : { pc: mod(k.pc - 3, 12), mode: 'minor' };
+    if (!song.setKey(to)) return;
+    afterSongEdit();
+    const msg = `키를 ${keyLabel(song.key)}로 봐요. 코드는 그대로예요.`;
+    if (isLine()) ltStatus(msg); else notice(msg, 3000);
+  });
 
   // 편집 창: 고르기 창의 '편집해서 쓰기' — 적용한 진행으로 곡을 새로 시작
   function openEditor(p, { start = false } = {}) {
@@ -3004,6 +3210,7 @@
   // 지판 누르기: 고치는 칸(재생 중이면 지금 마디)의 목표음. 이미 그 자리면 비운다
   // 끝 자리(빈 곡 포함)에서는 음을 먼저 찍는다 → 작곡 패널에 그 음이 들어가는 코드 후보
   $('board').addEventListener('click', (e) => {
+    if (labEdit && !isLine() && !isLearn()) { if (S.boxLab.tool === 'click') { const c = board.cellAt(e.clientX, e.clientY); if (c) labToggle(c); } return; } // 박스 만들기: 클릭 커서면 누른 칸을 넣고 뺀다 (드래그 커서는 아래 pointer 처리)
     if (!isLine()) { // 학습: 내 라인을 적는 중이면 누른 음을 끝에 붙인다
       if (isLearn() && lkEdit && !isEmpty()) { const c = board.cellAt(e.clientX, e.clientY); if (c) editAdd(FB.midiAt(c.string, c.fret)); }
       return;
