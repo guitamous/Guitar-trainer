@@ -27,7 +27,7 @@
   const DEFAULTS = {
     mode: 'free', bpm: 90, volume: 0.8,
     chords: true, bass: true, click: true, countIn: true, targetSound: false,
-    scaleView: 'scale', targetSet: ['3', '7'], tensionColor: true, guideRing: true, endTonic: true, labelMode: 'note', showNext: true, showLinks: true, showPrev: true, showNow: true, scoreRows: 'one', autoAdvance: true, panelOpen: true,
+    scaleView: 'scale', targetSet: ['3', '7'], tensionColor: true, guideRing: true, endTonic: true, rhythmKind: 'click', labelMode: 'note', showNext: true, showLinks: true, showPrev: true, showNow: true, scoreRows: 'one', autoAdvance: true, panelOpen: true,
     pearlAll: false,     // 작곡: 고른 목표음과 같은 음(모든 옥타브·모든 줄)을 지판 전체에 진주로. 고른 음을 따라가되 옥타브·자리는 자유롭게
     cellTarget: 'degree', // 진행 줄 칸의 목표음: 'degree' 도수만 · 'both' 음이름+도수 · 'note' 음이름만
     quiet: false,        // 조용히 듣기 (압축을 세게: 작게 틀어도 약한 음·저음이 들리게)
@@ -89,6 +89,7 @@
   if (!['off', 'scale', 'penta', 'chord', 'guide'].includes(S.drillView)) S.drillView = DEFAULTS.drillView;
   if (!['degree', 'key', 'note'].includes(S.labelMode)) S.labelMode = DEFAULTS.labelMode;
   if (typeof S.endTonic !== 'boolean') S.endTonic = true;
+  if (!['click', 'drums'].includes(S.rhythmKind)) S.rhythmKind = S.drums ? 'drums' : 'click';
   ['tensionColor', 'guideRing'].forEach((k) => { if (typeof S[k] !== 'boolean') S[k] = true; }); // 지판의 색: 텐션 청록 · 가이드톤 금색 고리
   S.targetSet = Array.isArray(S.targetSet) ? TARGET_DEGS.filter((x) => S.targetSet.includes(x)) : ['3', '7']; // 타겟음: 켜 둔 도수들
   if (!['degree', 'both', 'note'].includes(S.cellTarget)) S.cellTarget = DEFAULTS.cellTarget;
@@ -3612,6 +3613,17 @@
     syncBpmOut();
     syncSubBtn();
     $('bpm').setAttribute('aria-valuetext', `${S.bpm} BPM`);
+    { /* 리듬 (12-09 밤, 사용자: "메트로놈 드럼 전환은 드럼머신 버튼에서 하자. 메트로놈 드럼으로 흡수!"): 위쪽에는 게이지 하나.
+       *  드럼이 켜져 있으면 드럼, 메트로놈이 켜져 있으면 메트로놈, 둘 다 꺼져 있으면 마지막에 고른 쪽(S.rhythmKind)의 단추 · 음량 */
+      if (S.drums) S.rhythmKind = 'drums'; else if (S.click) S.rhythmKind = 'click';
+      const dr = S.rhythmKind === 'drums';
+      $('rhythmTog').dataset.key = dr ? 'drums' : 'click';
+      $('rhythmTog').textContent = dr ? '드럼' : '메트로놈';
+      $('rhythmTog').title = `${dr ? '드럼' : '메트로놈'} 켜고 끄기 (드럼머신… 에서 메트로놈 · 드럼을 바꿔요)`;
+      $('rhythmVol').dataset.vol = dr ? 'drumVolume' : 'clickVol';
+      $('rhythmVol').setAttribute('aria-label', dr ? '드럼 음량' : '메트로놈 음량');
+      $('dmKind').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === S.rhythmKind)));
+    }
     document.querySelectorAll('.tog').forEach((b) => b.setAttribute('aria-pressed', String(!!S[b.dataset.key])));
     document.querySelectorAll('.mix-vol').forEach((r) => {
       const k = r.dataset.vol;
@@ -3622,6 +3634,20 @@
     $('bassStyleTop').value = S.bassStyle;
   }
   // 베이스 리듬은 [베이스] 게이지 옆에서도 고른다 (드럼머신 창 '연습할 때'의 베이스와 같은 값. 거기에만 있어서 워킹 베이스를 찾기 어려웠다)
+  // 드럼머신 창의 [메트로놈 · 드럼]: 리듬으로 쓸 쪽을 바꾼다. 켜져 있었으면 새 쪽을 켜고 앞쪽은 끈다 (둘이 겹치지 않게)
+  $('dmKind').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.dataset.kind === S.rhythmKind) return;
+    const on = S.click || S.drums;
+    S.rhythmKind = b.dataset.kind;
+    S.drums = on && S.rhythmKind === 'drums';
+    S.click = on && S.rhythmKind === 'click';
+    const vk = S.rhythmKind === 'drums' ? 'drumVolume' : 'clickVol';
+    if (on && S[vk] === 0) S[vk] = DEFAULTS[vk];
+    save();
+    syncTop();
+    grooveTouched();
+  });
   $('bassStyleTop').addEventListener('change', (e) => {
     const v = e.target.value;
     if (!['simple', 'auto'].includes(v) || S.bassStyle === v) return;

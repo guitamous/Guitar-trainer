@@ -45,8 +45,8 @@
           <!-- 반주 게이지: 이름을 누르면 켜고 끄기(음량은 그대로), 게이지로 음량. 0까지 내리면 꺼진다 -->
           <div class="mix"><button type="button" class="tog" data-key="chords" aria-pressed="true">코드</button><input type="range" class="mix-vol" data-vol="chordVol" min="0" max="1" step="0.05" aria-label="코드 음량"></div>
           <div class="mix"><button type="button" class="tog" data-key="bass" aria-pressed="true">베이스</button><input type="range" class="mix-vol" data-vol="bassVol" min="0" max="1" step="0.05" aria-label="베이스 음량"><select class="mix-more mix-sel" id="bassStyleTop" aria-label="베이스 리듬" title="베이스 리듬. 단순: 1박 근음 · 3박 5도. 드럼 따라: 드럼 패턴에 맞춰 (스윙이면 워킹, 투필 · 셔플 부기 · 발라드 · 보사 · 8비트 · 펑크). 드럼 소리를 꺼도 고른 패턴을 따라요"><option value="simple">단순</option><option value="auto">드럼 따라</option></select></div>
-          <div class="mix"><button type="button" class="tog" data-key="click" aria-pressed="true">메트로놈</button><input type="range" class="mix-vol" data-vol="clickVol" min="0" max="1" step="0.05" aria-label="메트로놈 음량"></div>
-          <div class="mix"><button type="button" class="tog" data-key="drums" aria-pressed="false">드럼</button><input type="range" class="mix-vol" data-vol="drumVolume" min="0" max="1" step="0.05" aria-label="드럼 음량"><button type="button" class="mix-more" id="openDrumsTop" title="드럼머신 열기 (패턴 만들고 고치기)">드럼머신…</button></div>
+          <!-- 리듬: 메트로놈이나 드럼 하나 (12-09 밤). 어느 쪽인지는 드럼머신 창에서 바꾼다. 단추 · 게이지는 지금 고른 쪽의 켜기 · 음량 -->
+          <div class="mix"><button type="button" class="tog" id="rhythmTog" data-key="click" aria-pressed="true">메트로놈</button><input type="range" class="mix-vol" id="rhythmVol" data-vol="clickVol" min="0" max="1" step="0.05" aria-label="메트로놈 음량"><button type="button" class="mix-more" id="openDrumsTop" title="드럼머신 열기 (메트로놈 · 드럼 바꾸기, 패턴 만들고 고치기)">드럼머신…</button></div>
           <div class="mix line-only"><button type="button" class="tog" data-key="targetSound" aria-pressed="false" title="코드가 바뀔 때 내가 정한 목표음을 들려줘요">목표음 소리</button><input type="range" class="mix-vol" data-vol="targetVol" min="0" max="1" step="0.05" aria-label="목표음 소리 음량"></div>
         </div>
       </div>
@@ -494,6 +494,10 @@
     <div class="ed-wrap">
       <header class="ed-head">
         <h2 class="ed-title" id="dmTitle">드럼머신</h2>
+        <div class="seg-btns" id="dmKind" role="group" aria-label="리듬으로 쓸 것">
+          <button type="button" data-kind="click" aria-pressed="true" title="박마다 메트로놈 소리만">메트로놈</button>
+          <button type="button" data-kind="drums" aria-pressed="false" title="아래 패턴으로 드럼을 쳐요">드럼</button>
+        </div>
         <input class="ed-name" id="dmName" type="text" maxlength="40" placeholder="패턴 이름" aria-label="패턴 이름" autocomplete="off">
         <div class="ed-keybox" id="dmBarsField">
           <label for="dmBars">길이</label>
