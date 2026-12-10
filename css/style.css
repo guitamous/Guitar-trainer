@@ -166,8 +166,16 @@ body.is-line .save-btn ~ .settings-btn { margin-left: 0; }
 .tog[aria-pressed="true"] { border-color: var(--brass); color: var(--ink); background: rgba(241, 181, 69, .12); }
 .tog[aria-pressed="true"]::before { background: var(--brass); border-color: var(--brass); }
 .tog:hover { border-color: var(--muted); }
-.notice { margin: 6px 0 0; color: var(--brass); font-size: 13px; }
-.notice:empty { display: none; }
+/* 알림 (12-10 오후): 화면 흐름 밖에 따로 떴다가 사라진다 (화면을 밀지 않는다). 위쪽 막대 바로 밑 가운데. 누르기는 아래로 지나간다 */
+.notice {
+  position: fixed; top: calc(var(--tb-h, 0px) + 10px); left: 50%; z-index: 60;
+  width: max-content; max-width: min(560px, calc(100vw - 24px)); margin: 0; padding: 9px 16px;
+  border: 1px solid rgba(241, 181, 69, .45); border-radius: 10px; background: rgba(14, 33, 39, .97); box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+  color: var(--brass); font-size: 13.5px; line-height: 1.5; text-align: center; pointer-events: none;
+  opacity: 0; visibility: hidden; transform: translate(-50%, -8px); transition: opacity .25s, transform .25s, visibility 0s linear .25s;
+}
+.notice.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: opacity .25s, transform .25s, visibility 0s; }
+@media (prefers-reduced-motion: reduce) { .notice, .notice.show { transform: translate(-50%, 0); } }
 
 /* ---------- 가운데 ---------- */
 .stage { padding: 20px 28px 48px; min-width: 0; }
@@ -587,7 +595,6 @@ tr.used .dm-inst { color: var(--ink); font-weight: 600; }
   .topbar { padding: 6px 16px 4px; }
   .brand { display: none; }
   .tb-row { gap: 6px 10px; }
-  .notice { margin-top: 4px; font-size: 12px; }
   .stage { padding-top: 8px; }
   .now { gap: 10px; }
   .now-label, .roman, .nt-label, .next-label { margin-bottom: 2px; font-size: 12px; }
@@ -1272,3 +1279,5 @@ body:not(.is-free) .box-lab { display: none; }
   /* 잼 파트너의 생각: 두 줄까지 (넘으면 …). 높이는 늘 두 줄을 잡아 둬서 말마다 지판이 위아래로 밀리지 않게 */
   .jam-mind { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-height: 3.4em; font-size: 12.5px; }
 }
+/* 위쪽 막대가 붙어 있지 않은 화면(폰 · 낮은 창)에서는 알림을 화면 맨 위에 (내려 봐도 보이게) */
+@media (max-width: 760px), (max-height: 500px) { .notice { top: 8px; } }

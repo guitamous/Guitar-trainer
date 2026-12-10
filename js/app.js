@@ -232,11 +232,21 @@
   }
 
   // ---------- 알림 ----------
+  /* 위에 따로 떴다가 사라진다 (12-10 오후, 사용자: "알린다면 그 전체적으로 어플을 밀면서 내려 보냈다가 다시 줄어들지 말고 별개로 취급됐으면 좋겠어").
+   *  예전에는 위쪽 막대 안의 글줄이라, 뜰 때마다 앱 전체가 밀려 내려갔다가 사라지면 다시 올라왔다.
+   *  열린 창(설정 · 고르기 …)이 있으면 그 창 위에 띄운다 (모달 창은 맨 위 층이라 밖의 알림이 가려졌다: 설정 창에서 복사해도 "복사했어요"가 안 보였다).
+   *  ms가 0이면 오래(12초) 둔다. 화면을 보면 아는 것은 알리지 않는다 (사용자: "쓸데없는 알림은 웬만해서 알려주지 말고") */
   let noticeTimer = 0;
   function notice(msg, ms = 7000) {
-    $('notice').textContent = msg || '';
+    const el = $('notice');
     clearTimeout(noticeTimer);
-    if (msg && ms) noticeTimer = setTimeout(() => { $('notice').textContent = ''; }, ms);
+    if (!msg) { el.classList.remove('show'); return; }
+    const host = document.querySelector('dialog[open]') || document.body;
+    if (el.parentNode !== host) host.appendChild(el);
+    el.textContent = msg;
+    void el.offsetWidth; // 옮긴 뒤 한 번 그려야 나타나는 움직임이 산다
+    el.classList.add('show');
+    noticeTimer = setTimeout(() => el.classList.remove('show'), ms || 12000);
   }
   let ltTimer = 0;
   function ltStatus(msg) {
@@ -1833,7 +1843,7 @@
   $('board').addEventListener('pointerup', labDragEnd);
   $('board').addEventListener('pointercancel', labDragEnd);
   $('blEdit').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); labEdit = !labEdit; renderBoxLab(); renderBoard(viewK); });
-  $('blClear').addEventListener('click', () => { S.boxLab.cells = []; labChanged('박스를 비웠어요. 타겟이 지판 전체에 나와요.'); });
+  $('blClear').addEventListener('click', () => { S.boxLab.cells = []; labChanged(); }); // 비운 것은 지판과 박스 글줄에 보여서 알리지 않는다
   $('blSave').addEventListener('click', () => {
     const L = S.boxLab;
     const name = (window.prompt('이 박스의 이름', `박스 ${L.list.length + 1}`) || '').trim().slice(0, 40);
@@ -1841,7 +1851,7 @@
     const at = L.list.findIndex((x) => x.name === name);
     const it = { name, cells: labSort(L.cells) };
     if (at >= 0) L.list[at] = it; else L.list.push(it);
-    labChanged(`‘${name}’을(를) 목록에 넣었어요.`);
+    labChanged(); // 목록에 새 이름이 보여서 알리지 않는다
   });
   $('blCopy').addEventListener('click', () => {
     const text = JSON.stringify(labJSON('지금 박스', S.boxLab.cells));
@@ -1863,7 +1873,7 @@
     const b = e.target.closest('button');
     if (!b) return;
     const L = S.boxLab;
-    if (b.dataset.blLoad != null) { const x = L.list[Number(b.dataset.blLoad)]; if (x) { L.cells = x.cells.slice(); labChanged(`‘${x.name}’ 박스를 불러왔어요.`); } }
+    if (b.dataset.blLoad != null) { const x = L.list[Number(b.dataset.blLoad)]; if (x) { L.cells = x.cells.slice(); labChanged(); } }
     else if (b.dataset.blDel != null) { const x = L.list[Number(b.dataset.blDel)]; if (x && window.confirm(`‘${x.name}’을(를) 목록에서 지울까요?`)) { L.list.splice(Number(b.dataset.blDel), 1); labChanged(); } }
   });
   /* 마디 안 박 게이지 (12-09 밤, 사용자: "시작 옆에 박자 세 주는 거 있는데 거기까지 눈이 안 가 … 게이지가 차든지 마디에서 진행되는 게 보여야 해"):
@@ -2116,7 +2126,7 @@
     setRange(null, { quiet: true, restart: false });
     afterSongEdit({ structural: true, select: 0, fromTop: true });
     const msg = `‘${p.name}’ · ${keyLabel(song.key)}로 곡을 시작했어요${g ? ` (${grooveText()})` : ''}.${had ? ' 되돌리기로 앞 곡으로 돌아갈 수 있어요(템포·드럼은 그대로).' : ''}`;
-    if (isLine()) ltStatus(msg); else notice(msg, 4000);
+    if (isLine()) ltStatus(msg); // 프리에서는 알리지 않는다: 곡 이름 · 키 · 템포가 위쪽 막대에 보인다 (12-10 오후)
     return true;
   }
   // 곡 고르기 창: 진행을 가져와 곡 시작, 또는 내 곡 불러오기 (프리·작곡 같이)
@@ -2165,7 +2175,7 @@
     afterSongEdit();
     const sh = song.lastShift != null ? song.lastShift : semis;
     const msg = say ? say(song.key) : `곡을 ${keyLabel(song.key)}로 옮겼어요 (코드·목표음 ${sh > 0 ? '+' : ''}${sh}반음).`;
-    if (isLine()) ltStatus(msg); else notice(msg, 3500);
+    if (isLine()) ltStatus(msg); // 프리에서는 알리지 않는다: 키 · 코드가 바뀐 것이 보인다
     return true;
   }
   $('key').addEventListener('change', () => transposeTo(Number($('key').value)));
@@ -2178,7 +2188,7 @@
     if (!song.setKey(to)) return;
     afterSongEdit();
     const msg = `키를 ${keyLabel(song.key)}로 봐요. 코드는 그대로예요.`;
-    if (isLine()) ltStatus(msg); else notice(msg, 3000);
+    if (isLine()) ltStatus(msg); // 프리에서는 알리지 않는다: [메이저 · 마이너]와 키 칸이 바뀐다
   });
 
   // 편집 창: 고르기 창의 '편집해서 쓰기' — 적용한 진행으로 곡을 새로 시작
@@ -3579,7 +3589,7 @@
     afterSongEdit({ structural: true, select: 0, fromTop: true });
     if (quiet) return true;
     const loaded = `‘${e.name}’을(를) 불러왔어요 (${grooveText()}). 되돌리기로 방금 곡으로 돌아갈 수 있어요.`;
-    if (isLine()) ltStatus(loaded); else notice(loaded, 4000);
+    if (isLine()) ltStatus(loaded); // 프리에서는 알리지 않는다: 곡 이름이 위쪽 막대에 보인다
     return true;
   }
 
@@ -3679,7 +3689,7 @@
     const on = S[vk] > 0;
     if (on !== S[k]) {
       S[k] = on;
-      if (k === 'drums' && on && S.click) { S.click = false; notice('드럼을 켜서 메트로놈은 껐어요. 다시 켤 수 있어요.', 4000); }
+      if (k === 'drums' && on && S.click) S.click = false; // 드럼을 켜면 메트로놈은 끈다 (위쪽 게이지가 드럼으로 바뀌어 보여서 알리지 않는다)
       grooveTouched();
     }
     save();
@@ -3735,10 +3745,7 @@
     S[k] = !S[k];
     const vk = { chords: 'chordVol', bass: 'bassVol', click: 'clickVol', drums: 'drumVolume', targetSound: 'targetVol' }[k];
     if (vk && S[k] && S[vk] === 0) S[vk] = DEFAULTS[vk]; // 0까지 내려서 끈 파트를 다시 켜면 기본 음량으로
-    if (k === 'drums' && S.drums && S.click) { // 드럼을 켜면 메트로놈은 끈다 (겹치지 않게)
-      S.click = false;
-      notice('드럼을 켜서 메트로놈은 껐어요. 다시 켤 수 있어요.', 4000);
-    }
+    if (k === 'drums' && S.drums && S.click) S.click = false; // 드럼을 켜면 메트로놈은 끈다 (겹치지 않게. 게이지가 드럼으로 바뀌어 보여서 알리지 않는다)
     if (k === 'targetSound' && S.targetSound && !song.filled) notice('목표음 소리는 목표음을 정한 칸에서 나와요.', 4000);
     save();
     syncTop();
@@ -3781,8 +3788,7 @@
     if (!S.jam) { jamSes = null; jamQueue = []; mindQueue = []; board.jam(null); }
     save();
     syncTop();
-    syncMind();
-    notice(S.jam ? '잼 파트너를 켰어요. 곡 위에서 혼자 쭉 쳐요. 끄면 바로 그쳐요.' : '잼 파트너를 껐어요.', 3500);
+    syncMind(); // 켜고 끈 것은 단추에 보여서 알리지 않는다 (12-10 오후)
   });
 
   /* 잼 파트너의 생각 (12-10 오후, 사용자: "잼 파트너의 머릿속을 좀 보여 주는 거야. 잼 파트너가 이 멜로디를 재생할 땐 이런 생각을 갖고 있군 (기계적이어도 돼)
@@ -4048,7 +4054,7 @@
         S.drumSwing = Math.round(p.swing * 100);
         if (!S.drums) {
           S.drums = true;
-          if (S.click) { S.click = false; notice('드럼을 켜서 메트로놈은 껐어요. 다시 켤 수 있어요.', 4000); }
+          if (S.click) S.click = false; // 메트로놈은 끈다 (알리지 않는다)
         }
         save();
         fillDrumSelect();
