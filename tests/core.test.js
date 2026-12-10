@@ -1586,6 +1586,49 @@ console.log('반주 밴드: 워킹 베이스 (band.js)');
     const two = run('ii-v-i', 3, 'two', 1);
     ok(two.every((x) => x.notes.every((q) => q.beat === 0 || q.beat === 2)), '투필은 1·3박');
   });
+  /* 12-10: 워킹을 다시 썼다. 예전에는 4박(접근음)을 먼저 뽑고 2 · 3박을 그 둘레에서 따로 골라서 방향 없이 맴돌거나 크게 뛰었다
+   *  (사용자: "기본 블루스 12에 들어가는 베이스는 준수했어. 재즈가 들어가면 아주 바보야"). 이제 근음에서 다음 근음까지를 한 줄로 잇는다.
+   *  접근음 갈래와 음역은 실제 베이스(Weimar Jazz Database, 스윙 솔로 335개의 박마다 적힌 베이스 음)에 맞췄다 */
+  test('워킹(12-10 다시 씀): 줄이 방향을 갖고 이어진다(방향을 바꾸는 걸음 45%↓) · 한 칸 걸음이 절반 · 접근음 갈래가 실제 베이스와 비슷 · 반음 경과음은 가던 쪽으로 반음 풀림 · 음역의 가운데가 F2 둘레', () => {
+    let turn = 0, pairs = 0, steps = 0, small = 0, osc = 0, quad = 0;
+    const into = { below: 0, above: 0, fifth: 0, wAbove: 0, wBelow: 0 };
+    const pit = [];
+    ['jazz-blues', 'ii-v-i', 'rhythm-changes', 'turn-vi7'].forEach((id) => { for (let seed = 1; seed <= 20; seed++) {
+      const flat = [];
+      run(id, seed).forEach((x) => x.notes.forEach((q, i) => flat.push({ m: q.midi, first: i === 0, last: i === x.notes.length - 1, x, out: (() => { const tn = L.toneOf(x.s.chord, pcm(q.midi), x.key); return !tn || tn.kind === 'out'; })() })));
+      flat.forEach((n, i) => {
+        pit.push(n.m);
+        const p = flat[i - 1];
+        if (!p) return;
+        const d = n.m - p.m;
+        steps++;
+        if (Math.abs(d) <= 2) small++;
+        const bp = (ch) => (ch.bass ? TH.pcOf(ch.bass) : ch.rootPc);
+        if (n.first && bp(p.x.s.chord) !== bp(n.x.s.chord)) into[d === 1 ? 'below' : d === -1 ? 'above' : d === -2 ? 'wAbove' : d === 2 ? 'wBelow' : 'fifth']++;
+        const pp = flat[i - 2];
+        if (pp && d && p.m - pp.m) { pairs++; if (Math.sign(d) !== Math.sign(p.m - pp.m)) turn++; }
+        if (pp && flat[i - 3]) { quad++; if (n.m === pp.m && p.m === flat[i - 3].m) osc++; }
+        // 스케일 밖 음(p): 한 칸으로 들어와 반음으로 나간다. 칸 가운데의 것은 가던 쪽 그대로 (경과음)
+        if (p.out) {
+          ok(!p.first && Math.abs(d) === 1, `${id} ${p.x.s.chord.symbol}: 스케일 밖 음 ${p.m} → ${n.m}`);
+          ok(pp && Math.abs(p.m - pp.m) <= 2, `${id} ${p.x.s.chord.symbol}: 스케일 밖 음으로 들어온 걸음 ${pp && pp.m} → ${p.m}`);
+          if (!p.last) ok(Math.sign(d) === Math.sign(p.m - pp.m), `${id} ${p.x.s.chord.symbol}: 경과음이 되돌아간다 ${pp.m} ${p.m} ${n.m}`);
+        }
+      });
+    } });
+    const pctOf = (a, b) => (100 * a) / b;
+    ok(pctOf(turn, pairs) <= 45, `방향을 바꾸는 걸음 ${pctOf(turn, pairs).toFixed(1)}% (예전 52%)`);
+    ok(pctOf(small, steps) >= 45, `한 칸 걸음 ${pctOf(small, steps).toFixed(1)}%`);
+    ok(pctOf(osc, quad) <= 3, `두 음을 왔다 갔다 ${pctOf(osc, quad).toFixed(1)}%`);
+    const n = Object.values(into).reduce((a, b) => a + b, 0);
+    // 실제: 5도에서 27% · 반음 아래 26% · 반음 위 26% · 온음 위 15% · 온음 아래 5%
+    ok(pctOf(into.fifth, n) >= 14 && pctOf(into.fifth, n) <= 40 && pctOf(into.below, n) >= 15 && pctOf(into.below, n) <= 38 && pctOf(into.above, n) >= 13 && pctOf(into.above, n) <= 36 && pctOf(into.wBelow, n) <= 14 && into.wAbove > into.wBelow,
+      `접근음: 5도 ${pctOf(into.fifth, n).toFixed(0)}% · 반음 아래 ${pctOf(into.below, n).toFixed(0)}% · 반음 위 ${pctOf(into.above, n).toFixed(0)}% · 온음 위 ${pctOf(into.wAbove, n).toFixed(0)}% · 온음 아래 ${pctOf(into.wBelow, n).toFixed(0)}%`);
+    pit.sort((a, b) => a - b);
+    const q = (x) => pit[Math.floor(pit.length * x)];
+    // 실제: 5% B1(35) · 가운데 F#2(42) · 95% C#3(49)
+    ok(q(0.5) >= 40 && q(0.5) <= 45 && q(0.05) >= 33, `음역: 5% ${q(0.05)} · 가운데 ${q(0.5)} · 95% ${q(0.95)}`);
+  });
   test('연주 방식: 단순은 늘 단순, 드럼 따라면 패턴마다 (스윙·하이햇 워킹, 투필, 셔플, 발라드, 보사, 8비트, 펑크), 내 패턴은 스윙이면 워킹 아니면 8비트', () => {
     eq(['swing', 'shuffle', 'hat24', 'two', 'bossa', 'rock8', 'ballad', 'funk16'].map((d) => B.bassMode('auto', d)), ['walk', 'shuffle', 'walk', 'two', 'bossa', 'rock8', 'ballad', 'funk16']);
     eq([B.bassMode('simple', 'swing'), B.bassMode('auto', 'mine:x', 'swing'), B.bassMode('auto', 'custom', 'straight')], ['simple', 'walk', 'rock8']);

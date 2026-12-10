@@ -50,7 +50,7 @@
    *  돌려주는 것 { notes: [{ beat, dur(박), midi, vel(0~1) }], last } */
   function walkLine({ chord, beats = 4, next = null, key, mode = 'walk', prev = null, rng = Math.random, avoid = null, nextAvoid = null, move = 0.5, at = 0 }) {
     const k = key || { pc: chord.rootPc, mode: 'major' };
-    const first = firstNote(bassPc(chord), prev, avoid);
+    const first = firstNote(bassPc(chord), prev, avoid, mode === 'walk' ? WALK.pull : 0);
     const notes = [];
     const push = (beat, midi, dur, vel) => notes.push({ beat, dur, midi, vel });
     if (mode === 'two') { // 투필: 2분음표. 3박은 5도(또는 다음 근음 쪽 스케일 음)
@@ -60,6 +60,12 @@
     }
     push(0, first, 0.9, 0.85);
     if (beats === 1) return { notes, last: first };
+    // 워킹 (12-10 다시 씀): 근음에서 다음 칸 첫 음까지를 한 줄로 잇는다. 길을 못 찾으면(음역 끝 등, 거의 없다) 아래의 예전 방식으로
+    const line = next ? walkPlan({ chord, key: k, first, beats, next, nextAvoid, rng, move, at, dir: prev == null ? 0 : Math.sign(first - prev) }) : null;
+    if (line) {
+      line.forEach((m, i) => push(i + 1, m, 0.9, i % 2 === 0 ? 0.95 : 0.85));
+      return { notes, last: notes[notes.length - 1].midi };
+    }
     const target = next ? planNext(next, first, nextAvoid) : null;
     // 마지막 박(접근음)이 마디의 1·3박이면(3박 칸이 마디 첫 박에서, 2박 칸이 둘째 박에서 시작할 때) 센 박: 스케일·코드톤 접근음만
     const strong = strongBeat(at, beats);
@@ -82,6 +88,86 @@
     push(2, c, 0.9, 0.85);
     push(3, d, 0.9, 0.95);
     return { notes, last: d };
+  }
+  /* 워킹 한 칸의 나머지 박 (2026-12-10 다시 씀): 근음에서 다음 칸 첫 음까지를 '한 줄'로 잇는다.
+   *  예전에는 4박(접근음)을 먼저 뽑고 3박 · 2박을 그 둘레에서 따로 골라서, 방향 없이 근음 둘레를 맴돌거나 크게 뛰었다
+   *  (사용자: "기본 블루스 12에 들어가는 베이스는 준수했어. 재즈가 들어가면 아주 바보야").
+   *  이제 박마다의 후보(코드톤 · 스케일 음 · 반음 경과음)에서 가장 자연스러운 길을 고른다:
+   *   - 걸음: 반음 · 온음이 제일 싸고, 3도는 조금, 4 · 5도와 옥타브는 코드톤으로 갈 때만 쓸 만하게. 같은 음은 안 친다
+   *   - 방향: 가던 쪽으로 이어 가는 쪽이 싸다 (크게 뛴 다음에는 돌아오는 쪽)
+   *   - 센 박(마디의 1 · 3박)은 코드톤이 먼저이고 스케일 밖 음은 안 온다. 스케일 밖 음은 약한 박에서, 한 칸으로 들어가 가던 쪽으로 반음 풀릴 때만
+   *   - 마지막 박은 다음 칸 첫 음으로 들어가는 접근음: 반음 아래 · 반음 위 · 다음 근음의 5도 · 온음 위 · (드물게) 온음 아래.
+   *     실제 베이스(Weimar Jazz Database의 스윙 솔로 335개, 박마다 적힌 베이스 음)가 새 근음으로 들어간 걸음:
+   *     5도에서 27% · 반음 아래 26% · 반음 위 26% · 온음 위 15% · 온음 아래 5% (이 다섯 가운데)
+   *   - 음역: 너무 낮은 데(G1 아래)는 드물게, 가운데(F2 둘레)로 끌린다 (실제 베이스의 가운데 음이 F#2, 열에 아홉이 B1~C#3)
+   *  칸마다 성격을 조금씩 달리한다 (바퀴마다 다른 줄이 나오게): 가고 싶은 방향 · 건너뛰는 기운(코드톤으로 3도 · 5도) · 반음 기운.
+   *  난수는 그 성격과, 후보마다 조금씩 흔드는 데 쓴다 (같은 난수면 같은 줄). 길이 없으면 null */
+  const WALK = { // 값들 (귀로 맞춘 것이 아니라, 지은 줄의 접근음 갈래 · 걸음 · 음역이 실제 베이스와 비슷해지도록 맞춘 처음 값)
+    center: 41, jitter: 0.6,           // 음역의 가운데 · 후보마다 흔드는 폭
+    rootCenter: 38, pull: 0.5,         // 근음이 끌리는 자리(줄의 가운데보다 낮게: 근음은 줄의 바닥 쪽이다) · 그 세기
+    below: 0.15, above: 0.05, fifth: -0.08, wAbove: 0.45, wBelow: 0.8, // 접근음: 반음 아래 · 반음 위 · 다음 근음의 5도 · 온음 위 · 온음 아래
+    strongScale: 0.25,                 // 센 박에 코드톤 아닌 스케일 음
+    turn: 0.12, wish: 0.12,            // 방향을 바꾸는 값 · 이 칸이 가고 싶은 쪽과 반대로 가는 값 (클수록 한 방향으로 길게 간다)
+    semi: 0.12, whole: 0.3, third: 0.35, thirdArp: 0.4, leap: 0.8, leapArp: 0.6, oct: 1.2, // 걸음: 반음 · 온음(×건너뛰는 기운) · 3도 · 4~5도 · 옥타브 (코드톤으로 갈 때)
+  };
+  function walkPlan({ chord, key, first, beats, next, nextAvoid, rng, move, at, dir }) {
+    const pcs = chordPcs(chord);
+    const lo = Math.max(LO, first - 12);
+    const hi = Math.min(HI, first + 12);
+    const kindOf = (m) => (pcs.has(mod(m, 12)) ? 'ct' : inScale(chord, key, m) ? 'sc' : 'ch');
+    const wish = rng() < 0.5 ? 1 : -1; // 이 칸이 가고 싶은 방향
+    const arp = rng();                  // 건너뛰는 기운: 클수록 코드톤으로 3도 · 5도를 건너뛴다 (아르페지오), 작으면 한 칸씩 걷는다
+    const chrom = rng() * (0.5 + move); // 반음 기운: 클수록 반음 경과음을 쓴다
+    const W = WALK;
+    const stepCost = (s, ct) => (s === 1 ? W.semi : s === 2 ? W.whole * arp : s <= 4 ? (ct ? W.third - W.thirdArp * arp : 0.6) : s === 5 || s === 7 ? (ct ? W.leap - W.leapArp * arp : 1.35) : s === 12 ? (ct ? W.oct : 2) : s === 6 ? 1.2 : ct ? 1.4 : 2.4);
+    const place = (m) => (m < 31 ? 0.8 : m < 33 ? 0.3 : m > 48 ? 0.4 : 0) + 0.025 * Math.abs(m - WALK.center);
+    let layer = [{ m: first, dir, leap: false, ch: false, c: 0, back: null }];
+    for (let j = 1; j < beats; j++) {
+      const strong = mod(at + j, 2) === 0; // 마디의 1 · 3박
+      const last = j === beats - 1;
+      const nx = new Map();
+      for (let m = lo; m <= hi; m++) {
+        const kind = kindOf(m);
+        if (kind === 'ch' && strong) continue;
+        let node = (strong ? (kind === 'ct' ? 0 : W.strongScale) : kind === 'ct' ? 0.1 : kind === 'sc' ? 0.05 : last ? 0.05 : 0.55 - 0.5 * chrom) + place(m) + WALK.jitter * rng();
+        let T = null;
+        if (last) { // 접근음: 다음 칸이 실제로 고를 첫 음(T)으로
+          T = nextFirst(next, m, nextAvoid, W.pull);
+          const d = T - m;
+          if (d === 1) node += W.below;       // 반음 아래에서
+          else if (d === -1) node += W.above; // 반음 위에서
+          else if (mod(m - T, 12) === 7 && Math.abs(d) <= 7) node += W.fifth; // 다음 근음의 5도에서
+          else if (d === -2) node += W.wAbove; // 온음 위에서
+          else if (d === 2) node += W.wBelow;  // 온음 아래에서
+          else continue;
+          if (kind === 'ch' && Math.abs(d) !== 1) continue; // 스케일 밖 접근음은 반음으로만
+          node += place(T) * 0.5;
+        }
+        for (const p of layer) {
+          const d = m - p.m;
+          const s = Math.abs(d);
+          if (s === 0 || s > 12) continue;
+          if (kind === 'ch' && s > 2) continue; // 스케일 밖 음으로는 한 칸으로 들어간다
+          const sd = Math.sign(d);
+          if (p.ch && (s !== 1 || sd !== p.dir)) continue; // 스케일 밖 경과음은 가던 쪽으로 반음 풀린다 (레–레#–미). 되돌아가거나 온음으로 가지 않는다
+          let c = p.c + node + stepCost(s, kind === 'ct');
+          if (p.dir && sd !== p.dir) c += p.leap ? -0.2 : W.turn; else if (p.leap) c += 0.4;
+          if (!last && sd !== wish) c += W.wish;
+          if (p.back && p.back.m === m) c += 0.6; // 두 음을 왔다 갔다 하지 않는다
+          if (last && Math.abs(T - m) <= 2 && s <= 2 && Math.sign(T - m) !== sd) c += 0.15; // 접근음에서 꺾이기보다 이어 들어가는 쪽
+          const id = m * 3 + sd + 1;
+          const o = nx.get(id);
+          if (!o || c < o.c) nx.set(id, { m, dir: sd, leap: s >= 5, ch: kind === 'ch', c, back: p });
+        }
+      }
+      if (!nx.size) return null;
+      layer = [...nx.values()];
+    }
+    let best = layer[0];
+    layer.forEach((p) => { if (p.c < best.c) best = p; });
+    const out = [];
+    for (let p = best; p.back; p = p.back) out.unshift(p.m);
+    return out;
   }
   // 다음 칸을 모를 때(곡 끝) 마지막 박: 5도 (없으면 3도)
   function fifthOf(ch, near) {
@@ -181,12 +267,24 @@
   }
   // 칸 첫 음(근음) 고르기: 앞 음이 근음의 반음·온음 이웃이면(접근음) 그 근음으로 풀린다(목표음과 같아도: 1박 근음이 먼저).
   //  아니면 앞 음에 가장 가까운 근음인데 목표음과 같은 음높이는 피한다
-  function firstNote(pc, prev, avoid) {
+  //  pull(워킹만, 12-10): 가장 가까운 근음을 고르되 음역의 가운데 쪽으로 조금 끌린다. 5도 접근(솔 → 도)이 늘 4도 위로만 풀리면
+  //  근음이 음역 꼭대기에 몰려서 마디 안이 내려가기만 한다: 위쪽이 높으면 5도 아래의 근음으로 내려간다
+  function firstNote(pc, prev, avoid, pull = 0) {
     if (prev != null) for (const d of [1, -1, 2, -2]) if (inRange(prev + d) && mod(prev + d, 12) === pc) return prev + d;
+    if (pull && prev != null) {
+      let best = null;
+      let bc = Infinity;
+      for (let m = LO; m <= HI; m++) {
+        if (mod(m, 12) !== pc || m === avoid || m === prev || Math.abs(m - prev) > 12) continue;
+        const c = Math.abs(m - prev) + pull * Math.abs(m - WALK.rootCenter);
+        if (c < bc) { bc = c; best = m; }
+      }
+      if (best != null) return best;
+    }
     return nearestAvoid(pc, prev == null ? CENTER : prev, avoid);
   }
   // 다음 칸이 실제로 고를 첫 음 (앞 음 = 이 칸 마지막 음)
-  const nextFirst = (next, prev, nextAvoid) => firstNote(bassPc(next), prev, nextAvoid);
+  const nextFirst = (next, prev, nextAvoid, pull = 0) => firstNote(bassPc(next), prev, nextAvoid, pull);
   // 다음 칸 첫 음을 어디로 할지 정하기 (from = 이 칸에서 기준이 되는 음). 다음 칸 목표음은 피할 수 있으면 피한다
   const planNext = (next, from, nextAvoid) => nearestAvoid(bassPc(next), from, nextAvoid);
   // 5도(없으면 3도): 첫 음 위(+7 근처)·아래(−5 근처) 가운데 음역 안이고 가운데에 가까운 쪽
@@ -502,5 +600,5 @@
     return feel === 'swing' ? 'walk' : 'rock8';
   }
 
-  TT.band = { LO, HI, STYLE_NAMES, walkLine, bassLine, bassMode, fillSpots, pick };
+  TT.band = { LO, HI, STYLE_NAMES, WALK, walkLine, walkPlan, bassLine, bassMode, fillSpots, pick };
 })(typeof window !== 'undefined' ? window : globalThis);

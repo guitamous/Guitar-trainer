@@ -253,6 +253,45 @@
     guide(t, dur, midi, vol = 1) {
       this._target(midi, t, dur, 0.16 * vol);
     }
+    /* 잼 파트너 소리 (12-10, jam.js): 재즈 기타에 가깝게 — 둥글고 어둡게.
+     *  삼각파 + 사인(몸통)에 톱니파를 섞어 로우패스로 거른다. 튕길 때만 잠깐 밝았다가(음높이의 7배까지) 닫히고(3배), 줄처럼 천천히 줄어든다.
+     *  음높이별 크기는 라인 소리와 같은 생각(낮을수록 조금 크게).
+     *  귀로 맞춘 값이 아니라 오프라인 렌더로 잰 처음 값이다 (12-10): 라인 소리(lead)와 A-가중 크기가 G3~G5에서 1dB 안으로 같고(8분음표 길이에서 +0.4dB),
+     *  배음은 조금 더 많다 (진폭으로 무게 준 가운데 주파수가 음높이의 1.9배 · 라인 소리는 1.5배). 코드 패드보다 2~5dB 크다. 귀로 맞추기는 사용자가 듣고 나서 */
+    jam(t, dur, midi, vol = 1) {
+      const out = this.bus;
+      if (!out || vol <= 0) return;
+      const ctx = this.ctx;
+      const f = mtof(midi);
+      const db = Math.max(-5, Math.min(5, ((64 - midi) / 12) * 3.5));
+      const peak = 0.2 * vol * Math.pow(10, db / 20);
+      const end = t + Math.max(0.08, dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(peak, t + 0.005);
+      g.gain.setTargetAtTime(peak * 0.5, t + 0.005, 0.16);
+      if (t + 0.3 < end - 0.06) g.gain.setTargetAtTime(peak * 0.22, t + 0.3, 0.9);
+      g.gain.setTargetAtTime(0, end - 0.04, 0.025);
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.Q.value = 0.9;
+      lp.frequency.setValueAtTime(Math.min(3600, f * 7), t);
+      lp.frequency.setTargetAtTime(Math.max(600, Math.min(2000, f * 3)), t + 0.008, 0.09);
+      lp.connect(g);
+      g.connect(out);
+      [['triangle', 0.55, 0], ['sine', 0.25, 0], ['sawtooth', 0.3, -4]].forEach(([type, lv, detune]) => {
+        const o = ctx.createOscillator();
+        o.type = type;
+        o.frequency.value = f;
+        o.detune.value = detune;
+        const og = ctx.createGain();
+        og.gain.value = lv;
+        o.connect(og);
+        og.connect(lp);
+        o.start(t);
+        o.stop(end + 0.15);
+      });
+    }
     /* 라인 소리 (licks.js): 목표음 소리보다 짧고 또렷하게 — 줄을 튕긴 것처럼 빨리 올라가서 조금 줄어든다.
      * 삼각파 몸통 + 걸러 낸 사각파 조금(소리가 패드에 묻히지 않게), 음높이별 크기는 목표음 소리와 같은 식 */
     lead(t, dur, midi, vol = 1) { this._lead(midi, t, dur, vol, this.bus); }

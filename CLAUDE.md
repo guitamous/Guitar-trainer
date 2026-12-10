@@ -30,6 +30,7 @@
 node tests/core.test.js
 node tests/drill.test.js
 node tests/share.test.js
+node tests/jam.test.js
 ```
 - 화면은 크롬 헤드리스로 확인해요. 작은 HTML에 앱을 iframe으로 띄우고 단추를 눌러 본 뒤 `--dump-dom`으로 결과를 읽거나 `--screenshot`으로 찍어요 (`--allow-file-access-from-files` 필요).
 - 재생 중 모습을 보려면 오디오 시계가 가야 해요. 헤드리스에서는 안 가니까, 앱을 `srcdoc`으로 넣으면서 `AudioContext`의 `currentTime`을 `performance.now()`로, `requestAnimationFrame`을 `setTimeout`으로 바꿔 끼워요.
@@ -39,4 +40,8 @@ node tests/share.test.js
 - `js/drill.js`: 연습 줄 만들기 (박스 · 맞춤 박자 · 착지 · 방향 · 꾸밈). 화면 없음.
 - `js/app.js`: 화면 전부. 연습 탭은 `drill…` 이름의 함수들.
 - `js/trash.js`: 휴지통 목록. `js/board.js`: 지판 그리기. `js/song.js`: 곡과 이 곡 연습.
+- `js/jam.js`: 잼 파트너 (짧은 멜로디를 지어 들려주고 쉬는 머신). 화면 없음. 기획은 `docs/jam.md`.
+  - 리듬은 `js/jamdata.js`(실제 재즈 솔로에서 센 표)에서 와요. `tools/wjazzd-jam.js`가 만들고 손으로 고치지 않아요.
+  - 들어 보고 고치는 숫자는 `js/jam.js`의 `KNOB`이에요. 사용자의 말을 `docs/jam.md` '손잡이' 표로 옮겨요.
+- `js/band.js`: 반주 베이스 (스타일별 라인). 워킹은 `walkPlan`이 근음에서 다음 근음까지를 한 줄로 이어요. 값은 `WALK`, 기획은 `docs/band.md`.
 - `docs/drills.md`: 연습 탭 기획 기록. `docs/test-song.md`: 테스트 곡. `README.md`: 쓰는 법.
