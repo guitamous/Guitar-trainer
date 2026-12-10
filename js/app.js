@@ -1876,16 +1876,19 @@
     const el = bar == null ? null : tl.querySelector(`.tl-bar[data-bar="${bar}"]`);
     if (!el) { if (g) g.remove(); barProgAt = null; return; }
     barProgAt = { bar, beat, count };
-    if (!g || g.parentNode !== el) { if (g) g.remove(); g = document.createElement('i'); g.className = 'tl-prog'; g.setAttribute('aria-hidden', 'true'); el.appendChild(g); }
+    if (!g || g.parentNode !== el) { if (g) g.remove(); g = document.createElement('i'); g.className = 'tl-prog'; g.setAttribute('aria-hidden', 'true'); g.appendChild(document.createElement('i')); el.appendChild(g); }
     g.classList.toggle('count', !!count);
+    const fill = g.firstChild;
     const spb = sched ? sched.spb : 0.5;
-    const w = (b) => `${((count ? 4 - b : b) / 4) * 100}%`; // 카운트인은 거꾸로 (4박 → 0)
-    g.style.transition = 'none';
-    g.style.width = w(again ? beat + 1 : beat);
+    /* 바탕은 폭을 바꾸지 않고 밀어서(transform) 움직인다 (12-10. 폭을 바꾸면 매 프레임 다시 배치하고 다시 그려서 재생 중 CPU의 3분의 2를 먹었다).
+     * 차오른 만큼 f(0~1) → 안쪽 바탕을 (f - 1)만큼 왼쪽으로. 0이면 예전처럼 금색 선(2px)만 왼쪽 끝에 남긴다 */
+    const at = (b) => { const f = (count ? 4 - b : b) / 4; return f <= 0 ? 'translateX(calc(2px - 100%))' : `translateX(${(f - 1) * 100}%)`; }; // 카운트인은 거꾸로 (4박 → 0)
+    fill.style.transition = 'none';
+    fill.style.transform = at(again ? beat + 1 : beat);
     if (again) return;
-    void g.offsetWidth; // 여기서부터 한 박 동안 다음 눈금까지
-    g.style.transition = `width ${Math.max(0.05, spb * 0.96)}s linear`;
-    g.style.width = w(beat + 1);
+    void fill.offsetWidth; // 여기서부터 한 박 동안 다음 눈금까지
+    fill.style.transition = `transform ${Math.max(0.05, spb * 0.96)}s linear`;
+    fill.style.transform = at(beat + 1);
   }
   $('scoreSeg').addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -3815,6 +3818,18 @@
     } catch (e) { wakePending = false; wakeLock = null; }
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && playing) keepAwake(true); });
+  /* 창이 오래 가려져 있으면 재생을 멈춘다 (12-10). 사용자가 맥북에서 앱을 켜 둔 채 덮고 잤더니 아침에 배터리가 다 닳아 있었다.
+   *  Claude: "재생 중에 창이 10분쯤 가려져 있으면 저절로 멈출까요?" 사용자: "10분쯤 가려져 있으면? 음 그러자".
+   *  다른 탭 · 다른 앱으로 가거나 화면이 꺼져서 창이 안 보이는 채로 10분이 지나면 박을 예약하다가(tick) 멈춘다. 돌아오면 왜 멈췄는지 알려 준다.
+   *  시계는 Date.now: 컴퓨터가 잠든 동안도 센다 (덮고 자다 깨어났을 때 창이 아직 가려져 있으면 바로 멈춘다) */
+  const HIDDEN_STOP_MS = 10 * 60 * 1000;
+  let hiddenAt = document.visibilityState === 'hidden' ? Date.now() : 0;
+  let stoppedHidden = false;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { if (!hiddenAt) hiddenAt = Date.now(); return; }
+    hiddenAt = 0;
+    if (stoppedHidden) { stoppedHidden = false; notice('창이 10분 넘게 가려져 있어서 재생을 멈췄어요.', 8000); }
+  });
   // ---------- 백업 (backup.js): 파일로 내보내기 · 파일에서 가져와 합치기 ----------
   const BK = window.TT.backup;
   const BK_NOTICE = 'chordtone-target/after-import'; // 가져온 뒤 새로 열 때 보일 알림 (sessionStorage)
@@ -4212,6 +4227,7 @@
   // 0.12초 앞까지 박을 미리 예약한다 (탭이 숨으면 1.5초). 밀렸으면 지난 박은 건너뛴다.
   // 템포는 코드가 바뀌는 박에서만 바꾼다 (이미 예약한 코드·베이스 길이와 어긋나지 않게)
   function tick() {
+    if (hiddenAt && Date.now() - hiddenAt >= HIDDEN_STOP_MS) { stoppedHidden = true; stop(); return; } // 창이 10분 넘게 가려져 있다 (위 visibilitychange)
     const now = backing.now;
     if (sched.endTime) return;
     if (sched.nextTime < now - 0.05) {
