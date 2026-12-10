@@ -32,6 +32,10 @@
     jamShow: false,      // 잼 파트너가 치는 음을 지판에 보이기 (설정 창. 기본은 끔: 소리로만 받게)
     jamHand: true,       // 잼 파트너의 손 자리를 지판에 흐린 띠로 (12-10 오후, 사용자: "정확히 어딘지는 모르고 손이 거기 있으니까 대강 보는 거였지")
     jamMind: true,       // 잼 파트너의 생각을 악보 아래에 보이기 (12-10 오후, 사용자: "잼 파트너의 머릿속을 좀 보여 주는 거야")
+    jamHabitsOff: [], // 습관 박물관에서 꺼 둔 시퀀스 습관의 id
+    jamSeq: 0, // 습관: 스케일 시퀀스로 치는 말의 비율 (0~1. 임시 게이지, 12-10 밤)
+    jamDense: 0.5, jamOut: 0.5, jamMix: null, // 잼 파트너 게이지 (12-10 밤): 간단 ↔ 복잡 · 가이드톤 ↔ 우주 (0~1, 가운데면 예전 그대로) · 말투 비율 { bebop, melody, blues } (null이면 곡을 보고)
+    jamTheme: true,      // 곡에 멜로디가 있으면 잼 파트너가 테마와 가깝게 · 멀게를 섞어 치기 (12-10 밤). 끄면 멜로디를 안 본다
     jamStyles: true,     // 잼 파트너가 말투(비밥 · 노래하듯 · 블루지)를 바꿔 가며 치기 (12-10 오후). 끄면 오전 판처럼 한 가지로
     scaleView: 'scale', targetSet: ['3', '7'], tensionColor: true, guideRing: true, endTonic: true, rhythmKind: 'click', labelMode: 'note', showNext: true, showLinks: true, showPrev: true, showNow: true, scoreRows: 'one', autoAdvance: true, panelOpen: true,
     pearlAll: false,     // 작곡: 고른 목표음과 같은 음(모든 옥타브·모든 줄)을 지판 전체에 진주로. 고른 음을 따라가되 옥타브·자리는 자유롭게
@@ -109,11 +113,16 @@
   S.boxString = clampNum(S.boxString, 1, 6, DEFAULTS.boxString, true);
   if (!['1', '2', 'all'].includes(S.boxRange)) S.boxRange = DEFAULTS.boxRange;
   if (!['guide', 'chord'].includes(S.boxTones)) S.boxTones = DEFAULTS.boxTones;
-  ['chords', 'bass', 'click', 'countIn', 'targetSound', 'showNext', 'showLinks', 'showPrev', 'showNow', 'autoAdvance', 'panelOpen', 'drums', 'drumComp', 'drumHuman', 'pearlAll', 'bandReact', 'jam', 'jamShow', 'jamHand', 'jamMind', 'jamStyles']
+  ['chords', 'bass', 'click', 'countIn', 'targetSound', 'showNext', 'showLinks', 'showPrev', 'showNow', 'autoAdvance', 'panelOpen', 'drums', 'drumComp', 'drumHuman', 'pearlAll', 'bandReact', 'jam', 'jamShow', 'jamHand', 'jamMind', 'jamStyles', 'jamTheme']
     .forEach((k) => { if (typeof S[k] !== 'boolean') S[k] = DEFAULTS[k]; });
   S.drumSwing = clampNum(S.drumSwing, 50, 75, DEFAULTS.drumSwing, true);
   S.drumVolume = clampNum(S.drumVolume, 0, 1, DEFAULTS.drumVolume);
   ['chordVol', 'bassVol', 'clickVol', 'targetVol'].forEach((k) => { S[k] = clampNum(S[k], 0, 1, DEFAULTS[k]); });
+  S.jamDense = clampNum(S.jamDense, 0, 1, 0.5);
+  S.jamOut = clampNum(S.jamOut, 0, 1, 0.5);
+  S.jamSeq = clampNum(S.jamSeq, 0, 1, 0);
+  S.jamHabitsOff = Array.isArray(S.jamHabitsOff) ? S.jamHabitsOff.filter((x) => typeof x === 'string').slice(0, 100) : [];
+  S.jamMix = S.jamMix && ['bebop', 'melody', 'blues'].every((k) => Number.isFinite(S.jamMix[k]) && S.jamMix[k] >= 0) && S.jamMix.bebop + S.jamMix.melody + S.jamMix.blues > 0 ? { bebop: S.jamMix.bebop, melody: S.jamMix.melody, blues: S.jamMix.blues } : null;
   if (typeof S.lickId !== 'string' || !LK.get(S.lickId)) S.lickId = null;
   ['lickSound', 'lickOpen', 'lickRamp', 'lickAlt'].forEach((k) => { if (typeof S[k] !== 'boolean') S[k] = DEFAULTS[k]; });
   if (![0, 1, 2, 4].includes(S.lickRotate)) S.lickRotate = 0;
@@ -771,7 +780,7 @@
     return drillNext;
   }
   // 지판 · 진행 줄 띠 · 소리로 낼 음: 학습은 라인, 작곡의 연습 탭은 연습 줄
-  const melodyNow = () => (isLearn() ? lickFit() : drillOn() ? drillFit() : null);
+  const melodyNow = () => (isLearn() ? lickFit() : drillOn() ? drillFit() : tuneFit()); // 프리: 멜로디 찍기를 켜 둔 동안 곡의 멜로디
   // 곡이 라인의 진행이 아니게 되면(다른 진행·내 곡을 불렀다, 코드를 고쳤다) 라인을 끈다
   function syncLick() {
     if (!isLearn()) return; // 라인 · 넣은 라인 · 적는 초안은 학습 곡에만 붙어 있다 (프리·작곡 곡을 고쳐도 그대로)
@@ -997,10 +1006,11 @@
     const s1 = s0 + song.view(i).beats * 4;
     const steps = [];
     notes.filter((n) => (!(lk.cycles > 1) || n.cyc === drillCyc) && n.bar * 16 + n.at >= s0 && n.bar * 16 + n.at < s1).forEach((n, q) => steps.push(...at(n, { n: q + 1 })));
-    if (lkEdit && notes.length) return { steps, now: at(notes[notes.length - 1], {}) }; // 적는 중: 마지막에 붙인 음(지금 손 자리)도
+    if ((lkEdit || lk.def.tune) && notes.length) return { steps, now: at(lk.def.tune && lk.def.selI >= 0 ? notes[lk.def.selI] : notes[notes.length - 1], {}) }; // 적는 중: 마지막에 붙인 음(지금 손 자리)도. 음 수정 중이면 고른 음
     return { steps };
   }
   // 진행 줄 칸 아래 박자 띠: 칸의 16분 칸 위에 음 블록 (이 칸에서 시작하는 음엔 그 코드의 도수, 앞 칸에서 넘어온 음은 꼬리만)
+  //  프리의 멜로디(멜로디 찍기, 12-10 밤)는 지판 점과 같은 글자 (설정 창의 점 안 글자: 기본은 음이름). 사용자: "그냥 음 길이랑 음만 나오는 칸 모양 악보"
   function lickStrip(lk, s) {
     const s0 = slotStart16(s.i);
     const len = s.beats * 4;
@@ -1009,9 +1019,14 @@
       const a = Math.max(a0, s0);
       const b = Math.min(a0 + n.len, s0 + len);
       const t = a0 >= s0 ? LN.toneOf(s.chord, mod(n.midi, 12), s.key) : null;
-      return `<i class="lk-n${a0 >= s0 ? '' : ' tail'}" data-ln="${n.i}" style="left:${((a - s0) / len) * 100}%;width:${((b - a) / len) * 100}%">${t ? esc(t.degree) : ''}</i>`;
+      const tu = lk.def.tune ? ` data-at="${a0}"${a0 === tuneSelAt ? ' data-sel="1"' : ''}` : ''; // 멜로디: 누르면 음 수정 (시작 자리로 찾는다)
+      return `<i class="lk-n${a0 >= s0 ? '' : ' tail'}${lk.def.tune && a0 === tuneSelAt ? ' sel' : ''}" data-ln="${n.i}"${tu} style="left:${((a - s0) / len) * 100}%;width:${((b - a) / len) * 100}%">${t ? esc(lk.def.tune ? toneLabel(t) : t.degree) : ''}</i>`;
     }).join('');
-    return `<span class="lk-strip" style="--cells:${len}" aria-hidden="true">${blocks}</span>`;
+    // 멜로디: 박스와 박스 사이(박자 경계) 손잡이. 칸이 시작하는 자리의 경계는 그 칸 왼쪽 끝에, 곡 끝의 경계는 마지막 칸 오른쪽 끝에
+    const end = song.barsTotal * 16;
+    const handles = lk.def.tune ? tuneBounds().filter((x) => (x.p >= s0 && x.p < s0 + len) || (x.p === end && s0 + len === end))
+      .map((x) => `<b class="lk-h${tuneDrag && tuneDrag.p === x.p ? ' drag' : ''}" data-k="${x.k}" style="left:${((x.p - s0) / len) * 100}%" title="끌어서 박자 길이 (16분 칸)"></b>`).join('') : '';
+    return `<span class="lk-strip" style="--cells:${len}" aria-hidden="true">${blocks}${handles}</span>`;
   }
   function markLickStrip() {
     $('timeline').querySelectorAll('.lk-n.on').forEach((el) => el.classList.remove('on'));
@@ -1022,8 +1037,8 @@
     const swing = drumPat ? DR.swingOf(drumPat, S.drumSwing / 100) : 0.5;
     const beat = info.beatInBar;
     // 한 바퀴씩 혼자: 홀수 바퀴는 소리 없이. 연습은 [연습 소리]만 본다 (학습에서 라인 소리 음량을 0으로 해 두었어도 들리게)
-    const loud = lk.def.drill ? S.drillSound : S.lickSound && S.lickVol > 0 && !(S.lickAlt && lickSolo(cyc));
-    const vol = lk.def.drill ? S.lickVol || 0.8 : S.lickVol;
+    const loud = lk.def.drill ? S.drillSound : lk.def.tune ? true : S.lickSound && S.lickVol > 0 && !(S.lickAlt && lickSolo(cyc)); // 멜로디는 늘 (학습의 라인 소리 설정과 상관없이)
+    const vol = lk.def.drill ? S.lickVol || 0.8 : lk.def.tune ? TUNE_VOL : S.lickVol;
     lk.notes.forEach((n) => {
       if (n.bar !== s.bar || Math.floor(n.at / 4) !== beat) return;
       if (lk.cycles > 1 && n.cyc !== mod(cyc, lk.cycles)) return; // 여러 바퀴 연습 줄: 이번 바퀴의 음
@@ -1652,8 +1667,10 @@
     }
     $('timeline').innerHTML = `<div class="tl-loop"><div class="tl-bars">${cells}</div></div>`;
     $('timeline').classList.toggle('one-row', S.scoreRows === 'one');
+    $('timeline').classList.toggle('show-tune', tuneOn()); // 멜로디 찍기: 칸 아래 박자 띠를 보인다 (악보는 평소 코드만)
     $('scoreSeg').querySelectorAll('button').forEach((b) => press(b, b.dataset.rows === S.scoreRows));
     markTimeline();
+    markLickStrip(); // 다시 그렸으면 띠의 지금 음도 다시
     if (playing && barProgAt) barProgress(barProgAt.bar, barProgAt.beat, barProgAt.count, true); // 다시 그렸으면 게이지도 다시
   }
   function cellHTML(s) {
@@ -1670,8 +1687,8 @@
         sub = `<span class="tl-t tl-t-${S.cellTarget}">${nt}${dg}</span>`;
       } else sub = '<span class="tl-empty">＋</span>';
     } else {
-      const lk = lickNow();
-      sub = lk ? lickStrip(lk, s) // 라인: 이 칸의 박자 띠
+      const lk = lickNow() || tuneFit(); // 학습의 라인 · 프리의 멜로디 (멜로디 찍기를 켜 둔 동안)
+      sub = lk ? lickStrip(lk, s) // 라인 · 멜로디: 이 칸의 박자 띠
         : `<span class="tl-g">${LN.guideTones(s.chord).map((g) => esc(TH.pretty(g.name))).join(' · ')}</span>`;
     }
     const label = `${s.bar + 1}마디 ${s.chord.symbol}${isLine() && !drillOn() ? (t ? `, 목표음 ${t.name}` : ', 목표음 없음') : ''}`;
@@ -1843,7 +1860,13 @@
   const labDragEnd = () => { if (!labDrag) return; labDrag = null; save(); };
   $('board').addEventListener('pointerup', labDragEnd);
   $('board').addEventListener('pointercancel', labDragEnd);
-  $('blEdit').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); labEdit = !labEdit; renderBoxLab(); renderBoard(viewK); });
+  $('blEdit').addEventListener('click', (e) => {
+    if (e.detail) e.currentTarget.blur();
+    labEdit = !labEdit;
+    if (labEdit && tuneEdit) { tuneEdit = null; lickNotesChanged(); renderTimeline(); renderTune(); renderLegend(); } // 멜로디 찍기와 같이 켜 두지 않는다
+    renderBoxLab();
+    renderBoard(viewK);
+  });
   $('blClear').addEventListener('click', () => { S.boxLab.cells = []; labChanged(); }); // 비운 것은 지판과 박스 글줄에 보여서 알리지 않는다
   $('blSave').addEventListener('click', () => {
     const L = S.boxLab;
@@ -1876,6 +1899,286 @@
     const L = S.boxLab;
     if (b.dataset.blLoad != null) { const x = L.list[Number(b.dataset.blLoad)]; if (x) { L.cells = x.cells.slice(); labChanged(); } }
     else if (b.dataset.blDel != null) { const x = L.list[Number(b.dataset.blDel)]; if (x && window.confirm(`‘${x.name}’을(를) 목록에서 지울까요?`)) { L.list.splice(Number(b.dataset.blDel), 1); labChanged(); } }
+  });
+  /* ---------- 멜로디 찍기 (12-10 밤, 프리 모드) ----------
+   *  사용자: "멜로디 찍는 기능을 먼저 만들어 주고 지판으로 찍어 볼게" — 플라이 미 투 더 문처럼 곡의 메인 멜로디를 적어 두고,
+   *  나중에 잼 파트너가 "테마와 가깝게 치기와 멀게 치기를 섞어서" 친다 (그건 Fable로 따로. docs/jam.md '다음 생각').
+   *  휴지통의 학습 모드에 있던 '내 라인 적기'를 꺼내 고쳤다 (사용자가 골랐다. 학습 모드는 휴지통에 그대로):
+   *   - 지판을 누르면 고른 길이의 음이 끝에 하나씩 붙는다. 쉼표 · 늘이기 · ⌫(Backspace) · 모두 지우기 · 글로 보기 · 고치기
+   *   - 멜로디는 '내 라인'이 아니라 곡에 붙는다 (song.tune: 곡과 같이 저장 · 공유 링크 · 조옮김 · 마디 따라가기). 누른 자리도 적어서 지판에 그 자리로 보인다
+   *   - 켜 둔 동안만 멜로디가 지판에 보이고 소리로 들린다 (melodyNow → 학습의 라인과 같은 길: 재생 중 지금 음 · 다음 음, 멈추면 이 칸의 음과 차례). 잼 파트너는 쉰다
+   *  tuneEdit: 켜 둔 동안 { events: [{ midi(쉼표 null), len(16분 칸), place }] (셋잇단은 { tri, len, tp }), arm(모두 지우기를 한 번 눌렀다), sig(맞춰 둔 곡의 멜로디) }.
+   *  events는 끝의 쉼표까지 든 '적는 차례'다 (곡에는 쉼표로 채워 적힌다). 곡의 멜로디가 밖에서 바뀌면(조옮김 · 되돌리기 · 다른 곡) 곡에서 다시 읽는다 */
+  let tuneEdit = null;
+  let tuneDur = 4; // 고른 길이 (16분 칸 수). 처음은 4분음표
+  /* 음 수정 (12-10 밤, 사용자: "박스 하나씩 눌러서 음 조절하게 해 줘" → "음 수정이라고 하지!"): 악보 칸 아래 박자 띠의 박스를 누르면 그 음을 고르고,
+   *  그동안 지판을 누르면 끝에 붙이는 대신 고른 음이 바뀐다 (길이는 그대로). 같은 박스를 다시 누르거나 Esc면 끝난다. tuneSelAt: 고른 음이 시작하는 16분 자리 */
+  let tuneSelAt = null;
+  /* 박자 길이 (같은 밤, 사용자: "박스 사이와 사이를 드래그해서 박자 길이 조정하고"): 띠의 박스와 박스 사이(경계)를 끌면 그 경계가 16분 칸 단위로 움직인다.
+   *  왼쪽이 길어지면 오른쪽이 그만큼 짧아져서 뒤의 음들은 제자리다 (쉼표가 0이 되면 없어진다. 음은 16분 하나보다 짧아지지 않는다). 마지막 음의 끝은 곡 끝까지.
+   *  끄는 동안은 되돌리기에 안 남기고, 놓을 때 한 번 (tuneDrag: { k 경계 번호, base 끌기 전 차례, before 끌기 전 곡의 멜로디, p 지금 자리 }) */
+  let tuneDrag = null;
+  let tuneDragJust = false; // 방금 끌었다: 뒤따르는 누르기(click)는 박스 고르기가 아니다
+  const TUNE_VOL = 0.8;
+  const tuneOn = () => !!tuneEdit && !isLine() && !isLearn() && !!song && !isEmpty();
+  const tuneSig = () => JSON.stringify(song.tune);
+  /* 곡의 멜로디 → 음 목록 [{ i, bar, at, len, midi, tri?, place, spot }]
+   *  place: 누른 자리 (그 마디에서 몇 번째 음인지로 짝짓는다. 글로 고쳐 음높이가 달라졌으면 null)
+   *  spot: 지판에 보일 자리 = 누른 자리, 없으면 앞 음에서 가장 가까운 자리 (같은 음 자리가 전부 뜨지 않게) */
+  let tuneCache = { sig: '', notes: [], shown: [] };
+  function tuneNotes() {
+    const sig = `${tuneSig()}|${song.barsTotal}`;
+    if (tuneCache.sig === sig) return tuneCache.notes;
+    const t = song.tune;
+    const notes = [];
+    if (t) {
+      const seen = new Map();
+      let ref = { string: 3, fret: 5 }; // 첫 음에 누른 자리가 없으면 가운데쯤에서
+      LK.parseNotes(t.bars.join(' | ')).notes.forEach((n, i) => {
+        const k = seen.get(n.bar) || 0;
+        seen.set(n.bar, k + 1);
+        const p = t.places[n.bar] && t.places[n.bar][k];
+        const place = p && FB.midiAt(p[0], p[1]) === n.midi ? { string: p[0], fret: p[1] } : null;
+        const spot = place || LN.closestPlace(n.midi, ref) || null;
+        if (spot) ref = spot;
+        notes.push(Object.assign({ i, place, spot }, n));
+      });
+    }
+    tuneCache = { sig, notes, shown: notes.map((n) => Object.assign({}, n, { place: n.spot })) };
+    return notes;
+  }
+  // 지판 · 소리 · 범례가 보는 멜로디 (학습의 라인과 같은 모양: place = 지판에 보일 자리). 켜 둔 동안만
+  const tuneFit = () => {
+    if (!tuneOn()) return null;
+    tuneNotes();
+    const selI = tuneSelAt == null ? -1 : tuneCache.shown.findIndex((n) => n.bar * 16 + n.at === tuneSelAt);
+    return { def: { id: '__tune', tune: true, name: '멜로디', selI }, notes: tuneCache.shown, oct: 0 };
+  };
+  // 음 목록 → 적는 차례 (누른 자리를 같이 옮긴다)
+  function tuneEventsOf(notes) {
+    const ev = LK.eventsOf(notes);
+    let j = 0;
+    ev.forEach((e) => {
+      if (e.tri) e.tp = e.tri.map((m) => (m == null ? null : (notes[j++] || {}).place || null));
+      else if (e.midi != null) e.place = (notes[j++] || {}).place || null;
+    });
+    return ev;
+  }
+  // 곡의 멜로디가 밖에서 바뀌었으면 적는 차례를 곡에서 다시 읽는다 (끝의 쉼표는 없어진다)
+  function tuneSync() {
+    if (tuneEdit && tuneEdit.sig !== tuneSig()) { tuneEdit.events = tuneEventsOf(tuneNotes()); tuneEdit.sig = tuneSig(); }
+    if (tuneSelAt != null && !tuneNotes().some((n) => n.bar * 16 + n.at === tuneSelAt)) tuneSelAt = null; // 고른 음이 없어졌으면 음 수정 끝
+  }
+  // 차례의 음마다 시작 자리 [{ e, at }] (셋잇단 무리는 하나로)
+  const tuneStarts = () => { let pos = 0; return tuneEdit.events.map((e) => { const x = { e, at: pos }; pos += e.len; return x; }); };
+  const tuneFocusSlot = () => (tuneSelAt != null ? slotOf16(tuneSelAt) : tuneCursorSlot()); // 지판이 보여 줄 칸: 음 수정 중이면 고른 음의 칸, 아니면 다음 음이 들어갈 칸
+  // 끌 수 있는 박자 경계 [{ k, p }]: 차례의 k-1번과 k번 사이 (p: 16분 자리. k가 끝이면 마지막 음의 끝). 한쪽은 음이어야 하고, 셋잇단 옆은 빼고
+  function tuneBounds() {
+    if (!tuneOn()) return [];
+    tuneSync();
+    const ev = tuneEdit.events;
+    const out = [];
+    let p = 0;
+    for (let k = 1; k <= ev.length; k++) {
+      const L = ev[k - 1];
+      const R = ev[k] || null;
+      p += L.len;
+      if (L.tri || (R && R.tri) || (L.midi == null && (!R || R.midi == null))) continue;
+      out.push({ k, p });
+    }
+    return out;
+  }
+  // 박스를 눌렀다: 그 음을 고른다 (음 수정). 같은 박스면 끝낸다
+  function tuneSelect(at) {
+    tuneSync();
+    tuneSelAt = tuneSelAt === at ? null : at;
+    const n = tuneSelAt != null ? tuneNotes().find((x) => x.bar * 16 + x.at === at) : null;
+    if (tuneSelAt != null && !n) tuneSelAt = null;
+    renderTimeline();
+    renderTune();
+    renderLegend();
+    if (playing) renderBoard(viewK); else renderStep(tuneFocusSlot());
+    if (n && !playing) backing.preview({ target: n.midi, targetVol: TUNE_VOL, dur: 0.5 }).catch(() => {});
+  }
+  // 경계를 q로 옮긴 차례 (끌기 전 차례에서 센다. 0이 된 쉼표는 없어진다)
+  function tuneDragEvents(q) {
+    const d = tuneDrag;
+    const ev = d.base.map((x) => Object.assign({}, x));
+    const delta = q - d.p0;
+    ev[d.k - 1].len += delta;
+    if (ev[d.k]) ev[d.k].len -= delta;
+    return ev.filter((x) => x.len > 0);
+  }
+  // 포인터 아래의 16분 자리: 그 칸의 띠에서 센다 (칸 밖이면 null)
+  function tunePosAt(x, y) {
+    const el = document.elementFromPoint(x, y);
+    const cell = el && el.closest ? el.closest('.tl-cell[data-i]') : null;
+    if (!cell || cell.closest('.tl-ghost')) return null;
+    const i = Number(cell.dataset.i);
+    if (!(i >= 0 && i < song.length)) return null;
+    const r = (cell.querySelector('.lk-strip') || cell).getBoundingClientRect();
+    const f = Math.max(0, Math.min(1, (x - r.left) / Math.max(1, r.width)));
+    return slotStart16(i) + Math.round(f * song.view(i).beats * 4);
+  }
+  function tuneDragEnd() {
+    const d = tuneDrag;
+    if (!d) return;
+    tuneDrag = null;
+    if (d.moved) tuneDragJust = true; // 뒤따르는 누르기는 무시
+    if (d.p === d.p0) { tuneEdit.events = d.base; tuneWrite({ record: false }); renderTimeline(); renderTune(); return; } // 제자리에 놓았다
+    if (tuneSelAt === d.p0 && d.base[d.k] && d.base[d.k].midi != null) tuneSelAt = d.p; // 고른 음의 시작을 옮겼으면 따라간다
+    song.setTune(d.before, { record: false }); // 되돌리기에는 끌기 전 멜로디 하나만 남게
+    tuneChanged(viewK);
+  }
+  const tuneTotal = () => tuneEdit.events.reduce((a, e) => a + e.len, 0);
+  const tuneCursorSlot = () => slotOf16(Math.min(tuneTotal(), song.barsTotal * 16 - 1)); // 다음 음이 들어갈 칸
+  // 적는 차례 → 곡 (마디마다 글 · 그 마디에서 시작하는 음의 누른 자리)
+  function tuneWrite({ record = true } = {}) {
+    const n = song.barsTotal;
+    const end = n * 16;
+    const bars = LK.textOf(tuneEdit.events, n).split(' | ');
+    const places = bars.map(() => []);
+    const arr = (p) => (p ? [p.string, p.fret] : null);
+    let pos = 0;
+    tuneEdit.events.forEach((e) => {
+      if (e.tri) { if (pos < end && (pos % 16) + e.len <= 16) e.tri.forEach((m, k) => { if (m != null) places[Math.floor(pos / 16)].push(arr(e.tp && e.tp[k])); }); } // 마디를 넘는 셋잇단은 글에 못 적는다 (textOf가 쉼표로)
+      else if (e.midi != null && pos < end) places[Math.floor(pos / 16)].push(arr(e.place));
+      pos += e.len;
+    });
+    song.setTune({ bars, places }, { record });
+    tuneEdit.sig = tuneSig();
+    if (record) keepSong();
+  }
+  function tuneChanged(view = null) {
+    tuneEdit.arm = false;
+    tuneWrite();
+    lickNotesChanged();
+    renderTimeline();
+    renderTune();
+    renderStep(playing ? viewK : view != null ? view : tuneFocusSlot());
+    renderLegend();
+  }
+  const tuneFull = () => notice('멜로디가 곡 끝까지 찼어요. ⌫로 지우거나 글로 고쳐요.', 3000);
+  function tuneAdd(cell) {
+    tuneSync();
+    const midi0 = FB.midiAt(cell.string, cell.fret);
+    if (tuneSelAt != null) { // 음 수정: 고른 음을 누른 음으로 (길이 · 자리는 그대로)
+      const x = tuneStarts().find((y) => y.at === tuneSelAt && y.e.midi != null && !y.e.tri);
+      if (x) {
+        x.e.midi = midi0;
+        x.e.place = { string: cell.string, fret: cell.fret };
+        tuneChanged();
+        backing.preview({ target: midi0, targetVol: TUNE_VOL, dur: 0.5 }).catch(() => {});
+        return;
+      }
+      tuneSelAt = null;
+    }
+    const room = song.barsTotal * 16 - tuneTotal();
+    if (room <= 0) { tuneFull(); return; }
+    const midi = FB.midiAt(cell.string, cell.fret);
+    tuneEdit.events.push({ midi, len: Math.min(tuneDur, room), place: { string: cell.string, fret: cell.fret } });
+    tuneChanged();
+    backing.preview({ target: midi, targetVol: TUNE_VOL, dur: 0.5 }).catch(() => {});
+  }
+  function tuneAct(act) {
+    if (!tuneOn()) return;
+    tuneSync();
+    const e = tuneEdit;
+    if (['rest', 'longer', 'back', 'clear', 'text'].includes(act)) tuneSelAt = null; // 끝에서 하는 일: 음 수정은 끝낸다
+    const room = song.barsTotal * 16 - tuneTotal();
+    if (act === 'rest') { if (room <= 0) { tuneFull(); return; } e.events.push({ midi: null, len: Math.min(tuneDur, room) }); }
+    else if (act === 'longer') {
+      const last = e.events[e.events.length - 1];
+      if (!last) return;
+      if (last.tri) { notice('셋잇단 무리는 늘릴 수 없어요. 글로 고치거나 ⌫로 지워요.', 3000); return; }
+      if (room <= 0) { tuneFull(); return; }
+      last.len += Math.min(tuneDur, room);
+    } else if (act === 'back') { if (!e.events.length) return; e.events.pop(); }
+    else if (act === 'clear') { if (!e.events.length) return; if (!e.arm) { e.arm = true; renderTune(); return; } e.events = []; }
+    else if (act === 'text') {
+      const r = LK.parseNotes($('tuText').value);
+      const n = song.barsTotal;
+      const err = r.errors.length ? r.errors.slice(0, 2).join(' · ')
+        : r.bars > n ? `${r.bars}마디예요. 이 곡은 ${n}마디예요.`
+          : r.notes.some((x) => x.midi < LK.LO || x.midi > LK.HI) ? '지판 밖 음이 있어요 (E2~G5).' : '';
+      $('tuErr').textContent = err;
+      if (err) return;
+      const old = new Map(tuneNotes().filter((x) => x.place).map((x) => [`${x.bar * 16 + x.at}:${x.midi}`, x.place])); // 그대로 둔 음은 누른 자리 그대로
+      e.events = tuneEventsOf(r.notes.map((x) => Object.assign({}, x, { place: old.get(`${x.bar * 16 + x.at}:${x.midi}`) || null })));
+    } else return;
+    tuneChanged();
+  }
+  // [시작]을 누를 때 (멜로디를 찍는 중, 멈춰 있으면): 마지막 음이 든 줄(네 마디)의 처음부터. 방금 찍은 데를 들어 본다
+  function tuneFrom() {
+    const notes = tuneNotes();
+    const bar = notes.length ? notes[notes.length - 1].bar : 0;
+    return song.barSlots(Math.min(Math.floor(bar / 4) * 4, song.barsTotal - 1))[0];
+  }
+  // 멜로디를 찍는 동안 잼 파트너는 쉰다 (jamOn: 멜로디가 있으면 안 친다). 켜 둔 단추는 회색으로 (지금 못 쓰는 칩은 숨기지 않고 회색으로)
+  const JAM_TITLE = $('jamTog').title;
+  function syncJamRest() {
+    const rest = S.jam && tuneOn();
+    $('jamTog').classList.toggle('is-rest', rest);
+    $('jamTog').title = rest ? `${JAM_TITLE} (멜로디 찍기를 켜 둔 동안은 쉬어요)` : JAM_TITLE;
+  }
+  function renderTune() {
+    const on = tuneOn();
+    syncJamRest();
+    const has = !!song && !isEmpty();
+    const b = $('tuEdit');
+    b.setAttribute('aria-pressed', String(on));
+    b.textContent = on ? '멜로디 찍기 ✓ (지판을 눌러요)' : '멜로디 찍기';
+    b.disabled = !has;
+    $('tuTools').hidden = !on;
+    $('tuMore').hidden = !on;
+    $('board').classList.toggle('tune-edit', on);
+    const notes = has ? tuneNotes() : [];
+    if (!on) { $('tuNow').textContent = !has ? '곡이 비어 있어요' : notes.length ? `이 곡의 멜로디: 음 ${notes.length}개` : ''; return; }
+    tuneSync();
+    const tot = tuneTotal();
+    const end = song.barsTotal * 16;
+    const sn = tuneSelAt != null ? tuneNotes().find((x) => x.bar * 16 + x.at === tuneSelAt) : null;
+    if (sn) { // 음 수정
+      const v = song.view(slotOf16(tuneSelAt));
+      const t = LN.toneOf(v.chord, mod(sn.midi, 12), v.key);
+      $('tuNow').innerHTML = `<b>음 수정</b> · ${esc(posLabel(tuneSelAt))} ${esc(t.name)} (${esc(v.chord.symbol)}의 ${esc(t.degree)}) · 지판을 누르면 이 음이 바뀌어요. 박스를 다시 누르면(Esc) 끝나요`;
+    } else {
+      $('tuNow').innerHTML = tot >= end ? `음 ${notes.length}개 · <b>곡 끝까지 찼어요</b>`
+        : `음 ${notes.length}개 · 다음 자리 <b>${posLabel(tot)}</b> (${esc(song.view(slotOf16(tot)).chord.symbol)}) · 박스를 누르면 음 수정, 박스 사이를 끌면 박자 길이`;
+    }
+    $('tuLens').querySelectorAll('[data-tu-len]').forEach((x) => x.setAttribute('aria-pressed', String(Number(x.dataset.tuLen) === tuneDur)));
+    $('tuClear').textContent = tuneEdit.arm ? '한 번 더 누르면 다 지워요' : '모두 지우기';
+    $('tuClear').classList.toggle('is-warn', tuneEdit.arm);
+    if (document.activeElement !== $('tuText')) $('tuText').value = LK.textOf(tuneEdit.events, song.barsTotal).split(' | ').join(' |\n');
+  }
+  $('tuEdit').addEventListener('click', (e) => {
+    if (e.detail) e.currentTarget.blur();
+    tuneSelAt = null;
+    if (tuneEdit) tuneEdit = null;
+    else {
+      if (!song || isEmpty()) return;
+      tuneEdit = { events: tuneEventsOf(tuneNotes()), arm: false, sig: tuneSig() };
+      if (labEdit) { labEdit = false; renderBoxLab(); } // 박스 만들기도 지판을 누르는 일이라 같이 켜 두지 않는다
+      $('tuErr').textContent = '';
+    }
+    lickNotesChanged();
+    renderTimeline();
+    renderTune();
+    renderLegend();
+    renderStep(tuneOn() && !playing ? tuneCursorSlot() : viewK);
+  });
+  $('tuLens').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tu-len]');
+    if (!b) return;
+    if (e.detail) b.blur();
+    tuneDur = Number(b.dataset.tuLen);
+    renderTune();
+  });
+  $('tuneEd').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tu]');
+    if (!b) return;
+    if (e.detail) b.blur();
+    tuneAct(b.dataset.tu);
   });
   /* 마디 안 박 게이지 (12-09 밤, 사용자: "시작 옆에 박자 세 주는 거 있는데 거기까지 눈이 안 가 … 게이지가 차든지 마디에서 진행되는 게 보여야 해"):
    *  지금 치는 마디의 아래 변이 박마다 차오른다 (한 박 동안 부드럽게). 카운트인은 시작할 마디에 청록으로,
@@ -1923,6 +2226,12 @@
     else if (r.bottom > b.bottom - 4) box.scrollTop += r.bottom - b.bottom + 8;
   }
   $('timeline').addEventListener('click', (e) => {
+    if (tuneDragJust) { tuneDragJust = false; return; } // 방금 박자 경계를 끌었다
+    if (tuneOn() && e.target.closest('.lk-strip') && !e.target.closest('.tl-ghost')) { // 멜로디의 띠: 박스는 음 수정, 손잡이 · 빈 칸은 아무 일 없음
+      const blk = e.target.closest('.lk-n[data-at]');
+      if (blk) tuneSelect(Number(blk.dataset.at));
+      return;
+    }
     const cell = e.target.closest('.tl-cell');
     if (!cell) return;
     const i = Number(cell.dataset.i);
@@ -1936,6 +2245,45 @@
     if (isLine()) { if (range && !drillOn()) setRange(null, { quiet: true }); select(i); } else renderStep(i);
     if (i < cycleLen()) previewChord(slotAt(i));
   });
+  // 멜로디의 박자 경계 끌기 (위 tuneDrag). 포인터는 악보 줄 전체가 잡는다: 끄는 동안 띠를 다시 그려도 끊기지 않게
+  $('timeline').addEventListener('pointerdown', (e) => {
+    tuneDragJust = false;
+    if (!tuneOn() || e.button > 0) return;
+    const h = e.target.closest && e.target.closest('.lk-h');
+    if (!h || h.closest('.tl-ghost')) return;
+    tuneSync();
+    const k = Number(h.dataset.k);
+    const base = tuneEdit.events.map((x) => Object.assign({}, x));
+    if (!base[k - 1]) return;
+    let p0 = 0;
+    for (let j = 0; j < k; j++) p0 += base[j].len;
+    const L = base[k - 1];
+    const R = base[k] || null;
+    tuneDrag = {
+      k, base, p0, p: p0, moved: false, before: song.tune ? JSON.parse(JSON.stringify(song.tune)) : null,
+      lo: p0 - L.len + (L.midi != null ? 1 : 0),                                // 왼쪽 음은 16분 하나까지 (쉼표는 없어질 때까지)
+      hi: R ? p0 + R.len - (R.midi != null ? 1 : 0) : song.barsTotal * 16,      // 오른쪽 음도. 마지막 음이면 곡 끝까지
+    };
+    try { $('timeline').setPointerCapture(e.pointerId); } catch (err) { /* 잡지 못해도 끌 수는 있다 */ }
+    h.classList.add('drag');
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  $('timeline').addEventListener('pointermove', (e) => {
+    if (!tuneDrag) return;
+    const p = tunePosAt(e.clientX, e.clientY);
+    if (p == null) return;
+    const q = Math.max(tuneDrag.lo, Math.min(tuneDrag.hi, p));
+    if (q === tuneDrag.p) return;
+    tuneDrag.p = q;
+    tuneDrag.moved = true;
+    tuneEdit.events = tuneDragEvents(q);
+    tuneWrite({ record: false }); // 미리 보기 (되돌리기 · 저장은 놓을 때)
+    renderTimeline();
+    renderTune();
+  });
+  $('timeline').addEventListener('pointerup', tuneDragEnd);
+  $('timeline').addEventListener('pointercancel', tuneDragEnd);
   // 코드 칸을 누르면 그 코드를 들려준다. 타겟 라인에서 목표음을 정한 칸이고 '목표음 소리'가 켜져 있으면 목표음도 같이
   // (목표음을 직접 고를 때의 previewTarget은 이 설정과 상관없이 늘 목표음을 낸다)
   // withTarget: 목표음을 고르는 동작(코드 후보 고르기)이면 '목표음 소리'가 꺼져 있어도 목표음을 같이
@@ -1988,6 +2336,7 @@
     renderLegend();
     renderHowto();
     renderBoxLab();
+    renderTune();
     renderRepeat();
     renderPanel();
     renderStep(isLine() && !playing ? sel : viewK);
@@ -1998,6 +2347,7 @@
     const mel = melodyNow();
     if (mel && mel.def.drill && playing) items.push(['lick', DRILL_NOW_FLASH ? '지금 친 음 (톡 치고 사라져요)' : '지금 음'], ['lick-soon', '바로 다음 음 (확 커지면 칠 때)'], ['lick-far', '그다음에 올 음'], ['lick-base', '이 마디에서 아직 칠 자리']);
     else if (mel && mel.def.drill) items.push(['lick-next', '이 칸의 첫 세 음 (먼저 칠수록 진하게)'], ['lick-base', '이 마디에서 칠 자리']); // 멈춰 있을 때: 지판에 실제로 보이는 것만
+    else if (mel && mel.def.tune) items.push(['lick', playing ? '멜로디 지금 음' : tuneSelAt != null ? '멜로디: 고른 음(음 수정) · 이 칸의 음(차례)' : '멜로디: 마지막에 찍은 음 · 이 칸의 음(차례)'], ['lick-next', '멜로디 다음 음']);
     else if (mel) items.push(['lick', '라인 음 (재생 중 지금 음 · 멈추면 이 칸의 음과 차례)'], ['lick-next', '라인 다음 음']);
     const view = viewNow();
     if (view !== 'off') items.push(['target', `${!targetIsGuide() ? `타겟 ${targetName()}` : allTonesOn() ? '타겟 1·3·5·7' : '타겟 3·7도'}${isLine() && !drillOn() ? ' (빈 칸)' : ''}`]);
@@ -2277,6 +2627,7 @@
   // fromTop: 다른 곡으로 바꿨다 — 재생 중이었으면 새 곡 처음부터 (카운트인 설정대로)
   function afterSongEdit({ advance = false, select: at = null, structural = false, fromTop = false } = {}) {
     keepSong();
+    renderTune(); // 멜로디 글줄 (곡 · 키가 바뀌면 멜로디도 따라 바뀐다)
     syncLick(); // 곡이 켜 둔 라인의 진행이 아니게 됐으면 라인을 끈다 (키만 옮긴 건 그대로 따라 옮긴다)
     renderLickPanel();
     // 곡의 고른 칸은 동작이 옮겨 둔 그대로 (select()를 다시 부르면 '방금 채운 칸' 표시가 풀려서 근음을 이어 누를 수 없다)
@@ -3235,7 +3586,8 @@
   // 끝 자리(빈 곡 포함)에서는 음을 먼저 찍는다 → 작곡 패널에 그 음이 들어가는 코드 후보
   $('board').addEventListener('click', (e) => {
     if (labEdit && !isLine() && !isLearn()) { if (S.boxLab.tool === 'click') { const c = board.cellAt(e.clientX, e.clientY); if (c) labToggle(c); } return; } // 박스 만들기: 클릭 커서면 누른 칸을 넣고 뺀다 (드래그 커서는 아래 pointer 처리)
-    if (!isLine()) { // 학습: 내 라인을 적는 중이면 누른 음을 끝에 붙인다
+    if (!isLine()) { // 학습: 내 라인을 적는 중이면 누른 음을 끝에 붙인다 · 프리: 멜로디를 찍는 중이면 누른 자리의 음을 멜로디 끝에
+      if (tuneOn()) { const c = board.cellAt(e.clientX, e.clientY); if (c) { board.hover(null); tuneAdd(c); } return; }
       if (isLearn() && lkEdit && !isEmpty()) { const c = board.cellAt(e.clientX, e.clientY); if (c) editAdd(FB.midiAt(c.string, c.fret)); }
       return;
     }
@@ -3515,14 +3867,15 @@
   $('cmScore').addEventListener('change', () => { S.harmScore = $('cmScore').checked; save(); renderCands(); renderTimeline(); });
   let hoverRaf = 0;
   $('board').addEventListener('mousemove', (e) => {
-    const editing = isLearn() && !!lkEdit && !isEmpty(); // 학습에서 내 라인을 적는 중: 다음 음이 들어갈 칸의 코드로
+    const tuning = tuneOn(); // 프리에서 멜로디를 찍는 중: 다음 음이 들어갈 칸의 코드로
+    const editing = tuning || (isLearn() && !!lkEdit && !isEmpty()); // 학습에서 내 라인을 적는 중: 다음 음이 들어갈 칸의 코드로
     if (!editing && (!isLine() || isEmpty() || atEnd())) return;
     const { clientX, clientY } = e;
     cancelAnimationFrame(hoverRaf);
     hoverRaf = requestAnimationFrame(() => {
       const cell = board.cellAt(clientX, clientY);
       if (!cell) { board.hover(null); return; }
-      const s = editing ? song.view(editCursorSlot()) : song.view(sel);
+      const s = editing ? song.view(tuning ? tuneFocusSlot() : editCursorSlot()) : song.view(sel);
       const t = LN.toneOf(s.chord, mod(FB.midiAt(cell.string, cell.fret), 12), s.key);
       board.hover(cell, toneLabel(t));
     });
@@ -3789,6 +4142,7 @@
     if (!S.jam) { jamSes = null; jamQueue = []; mindQueue = []; phraseNow = null; board.jam(null); board.hand(null); }
     save();
     syncTop();
+    syncJamRest();
     syncMind(); // 켜고 끈 것은 단추에 보여서 알리지 않는다 (12-10 오후)
   });
 
@@ -3798,7 +4152,84 @@
   let mindQueue = []; // [{ t(말이 울리기 시작하는 시각), end(끝나는 시각), id(log의 말), ses }]
   let mindShown = null; // { end, rest }
   let phraseNow = null; // 지금 울리는 말 { end, hand, rest }: 끝나면 생각 줄 · 손 자리를 흐리게
+  /* 잼 파트너 게이지 (12-10 밤): 잼 파트너를 켜 두면 생각 줄 아래에 나온다. 움직이면 다음 말부터 달라진다 (잼을 새로 시작하지 않는다).
+   *  말투 비율은 셋이 100%를 나눠 먹는다: 하나를 움직이면 나머지 둘이 제 비율대로 줄고 는다. [곡 보고 알아서]면 예전처럼 곡을 보고 뽑는다 */
+  function syncDials() {
+    $('jamDials').hidden = !(JAM && S.jam) || isLine();
+    $('jdDense').value = String(S.jamDense);
+    $('jdOut').value = String(S.jamOut);
+    $('jdSeq').value = String(S.jamSeq);
+    $('jdSeqT').textContent = `${Math.round(S.jamSeq * 100)}%`;
+    const m = S.jamMix || { bebop: 1, melody: 1, blues: 1 };
+    const sum = m.bebop + m.melody + m.blues;
+    [['bebop', 'jdMixBT'], ['melody', 'jdMixMT'], ['blues', 'jdMixLT']].forEach(([k, id]) => {
+      const v = Math.round((100 * m[k]) / sum);
+      const r = $('jdMix').querySelector(`[data-mix="${k}"]`);
+      if (document.activeElement !== r) r.value = String(v);
+      $(id).textContent = S.jamMix ? `${v}%` : '';
+    });
+    $('jdMix').classList.toggle('is-auto', !S.jamMix);
+    $('jdMix').classList.toggle('is-off', !S.jamStyles);
+    $('jdAuto').setAttribute('aria-pressed', String(!S.jamMix));
+    $('jdReset').disabled = S.jamDense === 0.5 && S.jamOut === 0.5;
+  }
+  $('jdDense').addEventListener('input', () => { S.jamDense = clampNum($('jdDense').value, 0, 1, 0.5); save(); syncDials(); });
+  $('jdOut').addEventListener('input', () => { S.jamOut = clampNum($('jdOut').value, 0, 1, 0.5); save(); syncDials(); });
+  $('jdSeq').addEventListener('input', () => { S.jamSeq = clampNum($('jdSeq').value, 0, 1, 0); save(); syncDials(); });
+  $('jdReset').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.jamDense = 0.5; S.jamOut = 0.5; save(); syncDials(); });
+  $('jdAuto').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.jamMix = S.jamMix ? null : { bebop: 1 / 3, melody: 1 / 3, blues: 1 / 3 }; save(); syncDials(); });
+  $('jdMix').addEventListener('input', (e) => {
+    const k = e.target.dataset && e.target.dataset.mix;
+    if (!k) return;
+    const m = S.jamMix || { bebop: 1 / 3, melody: 1 / 3, blues: 1 / 3 };
+    const v = clampNum(e.target.value, 0, 100, 33) / 100;
+    const rest = ['bebop', 'melody', 'blues'].filter((x) => x !== k);
+    const rs = m[rest[0]] + m[rest[1]];
+    const next = { [k]: v };
+    rest.forEach((x) => { next[x] = rs > 0 ? ((1 - v) * m[x]) / rs : (1 - v) / 2; }); // 나머지 둘이 제 비율대로 나눠 먹는다
+    S.jamMix = next;
+    if (!S.jamStyles) { S.jamStyles = true; $('jamStyles').checked = true; jamSes = null; } // 말투가 꺼져 있었으면 켠다
+    save();
+    syncDials();
+  });
+  /* 습관 박물관 (12-10 밤, 사용자: "습관 박물관이 필요할 것 같은데. 그냥 톡 누르면 어떤 느낌인지 알려 주는"):
+   *  습관을 누르면 지금 보고 있는 칸의 코드 위에서 예시(jam.js demo)를 8분음표로 들려주고, 음을 글로 적는다. 시퀀스 습관은 [쓰기]를 꺼서 뺄 수 있다 (S.jamHabitsOff) */
+  let museumOpen = false;
+  function renderMuseum() {
+    const on = museumOpen && !!JAM && S.jam && !isLine();
+    $('habitMuseum').hidden = !on;
+    $('jdMuseum').setAttribute('aria-pressed', String(on));
+    if (!on) return;
+    $('hmList').innerHTML = JAM.MUSEUM.map((h) => {
+      const off = h.seq && S.jamHabitsOff.includes(h.id);
+      return `<span class="hm-item${off ? ' is-off' : ''}"><button type="button" class="btn small" data-hm="${h.id}" title="눌러서 들어 보기">▶ ${esc(h.name)}</button>`
+        + (h.seq ? `<label title="잼 파트너가 이 습관을 쓸지 ([시퀀스] 게이지를 올렸을 때)"><input type="checkbox" data-hm-on="${h.id}"${off ? '' : ' checked'}> 쓰기</label>` : '') + '</span>';
+    }).join('');
+  }
+  $('jdMuseum').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); museumOpen = !museumOpen; renderMuseum(); });
+  $('hmList').addEventListener('change', (e) => {
+    const id = e.target.dataset && e.target.dataset.hmOn;
+    if (!id) return;
+    S.jamHabitsOff = e.target.checked ? S.jamHabitsOff.filter((x) => x !== id) : S.jamHabitsOff.concat([id]);
+    save();
+    renderMuseum();
+  });
+  $('hmList').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-hm]');
+    if (!b || isEmpty()) return;
+    if (e.detail) b.blur();
+    const s = slotAt(viewK);
+    const ms = JAM.demo(b.dataset.hm, s.chord, s.key);
+    if (!ms.length) return;
+    const step = 60 / Math.min(S.bpm, 110) / 2; // 8분음표. 빠른 곡이어도 알아들을 만하게
+    const items = [{ chord: AU.padVoicing(s.chord), bass: AU.bassNotes(s.chord).root, at: 0, dur: step * (ms.length + 2) }]
+      .concat(ms.map((m, i) => ({ lead: m, at: i * step, dur: i === ms.length - 1 ? step * 3 : step * 0.95 })));
+    backing.previewSeq(items, { chordVol: 0.6, bassVol: 0.6, leadVol: 0.9 }).catch(() => {});
+    $('hmText').textContent = `${s.chord.symbol}에서: ${ms.map((m) => TH.pretty(LN.toneOf(s.chord, mod(m, 12), s.key).name)).join(' ')}`;
+  });
   function syncMind() {
+    syncDials();
+    renderMuseum();
     const el = $('jamMindLine');
     const on = !!JAM && S.jam && S.jamMind;
     el.hidden = !on;
@@ -3951,7 +4382,7 @@
   const swingText = (v) => (v <= 50 ? '스트레이트' : `${v}%${v === 67 ? ' (셋잇단)' : ''}`);
   // 설정 서랍과 드럼머신 창의 '연습할 때' 칸
   const BOX_KEYS = ['boxShape', 'boxFamily', 'boxString', 'boxRange', 'boxTones'];
-  const FORM_KEYS = ['volume', 'quiet', 'targetOct', 'countIn', 'jamShow', 'jamHand', 'jamMind', 'jamStyles', 'showNow', 'cellTarget', 'showNext', 'showLinks', 'showPrev', 'pearlAll', 'drumFill', 'drumComp', 'drumHuman', 'bassStyle', 'bandReact'].concat(BOX_KEYS);
+  const FORM_KEYS = ['volume', 'quiet', 'targetOct', 'countIn', 'jamShow', 'jamHand', 'jamMind', 'jamStyles', 'jamTheme', 'showNow', 'cellTarget', 'showNext', 'showLinks', 'showPrev', 'pearlAll', 'drumFill', 'drumComp', 'drumHuman', 'bassStyle', 'bandReact'].concat(BOX_KEYS);
   function syncForm() {
     FORM_KEYS.forEach((k) => {
       const el = $(k);
@@ -4002,7 +4433,7 @@
     if (k === 'volume') backing.setVolume(S.volume);
     if (k === 'quiet') backing.setQuiet(S.quiet);
     if (k === 'jamShow' && !S.jamShow) { jamQueue = []; board.jam(null); }
-    if (k === 'jamStyles') { jamSes = null; jamQueue = []; mindQueue = []; board.jam(null); } // 말투를 켜고 끄면 잼을 새로 시작한다 (치는 중이면 한 마디 안에 다시 친다)
+    if (k === 'jamStyles' || k === 'jamTheme') { jamSes = null; jamQueue = []; mindQueue = []; board.jam(null); } // 말투를 켜고 끄면 잼을 새로 시작한다 (치는 중이면 한 마디 안에 다시 친다)
     if (k === 'jamMind' || k === 'jamStyles') { mindQueue = []; syncMind(); }
     if (k === 'jamHand' && !S.jamHand) board.hand(null);
     save();
@@ -4129,7 +4560,17 @@
       const s = slotAt(Math.floor(abs / wl) * cycleLen() + info.slot);
       return { chord: s.chord, key: s.key, start: info.beatInSlot === 0, beatInBar: info.beatInBar };
     };
-    return JAM.create({ at, from, bpm: () => bpmPlay(), styles: S.jamStyles, cycle: sched.win.wl }); // 말투는 곡 한 바퀴마다 다시 생각한다
+    /* 곡의 멜로디(테마)를 잼 파트너에게 (12-10 밤, 사용자: "이제 메인 멜로디랑 연관을 지어 볼까!"): [a, b) 틱에서 시작하는 테마 음.
+     * 잼의 틱은 재생을 시작한 창(곡 전체나 구간)을 되풀이해 센다: 창의 첫 박이 곡의 ws번째 박. 멜로디는 16분 칸 = 3틱 */
+    const T = S.jamTheme && song.tune ? tuneNotes().map((n) => ({ tick: Math.round((n.bar * 16 + n.at) * 3), len: Math.max(1, Math.round(n.len * 3)), midi: n.midi })) : [];
+    const theme = !T.length ? null : (a, b) => {
+      const C = sched.win.wl * 12;
+      const w0 = sched.win.ws * 12;
+      const out = [];
+      for (let c = Math.floor(a / C); c <= Math.floor(b / C); c++) T.forEach((x) => { const t = c * C + x.tick - w0; if (x.tick >= w0 && x.tick < w0 + C && t >= a && t < b) out.push({ tick: t, len: x.len, midi: x.midi }); });
+      return out;
+    };
+    return JAM.create({ at, from, bpm: () => bpmPlay(), styles: S.jamStyles, cycle: sched.win.wl, theme, dials: () => ({ dense: S.jamDense, out: S.jamOut, mix: S.jamMix, seq: S.jamSeq, habitsOff: S.jamHabitsOff }) }); // 말투는 곡 한 바퀴마다 다시 생각한다. 게이지는 말마다 읽는다
   }
   let starting = false;
   let playBus = null; // 이 재생의 출력. 정지할 때 이것을 닫는다 (드럼 창의 칸 소리가 backing.bus를 바꿔 놓아도 맞는 것을 닫게)
@@ -4160,7 +4601,7 @@
     renderLegend(); // 범례는 치는 중 · 멈춤이 다르다 (연습)
     $('playText').textContent = '정지';
     const n = cycleLen();
-    let start = mod(from != null ? from : isLine() ? Math.min(sel, n - 1) : isLearn() && lkEdit ? 0 : viewK, n); // 학습에서 내 라인을 적는 중이면 라인 처음부터 듣는다
+    let start = mod(from != null ? from : isLine() ? Math.min(sel, n - 1) : isLearn() && lkEdit ? 0 : tuneOn() ? tuneFrom() : viewK, n); // 학습에서 내 라인을 적는 중이면 라인 처음부터 듣는다 · 멜로디를 찍는 중이면 마지막 음이 든 줄의 처음부터
     const win = playWindow();
     if (start < win.first || start > win.last) start = win.first; // 구간 밖에서 시작하면 구간 처음부터
     const bar = slotAt(start).bar;
@@ -4470,6 +4911,8 @@
     if (e.key === 'Escape' && isLine() && range && !field) { e.preventDefault(); setRange(null); ltStatus('범위를 풀었어요.'); return; }
     const mod2 = e.ctrlKey || e.metaKey;
     if (lkEdit && isLearn() && !field && !mod2 && !e.altKey && e.key === 'Backspace') { e.preventDefault(); editAct('back'); return; } // 내 라인 적기: 마지막 음 지우기
+    if (tuneOn() && !field && !mod2 && !e.altKey && e.key === 'Backspace') { e.preventDefault(); tuneAct('back'); return; } // 멜로디 찍기: 마지막 음 지우기
+    if (tuneOn() && tuneSelAt != null && !field && e.key === 'Escape') { e.preventDefault(); tuneSelect(tuneSelAt); return; } // 음 수정 끝내기
     if (mod2 && !e.altKey && e.key.toLowerCase() === 's') { // 글 칸에서도: 브라우저의 '페이지 저장' 대신
       e.preventDefault();
       if (isLine()) saveSong({ ask: e.shiftKey }); else notice('내 곡 저장은 작곡에서 해요 (작곡으로 바꾼 뒤 Ctrl+S).', 3500);

@@ -1228,6 +1228,55 @@ console.log('작곡 모드 곡 (song.js)');
     eq([g.key.pc, syms(g)], [0, 'Dm7 G7 Cmaj7 Cmaj7'], '세 번이면 처음 C');
     ok(!mk('| C |').rotateKey(0) && !mk('| C |').rotateKey(12) && !new Song({ key: KC }).rotateKey(5), '0 · 12반음 · 빈 곡은 안 한다');
   });
+  /* 멜로디 (12-10 밤, 프리 모드의 [멜로디 찍기]): 곡에 붙는 마디마다 음 글 + 누른 자리 */
+  const TUNE = { bars: ['D4:4 C4:4 A3:8', 'B3:16', '~B3:4 r:4 G3:8'], places: [[[2, 3], [2, 1], [3, 2]], [[2, 0]], [[3, 0]]] }; // 자리는 그 음높이 (2번줄 3프렛 = D4)
+  const mkTune = () => { const g = mk('| Dm7 | G7 | Cmaj7 | A7 |'); ok(g.setTune(TUNE), '적었다'); return g; };
+  test('멜로디(tune): 적고 저장 → 읽기 그대로 · 마디 수는 곡에 맞춘다(모자라면 쉼표 마디) · 같은 것을 또 적으면 안 바뀜 · 음이 없으면 없음 · 다른 진행을 불러오면 지운다', () => {
+    const g = mkTune();
+    eq(g.tune.bars, ['D4:4 C4:4 A3:8', 'B3:16', '~B3:4 r:4 G3:8', 'r:16'], '네 마디로');
+    eq(g.tune.places[3], [], '쉼표 마디는 자리가 없다');
+    ok(!g.setTune(g.tune), '같으면 안 바뀐다 (되돌리기 기록도 안 남는다)');
+    const h = Song.fromJSON(JSON.parse(JSON.stringify(g.toJSON())));
+    eq(h.tune, g.tune, '저장 → 읽기');
+    ok(g.setTune({ bars: ['r:16', 'r:8 r:8'], places: [] }) && g.tune === null && !('tune' in g.toJSON()), '음이 없으면 null, 저장에도 없다');
+    const k = mkTune();
+    k.setTune({ bars: TUNE.bars, places: [[[2, 3], [9, 1], 'x'], null, [[3, 0]]] });
+    eq(k.tune.places.slice(0, 2), [[[2, 3], null, null], []], '지판 밖 자리 · 깨진 자리는 null');
+    k.loadProgression({ text: '| C | F |', key: KC });
+    eq(k.tune, null, '다른 진행을 불러오면 멜로디도 새로');
+  });
+  test('멜로디: 조옮김하면 목표음처럼 가까운 쪽으로 같이 (누른 자리도) · 지판 밖(G5 위)으로 나가면 옥타브째 반대쪽 · 되돌리기 · 키 돌기 12번이면 제자리', () => {
+    const g = mkTune();
+    g.transpose(5); // C → F: 위로 5
+    eq(g.tune.bars.slice(0, 3), ['G4:4 F4:4 D4:8', 'E4:16', '~E4:4 r:4 C4:8']);
+    eq(g.tune.places.slice(0, 3), [[[2, 8], [2, 6], [3, 7]], [[2, 5]], [[3, 5]]], '누른 자리도 같은 줄에서 5프렛 위');
+    ok(g.undo());
+    eq(g.tune, mkTune().tune, '되돌리면 처음');
+    const hi = mk('| C | G |');
+    hi.setTune({ bars: ['E5:4 G5:4 r:8'], places: [[[1, 12], [1, 15]]] });
+    hi.transpose(2); // C → D: 위로 2면 G5 → A5 (지판 밖) → 옥타브째 아래로 (아래로 10)
+    eq(hi.tune.bars[0], 'Gb4:4 A4:4 r:8', '옥타브째 아래로');
+    eq(hi.tune.places[0], [[1, 2], [1, 5]], '자리도 그 음높이 (1번줄 2 · 5프렛)');
+    const home = JSON.stringify(g.toJSON());
+    for (let i = 0; i < 12; i++) g.rotateKey(5);
+    eq(JSON.stringify(g.toJSON()), home, '키 돌기 12번이면 멜로디 · 자리까지 제자리');
+  });
+  test('멜로디: 마디를 지우면 같은 마디를 따라간다 (앞 마디가 없어져 이어 끌 음이 없으면 새로 치는 음으로) · 박 나누기 · 글로 고치기는 자리대로 · 마디 복제는 쉼표 마디 · 되돌리기', () => {
+    let g = mkTune();
+    g.select(1, 0); g.deleteBar();
+    eq(g.tune.bars, ['D4:4 C4:4 A3:8', 'B3:4 r:4 G3:8', 'r:16'], '2마디를 지우면 3마디가 올라오고 ~B3은 새로 친다');
+    eq(g.tune.places[1], [null, [3, 0]], '새로 치는 음은 자리 없음');
+    ok(g.undo());
+    eq(g.tune, mkTune().tune, '되돌리면 그대로');
+    g = mkTune(); g.select(2, 0); g.setPattern([2, 2]);
+    eq(g.tune.bars, mkTune().tune.bars, '박 나누기(마디를 새로 만든다)는 자리대로');
+    g = mkTune(); g.setText('| Dm7 | G7 | Cmaj7 | A7 | Dm7 G7 |');
+    eq(g.tune.bars, mkTune().tune.bars.concat(['r:16']), '글로 고쳐 마디가 늘면 뒤에 쉼표 마디');
+    g = mkTune(); g.setText('| Dm7 | G7 |');
+    eq(g.tune.bars, ['D4:4 C4:4 A3:8', 'B3:16'], '줄면 뒤를 버린다');
+    g = mkTune(); g.select(0, 0); g.duplicateBar();
+    eq(g.tune.bars.slice(0, 3), ['D4:4 C4:4 A3:8', 'r:16', 'B3:16'], '복제한 마디는 쉼표 (멜로디는 따라 복제하지 않는다)');
+  });
   test('저장 → 읽기 그대로, 글로 바꿔도 칸 순서대로 목표음 유지', () => {
     const g = mk('| Dm7 G7(b9) | Cmaj7/E |');
     g.name = '연습';

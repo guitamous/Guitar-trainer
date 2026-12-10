@@ -100,6 +100,7 @@ input[type="range"] { accent-color: var(--brass); }
 body.is-playing .play { background: transparent; color: var(--brass); }
 body.is-playing .play-ico::before { content: "■"; }
 .jam-tog { white-space: nowrap; } /* 잼 파트너 (12-10): [시작] 옆 */
+.jam-tog.is-rest { opacity: .45; } /* 멜로디 찍기를 켜 둔 동안 (12-10 밤): 켜 두었지만 쉰다 */
 /* 잼 파트너가 지금 치는 음 (설정에서 켰을 때): 연보라 고리가 떴다가 음이 울리는 동안 사라진다. 타겟(금색) · 텐션(청록)과 다른 색 */
 .board .jam-note { pointer-events: none; animation: jam-fade var(--dur, .4s) ease-out forwards; }
 /* 잼 파트너의 손 자리 (12-10 오후): 네 프렛 너비의 흐린 연보라 띠. 말을 치는 동안은 조금 진하게, 숨 쉬는 동안은 더 흐리게. 자리를 옮기면 미끄러져 간다 */
@@ -111,6 +112,22 @@ body.is-playing .play-ico::before { content: "■"; }
 /* 잼 파트너의 생각 (12-10 오후): 악보 아래 한 줄. 말투는 연보라(잼 파트너의 색) 알약, 까닭은 흐리게. 말이 끝나고 숨 쉬는 동안 · 멈춘 뒤에는 흐리게 */
 .jam-mind { margin: -2px 0 12px; min-height: 1.7em; color: var(--ink); font-size: 13px; line-height: 1.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .3s; }
 .jam-mind[hidden] { display: none; }
+/* 잼 파트너 게이지 (12-10 밤, 사용자: "멜로디 간단 ↔ 복잡, 가이드톤에 아주 달라붙음 ↔ 우주까지 감 … 다른 축의 파라미터로 100% 게이지 나눠먹기") */
+.jam-dials { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 0 0 12px; font-size: 12.5px; color: var(--muted); }
+.jam-dials[hidden] { display: none; }
+.jam-dials .jd { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.jam-dials .jd input[type="range"] { width: 110px; accent-color: #c8aaff; }
+.jam-dials .jd-mix { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-left: 14px; border-left: 1px solid var(--line); }
+.jam-dials .jd-mix .jd input[type="range"] { width: 80px; }
+.jam-dials .jd-mix.is-auto .jd { opacity: .5; }
+.jam-dials .jd-mix.is-off { opacity: .4; }
+.habit-museum { margin: -4px 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.habit-museum[hidden] { display: none; }
+.hm-list { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.hm-item { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.hm-item.is-off .btn { opacity: .5; }
+.habit-museum .so-hint { margin: 8px 0 0; min-height: 1.5em; }
+.jam-dials output { color: var(--ink); font-variant-numeric: tabular-nums; }
 .jam-mind.rest { opacity: .5; }
 .jam-mind .jm-style { display: inline-block; margin-right: 6px; padding: 0 8px; border-radius: 999px; background: rgba(200, 170, 255, .16); color: #dcc8ff; font-weight: 700; line-height: 1.5; }
 .jam-mind .jm-why { margin-right: 8px; color: var(--muted); }
@@ -1212,12 +1229,28 @@ body:not(.is-free) .box-lab { display: none; }
 .bl-text { width: 100%; max-width: 720px; background: rgba(0, 0, 0, .18); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; font: 12px/1.5 ui-monospace, Menlo, monospace; padding: 6px 8px; }
 .board.box-edit { cursor: crosshair; }
 .board.box-edit { touch-action: none; user-select: none; }
+/* 멜로디 찍기 (12-10 밤): 박스 만들기와 같은 모양 (.box-lab · .bl-row) */
+.board.tune-edit { cursor: pointer; }
+.tu-more { margin: 0 0 6px; }
+.tu-more summary { cursor: pointer; color: var(--muted); font-size: 12.5px; margin: 0 0 6px; }
+.tu-err { color: #ffb39f; font-size: 12.5px; }
 .view-tools { align-items: center; }
 .view-sep { width: 1px; align-self: stretch; margin: 2px 6px; background: var(--line); }
 .key-mode { min-width: 4.6em; }
 /* 여러 줄 보기도 코드만 (12-09 밤, 사용자: "여러 줄 보기에서도 두 줄 보기처럼 밑에 사소한 거 안 나오게"): 칸 아래의 3·7도 음 · 목표음 · 박자 띠를 숨긴다 */
 .timeline .tl-cell > :not(.tl-sym) { display: none; }
 .timeline:not(.one-row) .tl-cell { justify-content: center; min-height: 44px; }
+/* 멜로디 찍기를 켜 둔 동안 (12-10 밤): 칸 아래 박자 띠(16분 칸 격자 위에 음 길이만큼 블록, 블록에 음)를 보인다. 학습 모드에 있던 띠.
+ *  사용자: "멜로디를 볼 수가 없잖아 … 그냥 음 길이랑 음만 나오는 칸 모양 악보 있는데" */
+.timeline.show-tune .tl-cell > .lk-strip { display: block; align-self: stretch; }
+/* 음 수정 · 박자 길이 (같은 밤, 사용자: "박스 사이와 사이를 드래그해서 박자 길이 조정하고, 박스 하나씩 눌러서 음 조절하게 해 줘" → "음 수정이라고 하지!"):
+ *  누르고 끌기 쉽게 띠를 조금 높이고(16 → 22px), 박스는 누를 수 있게, 박스 사이에 끄는 손잡이(얇은 세로줄). 고른 박스는 금색 테두리 */
+.timeline.show-tune .lk-strip { height: 22px; }
+.timeline.show-tune .lk-n { font-size: 11px; line-height: 20px; cursor: pointer; }
+.timeline.show-tune .lk-n.sel { background: #ff7a59; box-shadow: 0 0 0 2px var(--brass); z-index: 1; }
+.lk-h { position: absolute; top: -4px; bottom: -4px; width: 12px; margin-left: -6px; cursor: ew-resize; z-index: 2; touch-action: none; }
+.lk-h::after { content: ""; position: absolute; left: 5px; top: 3px; bottom: 3px; width: 2px; border-radius: 1px; background: rgba(255, 241, 236, .45); }
+.lk-h:hover::after, .lk-h.drag::after { background: #fff1ec; box-shadow: 0 0 0 1px rgba(255, 122, 89, .8); }
 
 /* ---------- 폰 세로 화면 (12-10, 사용자: "모바일용 UI 정리 좀 해 줘. 테스트하는데 세로 모드로 보고 있는데 세로 모드가 맞는 것 같애") ----------
  *  폭 760 아래이고 세로로 세운 화면만. 가로로 눕힌 폰(위의 max-height: 500px)과 넓은 화면은 그대로. 되돌리려면 이 묶음을 지운다

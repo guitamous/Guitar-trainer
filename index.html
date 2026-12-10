@@ -124,6 +124,35 @@
         <textarea id="blText" class="bl-text" rows="3" readonly aria-label="지금 박스의 좌표" hidden></textarea>
       </section>
 
+      <!-- 멜로디 찍기 (12-10 밤, 프리 모드): 학습 모드(휴지통)의 '내 라인 적기'를 꺼내 고친 것. 지판을 누르면 고른 길이의 음이 이 곡의 멜로디 끝에 붙는다 -->
+      <section class="box-lab tune-ed" id="tuneEd" aria-label="멜로디 찍기">
+        <div class="bl-row">
+          <button type="button" class="btn small" id="tuEdit" aria-pressed="false" title="켜 두고 지판을 누르면 고른 길이의 음이 이 곡의 멜로디 끝에 붙어요. 켜 둔 동안은 멜로디가 지판에 보이고 소리로 들려요 (잼 파트너는 쉬어요)">멜로디 찍기</button>
+          <span class="so-hint" id="tuNow"></span>
+        </div>
+        <div class="bl-row" id="tuTools" hidden>
+          <div class="seg-btns" id="tuLens" role="group" aria-label="음 길이">
+            <button type="button" data-tu-len="1" aria-pressed="false">16분</button>
+            <button type="button" data-tu-len="2" aria-pressed="false">8분</button>
+            <button type="button" data-tu-len="3" aria-pressed="false">점8분</button>
+            <button type="button" data-tu-len="4" aria-pressed="true">4분</button>
+            <button type="button" data-tu-len="6" aria-pressed="false">점4분</button>
+            <button type="button" data-tu-len="8" aria-pressed="false">2분</button>
+            <button type="button" data-tu-len="16" aria-pressed="false">온음표</button>
+          </div>
+          <button type="button" class="btn small" data-tu="rest" title="고른 길이만큼 쉼표를 붙여요">쉼표</button>
+          <button type="button" class="btn small" data-tu="longer" title="마지막 음(쉼표)을 고른 길이만큼 더 길게 (마디를 넘으면 붙임줄)">늘이기 +</button>
+          <button type="button" class="btn small" data-tu="back" title="마지막 음(쉼표)을 지워요 (Backspace)">⌫ 지우기</button>
+          <button type="button" class="btn small" data-tu="clear" id="tuClear" title="멜로디를 다 지워요 (한 번 더 눌러야 지워져요)">모두 지우기</button>
+        </div>
+        <details class="tu-more" id="tuMore" hidden>
+          <summary>글로 보기 · 고치기</summary>
+          <textarea id="tuText" class="bl-text" rows="6" spellcheck="false" aria-label="멜로디 글"></textarea>
+          <div class="bl-row"><button type="button" class="btn small" data-tu="text">글 적용</button><span class="tu-err" id="tuErr" role="alert"></span></div>
+          <p class="so-hint">한 줄이 한 마디예요 (마디 끝은 |). 음은 이름옥타브:길이 (16분 칸 수: 8분 = 2, 4분 = 4), 쉼표 r:길이, 앞 마디에서 이어 끄는 음은 ~. 마디마다 16칸. 예: C5:6 B4:2 A4:4 G4:4</p>
+        </details>
+      </section>
+
       <div class="work">
         <div class="score-tools"><div class="seg-btns" id="scoreSeg" role="group" aria-label="악보 보기">
           <button type="button" data-rows="one" aria-pressed="true" title="지금 치는 줄(4마디)을 크게, 그다음 줄을 작게 보여요. 치는 대로 다음 줄로 넘어가요">두 줄</button>
@@ -131,6 +160,25 @@
         </div></div>
         <section class="timeline" id="timeline" aria-label="진행"></section>
         <p class="jam-mind" id="jamMindLine" aria-live="off" hidden></p>
+        <!-- 잼 파트너 게이지 (12-10 밤): 가운데면 게이지가 없을 때와 똑같이 친다. 움직이면 다음 말부터 -->
+        <div class="jam-dials" id="jamDials" hidden>
+          <label class="jd"><span>간단</span><input type="range" id="jdDense" min="0" max="1" step="0.05" aria-label="멜로디 간단 ↔ 복잡"><span>복잡</span></label>
+          <label class="jd"><span>가이드톤</span><input type="range" id="jdOut" min="0" max="1" step="0.05" aria-label="가이드톤에 붙음 ↔ 우주까지"><span>우주</span></label>
+          <label class="jd" title="습관: 시퀀스 (스케일 시퀀스 3~6음 묶음: 도레미 · 레미파 · 미파솔 / 3도 시퀀스: 도미 · 레파 · 미솔, 도미솔 · 레파라). 0이면 안 해요. 어느 시퀀스였는지는 생각 줄에 나와요"><span>시퀀스</span><input type="range" id="jdSeq" min="0" max="1" step="0.05" aria-label="습관: 스케일 시퀀스"><output id="jdSeqT"></output></label>
+          <span class="jd-mix" id="jdMix" role="group" aria-label="말투 비율 (합쳐서 100%)">
+            <label class="jd"><span>비밥 <output id="jdMixBT"></output></span><input type="range" data-mix="bebop" min="0" max="100" step="5"></label>
+            <label class="jd"><span>노래하듯 <output id="jdMixMT"></output></span><input type="range" data-mix="melody" min="0" max="100" step="5"></label>
+            <label class="jd"><span>블루지 <output id="jdMixLT"></output></span><input type="range" data-mix="blues" min="0" max="100" step="5"></label>
+            <button type="button" class="btn small" id="jdAuto" aria-pressed="true" title="말투 비율을 곡을 보고 알아서 정해요 (게이지를 움직이면 그 비율대로)">곡 보고 알아서</button>
+          </span>
+          <button type="button" class="btn small" id="jdMuseum" aria-pressed="false" title="잼 파트너가 가진 습관들. 누르면 지금 코드 위에서 어떤 느낌인지 들려줘요">습관 박물관</button>
+          <button type="button" class="btn small" id="jdReset" title="간단 ↔ 복잡, 가이드톤 ↔ 우주를 가운데로 (게이지가 없을 때와 똑같이 쳐요)">가운데로</button>
+        </div>
+        <!-- 습관 박물관 (12-10 밤): 습관을 누르면 지금 코드 위에서 예시를 들려준다. 시퀀스 습관은 하나씩 켜고 끈다 -->
+        <div class="habit-museum" id="habitMuseum" hidden>
+          <div class="hm-list" id="hmList"></div>
+          <p class="so-hint" id="hmText"></p>
+        </div>
 
       </div>
       <p class="howto" id="howto"></p>
@@ -266,6 +314,7 @@
               <label class="jam-show"><input type="checkbox" id="jamHand"> 잼 파트너의 손 자리를 지판에 보이기 (대강 어디쯤에서 치는지, 흐린 연보라 띠)</label>
               <label class="jam-show"><input type="checkbox" id="jamShow"> 잼 파트너가 치는 음을 지판에 보이기 (연보라 고리. 꺼 두면 소리로만)</label>
               <label class="jam-show"><input type="checkbox" id="jamMind"> 잼 파트너의 생각을 악보 아래에 보이기 (말마다 어떤 말투로 · 무엇을 겨냥해 치는지)</label>
+              <label class="jam-show"><input type="checkbox" id="jamTheme"> 곡에 멜로디가 있으면 테마와 섞어 치기 (테마 그대로 · 테마를 따라 · 멀리를 말마다 섞어요. 멜로디는 프리의 [멜로디 찍기]로 적어요)</label>
               <label class="jam-show"><input type="checkbox" id="jamStyles"> 말투를 바꿔 가며 치기 (비밥 · 노래하듯 · 블루지를 곡을 보고 골라요. 가끔 겹음 · 벤딩 · 슬라이드 · 해머링. 끄면 한 가지 말투로)</label>
               <button type="button" class="btn small" id="jamCopy">방금 들은 말 복사</button>
               <textarea id="jamText" class="bl-text" rows="5" readonly aria-label="잼 파트너가 방금 친 말" hidden></textarea>

@@ -312,7 +312,7 @@
       g.gain.linearRampToValueAtTime(peak, t + atk);
       g.gain.setTargetAtTime(peak * 0.5, t + atk, 0.16);
       if (t + 0.3 < end - 0.06) g.gain.setTargetAtTime(peak * 0.22, t + 0.3, 0.9);
-      g.gain.setTargetAtTime(0, end - 0.04, 0.025);
+      g.gain.setTargetAtTime(0, end - 0.04, 0.05); // 끝은 줄을 놓듯 조금 천천히 (0.025는 뚝 끊겨 들렸다: 사용자 12-10 밤)
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
       lp.Q.value = 0.9;
@@ -331,7 +331,7 @@
         o.connect(og);
         og.connect(lp);
         o.start(t);
-        o.stop(end + 0.15);
+        o.stop(end + 0.3);
       });
     }
     /* 라인 소리 (licks.js): 목표음 소리보다 짧고 또렷하게 — 줄을 튕긴 것처럼 빨리 올라가서 조금 줄어든다.

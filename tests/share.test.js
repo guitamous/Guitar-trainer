@@ -68,6 +68,14 @@ function ok(c, msg) { if (!c) throw new Error(msg || '조건 불만족'); }
     ok(d && Song.fromJSON(d) === null);
   });
 
+  await test('멜로디(12-10 밤, 프리 모드의 [멜로디 찍기])도 링크에 같이 간다: 마디마다 음 글 · 누른 자리 그대로', async () => {
+    const g = Song.fromProgression({ text: '| Dm7 | G7 | Cmaj7 | Cmaj7 |', key: C, name: '멜로디 시험' });
+    ok(g.setTune({ bars: ['D4:4 F4:4 A4:4 C5:4', 'B4:12 G4:4', 'E4:16'], places: [[[3, 7], [3, 10], [2, 10], [2, 13]], [[2, 12], [2, 8]], [[1, 0]]] }));
+    const url = await SH.songLink(g.toJSON(), 'x');
+    const back = Song.fromJSON(await SH.songFromHash(url.slice(url.indexOf('#'))));
+    eq(back.tune, g.tune);
+  });
+
   console.log(`\n${pass}개 통과, ${fail}개 실패`);
   process.exit(fail ? 1 : 0);
 })();
