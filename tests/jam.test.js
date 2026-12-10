@@ -822,9 +822,15 @@ test('습관 박물관 (12-10 밤, 사용자: "그냥 톡 누르면 어떤 느�
   eq(JAM.demo('third2', C.chord, C.key).slice(0, 6), [60, 64, 62, 65, 64, 67]);
   [chart[0], chart[4], C, chart[12]].forEach((c) => JAM.MUSEUM.forEach((h) => {
     const d = JAM.demo(h.id, c.chord, c.key);
-    ok(d.length >= 6 && d.every((m) => Number.isInteger(m) && m >= 48 && m <= 90), `${c.chord.symbol} ${h.id}: ${d.join(' ')}`);
+    ok(d.length >= 5 && d.every((m) => Number.isInteger(m) && m >= 48 && m <= 90), `${c.chord.symbol} ${h.id}: ${d.join(' ')}`);
   }));
-  eq(JAM.MUSEUM.filter((h) => h.seq).map((h) => h.id), JAM.HABITS.map((h) => h.id), '시퀀스 습관은 다 박물관에');
+  eq(JAM.MUSEUM.filter((h) => h.seq && !h.family).map((h) => h.id).sort(), JAM.HABITS.filter((h) => !h.auto).map((h) => h.id).sort(), '손으로 넣은 시퀀스 습관은 다 박물관에');
+  const fam = JAM.MUSEUM.find((h) => h.family);
+  eq(fam.family, JAM.HABITS.filter((h) => h.auto).map((h) => h.id), '경우의 수로 만든 것(4차)은 한 줄로');
+  // 5차: 오르내리기 (묶음마다 방향을 바꾼다)
+  eq(JAM.demo('zig3rd3', C.chord, C.key).slice(0, 9), [60, 64, 67, 69, 65, 62, 64, 67, 71], '도미솔 · 라파레 · 미솔시');
+  eq(JAM.demo('zig3rd2', C.chord, C.key).slice(0, 8), [60, 64, 65, 62, 64, 67, 69, 65], '도미 · 파레 · 미솔 · 라파');
+  eq([60].concat(JAM.seqFill(60, 67, 7, C.chord, C.key, JAM.HABITS.find((h) => h.id === 'zig3rd2'), rngOf(1)), [67]), [60, 64, 65, 62, 64, 67, 69, 65, 67], '자리를 채울 때도 같은 무늬로 끝 음에 닿는다');
   const W = chart.length;
   const used = new Set();
   for (let seed = 1; seed <= 12; seed++) {
@@ -862,6 +868,125 @@ test('타겟음과 습관으로 꾸리기 (12-10 밤, 사용자: "게이지 싹 
   ok(((free.role.root || 0) + (free.role.fifth || 0)) / free.st > 0.75, `타겟 근음 · 5도: ${JSON.stringify(free.role)}`);
   const all = play({ habits: JAM.MUSEUM.map((h) => h.id), targets: ['3', '7'] });
   ok(Object.keys(all.hab).length >= 8, `다 켜면 여러 습관이 섞인다: ${Object.keys(all.hab).length}가지`);
+});
+
+test('4차 습관 (12-10 밤, 사용자: "이런 패턴화 습관 경우의 수 싹 찾고"): 틀로 적을 수 있는 모양을 다 만든다 · 모양이 겹치지 않는다 · 묶음은 5도 안 · 같은 음을 연달아 치지 않는다 · 처음에는 꺼 둔 습관(auto) · 이름은 계이름 · 하나만 켜도 그 모양으로 친다', () => {
+  const auto = JAM.HABITS.filter((h) => h.auto);
+  ok(auto.length >= 70, `${auto.length}개`);
+  eq(new Set(JAM.HABITS.map((h) => h.offs.join(',') + (h.zig ? 'z' : ''))).size, JAM.HABITS.length, '모양이 겹치지 않는다');
+  auto.forEach((h) => {
+    ok(Math.min(...h.offs) === 0 && Math.max(...h.offs) <= 4 && h.offs.every((o, i) => !i || o !== h.offs[i - 1]), `${h.id}: ${h.offs.join(' ')}`);
+    ok(/^[도레미파솔라시′]+ · [도레미파솔라시′]+$/.test(h.name) && h.since.startsWith('4차'), `${h.id}: ${h.name}`);
+  });
+  eq(JAM.HABITS.find((h) => h.id === 'p021').name, '도미레 · 레파미');
+  const chart = chartOf('| Dm7 | G7 | Cmaj7 | Cmaj7 |', KC);
+  const C = chart[8];
+  eq(JAM.demo('p021', C.chord, C.key).slice(0, 6), [60, 64, 62, 62, 65, 64]);
+  const W = chart.length;
+  const used = new Set();
+  for (let seed = 1; seed <= 8; seed++) {
+    const ses = JAM.create({ at: (b) => chart[mod(b, W)], bpm: () => 110, rng: rngOf(seed * 7919), cycle: W, dials: () => ({ habits: ['p021'], targets: ['3', '7'] }) });
+    for (let b = 0; b < W * 8; b++) ses.notesAt(b, { swing: SWING });
+    ses.log.forEach((p) => p.habits.forEach((id) => used.add(id)));
+  }
+  eq([...used], ['p021']);
+});
+
+test('패턴 밀고 가기 (12-10 밤, 사용자: "반주 어느 정도 무시하고 완전 다르지만 않으면 그 패턴을 반복 … 진행보다 패턴감 리듬감이 더 우선" · "지 맘대로 해도 될 것 같은데"): 머신이 가끔 한다 · 마디마다 리듬이 똑같다 · 음은 거의 그대로(코드에 부딪히는 음만 고친다) · 스케일 밖 음이 없다 · 끝은 다음 마디 첫 박의 타겟음 · 글에 적힌다', () => {
+  const chart = chartOf('| Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7 |', KC);
+  const W = chart.length;
+  let ph = 0; let pu = 0; let same = 0; let kept = 0; let cmp = 0; let rests = 0; let restN = 0;
+  for (let seed = 1; seed <= 16; seed++) {
+    const ses = JAM.create({ at: (b) => chart[mod(b, W)], bpm: () => 110, rng: rngOf(seed * 7919), styles: true, cycle: W, dials: () => ({ habits: JAM.MUSEUM.filter((h) => !h.family).map((h) => h.id), targets: ['3', '7'] }) });
+    for (let b = 0; b < W * 8; b++) ses.notesAt(b, { swing: SWING });
+    ses.log.forEach((p, pi, L) => {
+      ph++;
+      if (pi && L[pi - 1].mode === 'push') { restN++; if (p.gap >= 2 * TPB) rests++; } // 밀고 간 말 뒤에는 두 박 넘게 쉰다
+      if (p.mode !== 'push') return;
+      pu++;
+      ok(JAM.describe(p).parts.some((t) => t.startsWith('패턴 밀고 가기')), '글');
+      const N = p.notes;
+      const land = N[N.length - 1];
+      const body = N.slice(0, -1);
+      const b0 = Math.floor(body[0].tick / BAR);
+      const bars = []; body.forEach((x) => { const j = Math.floor(x.tick / BAR) - b0; (bars[j] = bars[j] || []).push(x); });
+      ok(bars.length >= 2, '두 마디 넘게');
+      bars.forEach((B, j) => { eq(B.map((x) => mod(x.tick, BAR)), bars[0].map((x) => mod(x.tick, BAR)), `${j + 1}째 마디의 리듬`); });
+      eq([mod(land.tick, BAR), Math.floor(land.tick / BAR) - b0], [0, bars.length], '다음 마디 첫 박에 내려앉는다');
+      const r = (land.ch.tones.find((t) => t.pc === mod(land.midi, 12)) || {}).role;
+      ok(land.kind === 'chord' && !!r && land.len >= 2 * TPB, `끝은 코드톤으로 길게 점을 찍는다 (텐션 아님): ${land.midi} ${land.kind} ${land.len}틱`);
+      if (r === 'third' || r === 'seventh') kept++;
+      N.forEach((x, i) => { ok(x.kind !== 'out' || (N[i + 1] && Math.abs(N[i + 1].midi - x.midi) === 1), `스케일 밖 음 ${x.midi}`); ok(x.midi >= JAM.LO && x.midi <= JAM.HI, '음역'); if (i) ok(x.tick >= N[i - 1].tick + N[i - 1].len, '겹치지 않는다'); });
+      if (p.push === 'same') bars.slice(1).forEach((B) => B.forEach((x, i) => { cmp++; if (x.midi === bars[0][i].midi) same++; }));
+    });
+  }
+  ok(near(pu / ph, 0.25, 0.15), `밀고 가는 말 ${pct(pu, ph).toFixed(0)}%`);
+  ok(same / cmp > 0.88, `'그대로'에서 첫 마디와 같은 음 ${pct(same, cmp).toFixed(0)}% (뻔뻔하게: 스케일 밖 음만 고친다)`);
+  eq(rests, restN, '밀고 간 말 뒤의 숨');
+  ok(kept / pu > 0.7, `내려앉는 음이 타겟(3 · 7도) ${pct(kept, pu).toFixed(0)}%`);
+});
+
+test('끝맺음 (12-10 밤, 사용자: "해결 시퀀스를 좀 만들어 놔도 좋겠네 … 개똥 같은 연주 해 놓고 해결만 잘하면 그게 재즈지"): 끝 음 앞의 음들이 공식대로 · 끝 음은 그대로 코드톤 · 스케일 밖 음은 반음으로 풀린다 · 켜 둔 것만 쓴다 · 글에 적힌다', () => {
+  const chart = chartOf('| Dm7 | G7 | Cmaj7 | Cmaj7 |', KC);
+  const C = chart[8];
+  const E = (id) => JAM.ENDINGS.find((h) => h.id === id);
+  eq(JAM.endingPath(E('end_dn'), 72, C.chord, C.key), [77, 76, 74], '파미레 → 도');
+  eq(JAM.endingPath(E('end_up'), 72, C.chord, C.key), [67, 69, 71], '솔라시 → 도');
+  eq(JAM.endingPath(E('end_encl'), 72, C.chord, C.key), [74, 71], '레 · 시 → 도');
+  eq(JAM.endingPath(E('end_chrom'), 64, C.chord, C.key), [62, 63], '레 · 레♯ → 미');
+  eq(JAM.endingPath(E('end_arp'), 60, C.chord, C.key), [67, 64], '솔 · 미 → 도');
+  const W = chart.length;
+  let ph = 0; let en = 0; const used = new Set();
+  for (let seed = 1; seed <= 16; seed++) {
+    const ses = JAM.create({ at: (b) => chart[mod(b, W)], bpm: () => 110, rng: rngOf(seed * 7919), styles: true, cycle: W, dials: () => ({ habits: ['free', 'arp', 'scale3', 'third2', 'end_dn', 'end_encl', 'end_chrom'], targets: ['3', '7'] }) });
+    for (let b = 0; b < W * 8; b++) ses.notesAt(b, { swing: SWING });
+    ses.log.forEach((p) => {
+      ph++;
+      const N = p.notes;
+      N.forEach((x, i) => { if (x.kind === 'out') ok(N[i + 1] && Math.abs(N[i + 1].midi - x.midi) === 1, `스케일 밖 음 ${x.midi}이 안 풀린다`); if (x.strong) ok(['chord', 'tension'].includes(x.kind), '센 자리'); });
+      if (!p.ending) return;
+      en++; used.add(p.ending);
+      const h = E(p.ending);
+      ok(JAM.describe(p).parts.includes(h.name), '글');
+      const last = N[N.length - 1];
+      ok(last.kind === 'chord' || last.kind === 'tension', '끝 음');
+      const path = JAM.endingPath(h, last.midi, last.ch, last.key);
+      const tail = N.slice(-1 - path.length, -1).map((x) => x.midi);
+      ok(path.length >= 2 && JSON.stringify(path.slice(-2)) === JSON.stringify(tail.slice(-2)), `${p.ending}: 끝 음 앞 ${tail.join(' ')} · 공식 ${path.join(' ')}`);
+    });
+  }
+  ok(en / ph > 0.12, `끝맺음이 든 말 ${pct(en, ph).toFixed(0)}%`);
+  ok([...used].every((id) => ['end_dn', 'end_encl', 'end_chrom'].includes(id)) && used.size >= 2, `켜 둔 것만: ${[...used].join(' ')}`);
+});
+
+test('코드 셀 (12-10 밤, 사용자: "코드 4개가 연달아 나오는데 보통 이때는 확~~ 우다다다 조져 주는 … 얘는 거기에서 연주를 아끼는 편" · "습관의 꼬리표가 아닐까"): 코드가 두 박 안에 바뀌는 자리에서 코드마다 셀을 8분음표로 · 다음 코드 첫 박에 코드톤으로 점 · 그 마디들의 음이 다른 마디보다 많다 · 긴 코드만 있는 곡에서는 안 나온다 · 꼬리표와 글', () => {
+  const chart = chartOf('| Cmaj7 | Cmaj7 | D7 | D7 | Dm7 | G7 | Em7 A7 | Dm7 G7 |', KC);
+  const W = chart.length;
+  eq(JAM.cellNotes(JAM.CELLS.find((h) => h.id === 'cell1235'), chart[24].chord, chart[24].key, 64), [64, 65, 67, 71], 'C 키의 Em7에서 1-2-3-5 = 미 파 솔 시 (키의 스케일을 따른다)');
+  eq(JAM.cellNotes(JAM.CELLS.find((h) => h.id === 'cell8753'), chart[30].chord, chart[30].key, 67), [67, 65, 62, 59], 'G7의 8-7-5-3 = 솔 파 레 시');
+  ok(JAM.MUSEUM.filter((h) => h.cell).every((h) => h.where === '코드가 두 박 안에 바뀔 때'), '꼬리표');
+  const ALL = JAM.MUSEUM.filter((h) => !h.family).map((h) => h.id);
+  const play = (ch, habits) => { const w = ch.length; const cnt = Array(w / 4).fill(0); let cells = 0; let cyc = 0;
+    for (let seed = 1; seed <= 16; seed++) {
+      const ses = JAM.create({ at: (b) => ch[mod(b, w)], bpm: () => 130, rng: rngOf(seed * 7919), styles: true, cycle: w, dials: () => ({ habits, targets: ['3', '7'] }) });
+      for (let b = 0; b < w * 6; b++) ses.notesAt(b, { swing: 0.5 });
+      cyc += 6;
+      ses.log.forEach((p) => {
+        p.notes.forEach((x, i) => { cnt[mod(Math.floor(x.tick / BAR), w / 4)]++; if (i) ok(x.tick >= p.notes[i - 1].tick + p.notes[i - 1].len, '겹치지 않는다'); ok(x.kind !== 'out' || (p.notes[i + 1] && Math.abs(p.notes[i + 1].midi - x.midi) === 1), '스케일 밖'); });
+        if (p.mode !== 'cell') return;
+        cells++;
+        const N = p.notes; const land = N[N.length - 1];
+        ok(JAM.describe(p).parts.some((t) => t.includes('코드 셀') && t.includes('코드가 두 박 안에 바뀔 때')), '글');
+        ok(mod(land.tick, TPB) === 0 && land.len >= 2 * TPB && land.kind === 'chord', `끝은 코드톤으로 길게: ${land.midi} ${land.len}`);
+        N.slice(0, -1).forEach((x) => { eq(x.len, 6, '8분음표'); ok(ch[mod(Math.floor(x.tick / TPB), w)].chord.symbol === x.chord, '그 박의 코드'); });
+      });
+    }
+    return { per: cnt.map((c) => c / cyc), cells }; };
+  const on = play(chart, ALL);
+  ok(on.cells > 20, `코드 셀로 달린 말 ${on.cells}개`);
+  ok((on.per[6] + on.per[7]) / 2 > 1.2 * ((on.per[2] + on.per[3] + on.per[4]) / 3), `7 · 8마디의 음 ${on.per[6].toFixed(1)} · ${on.per[7].toFixed(1)} (3~5마디 ${on.per.slice(2, 5).map((x) => x.toFixed(1)).join(' · ')})`);
+  eq(play(chart, ALL.filter((id) => !id.startsWith('cell'))).cells, 0, '코드 셀을 다 꺼 두면 안 나온다');
+  eq(play(chartOf('| Dm7 | G7 | Cmaj7 | Cmaj7 |', KC), ALL).cells, 0, '한 마디씩 가는 코드뿐이면 안 나온다');
 });
 
 console.log('');

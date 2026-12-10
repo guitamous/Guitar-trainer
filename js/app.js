@@ -32,6 +32,7 @@
     jamShow: false,      // 잼 파트너가 치는 음을 지판에 보이기 (설정 창. 기본은 끔: 소리로만 받게)
     jamHand: true,       // 잼 파트너의 손 자리를 지판에 흐린 띠로 (12-10 오후, 사용자: "정확히 어딘지는 모르고 손이 거기 있으니까 대강 보는 거였지")
     jamMind: true,       // 잼 파트너의 생각을 악보 아래에 보이기 (12-10 오후, 사용자: "잼 파트너의 머릿속을 좀 보여 주는 거야")
+    jamHabitsOn: [], // 습관 박물관에서 켜 둔 '처음에는 꺼 둔' 습관(4차부터: 경우의 수로 만든 것)의 id
     jamHabitsOff: [], // 습관 박물관에서 꺼 둔 시퀀스 습관의 id
     jamSeq: 0, // 습관: 스케일 시퀀스로 치는 말의 비율 (0~1. 임시 게이지, 12-10 밤)
     jamDense: 0.5, jamOut: 0.5, jamMix: null, // 잼 파트너 게이지 (12-10 밤): 간단 ↔ 복잡 · 가이드톤 ↔ 우주 (0~1, 가운데면 예전 그대로) · 말투 비율 { bebop, melody, blues } (null이면 곡을 보고)
@@ -121,7 +122,8 @@
   S.jamDense = clampNum(S.jamDense, 0, 1, 0.5);
   S.jamOut = clampNum(S.jamOut, 0, 1, 0.5);
   S.jamSeq = clampNum(S.jamSeq, 0, 1, 0);
-  S.jamHabitsOff = Array.isArray(S.jamHabitsOff) ? S.jamHabitsOff.filter((x) => typeof x === 'string').slice(0, 100) : [];
+  S.jamHabitsOff = Array.isArray(S.jamHabitsOff) ? S.jamHabitsOff.filter((x) => typeof x === 'string').slice(0, 1000) : [];
+  S.jamHabitsOn = Array.isArray(S.jamHabitsOn) ? S.jamHabitsOn.filter((x) => typeof x === 'string').slice(0, 1000) : [];
   S.jamMix = S.jamMix && ['bebop', 'melody', 'blues'].every((k) => Number.isFinite(S.jamMix[k]) && S.jamMix[k] >= 0) && S.jamMix.bebop + S.jamMix.melody + S.jamMix.blues > 0 ? { bebop: S.jamMix.bebop, melody: S.jamMix.melody, blues: S.jamMix.blues } : null;
   if (typeof S.lickId !== 'string' || !LK.get(S.lickId)) S.lickId = null;
   ['lickSound', 'lickOpen', 'lickRamp', 'lickAlt'].forEach((k) => { if (typeof S[k] !== 'boolean') S[k] = DEFAULTS[k]; });
@@ -3932,6 +3934,7 @@
     newSongSid();
     song.bars = g.bars;
     song.drills = g.drills; // 그 곡의 연습 (마디 다음에)
+    song.tune = g.tune;     // 그 곡의 멜로디 (마디 다음에. 빠뜨리면 앞 곡의 멜로디가 마디 자리대로 남는다: 12-10 밤에 찾음)
     song.key = g.key;
     song.name = e.name;
     song.saved = saved;
@@ -4063,7 +4066,8 @@
     return g;
   }
   // 작곡 중에 템포·드럼을 바꾸면 지금 곡에 남긴다
-  function grooveTouched() { if (isLine() && song) { song.groove = grooveNow(); keepSong(); } }
+  //  프리에서도 (12-10 밤: 12-09부터 프리만 쓰는데 작곡에서만 남겨서, 프리에서 고른 드럼이 곡에 안 붙었다. 학습의 곡은 따로라 뺀다)
+  function grooveTouched() { if (!isLearn() && song) { song.groove = grooveNow(); keepSong(); } }
   // 내장 진행의 그루브: 어울리는 드럼(블루스 = 셔플)을 켜고 그 스타일의 템포로. 드럼 정보가 없는 연습용 진행은 null(그대로)
   function presetGroove(id) {
     const p = PR.byId(id);
@@ -4200,35 +4204,45 @@
     $('jdMuseum').setAttribute('aria-pressed', String($('museumDlg').open));
     if (!$('museumDlg').open || !JAM) return;
     const pool = inTrash('jam-dials'); // 게이지가 휴지통에 있으면 켜 둔 습관만으로 친다
-    $('hmMeta').textContent = pool ? `${JAM.MUSEUM.length}개 · [쓰기]를 켜 둔 습관으로만 쳐요 (말마다 그 가운데 하나). 센 자리는 지판 아래 타겟음으로` : `${JAM.MUSEUM.length}개 · 시퀀스 습관은 [쓰기]로 켜고 꺼요 ([시퀀스] 게이지를 올리면 써요)`;
-    let last = null;
-    const offN = museumIds().filter((id) => S.jamHabitsOff.includes(id)).length;
-    $('hmAllOn').disabled = offN === 0;
-    $('hmAllOff').disabled = offN === museumIds().length;
+    const can = (h) => h.seq || pool;
+    const list = JAM.MUSEUM.filter(can);
+    const onN = list.filter(habitOn).length;
+    $('hmMeta').textContent = `${JAM.MUSEUM.length}개 가운데 ${onN}개 씀 · ${pool ? '[쓰기]를 켜 둔 습관으로만 쳐요 (말마다 그 가운데 하나). 센 자리는 지판 아래 타겟음으로' : '시퀀스 습관은 [쓰기]로 켜고 꺼요 ([시퀀스] 게이지를 올리면 써요)'}`;
+    $('hmAllOn').disabled = onN === list.length;
+    $('hmAllOff').disabled = onN === 0;
     const groups = []; // 차수마다 묶어서, 새로 넣은 차수가 맨 위로 (새로 쌓이는 게 먼저 보이게)
     JAM.MUSEUM.forEach((h) => { const g = groups.find((x) => x.since === h.since); if (g) g.list.push(h); else groups.push({ since: h.since, list: [h] }); });
-    $('hmList').innerHTML = [].concat(...groups.reverse().map((g) => g.list)).map((h) => { // 한 줄에 하나씩. 차수가 바뀌는 자리에 작은 제목
-      const can = h.seq || pool;
-      const off = can && S.jamHabitsOff.includes(h.id);
-      const head = h.since !== last ? `<p class="hm-group">${esc(h.since)}</p>` : '';
-      last = h.since;
-      return `${head}<div class="hm-item${off ? ' is-off' : ''}"><button type="button" class="btn small" data-hm="${h.id}" title="눌러서 들어 보기">▶ ${esc(h.name)}</button>`
-        + `<span class="hm-since">${esc(h.since)}</span>`
-        + (can ? `<label title="잼 파트너가 이 습관을 쓸지"><input type="checkbox" data-hm-on="${h.id}"${off ? '' : ' checked'}> 쓰기</label>` : '<label></label>') + '</div>';
+    const openNow = new Set([...$('hmList').querySelectorAll('details[open]')].map((x) => x.dataset.since));
+    const first = !$('hmList').querySelector('details');
+    $('hmList').innerHTML = groups.reverse().map((g, gi) => { // 차수마다 접는 묶음 (처음 열면 맨 위 차수만 펼쳐 둔다), 한 줄에 하나씩
+      const rows = g.list.map((h) => {
+        const off = can(h) && !habitOn(h);
+        return `<div class="hm-item${off ? ' is-off' : ''}"><button type="button" class="btn small" data-hm="${h.id}" title="눌러서 들어 보기">▶ ${esc(h.name)}</button>`
+          + `<span class="hm-since">${h.where ? `<b class="hm-where" title="이 습관을 꺼내는 자리 (곡을 분석하지 않고 잴 수 있는 것으로)">${esc(h.where)}</b> · ` : ''}${h.n ? `${h.n}음 묶음 · ` : ''}${esc(h.since)}</span>`
+          + (can(h) ? `<label title="잼 파트너가 이 습관을 쓸지"><input type="checkbox" data-hm-on="${h.id}"${off ? '' : ' checked'}> 쓰기</label>` : '<label></label>') + '</div>';
+      }).join('');
+      const on = g.list.filter((h) => can(h) && habitOn(h)).length;
+      return `<details class="hm-group" data-since="${esc(g.since)}"${(first ? gi === 0 : openNow.has(g.since)) ? ' open' : ''}><summary>${esc(g.since)} · ${g.list.length}개 (${on}개 씀)</summary>${rows}</details>`;
     }).join('');
   }
   $('jdMuseum').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); $('museumDlg').showModal(); renderMuseum(); });
   // 전체 켜기 · 끄기 (사용자: "전체 끄기 켜기를 만들어 줘야지 한 개만 켜지~~~~"). 게이지를 꺼내 쓰는 중이면 [쓰기]가 있는 시퀀스 습관만
-  const museumIds = () => JAM.MUSEUM.filter((h) => h.seq || inTrash('jam-dials')).map((h) => h.id);
-  $('hmAllOn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); const ids = museumIds(); S.jamHabitsOff = S.jamHabitsOff.filter((x) => !ids.includes(x)); save(); renderMuseum(); });
-  $('hmAllOff').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.jamHabitsOff = [...new Set(S.jamHabitsOff.concat(museumIds()))]; save(); renderMuseum(); });
+  const museumCan = () => JAM.MUSEUM.filter((h) => h.seq || inTrash('jam-dials'));
+  const habitSet = (h, on) => { // 켜고 끄기: 처음부터 켜 둔 습관은 '꺼 둔 목록', 처음에는 꺼 둔 습관은 '켜 둔 목록'으로
+    if (h.auto) S.jamHabitsOn = on ? [...new Set(S.jamHabitsOn.concat([h.id]))] : S.jamHabitsOn.filter((x) => x !== h.id);
+    else S.jamHabitsOff = on ? S.jamHabitsOff.filter((x) => x !== h.id) : [...new Set(S.jamHabitsOff.concat([h.id]))];
+  };
+  $('hmAllOn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); museumCan().forEach((h) => habitSet(h, true)); save(); renderMuseum(); });
+  $('hmAllOff').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); museumCan().forEach((h) => habitSet(h, false)); save(); renderMuseum(); });
   $('museumClose').addEventListener('click', () => $('museumDlg').close());
   $('museumDlg').addEventListener('click', (e) => { if (e.target === $('museumDlg')) $('museumDlg').close(); }); // 바깥(어두운 곳)
   $('museumDlg').addEventListener('close', () => renderMuseum());
   $('hmList').addEventListener('change', (e) => {
     const id = e.target.dataset && e.target.dataset.hmOn;
     if (!id) return;
-    S.jamHabitsOff = e.target.checked ? S.jamHabitsOff.filter((x) => x !== id) : S.jamHabitsOff.concat([id]);
+    const h = JAM.MUSEUM.find((x) => x.id === id);
+    if (!h) return;
+    habitSet(h, e.target.checked);
     save();
     renderMuseum();
   });
@@ -4237,13 +4251,16 @@
     if (!b || isEmpty()) return;
     if (e.detail) b.blur();
     const s = slotAt(viewK);
-    const ms = JAM.demo(b.dataset.hm, s.chord, s.key);
+    const item = JAM.MUSEUM.find((x) => x.id === b.dataset.hm);
+    const pickId = item && item.family ? item.family[Math.floor(Math.random() * item.family.length)] : null; // 가족: 누를 때마다 그 가운데 하나
+    const one = pickId ? JAM.HABITS.find((h) => h.id === pickId) : null;
+    const ms = JAM.demo(one ? one.id : b.dataset.hm, s.chord, s.key);
     if (!ms.length) return;
     const step = 60 / Math.min(S.bpm, 110) / 2; // 8분음표. 빠른 곡이어도 알아들을 만하게
     const items = [{ chord: AU.padVoicing(s.chord), bass: AU.bassNotes(s.chord).root, at: 0, dur: step * (ms.length + 2) }]
       .concat(ms.map((m, i) => ({ lead: m, at: i * step, dur: i === ms.length - 1 ? step * 3 : step * 0.95 })));
     backing.previewSeq(items, { chordVol: 0.6, bassVol: 0.6, leadVol: 0.9 }).catch(() => {});
-    $('hmText').textContent = `${s.chord.symbol}에서: ${ms.map((m) => TH.pretty(LN.toneOf(s.chord, mod(m, 12), s.key).name)).join(' ')}`;
+    $('hmText').textContent = `${one ? `${one.name} — ` : ''}${s.chord.symbol}에서: ${ms.map((m) => TH.pretty(LN.toneOf(s.chord, mod(m, 12), s.key).name)).join(' ')}`;
   });
   function syncMind() {
     syncDials();
@@ -4573,9 +4590,11 @@
   const jamOn = () => !!JAM && S.jam && !melodyNow();
   /* 잼 파트너에게 주는 것 (말마다 읽는다). 게이지가 휴지통에 있으면(12-10 밤부터) 타겟음과 습관으로만:
    *  habits = 박물관에서 켜 둔 습관 · targets = 지판 아래 타겟음 단추에서 켜 둔 도수. 게이지를 꺼내면 예전처럼 게이지 값 + 시퀀스 습관의 켬 · 끔 */
+  // 습관을 쓰는가: 처음부터 켜 둔 습관은 꺼 둔 목록에 없으면, 처음에는 꺼 둔 습관(auto: 경우의 수로 만든 것)은 켜 둔 목록에 있으면
+  const habitOn = (h) => (h.auto ? S.jamHabitsOn.includes(h.id) : !S.jamHabitsOff.includes(h.id));
   const jamDials = () => Object.assign({ noTech: inTrash('jam-tech') }, inTrash('jam-dials') // 주법도 휴지통에 있으면 뺀다
-    ? { habits: JAM.MUSEUM.map((h) => h.id).filter((id) => !S.jamHabitsOff.includes(id)), targets: S.targetSet }
-    : { dense: S.jamDense, out: S.jamOut, mix: S.jamMix, seq: S.jamSeq, habitsOff: S.jamHabitsOff });
+    ? { habits: [].concat(...JAM.MUSEUM.filter(habitOn).map((h) => h.family || [h.id])), targets: S.targetSet } // 가족(4차의 변형들)은 한 줄로 켜고 끈다
+    : { dense: S.jamDense, out: S.jamOut, mix: S.jamMix, seq: S.jamSeq, habitsOff: [].concat(...JAM.MUSEUM.filter((h) => h.seq && !habitOn(h)).map((h) => h.family || [h.id])) });
   function jamNew(from) {
     const at = (abs) => {
       const wl = sched.win.wl;
