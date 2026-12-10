@@ -1191,3 +1191,68 @@ body:not(.is-free) .box-lab { display: none; }
 /* 여러 줄 보기도 코드만 (12-09 밤, 사용자: "여러 줄 보기에서도 두 줄 보기처럼 밑에 사소한 거 안 나오게"): 칸 아래의 3·7도 음 · 목표음 · 박자 띠를 숨긴다 */
 .timeline .tl-cell > :not(.tl-sym) { display: none; }
 .timeline:not(.one-row) .tl-cell { justify-content: center; min-height: 44px; }
+
+/* ---------- 폰 세로 화면 (12-10, 사용자: "모바일용 UI 정리 좀 해 줘. 테스트하는데 세로 모드로 보고 있는데 세로 모드가 맞는 것 같애") ----------
+ *  폭 760 아래이고 세로로 세운 화면만. 가로로 눕힌 폰(위의 max-height: 500px)과 넓은 화면은 그대로. 되돌리려면 이 묶음을 지운다
+ *  - 위쪽 막대는 세 줄: [시작 · 잼 파트너 · 템포 ▾ · 설정] / [곡] / [프리·작곡 · 키 · 메이저 · 반복].
+ *    예전에는 나중에 붙인 [잼 파트너] · [메이저]에 차례가 없어서 [시작] 앞에 섞여 나왔다. 차례를 안 준 단추는 이제 맨 뒤로 간다
+ *    위치 글(1/4마디)은 숨긴다: 악보의 마디 게이지가 같은 것을 보여 준다
+ *  - 악보는 한 줄에 네 마디 (넓은 화면과 같은 줄 나눔: 두 줄 보기의 '지금 줄'이 화면에서도 한 줄). 마디는 낮게, 코드 글씨는 칸에 맞게
+ *  - 지판 아래 단추는 묶음마다 줄을 바꾼다 (색 / 타겟음 / 지판에 보일 음). 묶음 이름이 앞줄 끝에 따로 떨어지지 않게
+ *  - 설정 창은 화면 가득 */
+@media (max-width: 760px) and (orientation: portrait) {
+  .topbar { padding: 8px 10px 6px; }
+  .tb-row { gap: 6px; }
+  /* 360px 폭(안드로이드에 흔하다)에서도 한 줄에 들어가게 단추 안쪽 여백을 줄인다 */
+  .tb-main > * { order: 20; }
+  .btn.primary.play { order: 1; min-width: 74px; padding: 9px 11px; }
+  .jam-tog { order: 2; gap: 6px; padding: 6px 10px 6px 9px; }
+  .beats { order: 3; }
+  .pos { display: none; }
+  .sub-btn { order: 4; padding: 8px 9px; }
+  .settings-btn { order: 5; margin-left: auto; padding: 8px 10px; }
+  .prog-btn { order: 6; flex: 1 1 100%; max-width: none; }
+  .mode-switch { order: 7; }
+  .mode-switch span { padding: 6px 8px; font-size: 13.5px; }
+  .tb-field { order: 8; }
+  .tb-field > span { display: none; } /* '키' 글자: 고르기 상자에 키 이름이 보인다 */
+  .key-mode { order: 9; min-width: 0; padding: 8px 9px; }
+  .save-btn { padding: 8px 10px; }
+  body.is-line .save-btn { order: 10; margin-left: 0; } /* 작곡의 [저장]은 셋째 줄로 (위의 좁은 화면 규칙이 넷째 차례로 두어 템포 단추를 밀어냈다) */
+  body.is-line .save-btn ~ .settings-btn { order: 5; margin-left: auto; }
+  .repeat-seg { order: 11; margin-left: auto; }
+  .repeat-seg button { padding: 6px 7px; }
+
+  .stage { padding: 10px 10px 40px; }
+  .score-tools { margin: 0 0 2px; }
+  .score-tools .seg-btns button { padding: 4px 10px; }
+  .tl-bars { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tl-bar:nth-child(2n) { border-right: 0; }
+  .tl-bar:nth-child(4n) { border-right: 1px solid rgba(232, 239, 238, .42); }
+  .tl-bar.last { border-right: 4px double var(--ink); }
+  .tl-num { left: 4px; font-size: 10px; }
+  .tl-cell, .tl-cell.b1 { padding: 4px 3px 6px; }
+  .tl-sym .cs { font-size: 18px; }
+  .tl-cell.b2 .tl-sym .cs { font-size: 15px; }
+  .tl-cell.b1 .tl-sym .cs { font-size: 11px; }
+  .timeline:not(.one-row) .tl-cell { min-height: 38px; }
+  .timeline.one-row .tl-cell { min-height: 54px; padding: 6px 4px 8px; }
+  .timeline.one-row .tl-sym .cs { font-size: 25px; }
+  .timeline.one-row .tl-cell.b2 .tl-sym .cs { font-size: 17px; }
+  .timeline.one-row .tl-cell.b1 .tl-sym .cs { font-size: 12px; }
+  .timeline.one-row .tl-bar.next-row { padding-top: 10px; }
+  .timeline.one-row .tl-bar.next-row .tl-cell { min-height: 28px; padding: 2px 4px 4px; }
+  .timeline.one-row .tl-bar.next-row .tl-sym .cs { font-size: 15px; }
+  .timeline.one-row .tl-bar.next-row .tl-cell.b2 .tl-sym .cs { font-size: 12px; }
+  .timeline.one-row .tl-bar.next-row .tl-cell.b1 .tl-sym .cs { font-size: 9px; }
+  .tl-bar-add .tl-cell.tl-add { font-size: 12px; white-space: nowrap; }
+
+  .board-scroll { margin: 0 -10px 4px; padding: 0 10px; }
+  .board-foot { gap: 8px; margin: 2px 0 12px; }
+  .legend { gap: 2px 12px; font-size: 12px; }
+  .view-tools { gap: 6px 8px; }
+  .view-sep { flex-basis: 100%; width: auto; height: 0; margin: 0; background: none; } /* 묶음마다 줄을 바꾼다 */
+  .view-tools .seg-btns button { padding: 6px 9px; }
+
+  dialog.editor.settings-dlg { width: 100vw; max-width: none; }
+}

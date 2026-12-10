@@ -27,9 +27,14 @@
       this.master = null;
       this.bus = null; // 재생 한 번마다 새로 만드는 출력. 정지하면 이것만 끊는다
       this.volume = 0.8;
+      this.live = new Set(); // 열려 있는 재생 출력 (start로 열고 stop으로 닫는다). 하나라도 있으면 소리 장치를 쉬게 하지 않는다
+      this.quietAt = 0;      // 미리 듣기 소리가 끝나는 시각 (ctx 시각)
+      this.idleTimer = 0;
+      this.suspending = null; // 쉬게 하는 중 (suspend의 약속)
     }
 
     async _ensure() {
+      clearTimeout(this.idleTimer);
       if (!this.ctx) {
         const AC = root.AudioContext || root.webkitAudioContext;
         if (!AC) throw new Error('이 브라우저에서는 반주를 재생할 수 없어요. (Web Audio 미지원)');
@@ -52,13 +57,31 @@
         this.limiter.connect(this.ctx.destination);
         this._applyQuiet();
       }
+      if (this.suspending) await this.suspending; // 막 쉬게 하던 참이면 그게 끝난 뒤에 깨운다
       if (this.ctx.state !== 'running') await this.ctx.resume();
+    }
+
+    /* 쉬는 동안 소리 장치를 놓아준다 (12-10). 사용자가 맥북에서 앱을 켜 둔 채 덮고 잤더니 아침에 배터리가 다 닳아 있었다 (이 앱 때문인지는 모른다).
+     *  예전에는 소리를 한 번 내면 오디오 컨텍스트가 페이지를 닫을 때까지 계속 돌았다 (조용해도 소리 장치를 붙잡고 CPU를 조금씩 쓴다.
+     *  브라우저와 OS에 따라 컴퓨터가 저절로 잠들지 못하게 붙잡기도 한다).
+     *  이제 재생 · 미리 듣기가 다 끝나고 3초 지나면 쉬게 하고(suspend), 다시 소리를 낼 때(_ensure) 깨운다 */
+    _idleSoon(ms = 3000) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = setTimeout(() => {
+        const ctx = this.ctx;
+        if (!ctx || ctx.state !== 'running' || this.live.size) return;
+        const left = this.quietAt - ctx.currentTime;
+        if (left > 0) { this._idleSoon(left * 1000 + 300); return; } // 미리 듣기가 아직 울린다
+        const p = ctx.suspend().catch(() => {}).then(() => { if (this.suspending === p) this.suspending = null; });
+        this.suspending = p;
+      }, ms);
     }
 
     async start() {
       await this._ensure();
       this.bus = this.ctx.createGain();
       this.bus.connect(this.master);
+      this.live.add(this.bus);
       return this.bus; // 이 재생의 출력. stop(bus)로 이것만 끊을 수 있다
     }
 
@@ -71,6 +94,8 @@
       bus.gain.linearRampToValueAtTime(0, t + 0.05);
       setTimeout(() => bus.disconnect(), 250);
       if (bus === this.bus) this.bus = null;
+      this.live.delete(bus);
+      this._idleSoon();
     }
 
     get now() { return this.ctx ? this.ctx.currentTime : 0; }
@@ -104,6 +129,8 @@
       bus.gain.setValueAtTime(bus.gain.value, t);
       bus.gain.linearRampToValueAtTime(0, t + 0.05);
       setTimeout(() => bus.disconnect(), 250);
+      this.quietAt = t + 0.1;
+      this._idleSoon();
     }
 
     // 목표음 고를 때 미리 듣기: 재생 버스와 따로 낸다 (멈춰 있어도 들리고, 새로 고르면 앞 소리는 끊는다)
@@ -132,6 +159,9 @@
         if (target != null && targetVol > 0) this._target(target, t, dur, 0.3 * targetVol, bus);
         if (lead != null && leadVol > 0) this._lead(lead, t, dur, leadVol, bus);
       });
+      // 다 울리고 나면 소리 장치를 쉬게 한다 (끝 음의 잔향까지 넉넉히)
+      this.quietAt = items.reduce((m, x) => Math.max(m, t0 + (x.at || 0) + (x.dur == null ? 1.4 : x.dur) + 0.8), this.quietAt);
+      this._idleSoon();
     }
 
     /* 목표음 소리: 음높이에 따라 고르게 들리게

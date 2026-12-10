@@ -507,6 +507,7 @@
     if (item.pearl) keepInView(item.pearl.fret);
     else if (bx) keepInView(boxFocusFret(bx));
     else if (dbx) keepInView(dbx.rows[0].lo + 1);
+    else if (lab) { const fr = S.boxLab.cells.map((c) => Number(c.split(':')[1])); keepInView(Math.round((Math.min(...fr) + Math.max(...fr)) / 2)); } // 박스 만들기 (폰 세로 화면, 12-10): 지판이 화면보다 넓으면 박스가 보이게 밀어 둔다
     syncBoxText();
   }
   function boardLabel(s, n, t) {
@@ -4071,6 +4072,7 @@
     return JAM.create({ at, from, bpm: () => bpmPlay() });
   }
   let starting = false;
+  let playBus = null; // 이 재생의 출력. 정지할 때 이것을 닫는다 (드럼 창의 칸 소리가 backing.bus를 바꿔 놓아도 맞는 것을 닫게)
   let playGen = 0; // 시작 준비가 겹칠 때 늦게 끝난 앞 준비를 버린다
   let cancelStart = false;
   let frameGen = 0;
@@ -4089,6 +4091,7 @@
     if (bus) backing.bus = bus; // 늦게 끝난 앞 준비가 출력을 바꿔 놓았을 수 있다
     starting = false;
     if (cancelStart) { backing.stop(bus); $('playText').textContent = '시작'; return; }
+    playBus = bus;
     backing.setVolume(S.volume);
     drillLadderStart(); // 연습 템포 사다리: 사다리 밖 템포면 처음 템포로
     playing = true;
@@ -4146,7 +4149,8 @@
     playing = false;
     keepAwake(false);
     clearInterval(sched.timer);
-    backing.stop();
+    backing.stop(playBus || undefined);
+    playBus = null;
     backing.stopPreview(); // 재생 중에 찍은 목표음 미리 듣기도
     queue = [];
     lickQueue = [];
