@@ -603,6 +603,62 @@ test('말투를 켜고 앱의 모든 곡(프리셋) × 다른 키 · 빠르기 �
   ok(runs >= 100, `돌린 횟수 ${runs}`);
 });
 
+test('손 자리: 말마다 네 프렛 자리 하나 · 음은 그 자리 안 (한 프렛 벌리기 · 낮은 자리의 개방현. 자리 안에 칠 곳이 없는 음만 손을 뻗어 밖에서, 1% 아래) · 줄 · 프렛이 음과 맞다 · 해머링/풀링은 대개 같은 줄 · 벤딩은 대개 1~3번줄 · 자리는 가끔 조금씩 옮기고 · 높은 말일수록 위쪽', () => {
+  const FB = globalThis.TT.fretboard;
+  let phr = 0; let moved = 0; let far = 0; let leg = 0; let legSame = 0; let bend = 0; let bendHi = 0; let notes = 0; let outside = 0;
+  const pairs = [];
+  const check1 = (log, styled) => log.forEach((p, k) => {
+    phr++;
+    const h = p.hand;
+    ok(h && h.lo >= 1 && h.lo <= 11 && h.hi === h.lo + 3 && h.s0 >= 1 && h.s1 <= 6 && h.s0 <= h.s1, `손 자리 ${JSON.stringify(h)}`);
+    if (k) { eq(h.move, h.lo - log[k - 1].hand.lo, '옮긴 거리'); if (h.move) { moved++; if (Math.abs(h.move) > 7) far++; } }
+    pairs.push([p.notes.reduce((a, x) => a + x.midi, 0) / p.notes.length, h.lo]);
+    p.notes.forEach((x, i) => {
+      const f = x.place.fret;
+      ok(FB.midiAt(x.place.string, f) === x.midi, `줄 · 프렛이 음과 다르다 ${x.midi} ${JSON.stringify(x.place)}`);
+      const inside = (g) => (g >= h.lo - 1 && g <= h.hi + 1) || (g === 0 && h.lo <= 4);
+      notes++;
+      if (!inside(f)) { outside++; ok(!FB.placesOf(x.midi).some((pl) => inside(pl.fret)), `자리 안에 칠 곳이 있는데 밖에서 친다 ${x.midi} ${f} (${h.lo}~${h.hi})`); }
+      ok(x.place.string >= h.s0 && x.place.string <= h.s1, '줄 범위');
+      const q = p.notes[i - 1];
+      if (styled && x.legato && q) { leg++; if (q.place.string === x.place.string) legSame++; }
+      if (styled && x.bend) { bend++; if (x.place.string <= 3 && f >= 4) bendHi++; }
+    });
+  });
+  STY.forEach((sg) => styleRuns(sg).forEach(({ log }) => check1(log, true)));
+  phrases().slice(0, 500).forEach(() => {}); // 말투를 끈 줄에도 손 자리가 붙는다
+  SONGS.slice(0, 3).forEach((sg) => run(sg).forEach(({ log }) => check1(log, false)));
+  ok(outside / notes < 0.01, `자리 밖에서 친 음 ${pct(outside, notes).toFixed(2)}%`);
+  ok(moved / phr > 0.15 && moved / phr < 0.6, `자리를 옮긴 말 ${pct(moved, phr).toFixed(1)}%`);
+  eq(far, 0, '7프렛 넘게 옮긴 말');
+  ok(legSame / leg >= 0.85, `해머링 · 풀링이 같은 줄 ${legSame}/${leg}`);
+  ok(bendHi / bend >= 0.7, `벤딩이 1~3번줄 4프렛 넘게 ${bendHi}/${bend}`);
+  const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+  const mx = mean(pairs.map((p) => p[0]));
+  const my = mean(pairs.map((p) => p[1]));
+  const r = pairs.reduce((s, [x, y]) => s + (x - mx) * (y - my), 0) / Math.sqrt(pairs.reduce((s, [x]) => s + (x - mx) ** 2, 0) * pairs.reduce((s, [, y]) => s + (y - my) ** 2, 0));
+  ok(r > 0.5, `말의 평균 음높이와 자리의 상관 ${r.toFixed(2)}`);
+});
+
+test('손 자리가 소리 쪽 · 머릿속 글로 간다: 음마다 place, 말의 첫 음에 hand · 글에 "N~M프렛 자리 (K프렛 올라감/내려감)"', () => {
+  const sg = STY[1];
+  const chart = chartOf(sg[1], sg[2]);
+  const W = chart.length;
+  const ses = JAM.create({ at: (b) => chart[mod(b, W)], from: 0, bpm: () => 120, rng: rngOf(99), styles: true, cycle: W });
+  const played = [];
+  for (let b = 0; b < W * 4; b++) ses.notesAt(b, { swing: 0.64 }).forEach((x) => played.push(x));
+  const N = [].concat(...ses.log.map((p) => p.notes)).filter((x) => x.tick < W * 4 * TPB);
+  N.forEach((x, i) => eq(played[i].place, x.place, '음마다 줄 · 프렛'));
+  played.filter((q) => q.phrase).forEach((q) => eq(q.hand, ses.phrase(q.phrase).hand, '말의 첫 음에 손 자리'));
+  let movedSeen = false;
+  ses.log.forEach((p) => {
+    const text = JAM.describe(p).parts.join(' · ');
+    ok(text.includes(`${p.hand.lo}~${p.hand.hi}프렛 자리`), text);
+    if (p.hand.move) { movedSeen = true; ok(text.includes(`(${Math.abs(p.hand.move)}프렛 ${p.hand.move > 0 ? '올라감' : '내려감'})`), text); }
+  });
+  ok(movedSeen, '자리를 옮긴 말이 없다');
+});
+
 console.log('');
 console.log(`${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

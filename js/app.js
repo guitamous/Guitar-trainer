@@ -30,6 +30,7 @@
     chords: true, bass: true, click: true, countIn: false, targetSound: false,
     jam: false,          // 잼 파트너 (12-10): [시작] 옆 단추. 켜면 치고 끄면 끝 (슬라이더 · 난이도 없음)
     jamShow: false,      // 잼 파트너가 치는 음을 지판에 보이기 (설정 창. 기본은 끔: 소리로만 받게)
+    jamHand: true,       // 잼 파트너의 손 자리를 지판에 흐린 띠로 (12-10 오후, 사용자: "정확히 어딘지는 모르고 손이 거기 있으니까 대강 보는 거였지")
     jamMind: true,       // 잼 파트너의 생각을 악보 아래에 보이기 (12-10 오후, 사용자: "잼 파트너의 머릿속을 좀 보여 주는 거야")
     jamStyles: true,     // 잼 파트너가 말투(비밥 · 노래하듯 · 블루지)를 바꿔 가며 치기 (12-10 오후). 끄면 오전 판처럼 한 가지로
     scaleView: 'scale', targetSet: ['3', '7'], tensionColor: true, guideRing: true, endTonic: true, rhythmKind: 'click', labelMode: 'note', showNext: true, showLinks: true, showPrev: true, showNow: true, scoreRows: 'one', autoAdvance: true, panelOpen: true,
@@ -108,7 +109,7 @@
   S.boxString = clampNum(S.boxString, 1, 6, DEFAULTS.boxString, true);
   if (!['1', '2', 'all'].includes(S.boxRange)) S.boxRange = DEFAULTS.boxRange;
   if (!['guide', 'chord'].includes(S.boxTones)) S.boxTones = DEFAULTS.boxTones;
-  ['chords', 'bass', 'click', 'countIn', 'targetSound', 'showNext', 'showLinks', 'showPrev', 'showNow', 'autoAdvance', 'panelOpen', 'drums', 'drumComp', 'drumHuman', 'pearlAll', 'bandReact', 'jam', 'jamShow', 'jamMind', 'jamStyles']
+  ['chords', 'bass', 'click', 'countIn', 'targetSound', 'showNext', 'showLinks', 'showPrev', 'showNow', 'autoAdvance', 'panelOpen', 'drums', 'drumComp', 'drumHuman', 'pearlAll', 'bandReact', 'jam', 'jamShow', 'jamHand', 'jamMind', 'jamStyles']
     .forEach((k) => { if (typeof S[k] !== 'boolean') S[k] = DEFAULTS[k]; });
   S.drumSwing = clampNum(S.drumSwing, 50, 75, DEFAULTS.drumSwing, true);
   S.drumVolume = clampNum(S.drumVolume, 0, 1, DEFAULTS.drumVolume);
@@ -3785,7 +3786,7 @@
   // 잼 파트너 켜고 끄기 ([시작] 옆). 치는 중에 켜면 한 마디 안에 치기 시작하고, 끄면 바로 그친다
   $('jamTog').addEventListener('click', () => {
     S.jam = !S.jam;
-    if (!S.jam) { jamSes = null; jamQueue = []; mindQueue = []; board.jam(null); }
+    if (!S.jam) { jamSes = null; jamQueue = []; mindQueue = []; phraseNow = null; board.jam(null); board.hand(null); }
     save();
     syncTop();
     syncMind(); // 켜고 끈 것은 단추에 보여서 알리지 않는다 (12-10 오후)
@@ -3796,6 +3797,7 @@
    *  말이 끝나면 흐리게 남긴다. 잼 파트너를 켜 두면 멈춰 있어도 자리를 지킨다 (치기 시작하고 멈출 때 지판이 위아래로 밀리지 않게). 글은 jam.js의 describe */
   let mindQueue = []; // [{ t(말이 울리기 시작하는 시각), end(끝나는 시각), id(log의 말), ses }]
   let mindShown = null; // { end, rest }
+  let phraseNow = null; // 지금 울리는 말 { end, hand, rest }: 끝나면 생각 줄 · 손 자리를 흐리게
   function syncMind() {
     const el = $('jamMindLine');
     const on = !!JAM && S.jam && S.jamMind;
@@ -3949,7 +3951,7 @@
   const swingText = (v) => (v <= 50 ? '스트레이트' : `${v}%${v === 67 ? ' (셋잇단)' : ''}`);
   // 설정 서랍과 드럼머신 창의 '연습할 때' 칸
   const BOX_KEYS = ['boxShape', 'boxFamily', 'boxString', 'boxRange', 'boxTones'];
-  const FORM_KEYS = ['volume', 'quiet', 'targetOct', 'countIn', 'jamShow', 'jamMind', 'jamStyles', 'showNow', 'cellTarget', 'showNext', 'showLinks', 'showPrev', 'pearlAll', 'drumFill', 'drumComp', 'drumHuman', 'bassStyle', 'bandReact'].concat(BOX_KEYS);
+  const FORM_KEYS = ['volume', 'quiet', 'targetOct', 'countIn', 'jamShow', 'jamHand', 'jamMind', 'jamStyles', 'showNow', 'cellTarget', 'showNext', 'showLinks', 'showPrev', 'pearlAll', 'drumFill', 'drumComp', 'drumHuman', 'bassStyle', 'bandReact'].concat(BOX_KEYS);
   function syncForm() {
     FORM_KEYS.forEach((k) => {
       const el = $(k);
@@ -4002,6 +4004,7 @@
     if (k === 'jamShow' && !S.jamShow) { jamQueue = []; board.jam(null); }
     if (k === 'jamStyles') { jamSes = null; jamQueue = []; mindQueue = []; board.jam(null); } // 말투를 켜고 끄면 잼을 새로 시작한다 (치는 중이면 한 마디 안에 다시 친다)
     if (k === 'jamMind' || k === 'jamStyles') { mindQueue = []; syncMind(); }
+    if (k === 'jamHand' && !S.jamHand) board.hand(null);
     save();
     updateOutputs();
     if (GROOVE_KEYS.includes(k)) grooveTouched();
@@ -4214,8 +4217,10 @@
     lickQueue = [];
     jamQueue = [];
     mindQueue = [];
+    phraseNow = null;
     mindRest();
     board.jam(null);
+    board.hand(null);
     lickShown = -1;
     lickCycle = -1;
     viewEv = null;
@@ -4353,8 +4358,8 @@
       jamSes.notesAt(sched.rel0 + b, { swing: drumPat ? DR.swingOf(drumPat, S.drumSwing / 100) : 0.5 })
         .forEach((q) => {
           backing.jam(t + q.beat * spb, q.dur * spb, q.midi, JAM_VOL * q.vel, q); // q에 주법(겹음 · 벤딩 · 슬라이드 · 해머링)이 붙어 온다
-          if (S.jamShow) { const place = jamPlace(q.midi); if (place) jamQueue.push({ t: t + q.beat * spb, dur: q.dur * spb, place }); }
-          if (q.phrase && S.jamMind) mindQueue.push({ t: t + q.beat * spb, end: t + (q.beat + q.span) * spb, id: q.phrase, ses: jamSes }); // 말의 첫 음: 생각 줄
+          if (S.jamShow) { const place = q.place || jamPlace(q.midi); if (place) jamQueue.push({ t: t + q.beat * spb, dur: q.dur * spb, place }); } // 자리는 잼 파트너가 말 단위로 정한 줄 · 프렛
+          if (q.phrase && (S.jamMind || S.jamHand)) mindQueue.push({ t: t + q.beat * spb, end: t + (q.beat + q.span) * spb, id: q.phrase, hand: q.hand, ses: jamSes }); // 말의 첫 음: 생각 줄 · 손 자리
         });
     } else if (jamSes) jamSes = null;
     const lk = melodyNow();
@@ -4388,13 +4393,19 @@
       while (jamQueue.length && jamQueue[0].t <= now) j = jamQueue.shift();
       if (j.t + j.dur > now) board.jam(j.place, j.t + j.dur - now);
     }
-    // 잼 파트너의 생각: 말이 울리기 시작하면 그 말의 생각을, 말이 끝나면 흐리게
+    // 잼 파트너의 말: 울리기 시작하면 생각 줄 · 손 자리를, 말이 끝나면 둘 다 흐리게
     if (mindQueue.length && mindQueue[0].t <= now) {
       let m = null;
       while (mindQueue.length && mindQueue[0].t <= now) m = mindQueue.shift();
-      showMind(m);
+      phraseNow = { end: m.end, hand: m.hand, rest: false };
+      if (S.jamMind) showMind(m);
+      if (S.jamHand && m.hand) board.hand(m.hand, 'on');
     }
-    if (mindShown && !mindShown.rest && now >= mindShown.end) mindRest();
+    if (phraseNow && !phraseNow.rest && now >= phraseNow.end) {
+      phraseNow.rest = true;
+      mindRest();
+      if (S.jamHand && phraseNow.hand) board.hand(phraseNow.hand, 'rest');
+    }
     if (sched.endTime && !queue.length && now >= sched.endTime) { // 한 번: 끝나면 멈추고 시작한 칸으로
       const back = sched.startAt;
       stop();

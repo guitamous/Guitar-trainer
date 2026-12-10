@@ -605,6 +605,58 @@
     return notes;
   }
 
+  // ---------- 손 자리 (12-10 오후) ----------
+  /* 사용자: "실제 사람끼리 1:1로 잼을 한다고 해도 '오 너 이쪽 어디에서 쳤는데? 나도 따라 올라가서 쳐야지? 너 내려가서 쳤는데? 나도 따라가서 내려가야지' 하면서 장난치잖아?
+   *  근데 그게 정확히 어딘지는 모르고 손이 거기 있으니까 대강 보는 거였지"
+   *  말 하나를 어느 자리(검지가 놓인 프렛 lo부터 네 프렛)에서 칠지 정하고, 음마다 그 자리 안의 줄 · 프렛을 고른다. 난수는 쓰지 않는다 (음은 그대로).
+   *  - 자리: 말의 음이 다 손에 닿고(한 프렛 벌리기 · 낮은 자리의 개방현까지), 앞 말의 자리에서 덜 움직이고, 음이 높은 말일수록 지판 위쪽
+   *  - 음마다: 자리 안에서 줄을 덜 건너뛰게. 해머링 · 풀링은 앞 음과 같은 줄, 벤딩은 1~3번줄의 4프렛 넘는 자리, 슬라이드는 미끄러질 프렛이 남는 자리
+   *  귀로 · 눈으로 맞춘 값이 아니다 (손 자리가 그럴듯한지는 사용자가 지판에서 보고 정한다) */
+  const HAND = { reach: 3, stretch: 0.35, open: 0.5, miss: 4, move: 0.3, moveAny: 0.6, reg: 0.45, cross: 0.25, skip: 0.6, legato: 3, bendLow: 1.5, slideLow: 1.5 };
+  const prefLo = (mean) => Math.max(1, Math.min(11, 1 + (mean - 55) * 0.45)); // 음이 높은 말일수록 위쪽 자리 (G3 → 1프렛 · C4 → 3 · E4 → 5 · C5 → 9)
+  function positionOf(notes, prevLo) {
+    const FB = TT.fretboard;
+    const cost = (p, lo) => {
+      if (p.fret === 0) return lo <= 4 ? HAND.open : null;
+      if (p.fret >= lo && p.fret <= lo + HAND.reach) return 0;
+      if (p.fret === lo - 1 || p.fret === lo + HAND.reach + 1) return HAND.stretch;
+      return null;
+    };
+    const all = notes.map((x) => FB.placesOf(x.midi));
+    const pref = prefLo(notes.reduce((a, x) => a + x.midi, 0) / notes.length);
+    let lo = 1;
+    let bc = Infinity;
+    for (let w = 1; w <= 11; w++) {
+      let c = HAND.reg * Math.abs(w - pref) + (prevLo != null && w !== prevLo ? HAND.moveAny + HAND.move * Math.abs(w - prevLo) : 0);
+      all.forEach((ps) => { let m = Infinity; ps.forEach((p) => { const k = cost(p, w); if (k != null && k < m) m = k; }); c += m === Infinity ? HAND.miss : m; });
+      if (c < bc) { bc = c; lo = w; }
+    }
+    // 음마다 줄 · 프렛: 가장 싼 길 (자리 안 · 줄 건너뛰기 · 주법)
+    let layer = null;
+    notes.forEach((x, i) => {
+      let ps = all[i].filter((p) => cost(p, lo) != null);
+      if (!ps.length) ps = all[i].length ? [all[i].reduce((b, p) => (Math.abs(p.fret - (lo + 1.5)) < Math.abs(b.fret - (lo + 1.5)) ? p : b))] : [{ string: 1, fret: 0 }]; // 손에 안 닿는 음: 자리에서 가장 가까운 곳
+      layer = ps.map((p) => {
+        let own = cost(p, lo);
+        if (own == null) own = HAND.miss / 2;
+        if (x.bend && (p.string > 3 || p.fret < 4)) own += HAND.bendLow;
+        if (x.slide && (p.fret - Math.abs(x.slide) < 1 || p.fret + x.slide > FB.MAX_FRET)) own += HAND.slideLow;
+        let best = null;
+        (layer || []).forEach((q) => {
+          const ds = Math.abs(p.string - q.p.string);
+          const c = q.c + own + HAND.cross * ds + (ds >= 2 ? HAND.skip : 0) + (x.legato && ds ? HAND.legato : 0);
+          if (!best || c < best.c) best = { c, back: q };
+        });
+        return { p, c: best ? best.c : own, back: best ? best.back : null };
+      });
+    });
+    let end = layer.reduce((b, q) => (!b || q.c < b.c ? q : b), null);
+    const places = [];
+    for (; end; end = end.back) places.unshift({ string: end.p.string, fret: end.p.fret });
+    const strings = places.map((p) => p.string);
+    return { lo, hi: lo + HAND.reach, s0: Math.min(...strings), s1: Math.max(...strings), move: prevLo == null ? 0 : lo - prevLo, places };
+  }
+
   // ---------- 머릿속 글 (12-10 오후) ----------
   /* 사용자: "잼 파트너의 머릿속을 좀 보여 주는 거야 … 잼 파트너가 이 멜로디를 재생할 땐 이런 생각을 갖고 있군 (기계적이어도 돼)
    *  … 그걸 연주에 써먹는지 아니면 개발에 써먹는지는 몰라. 귀로만 모니터링하면 그거 그거..! 할 수밖에 없으니까"
@@ -623,6 +675,7 @@
     if (p.gap != null) parts.push(`숨 ${beatsText(p.gap)}`);
     parts.push(p.mode === 'riff' ? `리프: 같은 리듬을 음 ${new Set(N.filter((x) => x.dt < BAR).map((x) => x.midi)).size}개로 ${p.bars}마디 되풀이`
       : p.whole ? '앞 말을 받아 답함' : p.motif ? '앞 말의 첫 마디 리듬을 받음' : p.mode === 'melody' ? '노래하는 말 (성기게 · 길게)' : '새 말');
+    if (p.hand) parts.push(`${p.hand.lo}~${p.hand.hi}프렛 자리${p.hand.move ? ` (${Math.abs(p.hand.move)}프렛 ${p.hand.move > 0 ? '올라감' : '내려감'})` : ''}`);
     if (p.seq && p.seq.length) parts.push('마디 리듬을 되풀이');
     if (p.div === 2) parts.push('16분으로 달림');
     if (p.pickup) parts.push('당겨 들어감');
@@ -667,13 +720,14 @@
    *  log: 지은 말들 [{ id, bar(첫 음의 마디), bars(걸친 마디 수), gap(앞 말의 끝에서 첫 음까지의 틱, 첫 말은 null), masks, div, mode, motif, whole, seq, pickup, shape, trend,
    *        style · turn(말투를 다시 생각한 첫 말) · why(그 까닭), notes }] (끝의 200개만)
    *       notes: [{ tick, len, dt, midi, strong, kind, chord, straight, vel, art, ch, key, + blue · dyad · bend · slide · legato }]
-   *  notesAt이 내는 음에는 주법(dyad · bend · slide · legato)이 붙고, 말의 첫 음에는 phrase(log의 id)와 span(말의 길이, 박)이 붙는다. phrase(id) → log의 그 말 */
+   *  notesAt이 내는 음에는 주법(dyad · bend · slide · legato)과 place(줄 · 프렛)가 붙고, 말의 첫 음에는 phrase(log의 id) · span(말의 길이, 박) · hand(손 자리 { lo, hi, s0, s1, move })가 붙는다.
+   *  phrase(id) → log의 그 말 */
   function create({ at: atLive, from = 0, bpm = () => 120, rng = Math.random, styles = false, cycle = 0 }) {
     // 박 → 코드 읽기는 말 하나를 짓는 동안만 기억해 둔다 (같은 박을 여러 번 묻는다. 곡은 치는 중에도 바뀔 수 있어서 말마다 새로 읽는다)
     let memo = new Map();
     const at = (b) => { let v = memo.get(b); if (!v) { v = atLive(b); memo.set(b, v); } return v; };
     // free: 앞 말이 끝나는 틱 (다음 말은 여기서 숨을 쉬고 시작한다)
-    const st = { last: null, prev: null, center: MID + Math.round((rng() - 0.5) * 6), queue: [], free: from * TPB, now: from, log: [], id: 0, swing: 0.5, style: null, pi: -1, turn: false, why: null };
+    const st = { last: null, prev: null, center: MID + Math.round((rng() - 0.5) * 6), queue: [], free: from * TPB, now: from, log: [], id: 0, swing: 0.5, style: null, pi: -1, turn: false, why: null, hand: null };
     // 말투를 다시 생각하는 마디 묶음: 곡 한 바퀴 (8~32마디면 그대로, 짧으면 8마디 넘게 몇 바퀴씩, 길면 16마디)
     const cycBars = cycle > 0 ? cycle / 4 : 0;
     const PERIOD = (!cycBars ? 8 : cycBars >= 8 && cycBars <= 32 ? cycBars : cycBars < 8 ? Math.ceil(8 / cycBars) * cycBars : 16) * BAR;
@@ -771,6 +825,9 @@
       }
       dynamics(trim(notes, at), rng);
       if (sty) articulate(notes, sty.tech, at, div, rng);
+      const hand = positionOf(notes, st.hand ? st.hand.lo : null); // 손 자리 (난수를 쓰지 않는다)
+      notes.forEach((x, i) => { x.place = hand.places[i]; });
+      st.hand = hand;
       notes.forEach((x) => st.queue.push(x));
       const first = notes[0];
       const lastN = notes[notes.length - 1];
@@ -782,7 +839,8 @@
       const id = ++st.id;
       first.head = id; // 말의 첫 음: notesAt이 phrase(id) · span(말의 길이, 박)을 붙인다
       first.span = (lastN.tick + lastN.len - first.tick) / TPB;
-      st.log.push({ id, bar, bars: Math.floor(lastN.tick / BAR) - bar + 1, gap, masks: r.masks, div, mode, motif: r.motif, whole: r.whole, seq: r.seq, pickup: r.pickup, shape, trend: keep.trend, style: sty ? st.style : null, turn: !!sty && st.turn, why: sty && st.turn ? st.why : null, notes });
+      first.hand = { lo: hand.lo, hi: hand.hi, s0: hand.s0, s1: hand.s1, move: hand.move };
+      st.log.push({ id, bar, bars: Math.floor(lastN.tick / BAR) - bar + 1, gap, masks: r.masks, div, mode, motif: r.motif, whole: r.whole, seq: r.seq, pickup: r.pickup, shape, trend: keep.trend, hand: first.hand, style: sty ? st.style : null, turn: !!sty && st.turn, why: sty && st.turn ? st.why : null, notes });
       st.turn = false;
       if (st.log.length > 200) st.log.shift();
     }
@@ -810,7 +868,8 @@
         if (x.bend) o.bend = x.bend;
         if (x.slide) o.slide = x.slide;
         if (x.legato) o.legato = x.legato;
-        if (x.head) { o.phrase = x.head; o.span = x.span; }
+        if (x.place) o.place = x.place;
+        if (x.head) { o.phrase = x.head; o.span = x.span; o.hand = x.hand; }
         out.push(o);
       }
       return out;
@@ -818,5 +877,5 @@
     return { notesAt, get log() { return st.log; }, phrase: (id) => st.log.find((p) => p.id === id) || null };
   }
 
-  TT.jam = { LO, HI, TPB, BAR, KNOB, COST, STYLES, breath, barsOf, fastRate, ornRate, rhythm, riffRhythm, eventsOf, assign, assignRiff, trim, dynamics, layBackOf, songFeel, styleWeights, bluesify, articulate, describe, create };
+  TT.jam = { LO, HI, TPB, BAR, KNOB, COST, STYLES, breath, barsOf, fastRate, ornRate, rhythm, riffRhythm, eventsOf, assign, assignRiff, trim, dynamics, layBackOf, songFeel, styleWeights, bluesify, articulate, positionOf, describe, create };
 })(typeof window !== 'undefined' ? window : globalThis);

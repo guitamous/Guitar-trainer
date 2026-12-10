@@ -102,6 +102,12 @@ body.is-playing .play-ico::before { content: "■"; }
 .jam-tog { white-space: nowrap; } /* 잼 파트너 (12-10): [시작] 옆 */
 /* 잼 파트너가 지금 치는 음 (설정에서 켰을 때): 연보라 고리가 떴다가 음이 울리는 동안 사라진다. 타겟(금색) · 텐션(청록)과 다른 색 */
 .board .jam-note { pointer-events: none; animation: jam-fade var(--dur, .4s) ease-out forwards; }
+/* 잼 파트너의 손 자리 (12-10 오후): 네 프렛 너비의 흐린 연보라 띠. 말을 치는 동안은 조금 진하게, 숨 쉬는 동안은 더 흐리게. 자리를 옮기면 미끄러져 간다 */
+.board .handz { opacity: 0; pointer-events: none; transition: transform .5s cubic-bezier(.4, 0, .2, 1), opacity .35s; }
+.board .handz rect { fill: rgba(200, 170, 255, .11); stroke: rgba(220, 200, 255, .5); stroke-width: 1.5; }
+.board .handz.on { opacity: 1; }
+.board .handz.rest { opacity: .45; }
+@media (prefers-reduced-motion: reduce) { .board .handz { transition: opacity .2s; } }
 /* 잼 파트너의 생각 (12-10 오후): 악보 아래 한 줄. 말투는 연보라(잼 파트너의 색) 알약, 까닭은 흐리게. 말이 끝나고 숨 쉬는 동안 · 멈춘 뒤에는 흐리게 */
 .jam-mind { margin: -2px 0 12px; min-height: 1.7em; color: var(--ink); font-size: 13px; line-height: 1.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .3s; }
 .jam-mind[hidden] { display: none; }

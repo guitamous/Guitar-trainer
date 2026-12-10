@@ -6,6 +6,7 @@
  *  - 라인 모드: pearl 고른 목표음, from 앞 목표음(빈 고리), next 다음 목표음(점선 고리), links 잇는 화살표
  *  - 모양 상자(boxes): 타겟이 나오는 자리. 줄마다 [lo, hi] 프렛 띠를 이어 붙인 계단 모양 테두리, 1도 칸은 조금 밝게
  *  - 잼 파트너(jam): 머신이 지금 치는 음의 자리에 연보라 고리 (따로 둔 겹. 설정에서 켰을 때만)
+ *  - 잼 파트너의 손 자리(hand): 머신의 손이 대강 어디쯤 있는지 네 프렛 너비의 흐린 띠 (점들 밑. 자리를 옮기면 미끄러져 간다)
  *  - 누르기: cellAt(clientX, clientY) → { string, fret }. hover(cell, label)로 누르기 전 미리 보기
  */
 (function (root) {
@@ -66,6 +67,7 @@
       p.push(`<text class="str-num" x="10" y="${yOf(s) + 4.5}">${s}</text><text class="str-name" x="25" y="${yOf(s) + 4.5}">${FB.OPEN_NAMES[s - 1]}</text>`);
     });
     for (let f = 1; f <= FB.MAX_FRET; f++) p.push(`<text class="fret-num" x="${r1(xOf(f))}" y="${BOARD_BOTTOM + 23}">${f}</text>`);
+    p.push(`<g class="handz" aria-hidden="true"><rect x="-6" y="${BOARD_TOP - 7}" width="${r1(CELL * 4 + 12)}" height="${BOARD_BOTTOM - BOARD_TOP + 14}" rx="12"/></g>`); // 손 자리 띠 (점들 밑)
     p.push('<g class="dyn"></g><g class="jam" aria-hidden="true"></g><g class="hov" aria-hidden="true"></g>');
     return p.join('');
   }
@@ -121,6 +123,7 @@
       this.dyn = svg.querySelector('.dyn');
       this.hov = svg.querySelector('.hov');
       this.jamLayer = svg.querySelector('.jam');
+      this.handLayer = svg.querySelector('.handz');
       this.lastKey = null;
     }
 
@@ -207,6 +210,22 @@
       if (!cell) { this.jamLayer.innerHTML = ''; return; }
       const x = r1(xOf(cell.fret)), y = yOf(cell.string);
       this.jamLayer.innerHTML = `<g class="jam-note" style="--dur:${Math.max(0.15, dur).toFixed(2)}s"><circle class="halo" cx="${x}" cy="${y}" r="25"/><circle class="ring" cx="${x}" cy="${y}" r="15.5"/></g>`;
+    }
+
+    /* 잼 파트너의 손 자리 (12-10 오후, 사용자: "손이 거기 있으니까 대강 보는 거였지"): zone { lo 검지 프렛 · hi } 네 프렛을 띠로.
+     *  state 'on' 말을 치는 중 · 'rest' 숨 쉬는 중(흐리게). 자리를 옮기면 그쪽으로 미끄러져 간다. null이면 숨긴다 */
+    hand(zone, state = 'on') {
+      const g = this.handLayer;
+      if (!zone) { g.classList.remove('on', 'rest'); return; }
+      const t = `translate(${r1(xWire(Math.max(1, zone.lo) - 1))}px, 0px)`;
+      if (!g.classList.contains('on') && !g.classList.contains('rest')) { // 숨어 있다가 나타날 때는 미끄러지지 않고 그 자리에서
+        g.style.transition = 'none';
+        g.style.transform = t;
+        void g.getBoundingClientRect();
+        g.style.transition = '';
+      } else g.style.transform = t;
+      g.classList.toggle('on', state === 'on');
+      g.classList.toggle('rest', state === 'rest');
     }
 
     // 누르기 전 미리 보기 (null이면 지운다)
