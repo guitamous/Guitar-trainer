@@ -4592,7 +4592,7 @@
    *  habits = 박물관에서 켜 둔 습관 · targets = 지판 아래 타겟음 단추에서 켜 둔 도수. 게이지를 꺼내면 예전처럼 게이지 값 + 시퀀스 습관의 켬 · 끔 */
   // 습관을 쓰는가: 처음부터 켜 둔 습관은 꺼 둔 목록에 없으면, 처음에는 꺼 둔 습관(auto: 경우의 수로 만든 것)은 켜 둔 목록에 있으면
   const habitOn = (h) => (h.auto ? S.jamHabitsOn.includes(h.id) : !S.jamHabitsOff.includes(h.id));
-  const jamDials = () => Object.assign({ noTech: inTrash('jam-tech') }, inTrash('jam-dials') // 주법도 휴지통에 있으면 뺀다
+  const jamDials = () => Object.assign({ noTech: inTrash('jam-tech'), endTonic: S.endTonic }, inTrash('jam-dials') // 주법도 휴지통에 있으면 뺀다
     ? { habits: [].concat(...JAM.MUSEUM.filter(habitOn).map((h) => h.family || [h.id])), targets: S.targetSet } // 가족(4차의 변형들)은 한 줄로 켜고 끈다
     : { dense: S.jamDense, out: S.jamOut, mix: S.jamMix, seq: S.jamSeq, habitsOff: [].concat(...JAM.MUSEUM.filter((h) => h.seq && !habitOn(h)).map((h) => h.family || [h.id])) });
   function jamNew(from) {

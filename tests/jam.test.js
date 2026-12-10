@@ -989,6 +989,75 @@ test('코드 셀 (12-10 밤, 사용자: "코드 4개가 연달아 나오는데 �
   eq(play(chartOf('| Dm7 | G7 | Cmaj7 | Cmaj7 |', KC), ALL).cells, 0, '한 마디씩 가는 코드뿐이면 안 나온다');
 });
 
+test('8차 반음 길 · 꼬리표 (12-10 밤): 코드톤마다 반음 아래에서 · 감싸기 · 반음계로 밀기가 공식대로 · 스케일 밖 음은 다 반음으로 풀린다 · 반음 접근을 꺼 두면 안 나온다 · 한 코드가 길게 가면 밀고 가기가 는다 · 한 바퀴의 마지막 두 마디에서는 끝맺음이 더 잦다', () => {
+  const chart = chartOf('| Dm7 | G7 | Cmaj7 | Cmaj7 |', KC);
+  const C = chart[8];
+  const H = (id) => JAM.CHROMS.find((h) => h.id === id);
+  eq(H('chr_appr').fill(60, 72, 5, C.chord, C.key), [63, 64, 66, 67, 71], '도 → 레♯미 · 파♯솔 · 시 → 도');
+  eq(H('chr_run').fill(60, 64, 3, C.chord, C.key), [61, 62, 63], '도 → 도♯ 레 레♯ → 미');
+  eq(H('chr_run').fill(60, 72, 6, C.chord, C.key), null, '반음계는 다섯 음까지');
+  eq(H('chr_encl').fill(60, 67, 5, C.chord, C.key), [65, 63, 64, 69, 66], '도 → 파 레♯ 미 · 라 파♯ → 솔');
+  const W = chart.length;
+  const ALL = JAM.MUSEUM.filter((h) => !h.family).map((h) => h.id);
+  const play = (ch, habits) => { const w = ch.length; const o = { ph: 0, chr: 0, push: 0, endLast: [0, 0], endRest: [0, 0] };
+    for (let seed = 1; seed <= 16; seed++) {
+      const ses = JAM.create({ at: (b) => ch[mod(b, w)], bpm: () => 120, rng: rngOf(seed * 7919), styles: true, cycle: w, dials: () => ({ habits, targets: ['3', '7'] }) });
+      for (let b = 0; b < w * 8; b++) ses.notesAt(b, { swing: SWING });
+      ses.log.forEach((p) => { o.ph++; if (p.mode === 'push') o.push++; if (p.habits.some((id) => id.startsWith('chr_'))) o.chr++;
+        const N = p.notes;
+        N.forEach((x, i) => { if (x.kind === 'out') ok(N[i + 1] && Math.abs(N[i + 1].midi - x.midi) === 1, `스케일 밖 음 ${x.midi}이 안 풀린다 (${p.habits.join(',')})`); if (x.strong) ok(['chord', 'tension'].includes(x.kind), '센 자리'); });
+        if (p.mode === 'normal') { const last = mod(N[N.length - 1].tick, w * TPB) >= (w - 8) * TPB; const k = last ? o.endLast : o.endRest; k[1]++; if (p.ending) k[0]++; } });
+    }
+    return o; };
+  const a = play(chart, ALL);
+  ok(a.chr / a.ph > 0.05, `반음 길이 든 말 ${pct(a.chr, a.ph).toFixed(0)}%`);
+  eq(play(chart, ALL.filter((id) => id !== 'appr')).chr, 0, '반음 접근을 꺼 두면 반음 길도 안 쓴다');
+  ok(a.endLast[0] / a.endLast[1] > a.endRest[0] / a.endRest[1] + 0.05, `끝맺음: 마지막 두 마디 ${pct(a.endLast[0], a.endLast[1]).toFixed(0)}% · 다른 자리 ${pct(a.endRest[0], a.endRest[1]).toFixed(0)}%`);
+  const long = play(chartOf('| Cmaj7 | Cmaj7 | Cmaj7 | Cmaj7 | Cmaj7 | Cmaj7 | Cmaj7 | G7 |', KC), ALL);
+  ok(long.push / long.ph > a.push / a.ph + 0.1, `밀고 가기: 긴 코드 ${pct(long.push, long.ph).toFixed(0)}% · 한 마디씩 ${pct(a.push, a.ph).toFixed(0)}%`);
+});
+
+test('9차 곡의 마무리 (12-10 밤, 사용자: "곡의 맨 마지막에 쓰면 좋은 습관들도 여러 개 만들어 볼까?"): 곡의 마지막 코드가 토닉이면 그 첫 박에 키의 1도음으로 앉아 길게 끌고 바퀴 끝까지 쉰다 · 그 앞은 공식대로 8분음표 · V로 끝나는 곡 · [끝은 1도음]을 끈 때 · 마무리를 다 꺼 둔 때는 안 한다', () => {
+  const ALL = JAM.MUSEUM.filter((h) => !h.family).map((h) => h.id);
+  const play = (text, d) => { const ch = chartOf(text, KC); const w = ch.length; const o = { cyc: 0, fin: 0, ids: new Set() };
+    for (let seed = 1; seed <= 12; seed++) {
+      const ses = JAM.create({ at: (b) => ch[mod(b, w)], bpm: () => 120, rng: rngOf(seed * 7919), styles: true, cycle: w, dials: () => d });
+      for (let b = 0; b < w * 6; b++) ses.notesAt(b, { swing: SWING });
+      o.cyc += 6;
+      ses.log.forEach((p, pi, L) => {
+        const N = p.notes;
+        N.forEach((x, i) => { if (i) ok(x.tick >= N[i - 1].tick + N[i - 1].len, '겹치지 않는다'); if (x.kind === 'out') ok(N[i + 1] && Math.abs(N[i + 1].midi - x.midi) === 1, `스케일 밖 음 ${x.midi} (${p.mode})`); });
+        if (p.mode !== 'final') return;
+        o.fin++; o.ids.add(p.fin);
+        const z = N[N.length - 1];
+        const beat = z.tick / TPB;
+        ok(mod(z.midi, 12) === 0 && z.chord === 'Cmaj7' && Number.isInteger(beat), `1도음(도)으로 마지막 코드의 박 머리에: ${z.midi} ${z.chord}`);
+        ok(ch[mod(beat, w)].chord.symbol === 'Cmaj7' && ch[mod(beat - 1, w)].chord.symbol !== 'Cmaj7', '토닉 코드가 시작하는 박');
+        ok(z.len >= 3 * TPB, `길게 끈다: ${z.len}틱`);
+        N.slice(0, -1).forEach((x) => eq(x.len, 6, '치고 들어가는 음은 8분음표'));
+        ok(JAM.describe(p).parts.some((t) => t.startsWith('마무리') && t.endsWith('곡의 끝')), '글');
+        if (L[pi + 1]) ok(Math.floor(L[pi + 1].notes[0].tick / (w * TPB)) > Math.floor(z.tick / (w * TPB)) || L[pi + 1].notes[0].tick >= Math.ceil((z.tick + 1) / (w * TPB)) * w * TPB - BAR, '다음 말은 바퀴가 끝날 즈음부터');
+      });
+    }
+    return o; };
+  const song = '| Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7 |';
+  const on = play(song, { habits: ALL, targets: ['3', '7'], endTonic: true });
+  ok(on.fin / on.cyc > 0.2 && on.fin / on.cyc < 0.6 && on.ids.size >= 4, `여덟 마디 곡: 바퀴마다 끝내지는 않는다 (${pct(on.fin, on.cyc).toFixed(0)}%) · ${[...on.ids].join(' ')}`);
+  // 끝낼지는 확률로 (사용자: "믹솔리디안 록으로 돌려 보면 진짜 마디마다 정직하게 끝내 줘서 ㅋㅋ"): 네 마디 곡은 여덟 마디 안에 또 끝내지 않고, 긴 곡은 거의 바퀴마다
+  { const ch = chartOf('| C | Bb | F | C |', KC); const w = ch.length; let fin = 0; let cyc = 0; let min = 999;
+    for (let seed = 1; seed <= 12; seed++) {
+      const ses = JAM.create({ at: (b) => ch[mod(b, w)], bpm: () => 120, rng: rngOf(seed * 7919), styles: true, cycle: w, dials: () => ({ habits: ALL, targets: ['3', '7'], endTonic: true }) });
+      for (let b = 0; b < w * 24; b++) ses.notesAt(b, { swing: 0.5 });
+      cyc += 24; let last = null;
+      ses.log.forEach((p) => { if (!p.fin) return; fin++; const t = p.notes[p.notes.length - 1].tick / BAR; if (last != null) min = Math.min(min, t - last); last = t; });
+    }
+    ok(fin / cyc > 0.1 && fin / cyc < 0.4 && min >= 8, `네 마디 곡: 바퀴의 ${pct(fin, cyc).toFixed(0)}%에서 끝냄 · 끝과 끝 사이 가장 짧게 ${min}마디`); }
+  eq(play(song, { habits: ALL, targets: ['3', '7'], endTonic: false }).fin, 0, '[끝은 1도음]을 끄면 안 한다');
+  eq(play(song, { habits: ALL.filter((id) => !id.startsWith('fin_')), targets: ['3', '7'], endTonic: true }).fin, 0, '마무리를 다 꺼 두면 안 한다');
+  eq(play('| Cmaj7 | Am7 | Dm7 | G7 |', { habits: ALL, targets: ['3', '7'], endTonic: true }).fin, 0, 'V로 끝나는 곡에서는 안 한다');
+  ok(JAM.MUSEUM.filter((h) => h.fin).length === JAM.FINALS.length && JAM.MUSEUM.filter((h) => h.fin).every((h) => h.where.includes('마지막 코드가 토닉')), '박물관 · 꼬리표');
+});
+
 console.log('');
 console.log(`${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);
