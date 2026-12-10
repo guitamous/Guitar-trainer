@@ -1,9 +1,12 @@
 /*
- * jam.js — 잼 파트너 (2026-12-10): 곡의 진행 위에서 짧은 멜로디를 지어 들려주고, 쉬어서 사용자가 칠 자리를 남기는 머신
+ * jam.js — 잼 파트너 (2026-12-10): 곡의 진행 위에서 혼자 솔로를 지어 들려주는 머신. 사용자는 듣고 모티브를 얻은 다음, 끄고 혼자 친다
  *  사용자: "내가 멜로디를 100% 따라 할 필요도 없고, 실시간으로 같이 칠 필요도 없고 … 그냥 전체적으로 곡의 진행 보고 분석해서
  *           반쪽씩만 연주하고 여백을 둬서 내가 연주할 기회를 껴 주는 거지 … 슬라이더 이런 것도 없어 … 그냥 머신이 자동 생성하고 싶은 만큼 생성하고 끄면 끄는 거야"
+ *  들어 보고 (12-10 점심): "정답은 이거야. 너 혼자 다 해. 잼파트너가 혼자 다 연주하면 되는 거야. 어차피 곡은 계속계속 반복되니까 생성된 연주에 대해서 모티브를 얻고
+ *           잼파트너를 끄고 그러고 나 혼자 연주해 보는 거야. 그러다가 레퍼런스가 모자라지면 또 켜고 … 계속 새로 생성하면 돼"
  *  세 단계로 짓는다 (리듬이 먼저, 음은 나중. docs/jam.md)
- *   1. 언제 말하고 언제 쉴지: 곡 한 바퀴를 덩이(보통 4마디)로 나누고, 덩이마다 한 번 말하고 나머지는 쉰다. 덩이의 마지막 마디는 늘 비운다
+ *   1. 언제 말하고 언제 숨 쉴지: 혼자 쭉 친다. 말과 말 사이는 실제 솔로만큼만 숨 쉰다 (숨의 길이 · 말이 걸치는 마디 수는 실제 분포 그대로)
+ *      (처음에는 절반만 치고 쉬었다. 사용자가 들어 보고: "언제가 내 턴인지 언제가 니 턴인지 알 수가 없다 … 너 혼자 다 해")
  *   2. 리듬: 실제 재즈 솔로에서 센 마디 리듬(js/jamdata.js)을 이어 붙인다. 첫 마디 → 가운데 마디들 → 끝 마디.
  *      실제 프레이즈는 대개 앞 마디 끝에서 당겨 시작해 끝 마디의 첫 박 언저리에 내려앉는다. 그 모양을 그대로 쓴다.
  *      빠르기에 맞춘다: 느린 곡일수록 16분음표로 달리는 말(같은 리듬을 두 배 빠르게)과 셋잇단 · 16분 꾸밈이 는다 (실제가 그렇다)
@@ -36,7 +39,7 @@
     seq: 0.12,     // 한 말 안에서 앞 마디의 리듬을 받아 되풀이하는 비율
     riff: 0.04,    // 리듬 리프의 비율: 음 두셋으로 같은 리듬을 되풀이 (실제 3%)
     melody: 0.07,  // 노래하는 말의 비율: 성기게, 길게, 반음 적게 (실제 6.6%)
-    single: 0.1,   // 한 마디 안에서 끝나는 짧은 말의 비율 (4마디 덩이에서)
+    gap: 1,        // 말과 말 사이 숨의 길이 (1 = 실제 솔로만큼: 절반이 두 박 아래). "숨 쉴 틈이 없어"면 올린다
     layBack: 0.8,  // 박 머리 음을 박보다 늦게 치는 정도 (1 = 실제 솔로 평균만큼: 보통 빠르기에서 박의 10%쯤). "늦게 들려"면 내린다
     dyn: 0.5,      // 세기의 폭 (1 = 실제 솔로만큼: 높은 음은 세게, 끝 음은 여리게). 사용자: "강약도 너무 나대지 않게"
   };
@@ -92,33 +95,22 @@
     return TAB;
   }
 
-  // ---------- 1. 언제 말하고 언제 쉴지 ----------
-  // 한 바퀴(마디 수 n)를 덩이로: 보통 4마디씩, 가끔 8마디. 남는 마디는 2 · 3마디 덩이(1마디가 남으면 앞 덩이에 붙인다). 1 · 2마디 진행은 여러 바퀴를 한 덩이로
-  function layout(n, rng) {
-    if (n <= 2) return rng() < 0.75 ? [4] : [2];
-    if (n === 3) return [3];
-    const out = [];
-    let r = n;
-    while (r >= 4) {
-      if (r >= 8 && r % 8 === 0 && rng() < 0.25) { out.push(8); r -= 8; } else { out.push(4); r -= 4; }
-    }
-    if (r === 1) out[out.length - 1] += 1; else if (r) out.push(r);
-    return out;
+  // ---------- 1. 언제 말하고 언제 숨 쉴지 ----------
+  /* 혼자 쭉 친다 (12-10 점심, 사용자가 들어 보고: "너 혼자 다 해. 잼파트너가 혼자 다 연주하면 되는 거야 … 생성된 연주에 대해서 모티브를 얻고
+   *  잼파트너를 끄고 … 나 혼자 연주해 보는 거야. 그러다가 레퍼런스가 모자라지면 또 켜고").
+   *  처음에는 절반만 치고 쉬었다 (쉬는 자리가 사용자 차례). 들어 보니 누구 차례인지 알 수 없었고 연주가 뜬금없이 멈추는 느낌이었다.
+   *  이제 실제 솔로처럼 말과 말 사이에 숨만 쉰다: 숨의 길이(앞 말의 끝에서 다음 말의 첫 음까지)와 말이 걸치는 마디 수는 실제 솔로의 분포 그대로 */
+  const GAPS = [['<1', 1, 2], ['1-2', 2, 4], ['2-4', 4, 8], ['4-8', 8, 16], ['8+', 16, 21]]; // jamData.ref.gapBeats의 칸 → 8분 걸음 [부터, 앞까지)
+  /* 숨의 길이: [가장 짧게, 그 앞까지] (틱). 실제 숨의 칸 하나를 고른다. 그 안에서 어디에 들어갈지는 리듬이 정한다
+   * (그 범위에서 시작할 수 있는 첫 마디 가운데 실제로 흔한 것을 고른다: rhythm의 steps) */
+  function breath(rng) {
+    const g = TT.jamData.ref.gapBeats;
+    const b = weighted(rng, GAPS.map((x) => [x, g[x[0]] || 0]));
+    const lo = Math.max(1, Math.round(b[1] * KNOB.gap));
+    return [lo * 6, Math.max(lo + 1, Math.round(b[2] * KNOB.gap)) * 6];
   }
-  /* 덩이(c마디)에서 몇 마디쯤 말할지 (나머지는 쉰다. 덩이의 마지막 마디는 늘 쉰다). 절반 넘게는 말하지 않는다 (사용자: "반쪽씩만 연주하고 여백을 둬서 내가 연주할 기회를 껴 주는 거지").
-   *  곡에 맞춘다 (사용자: "머신이 섞되 곡마다 어울리는 만큼 쉬기"): 코드가 빨리 바뀌면(한 마디에 둘 넘게) 짧게, 빠른 곡은 마디가 금방 지나가니 조금 길게, 느린 곡은 짧게.
-   *  길게 말하는 것은 8마디 덩이에서만 (서너 마디 말하고 네댓 마디 쉰다) */
-  function talkBars(c, ctx, rng) {
-    if (c <= 2) return 1;
-    if (c === 3) return weighted(rng, [[1, 60], [2, 40]]);
-    if (c === 5) return weighted(rng, [[2, 70], [3, 30]]);
-    if (c >= 8) return weighted(rng, [[2, 25], [3, 45], [4, 30]]);
-    let w = [35, 65];
-    if (ctx.harm >= 2) w = [50, 50];
-    if (ctx.bpm >= 190) w = [20, 80];
-    else if (ctx.bpm <= 80) w = [55, 45];
-    return weighted(rng, [[1, w[0]], [2, w[1]]]);
-  }
+  // 말이 걸치는 마디 수: 실제 프레이즈(8분 칸으로만 된 것)의 분포. 여섯 마디까지
+  const barsOf = (rng) => 1 + pickIndex(rng, DATA().touched.slice(0, 6));
 
   // ---------- 2. 리듬 ----------
   /* 꾸밈: 8분음표 줄의 박 하나를 셋잇단 · 16분 모양으로 바꾼다 (bars: 마디마다 [{ t 마디 안 틱, straight }]).
@@ -173,10 +165,9 @@
     return events;
   }
   /* 말 하나의 리듬: { masks(마디마다 여덟 칸, x = 음이 시작하는 칸), events: [{ t, len, straight }], motif, whole, seq, pickup }
-   *  opt: { single } 한 마디짜리 말 · { nbPick, nbEarly, capPick, capEarly, want } 걸칠 마디 수 · 가장 길게는 몇 마디(첫 마디가 당겨 들어가는 것일 때 · 아닐 때)와 첫 마디의 갈래
-   *       ('any' | 'pickup' 당겨 들어가는 것만 | 'early' 마디 앞쪽에서 시작하는 것만) · div(2 = 16분으로 달리는 말) · orn(꾸밈 비율) · sparse(노래하는 말)
-   *  - 첫 마디가 뒤쪽 절반에서 시작하면(pickup) 그 마디는 덩이 앞의 쉬는 마디에 놓인다 (당김 · 가운데 마디들 · 내려앉는 마디)
-   *  - KNOB.again의 비율로 앞의 말의 리듬을 다시 쓴다. 걸친 마디 수가 같으면 통째로(whole), 다르면 첫 마디만. 세 번 연달아는 안 한다
+   *  opt: { nb 걸칠 마디 수(1이면 한 마디짜리 말) · steps 첫 음이 와도 되는 칸들(Set, 0~7. 숨이 끝나는 범위. 없으면 아무 칸) · div(2 = 16분으로 달리는 말) · orn(꾸밈 비율) · sparse(노래하는 말) }
+   *  - 첫 마디는 steps의 칸에서 시작하는 것 가운데 고른다 (실제로 흔한 만큼). 실제 프레이즈는 마디 뒤쪽에서 당겨 시작하는 것이 더 많다
+   *  - KNOB.again의 비율로 앞의 말의 리듬을 다시 쓴다. 넷에 셋은 통째로(whole: 받아 답하는 말), 나머지는 첫 마디만. 세 번 연달아는 안 한다
    *  - KNOB.seq의 비율로 가운데 마디가 앞 마디의 리듬을 받는다. 리듬이 같은 이웃 마디는 음도 받는다 (seq: 그 마디 번호들) */
   function rhythm(opt, prev, rng) {
     const T = tables();
@@ -185,34 +176,30 @@
     const pick = (list) => (opt.sparse ? weightedF(rng, list, SPARSE) : weighted(rng, list));
     // 앞 마디 리듬 다음에 올 마디 리듬: 실제로 그렇게 이어진 횟수가 많을수록 그 표에서, 적으면 그 자리의 흔한 리듬에서
     const next = (pm, role) => { const t = T.next[pm] && T.next[pm][role]; return pick(t && rng() < t.n / (t.n + 20) ? t.list : T[role]); };
-    // 음이 한두 개뿐인 말은 드물게: 너무 적으면 몇 번 다시 고른다 (실제 솔로에서 음 넷 아래인 프레이즈는 9%. 긴 말 사이의 짧은 대꾸라서, 말마다 쉬는 머신에서는 뚝뚝 끊겨 들린다)
+    // 음이 한두 개뿐인 말은 드물게: 너무 적으면 몇 번 다시 고른다 (실제 솔로에서 음 넷 아래인 프레이즈는 9%)
     const enough = (ms, min) => ms.reduce((a, m) => a + onsetsOf(m), 0) >= min;
+    // steps의 칸에서 시작하는 것 (없으면 아무거나: 그러면 숨이 조금 길어진다)
+    const from = (list) => { if (!opt.steps) return list; const c = list.filter((x) => opt.steps.has(firstStep(x[0]))); return c.length ? c : list; };
     let masks;
     let motif = false;
     let whole = false;
     const forced = [];
-    if (opt.single) { for (let i = 0; i < 6; i++) { masks = [pick(T.single)]; if (enough(masks, 3)) break; } }
+    const again = !!prev && prev.div === div && prev.mode !== 'riff' && prev.masks.length >= 2 && prev.run < 2 && rng() < KNOB.again;
+    if (again && rng() < 0.75) { masks = prev.masks.slice(); motif = true; whole = true; }
     else {
-      const okFirst = (m) => (opt.want === 'pickup' ? firstStep(m) >= 4 : opt.want === 'early' ? firstStep(m) < 4 : true);
-      const fit = (m) => (firstStep(m) >= 4 ? opt.nbPick : opt.nbEarly); // 걸칠 마디 수
-      const again = !!prev && prev.div === div && prev.mode !== 'riff' && prev.masks.length >= 2 && prev.run < 2 && okFirst(prev.masks[0]) && rng() < KNOB.again;
-      const cap = firstStep(prev ? prev.masks[0] : '') >= 4 ? opt.capPick : opt.capEarly; // 이 덩이에 들어갈 수 있는 가장 긴 말
-      if (again && prev.masks.length <= cap) { masks = prev.masks.slice(); motif = true; whole = true; } // 들어가기만 하면 통째로 받는다 (답하는 말)
-      else {
-        motif = again;
-        for (let i = 0; i < 6; i++) {
-          forced.length = 0;
-          const first = again ? prev.masks[0] : pick(opt.want === 'pickup' ? T.firstPickup : opt.want === 'early' ? T.firstEarly : T.first);
-          const nb = fit(first);
-          masks = [first];
-          for (let j = 1; j < nb - 1; j++) {
-            const pm = masks[j - 1];
-            if (onsetsOf(pm) >= 3 && pm in d.mid && rng() < KNOB.seq) { masks.push(pm); forced.push(j); }
-            else masks.push(next(pm, 'mid'));
-          }
-          masks.push(next(masks[nb - 2], 'last'));
-          if (enough(masks, 4)) break;
+      motif = again;
+      const nb = again ? Math.max(2, opt.nb) : opt.nb;
+      for (let i = 0; i < 6; i++) {
+        forced.length = 0;
+        if (nb === 1) { masks = [pick(from(T.single))]; if (enough(masks, 3)) break; continue; }
+        masks = [again ? prev.masks[0] : pick(from(T.first))];
+        for (let j = 1; j < nb - 1; j++) {
+          const pm = masks[j - 1];
+          if (onsetsOf(pm) >= 3 && pm in d.mid && rng() < KNOB.seq) { masks.push(pm); forced.push(j); }
+          else masks.push(next(pm, 'mid'));
         }
+        masks.push(next(masks[nb - 2], 'last'));
+        if (enough(masks, 4)) break;
       }
     }
     // 한 말 안에서 앞 마디와 리듬이 같은 마디: 음도 앞 마디를 받아 옮긴다 (일부러 맞춘 것은 늘, 우연히 같은 것은 절반)
@@ -223,10 +210,10 @@
     return { masks, events, motif, whole, seq, pickup: masks.length >= 2 && firstStep(masks[0]) >= 4 };
   }
   /* 리듬 리프: 한 마디 리듬(음 셋에서 여섯, 마디 앞쪽에서 시작)을 두세 마디 되풀이한다. 실제 '리듬' 생각: 음 12개쯤을 서로 다른 음 셋으로 */
-  function riffRhythm(c, rng) {
+  function riffRhythm(rng) {
     const cands = tables().mid.filter((x) => { const n = onsetsOf(x[0]); return n >= 3 && n <= 6 && firstStep(x[0]) <= 2; });
     const m = weighted(rng, cands);
-    const nb = c >= 5 && rng() < 0.4 ? 3 : 2;
+    const nb = rng() < 0.35 ? 3 : 2;
     const one = eventsOf([m, m], {}, [], rng).filter((e) => e.t < BAR); // 한 마디의 음 길이 (다음 마디의 첫 음까지의 틈을 알도록 두 마디로 만들어 앞 마디만 쓴다)
     const events = [];
     for (let j = 0; j < nb; j++) one.forEach((e) => events.push({ t: e.t + j * BAR, len: e.len, straight: false }));
@@ -496,77 +483,45 @@
 
   /* 한 번의 연주 (재생을 시작할 때 만든다)
    *  at(beat): 곡 처음부터 센 박 → { chord, key, start, beatInBar } (되풀이하면 계속 이어서 센다)
-   *  cycle: 한 바퀴의 박 수 · from: 시작하는 박 · bpm(): 지금 빠르기 · rng
+   *  from: 시작하는 박 · bpm(): 지금 빠르기 · rng (한 바퀴의 길이는 받지 않는다: 곡이 되풀이돼도 앞 바퀴의 줄과 상관없이 계속 새로 짓는다)
    *  notesAt(beat, { swing }) → 그 박 안에서 시작하는 음 [{ beat(박 안 자리 0~1), dur(박), midi, vel }]. 박을 차례로 불러야 한다.
    *    swing: 드럼의 엇박 자리(0.5 = 스윙 없음). 스윙이 있으면 박 머리 음을 살짝 늦게, 엇박 음은 드럼보다 조금 앞에 둔다. 16분 · 셋잇단 자리는 고르게
-   *  log: 지은 말들 [{ bar(첫 음의 마디), bars(걸친 마디 수), chunk, chunkBar, masks, div, mode, motif, whole, seq, pickup, shape, notes }] (테스트 · 따져 보기용, 끝의 200개만)
+   *  log: 지은 말들 [{ bar(첫 음의 마디), bars(걸친 마디 수), gap(앞 말의 끝에서 첫 음까지의 틱, 첫 말은 null), masks, div, mode, motif, whole, seq, pickup, shape, notes }] (테스트 · 따져 보기용, 끝의 200개만)
    *       notes: [{ tick, len, dt, midi, strong, kind, chord, straight, vel, art }] */
-  function create({ at: atLive, cycle, from = 0, bpm = () => 120, rng = Math.random }) {
+  function create({ at: atLive, from = 0, bpm = () => 120, rng = Math.random }) {
     // 박 → 코드 읽기는 말 하나를 짓는 동안만 기억해 둔다 (같은 박을 여러 번 묻는다. 곡은 치는 중에도 바뀔 수 있어서 말마다 새로 읽는다)
     let memo = new Map();
     const at = (b) => { let v = memo.get(b); if (!v) { v = atLive(b); memo.set(b, v); } return v; };
-    const barsN = Math.max(1, Math.round(cycle / 4));
-    let horizon = from;
-    for (let i = 0; i < 8 && at(horizon).beatInBar !== 0; i++) horizon++;
-    const st = { last: null, prev: null, prevL: 0, center: MID + Math.round((rng() - 0.5) * 6), queue: [], plan: [], now: from, log: [] };
-    // 처음 덩이: 바퀴 중간에서 시작하면 그 덩이의 남은 마디만
-    function firstPlan() {
-      const lay = layout(barsN, rng);
-      if (cycle % 4 !== 0) return lay;
-      let bar = mod(Math.round(horizon / 4), barsN);
-      for (let i = 0; i < lay.length; i++) {
-        if (bar < lay[i]) return [lay[i] - bar].concat(lay.slice(i + 1));
-        bar -= lay[i];
-      }
-      return lay;
-    }
-    st.plan = firstPlan();
-    function harmOf(b0, bars) { // 그 마디들에서 한 마디에 코드가 몇 번 바뀌나
-      let n = 0;
-      for (let b = b0; b < b0 + bars * 4; b++) if (at(b).start) n++;
-      return n / Math.max(1, bars);
-    }
-    function planChunk() {
+    // free: 앞 말이 끝나는 틱 (다음 말은 여기서 숨을 쉬고 시작한다)
+    const st = { last: null, prev: null, center: MID + Math.round((rng() - 0.5) * 6), queue: [], free: from * TPB, now: from, log: [] };
+    function planNext() {
       memo = new Map();
-      if (!st.plan.length) st.plan = layout(barsN, rng);
-      const c = st.plan.shift();
-      const h = horizon; // 이 덩이의 첫 박
-      horizon += c * 4;
-      if (c <= 1) { st.prevL = 0; return; } // 한 마디만 남은 덩이(바퀴 중간에서 켰을 때): 쉰다. 그 마디는 다음 말이 당겨 들어올 자리다
       const tempo = bpm();
-      const ctx = { bpm: tempo, harm: harmOf(h, c) };
-      const canPickup = h - 2 >= st.now; // 앞 마디의 뒤쪽 절반이 아직 안 지나갔다 (당겨 들어갈 수 있다)
+      const P = st.prev;
+      // 숨: 앞 말의 끝에서 다음 말의 첫 음까지. 첫 말은 켠 자리에서 한 마디 안에 시작한다
+      const br = P ? breath(rng) : [0, BAR];
       // 말의 갈래: 리듬 리프 · 노래하는 말 · 보통 말. 보통 말은 느린 곡일수록 16분으로 달린다
       const roll = rng();
-      const mode = c >= 3 && roll < KNOB.riff ? 'riff' : roll < KNOB.riff + KNOB.melody ? 'melody' : 'normal';
+      const mode = roll < KNOB.riff ? 'riff' : roll < KNOB.riff + KNOB.melody ? 'melody' : 'normal';
       const fast = mode === 'normal' && rng() < KNOB.double * fastRate(tempo);
       const div = fast ? 2 : 1;
+      const unit = BAR / div; // 리듬 표의 한 마디가 실제로 몇 틱인가 (16분으로 달리는 말은 반 마디)
+      const stepT = 6 / div;
       const O = ornRate(tempo);
       const orn = fast ? null : mode === 'melody' ? { trip: O.trip * 0.3, six: O.six * 0.3 } : O;
-      const want = !canPickup ? 'early' : c === 2 ? 'pickup' : 'any';
-      let r;
-      let L = 1;
-      if (mode === 'riff') { r = riffRhythm(c, rng); L = r.masks.length; }
-      else if (fast) {
-        L = c >= 3 && rng() < 0.4 ? 2 : 1; // 한 마디나 두 마디를 16분으로 (리듬 표의 두 마디가 실제 한 마디)
-        r = rhythm({ nbPick: 2 * L + 1, nbEarly: 2 * L, capPick: c >= 3 ? 5 : 3, capEarly: c >= 3 ? 4 : 2, want: canPickup ? 'any' : 'early', div }, st.prev, rng);
-      } else if ((c === 2 && !canPickup) || rng() < (c === 2 ? 0.4 : KNOB.single)) r = rhythm({ single: true, orn, sparse: mode === 'melody' }, st.prev, rng);
-      else {
-        L = talkBars(c, ctx, rng);
-        if (st.prevL >= 3 && L >= 3) L = 2; // 길게 말한 다음에는 짧게
-        const cap = c >= 8 ? 5 : 3; // 답하는 말이 앞 말의 길이를 그대로 받을 때의 한도 (절반 넘게는 말하지 않는다)
-        r = rhythm({ nbPick: Math.min(L + 1, c), nbEarly: Math.max(2, Math.min(L + 1, c - 1)), capPick: Math.min(c, cap), capEarly: Math.min(c - 1, cap), want, orn, sparse: mode === 'melody' }, st.prev, rng);
-      }
-      // 당겨 들어가는 첫 마디는 덩이 앞의 쉬는 마디에 (16분으로 달리는 말은 그 마디의 뒤쪽 절반)
-      const o = h * TPB - (r.pickup ? BAR / div : 0);
+      // 첫 음이 와도 되는 칸들: 그 칸에서 시작하는 말을 가장 이른 마디에 놓았을 때 첫 음이 숨의 범위 안에 오는 칸 (16분으로 달리는 말은 반 마디가 한 마디)
+      const startOf = (t, a) => unit * Math.ceil((a - t) / unit) + t; // 마디 안 t틱에서 시작하는 말의 첫 음이, a 틱 뒤로 처음 올 수 있는 자리
+      const a0 = Math.max(st.free + br[0], st.now * TPB);
+      const b0 = Math.max(a0 + stepT, st.free + br[1]);
+      const steps = new Set();
+      for (let k = 0; k < 8; k++) if (startOf(k * stepT, a0) < b0) steps.add(k);
+      const r = mode === 'riff' ? riffRhythm(rng) : rhythm({ nb: fast ? Math.max(2, barsOf(rng)) : barsOf(rng), steps, div, orn, sparse: mode === 'melody' }, P, rng);
+      /* 놓을 자리: 첫 음이 숨 뒤에 오는 가장 이른 마디.
+       * 앞 말을 받는 말과 리프는 마디 안의 자리가 정해져 있다. 숨을 따로 고르지 않고 그 자리가 처음 오는 마디에 놓는다 (숨이 반 박에서 네 박 반 사이가 된다. 받는 말은 앞 말과 같은 자리에서 시작해야 받는 말로 들린다) */
+      const fixed = r.motif || mode === 'riff';
+      const o = startOf(r.events[0].t / div, fixed ? Math.max(st.free + (P ? 6 : 0), st.now * TPB) : a0) - r.events[0].t / div;
       const seqBars = new Set(r.seq);
-      const events = r.events.map((e) => ({ tick: o + e.t / div, len: Math.max(1, Math.round(e.len / div)), dt: e.t, lenD: e.len, straight: e.straight || fast, seq: seqBars.has(Math.floor(e.t / BAR)) }))
-        .filter((e) => e.tick >= st.now * TPB);
-      if (!events.length) { st.prevL = 0; return; }
-      // 끝 음은 덩이의 마지막 마디 앞까지만 끈다 (마지막 마디는 비운다: 쉬는 자리이고, 다음 말이 당겨 들어올 자리)
-      const lastE = events[events.length - 1];
-      lastE.len = Math.max(1, Math.min(lastE.len, horizon * TPB - BAR - lastE.tick));
-      const P = st.prev;
+      const events = r.events.map((e) => ({ tick: o + e.t / div, len: Math.max(1, Math.round(e.len / div)), dt: e.t, lenD: e.len, straight: e.straight || fast, seq: seqBars.has(Math.floor(e.t / BAR)) }));
       let notes;
       let shape = 'riff';
       const keep = { masks: r.masks, events: r.events, div, mode, run: r.motif && P ? P.run + 1 : 0 };
@@ -610,17 +565,20 @@
       }
       dynamics(trim(notes, at), rng);
       notes.forEach((x) => st.queue.push(x));
-      st.last = notes[notes.length - 1].midi;
+      const first = notes[0];
+      const lastN = notes[notes.length - 1];
+      const gap = P ? first.tick - st.free : null;
+      st.last = lastN.midi;
+      st.free = lastN.tick + lastN.len;
       st.prev = Object.assign(keep, { notes });
-      st.prevL = L;
-      const bar = Math.floor(notes[0].tick / BAR);
-      st.log.push({ bar, bars: Math.floor(notes[notes.length - 1].tick / BAR) - bar + 1, chunk: c, chunkBar: Math.round(h / 4), masks: r.masks, div, mode, motif: r.motif, whole: r.whole, seq: r.seq, pickup: r.pickup, shape, notes });
+      const bar = Math.floor(first.tick / BAR);
+      st.log.push({ bar, bars: Math.floor(lastN.tick / BAR) - bar + 1, gap, masks: r.masks, div, mode, motif: r.motif, whole: r.whole, seq: r.seq, pickup: r.pickup, shape, notes });
       if (st.log.length > 200) st.log.shift();
     }
     function notesAt(beat, { swing = 0.5 } = {}) {
       st.now = beat;
       let guard = 0;
-      while (beat + 4 >= horizon && guard++ < 16) planChunk(); // 한 마디 앞서 짓는다 (당겨 들어가는 음 때문에)
+      while (beat * TPB + BAR >= st.free && guard++ < 16) planNext(); // 앞 말이 끝나기 한 마디 앞에서 다음 말을 짓는다
       const out = [];
       while (st.queue.length && st.queue[0].tick < beat * TPB) st.queue.shift(); // 지나간 음
       if (!st.queue.length || st.queue[0].tick >= (beat + 1) * TPB) return out;
@@ -631,13 +589,16 @@
       const pos = (tick, straight) => { const b = Math.floor(tick / TPB); const k = mod(tick, TPB); return b + (straight ? k / TPB + lay * 0.5 : k === 0 ? lay : k === 6 ? off : k / TPB); };
       while (st.queue.length && st.queue[0].tick < (beat + 1) * TPB) {
         const x = st.queue.shift();
+        const nx = st.queue[0];
         const t0 = pos(x.tick, x.straight);
-        out.push({ beat: t0 - beat, dur: Math.max(0.1, (pos(x.tick + x.len, x.straight) - t0) * x.art), midi: x.midi, vel: x.vel });
+        // 음의 끝: 다음 음이 시작하는 자리를 넘지 않는다 (스윙 8분 다음에 고르게 치는 16분 꾸밈이 오면, 스윙으로 센 끝이 다음 음의 시작보다 뒤다)
+        const t1 = Math.min(pos(x.tick + x.len, x.straight), nx ? pos(nx.tick, nx.straight) : Infinity);
+        out.push({ beat: t0 - beat, dur: Math.max(0.1, (t1 - t0) * x.art), midi: x.midi, vel: x.vel });
       }
       return out;
     }
-    return { notesAt, get log() { return st.log; }, get horizon() { return horizon; } };
+    return { notesAt, get log() { return st.log; } };
   }
 
-  TT.jam = { LO, HI, TPB, BAR, KNOB, COST, layout, talkBars, fastRate, ornRate, rhythm, riffRhythm, eventsOf, assign, assignRiff, trim, dynamics, layBackOf, create };
+  TT.jam = { LO, HI, TPB, BAR, KNOB, COST, breath, barsOf, fastRate, ornRate, rhythm, riffRhythm, eventsOf, assign, assignRiff, trim, dynamics, layBackOf, create };
 })(typeof window !== 'undefined' ? window : globalThis);

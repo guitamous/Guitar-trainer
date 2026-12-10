@@ -27,7 +27,7 @@
   // ---------- 설정 ----------
   const DEFAULTS = {
     mode: 'free', bpm: 90, volume: 0.8,
-    chords: true, bass: true, click: true, countIn: true, targetSound: false,
+    chords: true, bass: true, click: true, countIn: false, targetSound: false,
     jam: false,          // 잼 파트너 (12-10): [시작] 옆 단추. 켜면 치고 끄면 끝 (슬라이더 · 난이도 없음)
     jamShow: false,      // 잼 파트너가 치는 음을 지판에 보이기 (설정 창. 기본은 끔: 소리로만 받게)
     scaleView: 'scale', targetSet: ['3', '7'], tensionColor: true, guideRing: true, endTonic: true, rhythmKind: 'click', labelMode: 'note', showNext: true, showLinks: true, showPrev: true, showNow: true, scoreRows: 'one', autoAdvance: true, panelOpen: true,
@@ -120,6 +120,7 @@
   if (!['chords', 'drill'].includes(S.composeTab)) S.composeTab = DEFAULTS.composeTab;
   if (typeof S.viewMore !== 'boolean') S.viewMore = DEFAULTS.viewMore;
   if (!S.labelStd) { S.labelMode = 'note'; S.labelStd = 1; } // 점 안 글자의 기본을 음이름으로 (12-09 밤, 사용자: "음이름을 스탠다드로"). 이 기기에서 한 번만 바꾼다: 그 뒤에 고른 것은 그대로
+  if (!S.countStd) { S.countIn = false; S.countStd = 1; } // 카운트인의 기본을 끔으로 (12-10, 사용자: "카운트다운은 일단 기본적으로 꺼주고"). 이 기기에서 한 번만 끈다: 그 뒤에 설정에서 켠 것은 그대로
   ['drillSound', 'drillLadder'].forEach((k) => { if (typeof S[k] !== 'boolean') S[k] = DEFAULTS[k]; });
   { // 박스 만들기: cells ['줄:프렛'] · list [{ name, cells }]
     const okCell = (c) => typeof c === 'string' && /^[1-6]:(\d|1[0-5])$/.test(c);
@@ -1863,7 +1864,8 @@
     else if (b.dataset.blDel != null) { const x = L.list[Number(b.dataset.blDel)]; if (x && window.confirm(`‘${x.name}’을(를) 목록에서 지울까요?`)) { L.list.splice(Number(b.dataset.blDel), 1); labChanged(); } }
   });
   /* 마디 안 박 게이지 (12-09 밤, 사용자: "시작 옆에 박자 세 주는 거 있는데 거기까지 눈이 안 가 … 게이지가 차든지 마디에서 진행되는 게 보여야 해"):
-   *  지금 치는 마디의 아래 변이 박마다 차오른다 (한 박 동안 부드럽게). 카운트인은 시작할 마디에 청록으로 */
+   *  지금 치는 마디의 아래 변이 박마다 차오른다 (한 박 동안 부드럽게). 카운트인은 시작할 마디에 청록으로,
+   *  거꾸로 간다: 가득 찬 데서 박마다 줄어 시작 지점(마디의 왼쪽 끝)에 닿으면 곡이 시작한다 (12-10, 사용자: "파란색 바가 거꾸로 시작 지점으로 가는 모습이 좋겠다") */
   let barProgAt = null;
   let rowShown = -1; // 두 줄 보기에서 지금 보이는 줄
   let pageTimer = 0;
@@ -1876,12 +1878,13 @@
     if (!g || g.parentNode !== el) { if (g) g.remove(); g = document.createElement('i'); g.className = 'tl-prog'; g.setAttribute('aria-hidden', 'true'); el.appendChild(g); }
     g.classList.toggle('count', !!count);
     const spb = sched ? sched.spb : 0.5;
+    const w = (b) => `${((count ? 4 - b : b) / 4) * 100}%`; // 카운트인은 거꾸로 (4박 → 0)
     g.style.transition = 'none';
-    g.style.width = `${((again ? beat + 1 : beat) / 4) * 100}%`;
+    g.style.width = w(again ? beat + 1 : beat);
     if (again) return;
     void g.offsetWidth; // 여기서부터 한 박 동안 다음 눈금까지
     g.style.transition = `width ${Math.max(0.05, spb * 0.96)}s linear`;
-    g.style.width = `${((beat + 1) / 4) * 100}%`;
+    g.style.width = w(beat + 1);
   }
   $('scoreSeg').addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -3766,13 +3769,13 @@
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
   });
 
-  // 잼 파트너 켜고 끄기 ([시작] 옆). 치는 중에 켜면 다음 마디부터 말하고, 끄면 바로 그친다
+  // 잼 파트너 켜고 끄기 ([시작] 옆). 치는 중에 켜면 한 마디 안에 치기 시작하고, 끄면 바로 그친다
   $('jamTog').addEventListener('click', () => {
     S.jam = !S.jam;
     if (!S.jam) { jamSes = null; jamQueue = []; board.jam(null); }
     save();
     syncTop();
-    notice(S.jam ? '잼 파트너를 켰어요. 짧게 치고 쉬어요. 쉬는 자리가 내 차례예요.' : '잼 파트너를 껐어요.', 3500);
+    notice(S.jam ? '잼 파트너를 켰어요. 곡 위에서 혼자 쭉 쳐요. 끄면 바로 그쳐요.' : '잼 파트너를 껐어요.', 3500);
   });
 
   // ---------- 설정 (모달) ----------
@@ -4065,7 +4068,7 @@
       const s = slotAt(Math.floor(abs / wl) * cycleLen() + info.slot);
       return { chord: s.chord, key: s.key, start: info.beatInSlot === 0, beatInBar: info.beatInBar };
     };
-    return JAM.create({ at, cycle: sched.win.wl, from, bpm: () => bpmPlay() });
+    return JAM.create({ at, from, bpm: () => bpmPlay() });
   }
   let starting = false;
   let playGen = 0; // 시작 준비가 겹칠 때 늦게 끝난 앞 준비를 버린다

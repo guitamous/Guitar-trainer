@@ -40,7 +40,7 @@ node tests/jam.test.js
 - `js/drill.js`: 연습 줄 만들기 (박스 · 맞춤 박자 · 착지 · 방향 · 꾸밈). 화면 없음.
 - `js/app.js`: 화면 전부. 연습 탭은 `drill…` 이름의 함수들.
 - `js/trash.js`: 휴지통 목록. `js/board.js`: 지판 그리기. `js/song.js`: 곡과 이 곡 연습.
-- `js/jam.js`: 잼 파트너 (짧은 멜로디를 지어 들려주고 쉬는 머신). 화면 없음. 기획은 `docs/jam.md`.
+- `js/jam.js`: 잼 파트너 (곡 위에서 혼자 솔로를 지어 쭉 들려주는 머신. 차례는 안 나눠요). 화면 없음. 기획은 `docs/jam.md`.
   - 리듬은 `js/jamdata.js`(실제 재즈 솔로에서 센 표)에서 와요. `tools/wjazzd-jam.js`가 만들고 손으로 고치지 않아요.
   - 들어 보고 고치는 숫자는 `js/jam.js`의 `KNOB`이에요. 사용자의 말을 `docs/jam.md` '손잡이' 표로 옮겨요.
 - `js/band.js`: 반주 베이스 (스타일별 라인). 워킹은 `walkPlan`이 근음에서 다음 근음까지를 한 줄로 이어요. 값은 `WALK`, 기획은 `docs/band.md`.
