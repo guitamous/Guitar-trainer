@@ -4156,6 +4156,8 @@
    *  말투 비율은 셋이 100%를 나눠 먹는다: 하나를 움직이면 나머지 둘이 제 비율대로 줄고 는다. [곡 보고 알아서]면 예전처럼 곡을 보고 뽑는다 */
   function syncDials() {
     $('jamDials').hidden = !(JAM && S.jam) || isLine();
+    const gone = inTrash('jam-dials'); // 게이지는 휴지통에: [습관 박물관]만 남는다
+    $('jamDials').querySelectorAll(':scope > :not(#jdMuseum)').forEach((el) => { el.hidden = gone; });
     $('jdDense').value = String(S.jamDense);
     $('jdOut').value = String(S.jamOut);
     $('jdSeq').value = String(S.jamSeq);
@@ -4194,19 +4196,35 @@
   });
   /* 습관 박물관 (12-10 밤, 사용자: "습관 박물관이 필요할 것 같은데. 그냥 톡 누르면 어떤 느낌인지 알려 주는"):
    *  습관을 누르면 지금 보고 있는 칸의 코드 위에서 예시(jam.js demo)를 8분음표로 들려주고, 음을 글로 적는다. 시퀀스 습관은 [쓰기]를 꺼서 뺄 수 있다 (S.jamHabitsOff) */
-  let museumOpen = false;
   function renderMuseum() {
-    const on = museumOpen && !!JAM && S.jam && !isLine();
-    $('habitMuseum').hidden = !on;
-    $('jdMuseum').setAttribute('aria-pressed', String(on));
-    if (!on) return;
-    $('hmList').innerHTML = JAM.MUSEUM.map((h) => {
-      const off = h.seq && S.jamHabitsOff.includes(h.id);
-      return `<span class="hm-item${off ? ' is-off' : ''}"><button type="button" class="btn small" data-hm="${h.id}" title="눌러서 들어 보기">▶ ${esc(h.name)}</button>`
-        + (h.seq ? `<label title="잼 파트너가 이 습관을 쓸지 ([시퀀스] 게이지를 올렸을 때)"><input type="checkbox" data-hm-on="${h.id}"${off ? '' : ' checked'}> 쓰기</label>` : '') + '</span>';
+    $('jdMuseum').setAttribute('aria-pressed', String($('museumDlg').open));
+    if (!$('museumDlg').open || !JAM) return;
+    const pool = inTrash('jam-dials'); // 게이지가 휴지통에 있으면 켜 둔 습관만으로 친다
+    $('hmMeta').textContent = pool ? `${JAM.MUSEUM.length}개 · [쓰기]를 켜 둔 습관으로만 쳐요 (말마다 그 가운데 하나). 센 자리는 지판 아래 타겟음으로` : `${JAM.MUSEUM.length}개 · 시퀀스 습관은 [쓰기]로 켜고 꺼요 ([시퀀스] 게이지를 올리면 써요)`;
+    let last = null;
+    const offN = museumIds().filter((id) => S.jamHabitsOff.includes(id)).length;
+    $('hmAllOn').disabled = offN === 0;
+    $('hmAllOff').disabled = offN === museumIds().length;
+    const groups = []; // 차수마다 묶어서, 새로 넣은 차수가 맨 위로 (새로 쌓이는 게 먼저 보이게)
+    JAM.MUSEUM.forEach((h) => { const g = groups.find((x) => x.since === h.since); if (g) g.list.push(h); else groups.push({ since: h.since, list: [h] }); });
+    $('hmList').innerHTML = [].concat(...groups.reverse().map((g) => g.list)).map((h) => { // 한 줄에 하나씩. 차수가 바뀌는 자리에 작은 제목
+      const can = h.seq || pool;
+      const off = can && S.jamHabitsOff.includes(h.id);
+      const head = h.since !== last ? `<p class="hm-group">${esc(h.since)}</p>` : '';
+      last = h.since;
+      return `${head}<div class="hm-item${off ? ' is-off' : ''}"><button type="button" class="btn small" data-hm="${h.id}" title="눌러서 들어 보기">▶ ${esc(h.name)}</button>`
+        + `<span class="hm-since">${esc(h.since)}</span>`
+        + (can ? `<label title="잼 파트너가 이 습관을 쓸지"><input type="checkbox" data-hm-on="${h.id}"${off ? '' : ' checked'}> 쓰기</label>` : '<label></label>') + '</div>';
     }).join('');
   }
-  $('jdMuseum').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); museumOpen = !museumOpen; renderMuseum(); });
+  $('jdMuseum').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); $('museumDlg').showModal(); renderMuseum(); });
+  // 전체 켜기 · 끄기 (사용자: "전체 끄기 켜기를 만들어 줘야지 한 개만 켜지~~~~"). 게이지를 꺼내 쓰는 중이면 [쓰기]가 있는 시퀀스 습관만
+  const museumIds = () => JAM.MUSEUM.filter((h) => h.seq || inTrash('jam-dials')).map((h) => h.id);
+  $('hmAllOn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); const ids = museumIds(); S.jamHabitsOff = S.jamHabitsOff.filter((x) => !ids.includes(x)); save(); renderMuseum(); });
+  $('hmAllOff').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.jamHabitsOff = [...new Set(S.jamHabitsOff.concat(museumIds()))]; save(); renderMuseum(); });
+  $('museumClose').addEventListener('click', () => $('museumDlg').close());
+  $('museumDlg').addEventListener('click', (e) => { if (e.target === $('museumDlg')) $('museumDlg').close(); }); // 바깥(어두운 곳)
+  $('museumDlg').addEventListener('close', () => renderMuseum());
   $('hmList').addEventListener('change', (e) => {
     const id = e.target.dataset && e.target.dataset.hmOn;
     if (!id) return;
@@ -4553,6 +4571,11 @@
   }
   let jamKeep = null; // 마지막으로 친 잼 { ses, bar0, bars, name, key, bpm, at(마지막으로 예약한 박) }: 멈춘 뒤에도 [방금 들은 말 복사]가 읽는다
   const jamOn = () => !!JAM && S.jam && !melodyNow();
+  /* 잼 파트너에게 주는 것 (말마다 읽는다). 게이지가 휴지통에 있으면(12-10 밤부터) 타겟음과 습관으로만:
+   *  habits = 박물관에서 켜 둔 습관 · targets = 지판 아래 타겟음 단추에서 켜 둔 도수. 게이지를 꺼내면 예전처럼 게이지 값 + 시퀀스 습관의 켬 · 끔 */
+  const jamDials = () => Object.assign({ noTech: inTrash('jam-tech') }, inTrash('jam-dials') // 주법도 휴지통에 있으면 뺀다
+    ? { habits: JAM.MUSEUM.map((h) => h.id).filter((id) => !S.jamHabitsOff.includes(id)), targets: S.targetSet }
+    : { dense: S.jamDense, out: S.jamOut, mix: S.jamMix, seq: S.jamSeq, habitsOff: S.jamHabitsOff });
   function jamNew(from) {
     const at = (abs) => {
       const wl = sched.win.wl;
@@ -4570,7 +4593,7 @@
       for (let c = Math.floor(a / C); c <= Math.floor(b / C); c++) T.forEach((x) => { const t = c * C + x.tick - w0; if (x.tick >= w0 && x.tick < w0 + C && t >= a && t < b) out.push({ tick: t, len: x.len, midi: x.midi }); });
       return out;
     };
-    return JAM.create({ at, from, bpm: () => bpmPlay(), styles: S.jamStyles, cycle: sched.win.wl, theme, dials: () => ({ dense: S.jamDense, out: S.jamOut, mix: S.jamMix, seq: S.jamSeq, habitsOff: S.jamHabitsOff }) }); // 말투는 곡 한 바퀴마다 다시 생각한다. 게이지는 말마다 읽는다
+    return JAM.create({ at, from, bpm: () => bpmPlay(), styles: S.jamStyles, cycle: sched.win.wl, theme, dials: jamDials }); // 말투는 곡 한 바퀴마다 다시 생각한다. 게이지는 말마다 읽는다
   }
   let starting = false;
   let playBus = null; // 이 재생의 출력. 정지할 때 이것을 닫는다 (드럼 창의 칸 소리가 backing.bus를 바꿔 놓아도 맞는 것을 닫게)
@@ -4903,7 +4926,7 @@
 
   // ---------- 키보드 ----------
   document.addEventListener('keydown', (e) => {
-    if ((PE && PE.isOpen) || (PK && PK.isOpen) || (DE && DE.isOpen) || $('settingsDlg').open || $('soTabDlg').open) return; // 창이 열려 있으면 창이 처리한다
+    if ((PE && PE.isOpen) || (PK && PK.isOpen) || (DE && DE.isOpen) || $('settingsDlg').open || $('soTabDlg').open || $('museumDlg').open) return; // 창이 열려 있으면 창이 처리한다
     const t = e.target;
     const field = t.closest && t.closest('input, select, textarea');
     if (e.key === 'Escape' && isLine() && !field && !range && atEnd() && pendingNotes.length) { e.preventDefault(); clearPending(); return; }

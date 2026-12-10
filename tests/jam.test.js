@@ -832,7 +832,36 @@ test('습관 박물관 (12-10 밤, 사용자: "그냥 톡 누르면 어떤 느�
     for (let b = 0; b < W * 8; b++) ses.notesAt(b, { swing: SWING });
     ses.log.forEach((p) => { if (p.habit) used.add(p.habit); });
   }
-  ok(used.size > 0 && [...used].every((id) => id.startsWith('third')), `꺼 둔 것은 안 나온다: ${[...used].join(' ')}`);
+  ok(used.size > 0 && [...used].every((id) => !id.startsWith('scale')), `꺼 둔 것은 안 나온다: ${[...used].join(' ')}`);
+  // 습관의 모양(offs)대로: 1-2-3-5 패턴은 도레미솔 · 레미파라, 위에서 내려오는 3도는 미도 · 파레
+  eq(JAM.demo('dig1235', C.chord, C.key).slice(0, 8), [60, 62, 64, 67, 62, 64, 65, 69]);
+  eq(JAM.demo('third2d', C.chord, C.key).slice(0, 4), [64, 60, 65, 62]);
+  ok(JAM.HABITS.every((h) => Array.isArray(h.offs) && h.offs.length === h.g && h.offs.length >= 2 && new Set(JAM.HABITS.map((x) => x.id)).size === JAM.HABITS.length), '습관마다 모양이 있고 이름표가 겹치지 않는다');
+});
+
+test('타겟음과 습관으로 꾸리기 (12-10 밤, 사용자: "게이지 싹 다 휴지통에 … 타겟음과 습관으로 … 이웃음 돌기로 도배된 솔로를 들어 보고 싶은 거야"): 켜 둔 습관 하나로 말의 대부분을 친다 · 그냥 잇기만 켜면 시퀀스가 없다 · 센 자리는 정한 타겟음으로 · 꺼 둔 곁들임(반음 접근 · 블루노트)은 안 나온다', () => {
+  const chart = chartOf('| Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7 |', KC);
+  const W = chart.length;
+  const play = (d) => { const o = { ph: 0, hab: {}, n: 0, out: 0, blue: 0, st: 0, role: {} };
+    for (let seed = 1; seed <= 12; seed++) {
+      const ses = JAM.create({ at: (b) => chart[mod(b, W)], bpm: () => 100, rng: rngOf(seed * 7919), styles: true, cycle: W, dials: () => d });
+      for (let b = 0; b < W * 8; b++) ses.notesAt(b, { swing: SWING });
+      ses.log.forEach((p) => { o.ph++; const h = p.habit || (p.arp ? 'arp' : 'free'); o.hab[h] = (o.hab[h] || 0) + 1;
+        p.notes.forEach((x, i) => { o.n++; ok(x.midi >= JAM.LO && x.midi <= JAM.HI, '음역'); if (x.blue) o.blue++;
+          if (x.kind === 'out') { o.out++; ok(p.notes[i + 1] && Math.abs(p.notes[i + 1].midi - x.midi) === 1, '스케일 밖 음은 풀린다'); }
+          if (x.strong) { o.st++; const r = (x.ch.tones.find((t) => t.pc === mod(x.midi, 12)) || {}).role || 'x'; o.role[r] = (o.role[r] || 0) + 1; } }); });
+    }
+    return o; };
+  const one = play({ habits: ['neigh3'], targets: ['3', '7'] });
+  ok(one.hab.neigh3 / one.ph > 0.6 && Object.keys(one.hab).every((h) => h === 'neigh3' || h === 'free'), `이웃음 돌기만: ${JSON.stringify(one.hab)}`);
+  eq(one.out + one.blue, 0, '반음 접근 · 블루노트를 꺼 두면 스케일 밖 음 · 블루노트가 없다');
+  ok(((one.role.third || 0) + (one.role.seventh || 0)) / one.st > 0.8, `타겟 3 · 7: ${JSON.stringify(one.role)}`);
+  const free = play({ habits: ['free', 'appr', 'encl'], targets: ['R', '5'] });
+  eq(Object.keys(free.hab), ['free'], '그냥 잇기만 켜면 시퀀스 · 아르페지오 말이 없다');
+  ok(free.out > 0, '반음 접근을 켜면 스케일 밖 반음이 나온다');
+  ok(((free.role.root || 0) + (free.role.fifth || 0)) / free.st > 0.75, `타겟 근음 · 5도: ${JSON.stringify(free.role)}`);
+  const all = play({ habits: JAM.MUSEUM.map((h) => h.id), targets: ['3', '7'] });
+  ok(Object.keys(all.hab).length >= 8, `다 켜면 여러 습관이 섞인다: ${Object.keys(all.hab).length}가지`);
 });
 
 console.log('');

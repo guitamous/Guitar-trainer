@@ -174,11 +174,6 @@
           <button type="button" class="btn small" id="jdMuseum" aria-pressed="false" title="잼 파트너가 가진 습관들. 누르면 지금 코드 위에서 어떤 느낌인지 들려줘요">습관 박물관</button>
           <button type="button" class="btn small" id="jdReset" title="간단 ↔ 복잡, 가이드톤 ↔ 우주를 가운데로 (게이지가 없을 때와 똑같이 쳐요)">가운데로</button>
         </div>
-        <!-- 습관 박물관 (12-10 밤): 습관을 누르면 지금 코드 위에서 예시를 들려준다. 시퀀스 습관은 하나씩 켜고 끈다 -->
-        <div class="habit-museum" id="habitMuseum" hidden>
-          <div class="hm-list" id="hmList"></div>
-          <p class="so-hint" id="hmText"></p>
-        </div>
 
       </div>
       <p class="howto" id="howto"></p>
@@ -633,6 +628,22 @@
   </dialog>
 
   <!-- 연습 악보 (TAB): 연습 줄 전체를 한눈에. 이어폰 없이도 눈으로 보게 · 인쇄 -->
+  <!-- 습관 박물관 (12-10 밤): 잼 파트너가 가진 습관을 한 줄에 하나씩. 누르면 지금 코드 위에서 예시를 들려준다. 시퀀스 습관은 하나씩 켜고 끈다 -->
+  <dialog class="editor museum-dlg" id="museumDlg" aria-labelledby="museumTitle" tabindex="-1">
+    <div class="ed-wrap">
+      <header class="ed-head">
+        <h2 class="ed-title" id="museumTitle">습관 박물관</h2>
+        <p class="tab-meta" id="hmMeta"></p>
+        <button type="button" class="btn small" id="hmAllOn" title="습관을 전부 켜요">전체 켜기</button>
+        <button type="button" class="btn small" id="hmAllOff" title="습관을 전부 꺼요 (그다음 하나만 켜서 그 습관으로 도배된 솔로를 들어요)">전체 끄기</button>
+        <button type="button" class="ed-x" id="museumClose" aria-label="습관 박물관 닫기">×</button>
+      </header>
+      <div class="ed-body">
+        <p class="so-hint hm-now" id="hmText">습관을 누르면 지금 코드 위에서 어떤 느낌인지 들려줘요.</p>
+        <div class="hm-list" id="hmList"></div>
+      </div>
+    </div>
+  </dialog>
   <dialog class="editor tab-dlg" id="soTabDlg" aria-labelledby="soTabTitle" tabindex="-1">
     <div class="ed-wrap">
       <header class="ed-head">

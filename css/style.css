@@ -115,18 +115,22 @@ body.is-playing .play-ico::before { content: "■"; }
 /* 잼 파트너 게이지 (12-10 밤, 사용자: "멜로디 간단 ↔ 복잡, 가이드톤에 아주 달라붙음 ↔ 우주까지 감 … 다른 축의 파라미터로 100% 게이지 나눠먹기") */
 .jam-dials { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 0 0 12px; font-size: 12.5px; color: var(--muted); }
 .jam-dials[hidden] { display: none; }
+.jam-dials [hidden] { display: none !important; } /* 휴지통에 넣은 게이지: .jd의 display가 hidden을 이겨서 그대로 보였다 */
 .jam-dials .jd { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .jam-dials .jd input[type="range"] { width: 110px; accent-color: #c8aaff; }
 .jam-dials .jd-mix { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-left: 14px; border-left: 1px solid var(--line); }
 .jam-dials .jd-mix .jd input[type="range"] { width: 80px; }
 .jam-dials .jd-mix.is-auto .jd { opacity: .5; }
 .jam-dials .jd-mix.is-off { opacity: .4; }
-.habit-museum { margin: -4px 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
-.habit-museum[hidden] { display: none; }
-.hm-list { display: flex; flex-wrap: wrap; gap: 6px 10px; }
-.hm-item { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--muted); }
+dialog.museum-dlg { width: min(640px, calc(100vw - 32px)); }
+.hm-now { position: sticky; top: 0; margin: 0 0 10px; padding: 6px 0; min-height: 1.6em; background: var(--petrol-deep, #12303a); color: var(--ink); z-index: 1; }
+.hm-list { display: flex; flex-direction: column; gap: 6px; }
+.hm-group { margin: 10px 0 2px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.hm-item { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.hm-item .btn { flex: 1 1 auto; text-align: left; }
 .hm-item.is-off .btn { opacity: .5; }
-.habit-museum .so-hint { margin: 8px 0 0; min-height: 1.5em; }
+.hm-item .hm-since { flex: 0 0 auto; font-size: 11.5px; white-space: nowrap; }
+.hm-item label { flex: 0 0 auto; white-space: nowrap; min-width: 4em; }
 .jam-dials output { color: var(--ink); font-variant-numeric: tabular-nums; }
 .jam-mind.rest { opacity: .5; }
 .jam-mind .jm-style { display: inline-block; margin-right: 6px; padding: 0 8px; border-radius: 999px; background: rgba(200, 170, 255, .16); color: #dcc8ff; font-weight: 700; line-height: 1.5; }
