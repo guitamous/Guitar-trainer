@@ -102,6 +102,14 @@ body.is-playing .play-ico::before { content: "■"; }
 .jam-tog { white-space: nowrap; } /* 잼 파트너 (12-10): [시작] 옆 */
 /* 잼 파트너가 지금 치는 음 (설정에서 켰을 때): 연보라 고리가 떴다가 음이 울리는 동안 사라진다. 타겟(금색) · 텐션(청록)과 다른 색 */
 .board .jam-note { pointer-events: none; animation: jam-fade var(--dur, .4s) ease-out forwards; }
+/* 잼 파트너의 생각 (12-10 오후): 악보 아래 한 줄. 말투는 연보라(잼 파트너의 색) 알약, 까닭은 흐리게. 말이 끝나고 숨 쉬는 동안 · 멈춘 뒤에는 흐리게 */
+.jam-mind { margin: -2px 0 12px; min-height: 1.7em; color: var(--ink); font-size: 13px; line-height: 1.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .3s; }
+.jam-mind[hidden] { display: none; }
+.jam-mind.rest { opacity: .5; }
+.jam-mind .jm-style { display: inline-block; margin-right: 6px; padding: 0 8px; border-radius: 999px; background: rgba(200, 170, 255, .16); color: #dcc8ff; font-weight: 700; line-height: 1.5; }
+.jam-mind .jm-why { margin-right: 8px; color: var(--muted); }
+.jam-mind .jm-why::after { content: " ·"; }
+.jam-mind .jm-wait { color: var(--muted); }
 .board .jam-note .ring { fill: rgba(200, 170, 255, .3); stroke: #dcc8ff; stroke-width: 2.6; }
 .board .jam-note .halo { fill: rgba(200, 170, 255, .2); }
 @keyframes jam-fade { 0% { opacity: 1; } 65% { opacity: .9; } 100% { opacity: 0; } }
@@ -1261,4 +1269,6 @@ body:not(.is-free) .box-lab { display: none; }
   .view-tools .seg-btns button { padding: 6px 9px; }
 
   dialog.editor.settings-dlg { width: 100vw; max-width: none; }
+  /* 잼 파트너의 생각: 두 줄까지 (넘으면 …). 높이는 늘 두 줄을 잡아 둬서 말마다 지판이 위아래로 밀리지 않게 */
+  .jam-mind { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-height: 3.4em; font-size: 12.5px; }
 }

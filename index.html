@@ -130,6 +130,7 @@
           <button type="button" data-rows="all" aria-pressed="false" title="곡 전체를 여러 줄로 보여요 (고치거나 전체를 볼 때)">여러 줄</button>
         </div></div>
         <section class="timeline" id="timeline" aria-label="진행"></section>
+        <p class="jam-mind" id="jamMindLine" aria-live="off" hidden></p>
 
       </div>
       <p class="howto" id="howto"></p>
@@ -263,6 +264,8 @@
             <div class="field">
               <label>잼 파트너</label>
               <label class="jam-show"><input type="checkbox" id="jamShow"> 잼 파트너가 치는 음을 지판에 보이기 (연보라 고리. 꺼 두면 소리로만)</label>
+              <label class="jam-show"><input type="checkbox" id="jamMind"> 잼 파트너의 생각을 악보 아래에 보이기 (말마다 어떤 말투로 · 무엇을 겨냥해 치는지)</label>
+              <label class="jam-show"><input type="checkbox" id="jamStyles"> 말투를 바꿔 가며 치기 (비밥 · 노래하듯 · 블루지를 곡을 보고 골라요. 가끔 겹음 · 벤딩 · 슬라이드 · 해머링. 끄면 한 가지 말투로)</label>
               <button type="button" class="btn small" id="jamCopy">방금 들은 말 복사</button>
               <textarea id="jamText" class="bl-text" rows="5" readonly aria-label="잼 파트너가 방금 친 말" hidden></textarea>
             </div>

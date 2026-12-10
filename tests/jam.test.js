@@ -1,4 +1,5 @@
 /* jam.js 단위 테스트 — node tests/jam.test.js (잼 파트너: 곡의 진행 위에서 혼자 솔로를 지어 들려주는 머신. docs/jam.md)
+ * 12-10 오후부터: 말투(비밥 · 노래하듯 · 블루지) · 블루노트 · 주법 · 머릿속 글도 따진다. 말투의 숫자는 처음 값이라 여기서는 "곡에 따라 기운다 · 말투마다 다르다 · 규칙을 지킨다"까지만 본다
  * 소리는 못 듣는다. 지은 줄을 숫자로 따진다: 숨 · 센 자리의 코드톤 · 걸음 · 리듬이 한 가지로 굳지 않는지 · 음역 · 세기 · 타이밍 · 빠르기에 맞는 쪼개기.
  * 리듬은 실제 재즈 솔로에서 센 표(js/jamdata.js)에서 오고, 걸음 · 모양 · 빠르기별 쪼개기 · 변주의 비율은 그 솔로들의 숫자(jamData.ref)와 견줘 맞췄다.
  * 여기서 지키는 것은 "엉망이 아니다 · 맞춰 둔 숫자에서 멀어지지 않았다"까지다. 좋은지는 사용자가 들어 보고 정한다.
@@ -57,7 +58,7 @@ function run(sg, seeds = 12, opts = {}) {
   const W = chart.length;
   const out = [];
   for (let seed = 1; seed <= seeds; seed++) {
-    const ses = JAM.create({ at: (b) => chart[mod(b, W)], from: opts.from || 0, bpm: () => bpm, rng: rngOf(seed * 7919) });
+    const ses = JAM.create({ at: (b) => chart[mod(b, W)], from: opts.from || 0, bpm: () => bpm, rng: rngOf(seed * 7919), styles: !!opts.styles, cycle: W });
     const total = Math.max(W * 4, 96);
     const played = [];
     for (let b = opts.from || 0; b < total; b++) ses.notesAt(b, { swing: opts.swing == null ? SWING : opts.swing }).forEach((x) => played.push(Object.assign({ b }, x)));
@@ -436,6 +437,170 @@ test('앱의 모든 곡(프리셋) × 다른 키 · 빠르기 · 시작 자리 �
     }
   });
   ok(runs >= 150, `돌린 횟수 ${runs}`);
+});
+
+// ---------- 말투 · 블루노트 · 주법 · 머릿속 글 (12-10 오후) ----------
+const STY = [
+  ['ii–V–I (스윙)', '| Dm7 | G7 | Cmaj7 | Cmaj7 |', KC, 140, 0.64],
+  ['기본 블루스 (스윙)', '| C7 | F7 | C7 | C7 | F7 | F7 | C7 | C7 | G7 | F7 | C7 | G7 |', KC, 120, 0.64],
+  ['보사노바 (스트레이트)', '| Cmaj7 | Cmaj7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 |', KC, 130, 0.5],
+];
+const styleRuns = (sg, seeds = 24) => run(sg, seeds, { styles: true, swing: sg[4] });
+const allStyled = () => [].concat(...STY.map((sg) => [].concat(...styleRuns(sg).map((x) => x.log))));
+
+test('말투를 끄면(기본): 말투 · 블루노트 · 주법이 없다', () => {
+  phrases().forEach((p) => {
+    ok(p.style === null && !p.turn && !p.why, `말투 ${p.style}`);
+    p.notes.forEach((x) => ok(!x.blue && x.dyad == null && !x.bend && !x.slide && !x.legato, '주법이 붙었다'));
+  });
+});
+
+test('말투: 곡을 보고 기울어 뽑는다 (재즈 코드 → 비밥 · 블루스 진행 → 블루지 · 스트레이트 → 노래하듯) · 세 말투가 다 나온다 · 바뀌는 것은 다시 생각한 말(turn)에서만 · 한 말투가 여러 마디 간다', () => {
+  const share = STY.map((sg) => {
+    const c = { bebop: 0, melody: 0, blues: 0 };
+    const runs = [];
+    styleRuns(sg).forEach(({ log }) => {
+      let len = 0;
+      log.forEach((p, i) => {
+        ok(['bebop', 'melody', 'blues'].includes(p.style), `말투 ${p.style}`);
+        c[p.style] += p.bars;
+        if (i && p.style !== log[i - 1].style) { ok(p.turn, `${sg[0]}: 다시 생각하지 않은 말에서 말투가 바뀌었다`); runs.push(len); len = 0; }
+        if (p.turn) ok(typeof p.why === 'string' && p.why.length > 1, '까닭'); else ok(p.why === null, '다시 생각하지 않은 말에 까닭');
+        len += p.bars;
+      });
+    });
+    const tot = c.bebop + c.melody + c.blues;
+    Object.keys(c).forEach((k) => ok(c[k] / tot >= 0.05, `${sg[0]}: ${k} ${pct(c[k], tot).toFixed(1)}%`));
+    runs.sort((a, b) => a - b);
+    ok(runs[Math.floor(runs.length / 2)] >= 6, `${sg[0]}: 한 말투가 이어진 마디 가운데 값 ${runs[Math.floor(runs.length / 2)]}`);
+    return Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v / tot]));
+  });
+  ok(share[0].bebop > share[0].melody && share[0].bebop > share[0].blues, `ii–V–I: ${JSON.stringify(share[0])}`);
+  ok(share[1].blues > share[1].bebop && share[1].blues > share[1].melody, `기본 블루스: ${JSON.stringify(share[1])}`);
+  ok(share[2].melody > share[2].bebop && share[2].melody > share[2].blues, `보사노바: ${JSON.stringify(share[2])}`);
+  ok(share[1].blues > share[0].blues + 0.2 && share[2].melody > share[0].melody + 0.2, '곡에 따라 기운다');
+});
+
+test('말투마다 다르게 친다: 노래하듯은 성기고 반음이 적다 · 비밥은 빽빽하고 16분으로 더 달린다 · 블루지는 리프 · 블루노트 · 벤딩', () => {
+  const S = {};
+  allStyled().forEach((p) => {
+    const a = (S[p.style] = S[p.style] || { phr: 0, notes: 0, bars: 0, out: 0, fast: 0, riff: 0, blue: 0, bend: 0 });
+    a.phr++; a.notes += p.notes.length; a.bars += p.bars; a.out += p.notes.filter((x) => x.kind === 'out' && !x.blue).length;
+    if (p.div === 2) a.fast++; if (p.mode === 'riff') a.riff++;
+    a.blue += p.notes.filter((x) => x.blue).length; a.bend += p.notes.filter((x) => x.bend).length;
+  });
+  const d = (s) => S[s].notes / S[s].bars;
+  const out = (s) => S[s].out / S[s].notes;
+  ok(d('melody') < d('bebop') - 0.8, `마디마다 음: 노래하듯 ${d('melody').toFixed(2)} · 비밥 ${d('bebop').toFixed(2)}`);
+  ok(out('bebop') > out('melody') + 0.04, `스케일 밖 반음: 비밥 ${pct(out('bebop'), 1).toFixed(1)}% · 노래하듯 ${pct(out('melody'), 1).toFixed(1)}%`);
+  ok(S.bebop.fast / S.bebop.phr > S.melody.fast / S.melody.phr + 0.05, '16분으로 달리는 말');
+  ok(S.blues.riff / S.blues.phr > 0.12 && S.blues.riff / S.blues.phr > 3 * (S.bebop.riff / S.bebop.phr), `리프: 블루지 ${pct(S.blues.riff, S.blues.phr).toFixed(1)}%`);
+  ok(S.blues.blue / S.blues.notes > 0.01 && S.bebop.blue === 0 && S.melody.blue === 0, `블루노트: 블루지 ${pct(S.blues.blue, S.blues.notes).toFixed(1)}%`);
+  ok(S.blues.bend / S.blues.notes > 0.01 && S.bebop.bend === 0, `벤딩: 블루지 ${pct(S.blues.bend, S.blues.notes).toFixed(1)}%`);
+});
+
+test('블루노트: 약한 자리에만 · 말의 처음과 끝은 아님 · 다음 음으로 반음 풀린다 (♭3 → 3, ♭5 → 4 · 5) · 스케일 밖 음은 다 풀린다', () => {
+  let n = 0;
+  allStyled().forEach((p) => p.notes.forEach((x, i) => {
+    const y = p.notes[i + 1];
+    if (x.kind === 'out') ok(!x.strong && y && Math.abs(y.midi - x.midi) === 1, `스케일 밖 음 ${x.midi}${x.blue ? ' (블루)' : ''}이 안 풀린다`);
+    if (!x.blue) return;
+    n++;
+    ok(!x.strong && i > 0 && y, '블루노트의 자리');
+    ok(Math.abs(y.midi - x.midi) === 1, '반음으로 풀린다');
+    const r = mod(y.midi - y.ch.rootPc, 12);
+    if (x.blue === '♭3') ok(r === 4 && y.midi === x.midi + 1, `♭3 다음은 3도 (${r})`); else ok(x.blue === '♭5' && (r === 5 || r === 7), `♭5 다음은 4 · 5도 (${r})`);
+  }));
+  ok(n > 50, `블루노트 ${n}개`);
+});
+
+test('주법: 드물게 · 겹음은 3도 · 6도 아래의 코드톤 · 텐션 · 벤딩은 점8분 넘는 음(3도는 반음, 그 밖은 온음 아래에서) · 슬라이드는 8분 넘는 음 · 해머링 · 풀링은 붙은 한 칸 걸음 · 16분 말은 해머링 · 풀링만', () => {
+  const C = {};
+  allStyled().forEach((p) => {
+    const c = (C[p.style] = C[p.style] || { notes: 0, art: 0, dyad: 0, bend: 0, slide: 0, legato: 0 });
+    p.notes.forEach((x, i) => {
+      c.notes++;
+      const q = p.notes[i - 1];
+      const k = [x.dyad != null, !!x.bend, !!x.slide, !!x.legato].filter(Boolean).length;
+      ok(k <= 1, '음 하나에 주법 둘');
+      if (k) c.art++;
+      if (x.dyad != null) { c.dyad++; ok([3, 4, 8, 9].includes(x.midi - x.dyad) && x.dyad >= 50 && x.strong && x.len >= TPB + 3, `겹음 ${x.midi}/${x.dyad}`); ok(['chord', 'tension'].includes(globalThis.TT.theory.toneOf(x.ch, x.dyad, x.key).kind), '겹음은 코드톤 · 텐션'); }
+      if (x.bend) { c.bend++; ok(x.len >= 9 && (x.bend === -2 || (x.bend === -1 && mod(x.midi - x.ch.rootPc, 12) === 4)), `벤딩 ${x.bend} (${x.len}틱)`); }
+      if (x.slide) { c.slide++; ok(x.len >= 6 && [-2, -1, 2].includes(x.slide), `슬라이드 ${x.slide}`); }
+      if (x.legato) { c.legato++; ok(q && q.tick + q.len >= x.tick && Math.abs(x.midi - q.midi) >= 1 && Math.abs(x.midi - q.midi) <= 2 && x.len <= 6 && x.legato === (x.midi > q.midi ? 'hammer' : 'pull'), '해머링 · 풀링'); }
+      if (p.div === 2) ok(x.dyad == null && !x.bend && !x.slide, '16분 말에 겹음 · 벤딩 · 슬라이드');
+    });
+  });
+  Object.entries(C).forEach(([s, c]) => ok(c.art / c.notes < 0.12, `${s}: 주법이 붙은 음 ${pct(c.art, c.notes).toFixed(1)}%`));
+  ok(C.melody.dyad > 0 && C.melody.slide > 0 && C.blues.bend > 0 && C.bebop.legato > 0, JSON.stringify(C));
+});
+
+test('머릿속 글(describe): 말투 · 까닭(다시 생각한 말에만) · 갈래 · 처음과 끝 음의 코드 · 도수 · 주법이 머신이 정한 것과 맞는다', () => {
+  const TH = globalThis.TT.theory;
+  let n = 0;
+  allStyled().slice(0, 400).forEach((p) => {
+    const d = JAM.describe(p);
+    ok(d && Array.isArray(d.parts) && d.parts.length >= 2, '글');
+    eq(d.style, JAM.STYLES[p.style].name, '말투 이름');
+    ok(p.turn ? d.why === p.why : d.why === null, '까닭');
+    const text = d.parts.join(' · ');
+    const N = p.notes;
+    const deg = (x) => { const t = TH.toneOf(x.ch, mod(x.midi, 12), x.key); return `${x.chord}의 ${t.label === 'R' ? '근음' : t.degree + '도'}(${t.name})`; };
+    ok(text.includes(deg(N[0]) + '에서'), `처음 음: ${deg(N[0])} / ${text}`);
+    if (N.length > 1) ok(text.includes(deg(N[N.length - 1])), `끝 음: ${deg(N[N.length - 1])} / ${text}`);
+    if (p.mode === 'riff') ok(/리프/.test(text), '리프'); else if (p.whole) ok(/앞 말을 받아 답함/.test(text), '답하는 말');
+    if (N.some((x) => x.bend)) ok(/벤딩 \d/.test(text), '벤딩');
+    if (N.some((x) => x.blue)) ok(/블루노트/.test(text), '블루노트');
+    if (p.div === 2) ok(/16분으로 달림/.test(text), '16분');
+    n++;
+  });
+  ok(n >= 300, `본 말 ${n}개`);
+  const off = JAM.describe(phrases()[0]);
+  ok(off.style === null && off.why === null && off.parts.length >= 2, '말투를 끄면 말투 없이');
+  eq(JAM.describe(null), null);
+});
+
+test('notesAt: 말의 첫 음에 phrase(id) · span이 붙고 phrase(id)로 그 말을 찾는다 · 주법 꼬리표가 소리 쪽으로 넘어간다', () => {
+  const sg = STY[1];
+  const chart = chartOf(sg[1], sg[2]);
+  const W = chart.length;
+  const ses = JAM.create({ at: (b) => chart[mod(b, W)], from: 0, bpm: () => 120, rng: rngOf(77), styles: true, cycle: W });
+  const played = [];
+  for (let b = 0; b < W * 6; b++) ses.notesAt(b, { swing: 0.64 }).forEach((x) => played.push(x));
+  const heads = played.filter((x) => x.phrase);
+  const sounded = ses.log.filter((p) => p.notes[0].tick < W * 6 * TPB);
+  eq(heads.length, sounded.length, '말의 첫 음 수');
+  heads.forEach((x) => { const p = ses.phrase(x.phrase); ok(p && p.notes[0].midi === x.midi, 'phrase(id)'); const z = p.notes[p.notes.length - 1]; ok(near(x.span, (z.tick + z.len - p.notes[0].tick) / TPB, 1e-9), 'span'); });
+  const N = [].concat(...sounded.map((p) => p.notes)).filter((x) => x.tick < W * 6 * TPB);
+  eq(played.length, N.length, '낸 음 수');
+  N.forEach((x, i) => { const q = played[i]; ok(q.midi === x.midi && q.dyad === x.dyad && q.bend === x.bend && q.slide === x.slide && q.legato === x.legato, '주법 꼬리표'); });
+  ok(played.some((q) => q.bend || q.slide || q.dyad != null || q.legato), '주법이 한 번은 나온다');
+});
+
+test('말투를 켜고 앱의 모든 곡(프리셋) × 다른 키 · 빠르기 · 스윙: 오류 없이 · 음이 겹치지 않고 · 스케일 밖 음은 풀리고 · 센 자리는 코드톤이나 텐션 · 음역 안', () => {
+  const R = rngOf(4242);
+  let runs = 0;
+  PR.LIST.forEach((p) => {
+    for (let v = 0; v < 2; v++) {
+      const chart = chartOf(p.text, p.key, v ? 1 + Math.floor(R() * 11) : 0);
+      const W = chart.length;
+      const bpm = 50 + Math.floor(R() * 260);
+      const swing = [0.5, 0.57, 0.64, 0.67][Math.floor(R() * 4)];
+      const ses = JAM.create({ at: (b) => chart[mod(b, W)], from: 0, bpm: () => bpm, rng: rngOf(runs * 977 + 3), styles: true, cycle: W });
+      let end = -1;
+      for (let b = 0; b < Math.max(W * 2, 96); b++) ses.notesAt(b, { swing }).forEach((x) => {
+        ok(x.midi >= JAM.LO && x.midi <= JAM.HI && x.dur > 0 && (x.dyad == null || (x.dyad < x.midi && x.dyad >= 50)), `${p.id}: ${JSON.stringify(x)}`);
+        ok(b + x.beat >= end - 0.03, `${p.id} (♩${bpm}): 소리가 겹친다`);
+        end = b + x.beat + x.dur;
+      });
+      ses.log.forEach((ph) => ph.notes.forEach((x, i) => {
+        if (x.kind === 'out') ok(!x.strong && ph.notes[i + 1] && Math.abs(ph.notes[i + 1].midi - x.midi) === 1, `${p.id}: 스케일 밖 음이 안 풀린다`);
+        if (x.strong) ok(x.kind === 'chord' || x.kind === 'tension', `${p.id}: 센 자리에 ${x.kind}`);
+      }));
+      runs++;
+    }
+  });
+  ok(runs >= 100, `돌린 횟수 ${runs}`);
 });
 
 console.log('');

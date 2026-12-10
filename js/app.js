@@ -30,6 +30,8 @@
     chords: true, bass: true, click: true, countIn: false, targetSound: false,
     jam: false,          // 잼 파트너 (12-10): [시작] 옆 단추. 켜면 치고 끄면 끝 (슬라이더 · 난이도 없음)
     jamShow: false,      // 잼 파트너가 치는 음을 지판에 보이기 (설정 창. 기본은 끔: 소리로만 받게)
+    jamMind: true,       // 잼 파트너의 생각을 악보 아래에 보이기 (12-10 오후, 사용자: "잼 파트너의 머릿속을 좀 보여 주는 거야")
+    jamStyles: true,     // 잼 파트너가 말투(비밥 · 노래하듯 · 블루지)를 바꿔 가며 치기 (12-10 오후). 끄면 오전 판처럼 한 가지로
     scaleView: 'scale', targetSet: ['3', '7'], tensionColor: true, guideRing: true, endTonic: true, rhythmKind: 'click', labelMode: 'note', showNext: true, showLinks: true, showPrev: true, showNow: true, scoreRows: 'one', autoAdvance: true, panelOpen: true,
     pearlAll: false,     // 작곡: 고른 목표음과 같은 음(모든 옥타브·모든 줄)을 지판 전체에 진주로. 고른 음을 따라가되 옥타브·자리는 자유롭게
     cellTarget: 'degree', // 진행 줄 칸의 목표음: 'degree' 도수만 · 'both' 음이름+도수 · 'note' 음이름만
@@ -106,7 +108,7 @@
   S.boxString = clampNum(S.boxString, 1, 6, DEFAULTS.boxString, true);
   if (!['1', '2', 'all'].includes(S.boxRange)) S.boxRange = DEFAULTS.boxRange;
   if (!['guide', 'chord'].includes(S.boxTones)) S.boxTones = DEFAULTS.boxTones;
-  ['chords', 'bass', 'click', 'countIn', 'targetSound', 'showNext', 'showLinks', 'showPrev', 'showNow', 'autoAdvance', 'panelOpen', 'drums', 'drumComp', 'drumHuman', 'pearlAll', 'bandReact', 'jam', 'jamShow']
+  ['chords', 'bass', 'click', 'countIn', 'targetSound', 'showNext', 'showLinks', 'showPrev', 'showNow', 'autoAdvance', 'panelOpen', 'drums', 'drumComp', 'drumHuman', 'pearlAll', 'bandReact', 'jam', 'jamShow', 'jamMind', 'jamStyles']
     .forEach((k) => { if (typeof S[k] !== 'boolean') S[k] = DEFAULTS[k]; });
   S.drumSwing = clampNum(S.drumSwing, 50, 75, DEFAULTS.drumSwing, true);
   S.drumVolume = clampNum(S.drumVolume, 0, 1, DEFAULTS.drumVolume);
@@ -3758,9 +3760,9 @@
     const KIND = { riff: '리듬 리프', melody: '노래하는 말', normal: '보통 말' };
     const lines = heard.map((p, i) => {
       const bars = new Map();
-      p.notes.forEach((x) => { const b = Math.floor(x.tick / 48); if (!bars.has(b)) bars.set(b, []); bars.get(b).push(`${mod(Math.floor(x.tick / 12), 4) + 1}${SUB[mod(x.tick, 12)]}:${NAMES[mod(x.midi, 12)]}${Math.floor(x.midi / 12) - 1}${x.len > 6 ? '~' + Math.round((x.len / 6) * 10) / 10 : ''}`); });
+      p.notes.forEach((x) => { const b = Math.floor(x.tick / 48); if (!bars.has(b)) bars.set(b, []); bars.get(b).push(`${mod(Math.floor(x.tick / 12), 4) + 1}${SUB[mod(x.tick, 12)]}:${NAMES[mod(x.midi, 12)]}${Math.floor(x.midi / 12) - 1}${x.len > 6 ? '~' + Math.round((x.len / 6) * 10) / 10 : ''}${artTag(x)}`); });
       const tags = [KIND[p.mode] || p.mode].concat(p.div === 2 ? ['16분으로 달림 (리듬 두 마디가 한 마디)'] : [], p.whole ? ['앞 말을 받아 답함'] : p.motif ? ['앞 말의 첫 마디를 받음'] : [], p.seq.length ? ['앞 마디를 받는 마디가 있음'] : []);
-      return [`${i + 1}. ${tags.join(' · ')} · 모양 ${p.shape} · 리듬 ${p.masks.join(' ')}`].concat([...bars.entries()].map(([b, ns]) => `   [${barNo(b)}마디] ${ns.join(' ')}`)).join(NL);
+      return [`${i + 1}. ${tags.join(' · ')} · 모양 ${p.shape} · 리듬 ${p.masks.join(' ')}`].concat(mindLine(p), [...bars.entries()].map(([b, ns]) => `   [${barNo(b)}마디] ${ns.join(' ')}`)).join(NL);
     });
     return [`잼 파트너가 방금 친 말 ${heard.length}개 (아래가 최근) — ${k.name} · ${k.key} · ♩${k.bpm}`]
       .concat(lines, ['(리듬: 한 마디 여덟 칸 1 & 2 & 3 & 4 &, x = 음이 시작하는 칸. 꾸밈이 들어가면 음이 더 많다. 음: 박(e = 16분 둘째 · & = 엇박 · a = 16분 넷째 · 셋2 · 셋3 = 셋잇단):음이름, ~숫자 = 끈 길이(8분 칸). js/jam.js · docs/jam.md)']).join(NL);
@@ -3776,11 +3778,43 @@
   // 잼 파트너 켜고 끄기 ([시작] 옆). 치는 중에 켜면 한 마디 안에 치기 시작하고, 끄면 바로 그친다
   $('jamTog').addEventListener('click', () => {
     S.jam = !S.jam;
-    if (!S.jam) { jamSes = null; jamQueue = []; board.jam(null); }
+    if (!S.jam) { jamSes = null; jamQueue = []; mindQueue = []; board.jam(null); }
     save();
     syncTop();
+    syncMind();
     notice(S.jam ? '잼 파트너를 켰어요. 곡 위에서 혼자 쭉 쳐요. 끄면 바로 그쳐요.' : '잼 파트너를 껐어요.', 3500);
   });
+
+  /* 잼 파트너의 생각 (12-10 오후, 사용자: "잼 파트너의 머릿속을 좀 보여 주는 거야. 잼 파트너가 이 멜로디를 재생할 땐 이런 생각을 갖고 있군 (기계적이어도 돼)
+   *  … 귀로만 모니터링하면 그거 그거..! 할 수밖에 없으니까"). 악보 아래 한 줄: 말이 울리기 시작하면 그 말을 지을 때 머신이 정한 것(말투 · 갈래 · 모양 · 겨냥 · 들어가는 법 · 주법)을,
+   *  말이 끝나면 흐리게 남긴다. 잼 파트너를 켜 두면 멈춰 있어도 자리를 지킨다 (치기 시작하고 멈출 때 지판이 위아래로 밀리지 않게). 글은 jam.js의 describe */
+  let mindQueue = []; // [{ t(말이 울리기 시작하는 시각), end(끝나는 시각), id(log의 말), ses }]
+  let mindShown = null; // { end, rest }
+  function syncMind() {
+    const el = $('jamMindLine');
+    const on = !!JAM && S.jam && S.jamMind;
+    el.hidden = !on;
+    if (!on) { el.innerHTML = ''; el.title = ''; mindShown = null; return; }
+    if (!mindShown) { el.classList.add('rest'); el.innerHTML = '<span class="jm-wait">잼 파트너가 치기 시작하면, 말마다 무슨 생각으로 치는지 여기에 보여요</span>'; }
+  }
+  function showMind(m) {
+    const p = m && m.ses && m.ses.phrase(m.id);
+    const d = p && JAM.describe(p);
+    const el = $('jamMindLine');
+    if (!d || el.hidden) return;
+    mindShown = { end: m.end, rest: false };
+    el.classList.remove('rest');
+    el.innerHTML = (d.style ? `<span class="jm-style">${esc(d.style)}</span>${d.why ? `<span class="jm-why">${esc(d.why)}</span>` : ''}` : '') + `<span class="jm-text">${esc(d.parts.join(' · '))}</span>`;
+    el.title = (d.style ? `${d.style}${d.why ? ` (${d.why})` : ''} · ` : '') + d.parts.join(' · ');
+  }
+  function mindRest() {
+    if (mindShown) mindShown.rest = true;
+    $('jamMindLine').classList.add('rest');
+  }
+  // [방금 들은 말 복사]의 한 줄: 그 말을 칠 때의 생각
+  const mindLine = (p) => { const d = JAM && JAM.describe(p); return d ? [`   생각: ${d.style ? `[${d.style}${d.why ? ' · ' + d.why : ''}] ` : ''}${d.parts.join(' · ')}`] : []; };
+  // 주법 · 블루노트 꼬리표 (방금 들은 말 복사)
+  const artTag = (x) => [x.blue ? `블루${x.blue}` : '', x.dyad != null ? '겹음' : '', x.bend ? '벤딩' : '', x.slide ? '슬라이드' : '', x.legato === 'hammer' ? '해머링' : x.legato === 'pull' ? '풀링' : ''].filter(Boolean).map((s) => `(${s})`).join('');
 
   // ---------- 설정 (모달) ----------
   // 키보드로 열었으면 닫을 때 설정 단추로 초점을 돌려준다 (마우스면 Space가 시작·정지로 가게 그대로)
@@ -3909,7 +3943,7 @@
   const swingText = (v) => (v <= 50 ? '스트레이트' : `${v}%${v === 67 ? ' (셋잇단)' : ''}`);
   // 설정 서랍과 드럼머신 창의 '연습할 때' 칸
   const BOX_KEYS = ['boxShape', 'boxFamily', 'boxString', 'boxRange', 'boxTones'];
-  const FORM_KEYS = ['volume', 'quiet', 'targetOct', 'countIn', 'jamShow', 'showNow', 'cellTarget', 'showNext', 'showLinks', 'showPrev', 'pearlAll', 'drumFill', 'drumComp', 'drumHuman', 'bassStyle', 'bandReact'].concat(BOX_KEYS);
+  const FORM_KEYS = ['volume', 'quiet', 'targetOct', 'countIn', 'jamShow', 'jamMind', 'jamStyles', 'showNow', 'cellTarget', 'showNext', 'showLinks', 'showPrev', 'pearlAll', 'drumFill', 'drumComp', 'drumHuman', 'bassStyle', 'bandReact'].concat(BOX_KEYS);
   function syncForm() {
     FORM_KEYS.forEach((k) => {
       const el = $(k);
@@ -3960,6 +3994,8 @@
     if (k === 'volume') backing.setVolume(S.volume);
     if (k === 'quiet') backing.setQuiet(S.quiet);
     if (k === 'jamShow' && !S.jamShow) { jamQueue = []; board.jam(null); }
+    if (k === 'jamStyles') { jamSes = null; jamQueue = []; mindQueue = []; board.jam(null); } // 말투를 켜고 끄면 잼을 새로 시작한다 (치는 중이면 한 마디 안에 다시 친다)
+    if (k === 'jamMind' || k === 'jamStyles') { mindQueue = []; syncMind(); }
     save();
     updateOutputs();
     if (GROOVE_KEYS.includes(k)) grooveTouched();
@@ -4084,7 +4120,7 @@
       const s = slotAt(Math.floor(abs / wl) * cycleLen() + info.slot);
       return { chord: s.chord, key: s.key, start: info.beatInSlot === 0, beatInBar: info.beatInBar };
     };
-    return JAM.create({ at, from, bpm: () => bpmPlay() });
+    return JAM.create({ at, from, bpm: () => bpmPlay(), styles: S.jamStyles, cycle: sched.win.wl }); // 말투는 곡 한 바퀴마다 다시 생각한다
   }
   let starting = false;
   let playBus = null; // 이 재생의 출력. 정지할 때 이것을 닫는다 (드럼 창의 칸 소리가 backing.bus를 바꿔 놓아도 맞는 것을 닫게)
@@ -4147,6 +4183,7 @@
     bandSt = null;
     jamSes = null;
     jamQueue = [];
+    mindQueue = [];
     jamHand = { string: 3, fret: 7 };
     if (isLine()) { sel = start; song.selectIndex(sel); }
     renderStep(start);
@@ -4170,6 +4207,8 @@
     queue = [];
     lickQueue = [];
     jamQueue = [];
+    mindQueue = [];
+    mindRest();
     board.jam(null);
     lickShown = -1;
     lickCycle = -1;
@@ -4307,8 +4346,9 @@
       jamKeep.at = sched.rel0 + b;
       jamSes.notesAt(sched.rel0 + b, { swing: drumPat ? DR.swingOf(drumPat, S.drumSwing / 100) : 0.5 })
         .forEach((q) => {
-          backing.jam(t + q.beat * spb, q.dur * spb, q.midi, JAM_VOL * q.vel);
+          backing.jam(t + q.beat * spb, q.dur * spb, q.midi, JAM_VOL * q.vel, q); // q에 주법(겹음 · 벤딩 · 슬라이드 · 해머링)이 붙어 온다
           if (S.jamShow) { const place = jamPlace(q.midi); if (place) jamQueue.push({ t: t + q.beat * spb, dur: q.dur * spb, place }); }
+          if (q.phrase && S.jamMind) mindQueue.push({ t: t + q.beat * spb, end: t + (q.beat + q.span) * spb, id: q.phrase, ses: jamSes }); // 말의 첫 음: 생각 줄
         });
     } else if (jamSes) jamSes = null;
     const lk = melodyNow();
@@ -4342,6 +4382,13 @@
       while (jamQueue.length && jamQueue[0].t <= now) j = jamQueue.shift();
       if (j.t + j.dur > now) board.jam(j.place, j.t + j.dur - now);
     }
+    // 잼 파트너의 생각: 말이 울리기 시작하면 그 말의 생각을, 말이 끝나면 흐리게
+    if (mindQueue.length && mindQueue[0].t <= now) {
+      let m = null;
+      while (mindQueue.length && mindQueue[0].t <= now) m = mindQueue.shift();
+      showMind(m);
+    }
+    if (mindShown && !mindShown.rest && now >= mindShown.end) mindRest();
     if (sched.endTime && !queue.length && now >= sched.endTime) { // 한 번: 끝나면 멈추고 시작한 칸으로
       const back = sched.startAt;
       stop();
@@ -4527,6 +4574,7 @@
     }
   }
   openSongLink(); // 링크로 받은 곡 (#song=…)
+  syncMind(); // 잼 파트너의 생각 줄 (잼 파트너가 켜져 있으면 자리를 잡아 둔다)
   if (isLearn() && inTrash('learn-mode')) setMode('free'); // 학습 모드로 닫았던 기기: 프리로 연다
   { const st = document.querySelector('.stage'); st.insertBefore(document.querySelector('.work'), $('boardScroll')); st.classList.add('score-top'); } // 악보(진행 줄)를 지판 위로 (12-09 밤). 되돌리려면 이 줄을 뺀다
   window.TT.app = { get S() { return S; }, get song() { return song; }, get range() { return range; }, get viewK() { return viewK; }, get sel() { return sel; }, get playing() { return playing; }, get lkEdit() { return lkEdit; } }; // 점검용

@@ -288,31 +288,43 @@
      *  음높이별 크기는 라인 소리와 같은 생각(낮을수록 조금 크게).
      *  귀로 맞춘 값이 아니라 오프라인 렌더로 잰 처음 값이다 (12-10): 라인 소리(lead)와 A-가중 크기가 G3~G5에서 1dB 안으로 같고(8분음표 길이에서 +0.4dB),
      *  배음은 조금 더 많다 (진폭으로 무게 준 가운데 주파수가 음높이의 1.9배 · 라인 소리는 1.5배). 코드 패드보다 2~5dB 크다. 귀로 맞추기는 사용자가 듣고 나서 */
-    jam(t, dur, midi, vol = 1) {
+    /* 주법 (12-10 오후, 잼 파트너의 말투): art = { dyad 겹칠 음(MIDI) · bend · slide 들어오는 반음(−2 ~ +2: 그 높이에서 시작해 제 음으로 간다) · legato 'hammer' · 'pull' }
+     *  벤딩은 0.12~0.2초에 걸쳐 밀어 올리고, 슬라이드는 0.04~0.07초에 미끄러진다. 해머링 · 풀링은 튕기지 않고 이어 붙인 소리(덜 밝고 조금 작게).
+     *  겹음은 두 음을 같이 (아래 음은 작게, 합쳐서 한 음보다 조금 크게). 귀로 맞춘 값이 아니다 */
+    jam(t, dur, midi, vol = 1, art = null) {
       const out = this.bus;
       if (!out || vol <= 0) return;
+      if (art && art.dyad != null) {
+        this.jam(t, dur, art.dyad, vol * 0.62, art.legato ? { legato: art.legato } : null);
+        vol *= 0.85;
+      }
       const ctx = this.ctx;
       const f = mtof(midi);
+      const from = art ? art.bend || art.slide || 0 : 0;
+      const glide = !from ? 0 : art.bend ? Math.min(0.2, Math.max(0.12, dur * 0.35)) : Math.min(0.07, Math.max(0.04, dur * 0.25));
+      const soft = !!(art && art.legato);
       const db = Math.max(-5, Math.min(5, ((64 - midi) / 12) * 3.5));
-      const peak = 0.2 * vol * Math.pow(10, db / 20);
+      const peak = 0.2 * vol * Math.pow(10, db / 20) * (soft ? 0.8 : 1);
       const end = t + Math.max(0.08, dur);
       const g = ctx.createGain();
       g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(peak, t + 0.005);
-      g.gain.setTargetAtTime(peak * 0.5, t + 0.005, 0.16);
+      const atk = soft ? 0.012 : 0.005; // 이어 붙인 음은 조금 천천히 올라온다. 줄어들기는 다 올라온 다음부터 (먼저 시작하면 자동화 차례가 꼬여 줄지 않고 머문다)
+      g.gain.linearRampToValueAtTime(peak, t + atk);
+      g.gain.setTargetAtTime(peak * 0.5, t + atk, 0.16);
       if (t + 0.3 < end - 0.06) g.gain.setTargetAtTime(peak * 0.22, t + 0.3, 0.9);
       g.gain.setTargetAtTime(0, end - 0.04, 0.025);
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
       lp.Q.value = 0.9;
-      lp.frequency.setValueAtTime(Math.min(3600, f * 7), t);
+      lp.frequency.setValueAtTime(soft ? Math.min(2400, f * 4) : Math.min(3600, f * 7), t); // 이어 붙인 음은 튕길 때의 밝음을 줄인다
       lp.frequency.setTargetAtTime(Math.max(600, Math.min(2000, f * 3)), t + 0.008, 0.09);
       lp.connect(g);
       g.connect(out);
       [['triangle', 0.55, 0], ['sine', 0.25, 0], ['sawtooth', 0.3, -4]].forEach(([type, lv, detune]) => {
         const o = ctx.createOscillator();
         o.type = type;
-        o.frequency.value = f;
+        if (from) { o.frequency.setValueAtTime(f * Math.pow(2, from / 12), t); o.frequency.exponentialRampToValueAtTime(f, t + glide); } // 벤딩 · 슬라이드
+        else o.frequency.value = f;
         o.detune.value = detune;
         const og = ctx.createGain();
         og.gain.value = lv;
