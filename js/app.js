@@ -4257,10 +4257,29 @@
     const ms = JAM.demo(one ? one.id : b.dataset.hm, s.chord, s.key);
     if (!ms.length) return;
     const step = 60 / Math.min(S.bpm, 110) / 2; // 8분음표. 빠른 곡이어도 알아들을 만하게
-    const items = [{ chord: AU.padVoicing(s.chord), bass: AU.bassNotes(s.chord).root, at: 0, dur: step * (ms.length + 2) }]
-      .concat(ms.map((m, i) => ({ lead: m, at: i * step, dur: i === ms.length - 1 ? step * 3 : step * 0.95 })));
+    /* 자리 습관(세컨더리 · 라인 클리셰 · 빌려 온 코드 · 릴레이티드 투)은 지금 코드가 아니라 그 자리를 그 키에서 만들어 깔고 들려준다.
+     * pads: [[코드 이름, 그 코드가 시작하는 음 번호]] · lens: 음 길이(8분음표 수. 끝 음은 빼고) */
+    let items;
+    let pads = null;
+    let lens = null;
+    if (item && item.sec) { const c = JAM.demoChords(item.id, s.key); pads = [[c[0], 0], [c[1], ms.length - 1]]; lens = JAM.SECDOMS.find((x) => x.id === item.id).notes.map((x) => x[1]); }
+    else if (item && item.ctx) { pads = JAM.demoPads(item.id, s.key); lens = JAM.demoLens(item.id); }
+    const padCh = (pads || []).map(([nm, at]) => [TH.parseChord(nm), at]).filter((x) => x[0]);
+    if (pads && padCh.length === pads.length && lens && lens.length === ms.length - 1) {
+      const pre = 2; // 두 박 먼저 코드를 들려준다
+      const times = [];
+      let t = pre * step;
+      lens.forEach((l) => { times.push(t); t += l * step; });
+      times.push(t);
+      items = ms.map((m, i) => ({ lead: m, at: times[i], dur: i === ms.length - 1 ? step * 3 : lens[i] * step * 0.95 }));
+      padCh.forEach(([ch, at], q) => { const t0 = at === 0 ? 0 : times[at]; const t1 = padCh[q + 1] ? times[padCh[q + 1][1]] : times[times.length - 1] + step * 4; items.push({ chord: AU.padVoicing(ch), bass: AU.bassNotes(ch).root, at: t0, dur: Math.max(step, t1 - t0) }); });
+    } else {
+      pads = null;
+      items = [{ chord: AU.padVoicing(s.chord), bass: AU.bassNotes(s.chord).root, at: 0, dur: step * (ms.length + 2) }]
+        .concat(ms.map((m, i) => ({ lead: m, at: i * step, dur: i === ms.length - 1 ? step * 3 : step * 0.95 })));
+    }
     backing.previewSeq(items, { chordVol: 0.6, bassVol: 0.6, leadVol: 0.9 }).catch(() => {});
-    $('hmText').textContent = `${one ? `${one.name} — ` : ''}${s.chord.symbol}에서: ${ms.map((m) => TH.pretty(LN.toneOf(s.chord, mod(m, 12), s.key).name)).join(' ')}`;
+    $('hmText').textContent = `${one ? `${one.name} — ` : ''}${pads ? padCh.map((x) => x[0].symbol).join(' → ') : s.chord.symbol}에서: ${ms.map((m) => TH.pretty(LK.nameOf(m).replace(/-?\d$/, ''))).join(' ')}`;
   });
   function syncMind() {
     syncDials();
@@ -4592,7 +4611,8 @@
    *  habits = 박물관에서 켜 둔 습관 · targets = 지판 아래 타겟음 단추에서 켜 둔 도수. 게이지를 꺼내면 예전처럼 게이지 값 + 시퀀스 습관의 켬 · 끔 */
   // 습관을 쓰는가: 처음부터 켜 둔 습관은 꺼 둔 목록에 없으면, 처음에는 꺼 둔 습관(auto: 경우의 수로 만든 것)은 켜 둔 목록에 있으면
   const habitOn = (h) => (h.auto ? S.jamHabitsOn.includes(h.id) : !S.jamHabitsOff.includes(h.id));
-  const jamDials = () => Object.assign({ noTech: inTrash('jam-tech'), endTonic: S.endTonic }, inTrash('jam-dials') // 주법도 휴지통에 있으면 뺀다
+  // 주법(해머링 · 풀링 · 슬라이드 · 벤딩 · 겹음)은 안 쓴다: 휴지통이 아니라 참고 목록으로 옮겼다 (12-11, docs/jam.md '주법 참고 목록'). 아무 음에나 붙이던 예전 방식(jam.js articulate)은 꺼 둔다
+  const jamDials = () => Object.assign({ noTech: true, endTonic: S.endTonic }, inTrash('jam-dials') // 주법도 휴지통에 있으면 뺀다
     ? { habits: [].concat(...JAM.MUSEUM.filter(habitOn).map((h) => h.family || [h.id])), targets: S.targetSet } // 가족(4차의 변형들)은 한 줄로 켜고 끈다
     : { dense: S.jamDense, out: S.jamOut, mix: S.jamMix, seq: S.jamSeq, habitsOff: [].concat(...JAM.MUSEUM.filter((h) => h.seq && !habitOn(h)).map((h) => h.family || [h.id])) });
   function jamNew(from) {
@@ -4612,7 +4632,7 @@
       for (let c = Math.floor(a / C); c <= Math.floor(b / C); c++) T.forEach((x) => { const t = c * C + x.tick - w0; if (x.tick >= w0 && x.tick < w0 + C && t >= a && t < b) out.push({ tick: t, len: x.len, midi: x.midi }); });
       return out;
     };
-    return JAM.create({ at, from, bpm: () => bpmPlay(), styles: S.jamStyles, cycle: sched.win.wl, theme, dials: jamDials }); // 말투는 곡 한 바퀴마다 다시 생각한다. 게이지는 말마다 읽는다
+    return JAM.create({ at, from, bpm: () => bpmPlay(), styles: S.jamStyles, cycle: sched.win.wl, theme, dials: jamDials, home: () => song.key }); // 말투는 곡 한 바퀴마다 다시 생각한다. 게이지는 말마다 읽는다
   }
   let starting = false;
   let playBus = null; // 이 재생의 출력. 정지할 때 이것을 닫는다 (드럼 창의 칸 소리가 backing.bus를 바꿔 놓아도 맞는 것을 닫게)
