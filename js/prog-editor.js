@@ -189,7 +189,7 @@
   const PR = TT.presets;
   function fillLibrary() {
     $('edPreset').innerHTML = '<option value="">내장 진행에서 시작…</option>'
-      + PR.CATS.map((c) => PR.GROUPS.filter((g) => g.cat === c.id).map((g) => `<optgroup label="${esc(c.name)} · ${esc(g.name)}">`
+      + PR.CATS.map((c) => PR.GROUPS.filter((g) => g.cat === c.id && PR.LIST.some((p) => p.group === g.id)).map((g) => `<optgroup label="${esc(c.name)} · ${esc(g.name)}">`
         + PR.LIST.filter((p) => p.group === g.id).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('') + '</optgroup>').join('')).join('');
     const list = library.list();
     $('edSaved').innerHTML = list.length

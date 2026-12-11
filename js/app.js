@@ -1234,7 +1234,7 @@
   //  ii–V–I 라인 → ii–V–I 숫자, 마이너 ii–V–i 라인 → 마이너 숫자, 나머지 → 그 진행에 나오는 코드 종류별 첫 음
   const JZ = window.TT.jazzStats || null;
   const JZ_IIVI = new Set(['ii-v-i', 'ii-v-i-short', 'ii-v-12keys', 'ii-v-whole-down', 'thirds-ii-v', 'ii-v-chromatic']);
-  const JZ_IIVI_MIN = new Set(['ii-v-i-minor', 'bossa-minor', 'minor-turn', 'ii-v-minor-chain']);
+  const JZ_IIVI_MIN = new Set(['ii-v-i-minor', 'ii-v-i-minor-a', 'bossa-minor', 'minor-turn', 'ii-v-minor-chain']);
   const JZ_FAM = { maj: 'maj7·6', min7: 'm7', dom: '도미넌트 7', hdim: 'm7♭5', min: '마이너', min6: 'm6', dim: 'dim7', sus: 'sus' };
   const jzFam = (q) => ({ maj7: 'maj', 6: 'maj', maj: 'maj', 'maj7#5': 'maj', m7: 'min7', m7b5: 'hdim', m: 'min', mMaj7: 'min', m6: 'min6', dim7: 'dim', dim: 'dim', sus4: 'sus', '7sus4': 'sus' }[q] || (/^7/.test(q) ? 'dom' : null));
   const jzDeg = (d) => (d === 'R' ? '근음' : /^\d+$/.test(d) ? `${d}도` : d);

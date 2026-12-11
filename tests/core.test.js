@@ -629,7 +629,7 @@ console.log('진행 라이브러리 (presets.js)');
     eq(all.filter((id) => !PRL.byId(id)), [], '없는 진행');
     eq(all.filter((id, i) => all.indexOf(id) !== i), [], '두 번 나온 진행');
     eq(PRL.LIST.filter((p) => !PRL.levelOf(p)).map((p) => p.id), [], '레벨 없는 진행');
-    eq(PRL.LEVELS.map((l) => PRL.LIST.filter((p) => PRL.levelOf(p) === l.n).length), [2, 5, 2, 9, 8, 9, 8, 10, 5]); // 9: 연습 테스트 곡 (12-08)
+    eq(PRL.LEVELS.map((l) => PRL.LIST.filter((p) => PRL.levelOf(p) === l.n).length), [2, 5, 2, 2, 2, 9, 2, 10, 4]); // 9: 연습 테스트 곡 (12-08). 12-11: 다이어토닉 · 도미넌트 순환 · 12키 · 온음씩 내려가기 · 연습 테스트 곡을 목록에서 뺐다
   });
   test('레벨별 차례: 레벨 순서, 레벨 안은 쉬운 것부터 (1은 원코드, 3은 ii–V–I, 7은 도리안 뱀프부터)', () => {
     const lv = PRL.byLevel();
@@ -650,7 +650,7 @@ console.log('진행 라이브러리 (presets.js)');
     eq(PRL.LIST.filter((p) => PRL.matches(p, { level: '2' })).length, 5);
     eq(PRL.LIST.filter((p) => PRL.matches(p, { level: null, genre: null })).length, PRL.LIST.length);
     eq(PRL.search('레벨 3').length, 0);
-    eq(PRL.search('세컨더리').map((p) => p.id), ['dom-cycle', 'dom-chromatic', 'secondary', 'drill-test'], '레벨 이름으로만 걸리던 진행(기본 블루스 등)은 안 나온다');
+    eq(PRL.search('세컨더리').map((p) => p.id), ['secondary'], '레벨 이름으로만 걸리던 진행(기본 블루스 등)은 안 나온다');
     eq(PRL.search('셔플').map((p) => p.id), ['blues-basic']);
   });
 }
@@ -663,9 +663,9 @@ test('휴지통 (trash.js): 숨겨 둔 기능마다 id · 이름 · 있던 자�
 test('내장 진행: id가 겹치지 않고, 모두 묶음이 있고, 연습용·음악용 둘 다 넉넉히', () => {
   eq(new Set(PR.LIST.map((p) => p.id)).size, PR.LIST.length);
   ok(PR.LIST.every((p) => PR.GROUPS.some((g) => g.id === p.group) && p.desc && p.name), '묶음·설명·이름');
-  ok(PR.inCat('practice').length >= 30, '연습용 ' + PR.inCat('practice').length);
+  ok(PR.inCat('practice').length >= 20, '연습용 ' + PR.inCat('practice').length);
   ok(PR.inCat('music').length >= 12, '음악용 ' + PR.inCat('music').length);
-  ok(PR.GROUPS.every((g) => PR.LIST.some((p) => p.group === g.id)), '빈 묶음 없음');
+  eq(PR.GROUPS.filter((g) => !PR.LIST.some((p) => p.group === g.id)).map((g) => g.id), ['diatonic-major', 'diatonic-minor'], '빈 묶음은 12-11에 통째로 뺀 다이어토닉 둘뿐');
 });
 test('내장 진행: 모두 읽히고 12키로 옮겨도 읽힌다 (겹변화표·C♭·F♭·E♯·B♯ 근음 없음, 코드 모양 같음)', () => {
   PR.LIST.forEach((p) => {
@@ -725,7 +725,7 @@ test('예전 프리셋 5개(id 그대로)는 예전과 같은 코드 (12키)', (
   });
 });
 test('찾기: 이름·설명·코드 글에서, 대시·띄어쓰기 무시', () => {
-  ok(PR.search('ii-v').some((p) => p.id === 'ii-v-12keys'), 'ii-v');
+  ok(PR.search('ii-v').some((p) => p.id === 'ii-v-i'), 'ii-v');
   ok(PR.search('ii–V').length === PR.search('ii-v').length, '대시');
   ok(PR.search('블루스').every((p) => /블루스/.test(p.name + p.desc + PR.groupOf(p).name)), '블루스');
   ok(PR.search('Db7').some((p) => p.id === 'ii-subv-i'), 'Db7');
@@ -1075,8 +1075,8 @@ test('라인 바꾸기(replace): 저장한 라인을 불러와도 되돌리기�
   eq([L.loops, show(L)], [1, mine]);
   ok(!L.replace(lineOf('jazz-blues', 1).toJSON()), '칸 수가 다르면 안 바꾼다');
 });
-test('찾기 별칭: 투파이브·251·2-5, 턴어라운드 1625', () => {
-  ['투파이브', '251', '2-5', '2-5-1'].forEach((q) => ok(PR.search(q).some((p) => p.id === 'ii-v-12keys'), q));
+test('찾기 별칭: 투파이브·251·2-5, 턴어라운드 1625 (12-11: ii–V 12키는 목록에서 뺐다)', () => {
+  ['투파이브', '251', '2-5', '2-5-1'].forEach((q) => ok(PR.search(q).some((p) => p.id === 'ii-v-i'), q));
   ok(PR.search('1625').some((p) => p.id === 'i-vi-ii-v'), '1625');
   ok(PR.search('콜트레인').some((p) => p.id === 'thirds-cycle'), '콜트레인');
 });
@@ -2180,7 +2180,7 @@ console.log('라인 맛보기 (licks.js)');
   test('내장 라인 67개: 모두 읽히고, 마디 수가 진행과 같고, id가 겹치지 않는다 · 레벨 1~8의 진행마다 라인이 있다 (12-02)', () => {
     const all = LKX.all();
     eq(all.length, 67);
-    eq(PR.LEVEL_LIST.filter(([n]) => n <= 8).flatMap(([, ids]) => ids).filter((id) => !LKX.inProg(id).length), [], '라인 없는 진행');
+    eq(PR.LEVEL_LIST.filter(([n]) => n <= 8).flatMap(([, ids]) => ids).filter((id) => id !== 'ii-v-i-minor-a' && !LKX.inProg(id).length), [], '라인 없는 진행'); // A 마이너 판(12-11)은 학습 모드(휴지통) 뒤에 생겼다
     eq(new Set(all.map((l) => l.id)).size, all.length, 'id 겹침');
     all.forEach((l) => { eq(l.errors, [], l.id); eq(l.bars, l.progBars, l.id + ' 마디 수'); ok(LKX.inProg(l.prog).includes(l), l.id); ok(l.focus && l.coach.length === 3, l.id + ' 설명'); });
   });

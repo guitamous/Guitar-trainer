@@ -49,7 +49,7 @@
     [2, ['pop-1645', 'pop-1564', 'pop-6415', 'pop-canon', 'rock-mixo']], // rock-mixo: 2026-12-01 8 → 2 (3도 타겟이 모두 키 안 음)
     [3, ['ii-v-i', 'ii-v-i-short']],
     [4, ['i-vi-ii-v', 'pop-4536', 'diatonic-up4', 'diatonic-up2', 'diatonic-down2', 'diatonic-up3', 'diatonic-down3', 'diatonic-up5', 'diatonic-up4-fast']],
-    [5, ['ii-v-i-minor', 'bossa-minor', 'minor-up4', 'minor-up2', 'minor-down2', 'minor-up3', 'minor-down3', 'minor-up5']],
+    [5, ['ii-v-i-minor', 'ii-v-i-minor-a', 'bossa-minor', 'minor-up4', 'minor-up2', 'minor-down2', 'minor-up3', 'minor-down3', 'minor-up5']],
     [6, ['blues-basic', 'turn-vi7', 'iii-vi-ii-v-i', 'bossa', 'secondary', 'ballad', 'turn-dim', 'jazz-blues', 'blues-minor']], // 기본 블루스가 맨 앞 (2026-12-01)
     [7, ['dorian-vamp', 'ii-v-whole-down', 'ii-v-12keys', 'ii-v-chain', 'ii-v-chromatic', 'ii-v-minor-chain', 'dom-cycle', 'dom-chromatic']],
     [8, ['ii-subv-i', 'turn-subv', 'backdoor', 'minor-turn', 'turn-maj7', 'cliche-major', 'cliche-minor', 'lydian', 'thirds-cycle', 'thirds-ii-v']],
@@ -71,7 +71,7 @@
   const K = (pc, mode = 'major') => ({ pc, mode });
   const bars = (...rows) => rows.join(' ');
   // drum: 어울리는 드럼 패턴 id (drums.js)
-  const LIST = Object.freeze([
+  const ALL = Object.freeze([
     // ---------- 다이아토닉 순환 · 메이저 (C) ----------
     { id: 'diatonic-up2', group: 'diatonic-major', name: '2도씩 올라가기', key: K(0),
       text: '| Cmaj7 | Dm7 | Em7 | Fmaj7 | G7 | Am7 | Bm7b5 |',
@@ -122,6 +122,10 @@
     { id: 'ii-v-i-minor', group: 'two-five', name: 'ii–V–i (마이너)', key: K(0, 'minor'),
       text: '| Dm7b5 | G7 | Cm7 | Cm7 |',
       desc: 'Dø → G7은 F가 그대로(♭3 → ♭7), C가 B로 반음 내려가요. G7 → Cm7은 B → B♭, F → E♭으로 둘 다 내려가요 (메이저 I이었다면 B는 그대로 7도).' },
+    // 12-11 사용자: "얘는 Am7으로 떨어지게끔 키만 바꿔서 저장하자". 위의 C 마이너 판은 휴지통의 학습 모드 라인이 써서 자료로만 남긴다 (REMOVED)
+    { id: 'ii-v-i-minor-a', group: 'two-five', name: 'ii–V–i (마이너)', key: K(9, 'minor'),
+      text: '| Bm7b5 | E7 | Am7 | Am7 |',
+      desc: 'Bø → E7은 D가 그대로(♭3 → ♭7), A가 G♯로 반음 내려가요. E7 → Am7은 G♯ → G, D → C로 둘 다 내려가요 (메이저 I이었다면 G♯은 그대로 7도).' },
     { id: 'ii-v-i-short', group: 'two-five', name: 'ii–V–I · 두 마디', key: K(0),
       text: '| Dm7 G7 | Cmaj7 |',
       desc: 'ii–V를 한 마디에(2박씩). 짧게 반복해서 연결을 빠르게 몸에 익혀요.' },
@@ -272,7 +276,18 @@
       text: '| C | Bb | F | C |', desc: '빌려온 ♭VII(B♭)로 록 느낌. B♭ 코드의 3도 D가 타겟이에요.' },
   ]);
 
-  const byId = (id) => LIST.find((p) => p.id === id) || null;
+  /* 곡 고르기 · 찾기 · 진행 편집에서 뺀 진행 (12-11, 사용자와 하나씩 보며 정함).
+   *  사용자: "웬만한 막 12키 이런거 싹 지워도 될것같아" · "숨기지말고 빼버려" · "온음씩 내려가기 이런거 싹갖다버리자".
+   *  휴지통의 학습 모드 라인과 테스트가 이 진행을 써서, 자료는 byId로만 남긴다 (사용자가 학습 모드 삭제를 생각 중: 지우게 되면 여기 것도 같이 지운다) */
+  const REMOVED = new Set([
+    'diatonic-up2', 'diatonic-down2', 'diatonic-up3', 'diatonic-down3', 'diatonic-up4', 'diatonic-up4-fast', 'diatonic-up5',
+    'minor-up2', 'minor-down2', 'minor-up3', 'minor-down3', 'minor-up4', 'minor-up5',
+    'dom-cycle', 'dom-chromatic', 'drill-test',
+    'ii-v-12keys', 'ii-v-whole-down', 'ii-v-chain', 'ii-v-minor-chain',
+    'ii-v-i-minor', // A 마이너 판(ii-v-i-minor-a)으로 바꿨다
+  ]);
+  const LIST = Object.freeze(ALL.filter((p) => !REMOVED.has(p.id)));
+  const byId = (id) => ALL.find((p) => p.id === id) || null;
   const groupOf = (p) => GROUPS.find((g) => g.id === p.group);
   const catOf = (p) => groupOf(p).cat;
   const inCat = (cat) => LIST.filter((p) => catOf(p) === cat);
