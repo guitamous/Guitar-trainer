@@ -15,7 +15,7 @@ const mod = (n, m) => ((n % m) + m) % m;
 const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const cnt = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
 
-// 코드 글 → { root, fam } (tools/wjazzd-stats.js와 같은 나누기)
+// 코드 글 → { root, fam } (예전 tools/wjazzd-stats.js와 같은 나누기. 그 도구는 12-11에 학습 모드와 같이 지웠다)
 function parseChord(s) {
   if (!s || s === 'NC') return null;
   const m = /^([A-G])([b#]?)([^/]*)/.exec(s);

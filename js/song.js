@@ -8,8 +8,6 @@
  *  - 곡마다 그루브(템포·드럼 설정)를 들고 다닌다: groove = { bpm, drums, click, drumPattern, drumSwing, drumFill, drumComp, drumHuman, drumCustom? }
  *    되돌리기에는 들어가지 않는다 (코드·목표음만)
  *  - 내 곡은 이 브라우저에 (예전 '내 라인'은 처음 한 번 곡으로 옮긴다)
- *  - 이 곡의 연습 (2026-12-07 밤, drill.js): drills = [{ id, name, a, b(마디 구간, null이면 곡 전체), rule, bpm, box, done }].
- *    마디를 지우거나 끼우면 구간이 같은 마디를 따라간다. 곡 JSON의 drills, 되돌리기에도 들어간다
  *  - 솔로 잇기 (2026-12-03, solo.js): 칸에 solo = { p, a, r, x, v } (예비 동작 · 착지 · 리듬 · 앞당김 · 몇 번째 모양).
  *    그 칸 목표음에서 다음 목표음까지 잇는 방법. 목표음을 지우면 같이 지운다(다른 자리로 바꿔 찍으면 그대로). 곡 JSON에는 칸마다 o
  *  - 멜로디 (2026-12-10 밤, 프리 모드의 [멜로디 찍기]): tune = { bars: [마디마다 음 글], places: [마디마다 누른 자리] }. 아래 cleanTune.
@@ -32,39 +30,6 @@
   const copySolo = (o) => (!o ? null : o.k === 'run' ? { k: 'run', tl: o.tl, mat: o.mat, rh: o.rh, sq: o.sq, dir: o.dir } : o.f ? Object.assign({ f: o.f.map((e) => e.slice()), id: o.id || null }, Number.isInteger(o.n) ? { n: o.n } : {}) : { p: o.p, a: o.a, r: o.r, x: o.x ? 1 : 0, v: o.v | 0 });
   const sameSolo = (a, b) => (!a && !b) || (!!a && !!b && (a.f || b.f || a.k || b.k ? JSON.stringify(copySolo(a)) === JSON.stringify(copySolo(b))
     : a.p === b.p && a.a === b.a && a.r === b.r && !!a.x === !!b.x && (a.v | 0) === (b.v | 0)));
-
-  /* 이 곡의 연습 (2026-12-07 밤, drill.js · docs/drills.md): 곡의 진행(전체나 마디 a~b)에서 내가 짠 연습
-   *  { id, name, a, b, rule, bpm: [처음, 목표], box: { set: 줄, fret: 검지 프렛 | null 키에 맞춘 자리 } | null, done: { bpm, at } | null }
-   *  a·b: 마디 번호 (둘 다 null이면 곡 전체). 규칙은 drill.js가 아는 값만 (drill.js가 없으면 버린다) */
-  const DRL = () => TT.drill || null;
-  const clampInt = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
-  let drillSeq = 0;
-  const newDrillId = () => `d${Date.now().toString(36)}${(drillSeq++).toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-  function cleanDrill(x, nBars) {
-    const D = DRL();
-    if (!D || !x || typeof x !== 'object') return null;
-    const id = typeof x.id === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(x.id) ? x.id : newDrillId();
-    const name = typeof x.name === 'string' ? x.name.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
-    let a = null;
-    let b = null;
-    if (Number.isInteger(x.a) && Number.isInteger(x.b) && nBars > 0) {
-      a = clampInt(Math.min(x.a, x.b), 0, nBars - 1);
-      b = clampInt(Math.max(x.a, x.b), 0, nBars - 1);
-      if (a === 0 && b === nBars - 1) { a = null; b = null; } // 곡 전체
-    }
-    const rule = D.cleanRule(x.rule);
-    const def = D.tempoOf(rule);
-    let bpm = Array.isArray(x.bpm) && x.bpm.length === 2 && x.bpm.every((v) => Number.isFinite(Number(v))) ? x.bpm.map((v) => clampInt(Number(v), 40, 240)) : def.slice();
-    if (bpm[0] > bpm[1]) bpm = [bpm[1], bpm[0]];
-    const box = x.box && typeof x.box === 'object' ? D.cleanBox(x.box) : null; // 박스 (12-08). 예전 '시작 자리'(start)는 버린다
-    const done = x.done && Number.isFinite(Number(x.done.bpm)) ? { bpm: clampInt(Number(x.done.bpm), 40, 240), at: String(x.done.at || '').slice(0, 10) } : null;
-    return { id, name, a, b, rule, bpm, box, done };
-  }
-  const cleanDrills = (list, nBars) => {
-    const out = [];
-    (Array.isArray(list) ? list : []).forEach((x) => { const d = cleanDrill(x, nBars); if (d && !out.some((y) => y.id === d.id)) out.push(d); });
-    return out.slice(0, 50);
-  };
 
   // 같은 줄에서 반음 수만큼 옮긴 자리 (프렛을 벗어나면 가까운 다른 줄, 지판 밖이면 옥타브를 바꿔서)
   // 조옮김 반음 수 → 목표음을 옮길 반음 수 (가까운 쪽 −5~+5. 트라이톤은 출발 키의 으뜸음이 C~F면 아래로, G♭~B면 위로)
@@ -135,15 +100,13 @@
       this.anchor = Object.assign({}, LN().DEFAULT_ANCHOR);
       this._keyCache = { sig: '', keys: [] };
       this.soloPlan = null;  // 솔로 전체의 계획 (solo.js cleanPlan: 길이 · 형식 · 프레이즈 · 잠금 · 프레이즈마다 바꾼 것)
-      this.drills = [];      // 이 곡의 연습 (cleanDrill)
       this.tune = null;      // 이 곡의 멜로디 (cleanTune)
     }
     /* 되돌리기에는 곡 이름과 '내 곡에 저장한 곡인가'도 넣는다: 내 곡을 불러오거나 새 곡을 시작한 뒤 되돌리면
      * 내용만 앞 곡으로 돌아가고 이름은 불러온 곡으로 남아서, 저장(Ctrl+S)하면 불러온 곡을 앞 곡 내용으로 덮어썼다 */
     // 지판 기준 자리(anchor: 다음 목표음 · 목표음 도우미가 가까운 자리를 찾는 곳)도 같이: 되돌린 목표음 자리에서 이어 가지 않게
     // 곡의 표(sid: app이 곡을 새로 시작하거나 불러올 때 붙인다)도 같이: 불러오기 너머로 되돌린 곡의 솔로를 저장할 때 다른 곡의 라인을 고치지 않게
-    // 이 곡의 연습도 같이: 마디를 지운 걸 되돌리면 연습 구간도 돌아온다 (연습을 고친 것도 되돌리기 한 번씩)
-    _state() { return Object.assign(super._state(), { name: this.name, saved: !!this.saved, anchor: copyPlace(this.anchor), sid: this.sid, plan: this.soloPlan ? clone(this.soloPlan) : null, drills: clone(this.drills), tune: this.tune ? clone(this.tune) : null }); }
+    _state() { return Object.assign(super._state(), { name: this.name, saved: !!this.saved, anchor: copyPlace(this.anchor), sid: this.sid, plan: this.soloPlan ? clone(this.soloPlan) : null, tune: this.tune ? clone(this.tune) : null }); }
     /* 솔로 전체의 계획은 마디 번호로 잠금 · 프레이즈마다 바꾼 것을 적는다. 계획을 둘 때의 마디들(_planBars)을 같이 두고,
      * 마디를 지우거나 끼우거나 옮기면(syncPlan) 같은 마디(객체)가 간 자리로 번호를 옮긴다. 없어진 마디의 것은 버린다 (덮어쓴 마디도).
      * 곡이 비면 계획도 없앤다. 글로 고치기(setText)는 칸 자리대로 목표음을 남기니까 계획도 자리대로 (Song.setText) */
@@ -172,7 +135,6 @@
       if (st.anchor) this.anchor = copyPlace(st.anchor);
       if ('sid' in st) this.sid = st.sid;
       if ('plan' in st) this.soloPlan = st.plan ? clone(st.plan) : null;
-      if ('drills' in st) this.drills = st.drills ? clone(st.drills) : [];
       if ('tune' in st) this.tune = st.tune ? clone(st.tune) : null;
     }
 
@@ -238,58 +200,6 @@
       this._tune = { bars: t.bars.map((b) => shiftNames(b, sh)), places: t.places.map((row) => row.map((p) => (p ? place(p) : null))) };
     }
 
-    /* ---------- 이 곡의 연습 ----------
-     * 연습 구간은 마디 번호로 적는다. 두었을 때의 마디들(_drillBars)을 같이 두고, 마디를 지우거나 끼우면 같은 마디(객체)가 간 자리로 옮긴다.
-     * 바뀐 마디(박 나누기는 마디를 새로 만든다)는 앞뒤 남은 마디에서 센다: 시작은 앞에 남은 마디 + 칸 수, 끝은 뒤에 남은 마디 − 칸 수.
-     * 구간 마디가 다 없어지면 곡 전체로 (연습은 남긴다) */
-    get drills() { this.syncDrills(); return this._drills; }
-    set drills(list) { this._drills = cleanDrills(list, this.bars ? this.bars.length : 0); this._drillBars = this.bars ? this.bars.slice() : []; }
-    syncDrills() {
-      const old = this._drillBars || [];
-      const now = this.bars;
-      if (!this._drills) { this._drills = []; this._drillBars = now.slice(); return false; }
-      if (old.length === now.length && old.every((b, i) => b === now[i])) return false;
-      const n = now.length;
-      const at = old.map((b) => now.indexOf(b)); // 옛 마디 → 새 자리 (없어졌으면 -1)
-      const startOf = (e) => { let p = e; while (p >= 0 && at[p] < 0) p--; return (p < 0 ? -1 : at[p]) + (e - p); };
-      const endOf = (e) => { let q = e; while (q < old.length && at[q] < 0) q++; return (q >= old.length ? n : at[q]) - (q - e); };
-      this._drills = this._drills.map((d) => {
-        if (d.a == null) return d;
-        const a = at[d.a] >= 0 ? at[d.a] : startOf(d.a);
-        const b = at[d.b] >= 0 ? at[d.b] : endOf(d.b);
-        const lo = Math.max(0, a);
-        const hi = Math.min(n - 1, b);
-        if (!n || lo > hi || (lo === 0 && hi === n - 1)) return Object.assign({}, d, { a: null, b: null });
-        return Object.assign({}, d, { a: lo, b: hi });
-      });
-      this._drillBars = now.slice();
-      return true;
-    }
-    drillById(id) { return this.drills.find((d) => d.id === id) || null; }
-    // 연습 하나 붙이기 (되돌리기 한 번). 붙인 연습의 id (못 붙이면 null)
-    addDrill(x) {
-      const d = cleanDrill(Object.assign({}, x, { id: null }), this.bars.length);
-      if (!d || this.drills.length >= 50) return null;
-      this._record();
-      this._drills = this._drills.concat([d]);
-      return d.id;
-    }
-    // 연습 하나 고치기: patch의 칸만 (바뀐 게 없으면 false)
-    setDrill(id, patch) {
-      const i = this.drills.findIndex((d) => d.id === id);
-      if (i < 0) return false;
-      const d = cleanDrill(Object.assign({}, this._drills[i], patch, { id }), this.bars.length);
-      if (!d || JSON.stringify(d) === JSON.stringify(this._drills[i])) return false;
-      this._record();
-      this._drills = this._drills.map((x, k) => (k === i ? d : x));
-      return true;
-    }
-    removeDrill(id) {
-      if (!this.drills.some((d) => d.id === id)) return false;
-      this._record();
-      this._drills = this._drills.filter((d) => d.id !== id);
-      return true;
-    }
     // 여러 가지를 한 번에 고치기 (되돌리기 한 번): fn 안의 고치기는 되돌리기를 따로 쌓지 않는다. 아무것도 안 바뀌었으면 false (쌓은 것도 뺀다)
     batch(fn) {
       const before = JSON.stringify(this._state());
@@ -466,7 +376,6 @@
     setText(text) {
       const keep = this._flat().map((x) => ({ t: copyPlace(x.s.target), o: copySolo(x.s.solo), a: !!x.s.tAuto }));
       this.syncPlan();
-      const keepD = this.drills; // 연습 구간도 마디 자리대로 (새 길이 밖은 줄인다)
       const keepT = this.tune; // 멜로디도 마디 자리대로
       const r = super.setText(text);
       if (r.ok && !r.same) {
@@ -475,7 +384,6 @@
         const n = this.bars.length;
         if (p) this._plan = n ? Object.assign({}, p, { locks: p.locks.filter((b) => b < n), over: Object.fromEntries(Object.entries(p.over || {}).filter(([k]) => Number(k) < n)), licks: (p.licks || []).filter((l) => l.a < n) }) : null;
         this._planBars = this.bars.slice();
-        this.drills = keepD.map((d) => (d.a != null && d.a >= this.bars.length ? Object.assign({}, d, { a: null, b: null }) : d)); // 구간이 새 길이 밖이면 곡 전체
         this.tune = keepT;
       }
       return r;
@@ -492,59 +400,10 @@
       this._shiftTune(sh); // 멜로디도 같은 쪽으로
       return true;
     }
-    /* 키 돌기 (2026-12-09 밤, 연습 탭이 N바퀴마다 4도 위 키로 옮길 때): 곡 전체 조옮김인데, 지금 곡이 아니라 '돌기 전 곡'에서 바로 옮긴다.
-     *  ① 되돌리기 기록은 이어진 키 돌기를 하나로 — 되돌리기 한 번이면 돌기 전 곡 (C → F → B♭ … 을 키마다 한 번씩 되돌리지 않는다. 기록 200개를 키 돌기가 밀어내지도 않는다)
-     *  ② 코드 이름 · 멜로디 · 목표음이 온 길과 상관없다 — 12키를 돌아 처음 키로 오면 돌기 전 그대로
-     *     (transpose는 지금 자리에서 가까운 쪽으로 옮겨서, +5를 되풀이하면 목표음이 지판 꼭대기 옥타브로 올라가 버린다)
-     *  '이어진'은 앞의 키 돌기 뒤로 곡을 고치지 않았다는 뜻 (기록 수와 곡 내용이 그대로: 그때 기록의 맨 위가 돌기 전 곡). 고쳤으면 지금 곡이 새 '돌기 전' */
-    rotateKey(semis) {
-      if (!mod(semis, 12) || !this.bars.length) return false;
-      const chain = this._rotChain();
-      const to = mod(this.key.pc + semis, 12);
-      if (chain) this.redoStack = []; else this._record();
-      const sh = this._rotFrom(this.undoStack[this.undoStack.length - 1], to); // 맨 위 기록 = 돌기 전 곡 (이어진 돌기면 처음 것 그대로)
-      this.lastShift = sh;
-      if (chain && !sh) { this.undoStack.pop(); this._rot = null; } // 한 바퀴 돌아 처음 키: 곡도 기록도 돌기 전 그대로
-      else this._rot = { n: this.undoStack.length, sig: this._rotSig() };
-      return true;
-    }
-    // 키 돌기를 하면 될 곡을 복사본으로 (이 곡은 그대로 둔다: 다음 키의 연습 줄을 미리 만들 때). 코드 · 키 · 목표음만 든 곡
-    rotated(semis) {
-      const cp = new Song({ key: this.key });
-      cp.bars = clone(this.bars);
-      cp.melody = this.melody ? clone(this.melody) : null;
-      cp.tune = this.tune;
-      if (!mod(semis, 12) || !this.bars.length) return cp;
-      cp._rotFrom(this._rotChain() ? this.undoStack[this.undoStack.length - 1] : this._state(), mod(this.key.pc + semis, 12));
-      return cp;
-    }
-    // 앞의 키 돌기에서 이어지는가 (그 뒤로 곡을 고치지 않았다)
-    _rotChain() {
-      const n = this.undoStack.length;
-      const top = n ? this.undoStack[n - 1] : null;
-      return !!this._rot && this._rot.n === n && this._rot.sig === this._rotSig()
-        && !!top && Array.isArray(top.bars) && top.bars.length === this.bars.length && top.bars.every((b, i) => b.length === this.bars[i].length);
-    }
-    // 돌기 전 곡(home: 되돌리기 기록 하나)에서 으뜸음 to인 키로 바로 옮긴다. 목표음을 옮긴 반음 수를 돌려준다
-    _rotFrom(home, to) {
-      this.bars.forEach((bar, bi) => bar.forEach((s, si) => { Object.assign(s, clone(home.bars[bi][si])); })); // 마디 · 칸(객체)은 그대로 두고 내용만 (솔로 계획이 마디 객체를 본다)
-      this.melody = home.melody ? clone(home.melody) : null;
-      this.tune = home.tune || null;
-      this.key = { pc: home.key.pc, mode: home.key.mode };
-      const sh = nearShift(mod(home.key.pc, 12), to - home.key.pc);
-      if (sh) {
-        this._shiftKey(sh);
-        this.bars.forEach((bar) => bar.forEach((s) => { s.target = shiftPlace(s.target, sh); }));
-        this._shiftTune(sh);
-      }
-      return sh;
-    }
-    // 곡 내용 (고른 칸은 빼고): 키 돌기 뒤로 곡을 고쳤는지 본다
-    _rotSig() { const st = this._state(); delete st.cur; return JSON.stringify(st); }
     // 진행을 가져와서 시작 (목표음 없이. 되돌리기로 돌아갈 수 있다)
     loadProgression({ text, key, name }) {
       const r = this.load({ text, key, name });
-      if (r.ok) { this.melody = null; this.soloPlan = null; this.drills = []; this.tune = null; } // 다른 곡: 앞 곡의 솔로 계획 · 연습 · 멜로디를 가져오지 않는다
+      if (r.ok) { this.melody = null; this.soloPlan = null; this.tune = null; } // 다른 곡: 앞 곡의 솔로 계획 · 멜로디를 가져오지 않는다
       return r;
     }
     // 새 빈 곡 (키는 그대로)
@@ -554,7 +413,6 @@
       this.bars = [];
       this.melody = null;
       this.soloPlan = null;
-      this.drills = [];
       this.tune = null;
       this.name = name;
       this.cur = { bar: 0, slot: 0 };
@@ -712,7 +570,6 @@
         })),
       };
       if (this.soloPlan) out.plan = clone(this.soloPlan); // 솔로 전체의 계획 (있을 때만)
-      if (this.drills.length) out.drills = clone(this.drills); // 이 곡의 연습 (있을 때만)
       if (this.tune) out.tune = clone(this.tune); // 이 곡의 멜로디 (있을 때만)
       return out;
     }
@@ -735,7 +592,6 @@
         return slotOfChord(TH().parseChord(s.c), s.b, ok ? t : null, ok ? cleanSolo(s.o) : null, ok && s.ta === 1); // 잇기는 목표음이 있는 칸에만
       }));
       song.soloPlan = d.plan && TT.solo ? TT.solo.cleanPlan(d.plan) : null; // 마디 다음에 (계획의 마디 번호가 이 마디들과 짝)
-      song.drills = Array.isArray(d.drills) ? d.drills : []; // 이 곡의 연습 (마디 다음에: 구간이 이 마디들과 짝)
       song.tune = d.tune || null; // 이 곡의 멜로디 (마디 다음에: 마디 수에 맞춘다)
       const last = song._flat().reverse().find((x) => x.s.target);
       if (last) song.anchor = copyPlace(last.s.target);

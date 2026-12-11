@@ -40,7 +40,8 @@ const SONGS = [
   ['AABA', ...P('aaba-standard'), 160],
   ['마이너 16', ...P('minor-16'), 100],
   ['리듬 체인지', ...P('rhythm-changes'), 200],
-  ['테스트 곡', ...P('drill-test'), 120],
+  // 예전 '연습 테스트 곡 (경우 모음 28마디)': 12-11에 진행 목록에서 지웠다. 여러 경우(반 마디 · 한 박 코드, 세컨더리, 릴레이티드 ii–V, 빌려 온 코드, 마이너 ii–V, 대리, 3화음, 경과 디미니시, ♭9 · sus4, E♭ 전조)가 모여 있어 글을 여기 남긴다
+  ['테스트 곡', '| Dm7 | G7 | Cmaj7 | Cmaj7 | Cmaj7 A7 | Dm7 G7 | Gm7 C7 | Fmaj7 | Fm7 Bb7 | Cmaj7 | Bm7b5 E7 | Am7 | Em7 A7 Dm7 G7 | Dm7 G7 Db7 | Cmaj7 | Cmaj7 | C | Am | F | G | Cmaj7 C#dim7 | Dm7 D#dim7 | Em7 A7b9 | Dm7 G7sus4 | Fm7 Bb7 | Ebmaj7 | Ebmaj7 | Dm7 G7 |', KC, 120],
   ['한 코드', '| Cmaj7 |', KC, 90],
   ['두 마디', '| Am7 | D7 |', { pc: 7, mode: 'major' }, 70],
   ['세 마디', '| C | F | G |', KC, 110],

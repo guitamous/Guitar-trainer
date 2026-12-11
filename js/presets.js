@@ -17,8 +17,6 @@
   ]);
 
   const GROUPS = Object.freeze([
-    { id: 'diatonic-major', tags: '다이아토닉 순환 사이클 diatonic cycle', cat: 'practice', name: '다이아토닉 순환 · 메이저', desc: '키 안의 7코드를 같은 간격으로 돌아요. 한 바퀴(7마디)에 키 안 코드를 모두 한 번씩 만나요. 2도 위로 가는 것과 7도 아래로 가는 것은 같은 움직임이라, 여섯 가지 간격이면 모든 경우를 다 돌아요.' },
-    { id: 'diatonic-minor', tags: '다이아토닉 순환 사이클 마이너 minor cycle', cat: 'practice', name: '다이아토닉 순환 · 마이너', desc: '마이너 키(자연단음계 + V7)의 7코드를 같은 간격으로 돌아요.' },
     { id: 'two-five', tags: '투파이브 투 파이브 251 2-5-1 2-5 25 ii-v-i iiv', cat: 'practice', name: 'ii–V 연습', desc: 'ii의 7도가 V의 3도로 반음 내려가고, ii의 3도가 V의 7도로 그대로 남는 연결을 여러 키와 모양으로 익혀요.' },
     { id: 'dominant', tags: '도미넌트 세컨더리 사이클 dominant secondary', cat: 'practice', name: '도미넌트 이어가기', desc: '도미넌트 7코드만, 또는 세컨더리 도미넌트를 이어서 3도·♭7도가 반음씩 움직이는 걸 익혀요.' },
     { id: 'turnaround', tags: '턴어라운드 1625 1-6-2-5 3625 turnaround', cat: 'practice', name: '턴어라운드', desc: '곡 끝에서 처음으로 돌아가는 짧은 진행들. 두 마디 안에 코드가 여럿 지나가요.' },
@@ -48,12 +46,12 @@
     [1, ['dom-vamp', 'ii-v-vamp']],
     [2, ['pop-1645', 'pop-1564', 'pop-6415', 'pop-canon', 'rock-mixo']], // rock-mixo: 2026-12-01 8 → 2 (3도 타겟이 모두 키 안 음)
     [3, ['ii-v-i', 'ii-v-i-short']],
-    [4, ['i-vi-ii-v', 'pop-4536', 'diatonic-up4', 'diatonic-up2', 'diatonic-down2', 'diatonic-up3', 'diatonic-down3', 'diatonic-up5', 'diatonic-up4-fast']],
-    [5, ['ii-v-i-minor', 'ii-v-i-minor-a', 'bossa-minor', 'minor-up4', 'minor-up2', 'minor-down2', 'minor-up3', 'minor-down3', 'minor-up5']],
+    [4, ['i-vi-ii-v', 'pop-4536']],
+    [5, ['ii-v-i-minor-a', 'bossa-minor']],
     [6, ['blues-basic', 'turn-vi7', 'iii-vi-ii-v-i', 'bossa', 'secondary', 'ballad', 'turn-dim', 'jazz-blues', 'blues-minor']], // 기본 블루스가 맨 앞 (2026-12-01)
-    [7, ['dorian-vamp', 'ii-v-whole-down', 'ii-v-12keys', 'ii-v-chain', 'ii-v-chromatic', 'ii-v-minor-chain', 'dom-cycle', 'dom-chromatic']],
+    [7, ['dorian-vamp', 'ii-v-chromatic']],
     [8, ['ii-subv-i', 'turn-subv', 'backdoor', 'minor-turn', 'turn-maj7', 'cliche-major', 'cliche-minor', 'lydian', 'thirds-cycle', 'thirds-ii-v']],
-    [9, ['aaba-standard', 'minor-16', 'blues-bird', 'rhythm-changes', 'drill-test']],
+    [9, ['aaba-standard', 'minor-16', 'blues-bird', 'rhythm-changes']],
   ];
   const LEVEL_OF = {};
   const LEVEL_RANK = {};
@@ -71,101 +69,31 @@
   const K = (pc, mode = 'major') => ({ pc, mode });
   const bars = (...rows) => rows.join(' ');
   // drum: 어울리는 드럼 패턴 id (drums.js)
-  const ALL = Object.freeze([
-    // ---------- 다이아토닉 순환 · 메이저 (C) ----------
-    { id: 'diatonic-up2', group: 'diatonic-major', name: '2도씩 올라가기', key: K(0),
-      text: '| Cmaj7 | Dm7 | Em7 | Fmaj7 | G7 | Am7 | Bm7b5 |',
-      desc: 'I → ii → iii … 한 칸씩 올라가요. 코드가 바뀌어도 공통음이 거의 없어서 3도·7도가 계속 새 자리로 움직여요.' },
-    { id: 'diatonic-down2', group: 'diatonic-major', name: '2도씩 내려가기 (7도 위로)', key: K(0),
-      text: '| Cmaj7 | Bm7b5 | Am7 | G7 | Fmaj7 | Em7 | Dm7 |',
-      desc: '한 칸씩 내려가요. 가이드톤도 스케일을 따라 한 칸씩 내려가는 라인을 만들기 좋아요.' },
-    { id: 'diatonic-up3', group: 'diatonic-major', name: '3도씩 올라가기', key: K(0),
-      text: '| Cmaj7 | Em7 | G7 | Bm7b5 | Dm7 | Fmaj7 | Am7 |',
-      desc: '3도 위 코드와는 코드톤 3개가 같아요. 앞 코드의 3도·5도·7도가 다음 코드의 1도·3도·5도로 바뀌어 들려요.' },
-    { id: 'diatonic-down3', group: 'diatonic-major', name: '3도씩 내려가기 (6도 위로)', key: K(0),
-      text: '| Cmaj7 | Am7 | Fmaj7 | Dm7 | Bm7b5 | G7 | Em7 |',
-      desc: '공통음이 많아서 같은 음을 그대로 두고 역할만 바꾸는 연습(1도 → 3도 → 5도)이 잘 돼요.' },
-    { id: 'diatonic-up4', group: 'diatonic-major', name: '4도씩 올라가기 (5도 아래로)', key: K(0),
-      text: '| Cmaj7 | Fmaj7 | Bm7b5 | Em7 | Am7 | Dm7 | G7 |',
-      desc: '재즈에서 가장 흔한 움직임. 앞 코드의 7도가 반음·온음 내려가 다음 코드의 3도가 되고, 3도는 그대로 7도가 돼요.' },
-    { id: 'diatonic-up4-fast', group: 'diatonic-major', name: '4도씩 올라가기 · 2박씩', key: K(0),
-      text: '| Cmaj7 Fmaj7 | Bm7b5 Em7 | Am7 Dm7 | G7 Cmaj7 | Fmaj7 Bm7b5 | Em7 Am7 | Dm7 G7 |',
-      desc: '같은 4도 순환을 2박씩. 7마디에 두 바퀴를 돌아서, 같은 코드가 강박과 약박에서 번갈아 나와요.' },
-    { id: 'diatonic-up5', group: 'diatonic-major', name: '5도씩 올라가기 (4도 아래로)', key: K(0),
-      text: '| Cmaj7 | G7 | Dm7 | Am7 | Em7 | Bm7b5 | Fmaj7 |',
-      desc: '4도 순환을 거꾸로. 3도가 반음·온음 올라가 다음 코드의 7도가 되는, 익숙하지 않은 방향의 연결이에요.' },
-
-    // ---------- 다이아토닉 순환 · 마이너 (C 마이너) ----------
-    { id: 'minor-up2', group: 'diatonic-minor', name: '2도씩 올라가기', key: K(0, 'minor'),
-      text: '| Cm7 | Dm7b5 | Ebmaj7 | Fm7 | G7 | Abmaj7 | Bb7 |',
-      desc: 'i → iiø → ♭III … 마이너 키의 코드를 한 칸씩 올라가요. V7에서만 이끎음(B)이 나와요.' },
-    { id: 'minor-down2', group: 'diatonic-minor', name: '2도씩 내려가기', key: K(0, 'minor'),
-      text: '| Cm7 | Bb7 | Abmaj7 | G7 | Fm7 | Ebmaj7 | Dm7b5 |',
-      desc: '한 칸씩 내려가요. ♭VI → V(A♭maj7 → G7)의 반음 하행이 마이너다운 색이에요.' },
-    { id: 'minor-up3', group: 'diatonic-minor', name: '3도씩 올라가기', key: K(0, 'minor'),
-      text: '| Cm7 | Ebmaj7 | G7 | Bb7 | Dm7b5 | Fm7 | Abmaj7 |',
-      desc: '공통음이 많은 3도 위 움직임. Cm7과 E♭maj7은 코드톤 세 개가 같아요.' },
-    { id: 'minor-down3', group: 'diatonic-minor', name: '3도씩 내려가기', key: K(0, 'minor'),
-      text: '| Cm7 | Abmaj7 | Fm7 | Dm7b5 | Bb7 | G7 | Ebmaj7 |',
-      desc: '같은 음을 두고 역할을 바꾸는 연습. A♭maj7의 3도 C가 Cm7의 근음이었던 음이에요.' },
-    { id: 'minor-up4', group: 'diatonic-minor', name: '4도씩 올라가기 (5도 아래로)', key: K(0, 'minor'),
-      text: '| Cm7 | Fm7 | Bb7 | Ebmaj7 | Abmaj7 | Dm7b5 | G7 |',
-      desc: '마이너 키의 4도 순환. 상대 장조의 ii–V–I(Fm7 B♭7 E♭maj7)과 마이너 ii–V–i(Dø G7 Cm7)이 한 바퀴에 다 들어 있어요.' },
-    { id: 'minor-up5', group: 'diatonic-minor', name: '5도씩 올라가기 (4도 아래로)', key: K(0, 'minor'),
-      text: '| Cm7 | G7 | Dm7b5 | Abmaj7 | Ebmaj7 | Bb7 | Fm7 |',
-      desc: '4도 순환을 거꾸로 도는 마이너 버전.' },
-
+  const LIST = Object.freeze([
     // ---------- ii–V 연습 (C) ----------
     { id: 'ii-v-i', group: 'two-five', name: 'ii–V–I (메이저)', key: K(0),
       text: '| Dm7 | G7 | Cmaj7 | Cmaj7 |',
       desc: '가이드톤 연습의 기본. Dm7의 C(♭7)가 G7의 B(3)로 반음 내려가고, F(♭3)는 G7의 ♭7로 그대로 남아요.' },
-    { id: 'ii-v-i-minor', group: 'two-five', name: 'ii–V–i (마이너)', key: K(0, 'minor'),
-      text: '| Dm7b5 | G7 | Cm7 | Cm7 |',
-      desc: 'Dø → G7은 F가 그대로(♭3 → ♭7), C가 B로 반음 내려가요. G7 → Cm7은 B → B♭, F → E♭으로 둘 다 내려가요 (메이저 I이었다면 B는 그대로 7도).' },
-    // 12-11 사용자: "얘는 Am7으로 떨어지게끔 키만 바꿔서 저장하자". 위의 C 마이너 판은 휴지통의 학습 모드 라인이 써서 자료로만 남긴다 (REMOVED)
+    // 12-11 사용자: "얘는 Am7으로 떨어지게끔 키만 바꿔서 저장하자" (예전 C 마이너 판 ii-v-i-minor는 학습 모드와 같이 지웠다)
     { id: 'ii-v-i-minor-a', group: 'two-five', name: 'ii–V–i (마이너)', key: K(9, 'minor'),
       text: '| Bm7b5 | E7 | Am7 | Am7 |',
       desc: 'Bø → E7은 D가 그대로(♭3 → ♭7), A가 G♯로 반음 내려가요. E7 → Am7은 G♯ → G, D → C로 둘 다 내려가요 (메이저 I이었다면 G♯은 그대로 7도).' },
     { id: 'ii-v-i-short', group: 'two-five', name: 'ii–V–I · 두 마디', key: K(0),
       text: '| Dm7 G7 | Cmaj7 |',
       desc: 'ii–V를 한 마디에(2박씩). 짧게 반복해서 연결을 빠르게 몸에 익혀요.' },
-    { id: 'ii-v-12keys', group: 'two-five', name: 'ii–V–I 12키 (4도씩)', key: K(0),
-      text: bars('| Dm7 G7 | Cmaj7 | Gm7 C7 | Fmaj7 | Cm7 F7 | Bbmaj7 | Fm7 Bb7 | Ebmaj7 |',
-        'Bbm7 Eb7 | Abmaj7 | Ebm7 Ab7 | Dbmaj7 | Abm7 Db7 | Gbmaj7 | C#m7 F#7 | Bmaj7 |',
-        'F#m7 B7 | Emaj7 | Bm7 E7 | Amaj7 | Em7 A7 | Dmaj7 | Am7 D7 | Gmaj7 |'),
-      desc: 'ii–V(한 마디) → I(한 마디)를 4도씩 옮겨 12키를 다 돌아요. 24마디.' },
-    { id: 'ii-v-whole-down', group: 'two-five', name: 'ii–V–I 온음씩 내려가기', key: K(0),
-      text: '| Dm7 G7 | Cmaj7 | Cm7 F7 | Bbmaj7 | Bbm7 Eb7 | Abmaj7 | Abm7 Db7 | Gbmaj7 | F#m7 B7 | Emaj7 | Em7 A7 | Dmaj7 |',
-      desc: 'I이 다음 키의 ii로 바뀌어요(Cmaj7 → Cm7). 같은 근음에서 3도·7도만 반음 내리는 연결이 핵심이에요.' },
-    { id: 'ii-v-chain', group: 'two-five', name: '이어지는 ii–V (온음씩 내려가기)', key: K(0),
-      text: '| Em7 A7 | Dm7 G7 | Cm7 F7 | Bbm7 Eb7 | Abm7 Db7 | F#m7 B7 |',
-      desc: 'I 없이 ii–V만 이어 가요. V7의 3도가 다음 ii의 7도로 반음 내려가요.' },
     { id: 'ii-v-chromatic', group: 'two-five', name: '반음씩 내려가는 ii–V', key: K(0),
       text: '| Em7 A7 | Ebm7 Ab7 | Dm7 G7 | Cmaj7 |',
       desc: 'ii–V가 반음씩 미끄러져 내려와 I에 닿아요. 가이드톤은 그대로 있거나 반음씩 내려가요.' },
-    { id: 'ii-v-minor-chain', group: 'two-five', name: '마이너 ii–V 온음씩 내려가기', key: K(0),
-      text: '| Em7b5 A7 | Dm7b5 G7 | Cm7b5 F7 | Bbm7b5 Eb7 | Abm7b5 Db7 | F#m7b5 B7 |',
-      desc: 'm7♭5 → 7만 이어 가요. 3·7도가 움직이는 길은 m7 ii–V와 같아요(G → G, D → C♯). 다른 건 m7♭5의 ♭5(B♭)가 다음 V7의 ♭9와 같은 음이라 어두운 색이 이어진다는 것.' },
     { id: 'ii-subv-i', group: 'two-five', name: 'ii–♭II7–I (트라이톤 대리)', key: K(0),
       text: '| Dm7 | Db7 | Cmaj7 | Cmaj7 |',
       desc: 'G7 대신 D♭7. 가이드톤(F·C♭)이 G7의 가이드톤(B·F)과 같은 소리라 같은 자리로 착지해요.' },
 
     // ---------- 도미넌트 이어가기 (C) ----------
-    { id: 'dom-cycle', group: 'dominant', name: '도미넌트 4도 순환 (12개)', key: K(0),
-      text: '| E7 | A7 | D7 | G7 | C7 | F7 | Bb7 | Eb7 | Ab7 | Db7 | F#7 | B7 |',
-      desc: '도미넌트만 4도씩. 3도가 반음 내려가 다음 코드의 ♭7도가 되고, ♭7도가 반음 내려가 3도가 돼요.' },
-    { id: 'dom-chromatic', group: 'dominant', name: '반음씩 내려가는 도미넌트', key: K(0),
-      text: '| A7 | Ab7 | G7 | F#7 | F7 | E7 | Eb7 | D7 | Db7 | C7 | B7 | Bb7 |',
-      desc: '트라이톤 대리가 이어지는 것과 같은 소리. 3도·♭7도가 둘 다 반음씩 미끄러져요.' },
     { id: 'secondary', group: 'dominant', name: '세컨더리 도미넌트 이어가기', key: K(0),
       text: '| Cmaj7 | A7 | Dm7 | B7 | Em7 | C7 | Fmaj7 | D7 | G7 | E7 | Am7 | G7 |',
       desc: '키 안 코드 앞마다 그 코드의 V7. V7의 ♭7은 반음·온음 내려 다음 코드의 3도가 되고, V7의 3도는 다음 코드가 maj7이면 그대로 7도, m7·7이면 반음 내려 ♭7이 돼요.' },
 
     // ---------- 턴어라운드 (C) ----------
-    // 연습 탭 시험용 (2026-12-08, 사용자: "테스트하기 좋은 곡 하나만 … 음악적이진 않아도 되는데 경우의 수 다양한 거"): docs/test-song.md
-    { id: 'drill-test', tags: '테스트 test 시험 경우 모음', group: 'turnaround', name: '연습 테스트 곡 (경우 모음 28마디)', key: K(0),
-      text: '| Dm7 | G7 | Cmaj7 | Cmaj7 | Cmaj7 A7 | Dm7 G7 | Gm7 C7 | Fmaj7 | Fm7 Bb7 | Cmaj7 | Bm7b5 E7 | Am7 | Em7 A7 Dm7 G7 | Dm7 G7 Db7 | Cmaj7 | Cmaj7 | C | Am | F | G | Cmaj7 C#dim7 | Dm7 D#dim7 | Em7 A7b9 | Dm7 G7sus4 | Fm7 Bb7 | Ebmaj7 | Ebmaj7 | Dm7 G7 |',
-      desc: '음악적이지는 않아요. 연습 탭을 시험하려고 여러 경우를 한 곡에 모았어요: ii–V–I, 반 마디 · 한 박 코드, 한 마디에 코드 셋, 세컨더리 도미넌트, 릴레이티드 ii–V, 빌려 온 코드, 마이너 ii–V, 트라이톤 대리, 3화음, 지나가는 디미니시드, ♭9 · sus4, 그리고 E♭으로 가는 전조.' },
     { id: 'i-vi-ii-v', group: 'turnaround', name: 'I–vi–ii–V', key: K(0),
       text: '| Cmaj7 | Am7 | Dm7 | G7 |',
       desc: '가장 흔한 턴어라운드. I에서 vi로 3도 내려간 다음, vi–ii–V–I은 4도씩(5도 아래로) 이어져요.' },
@@ -276,18 +204,9 @@
       text: '| C | Bb | F | C |', desc: '빌려온 ♭VII(B♭)로 록 느낌. B♭ 코드의 3도 D가 타겟이에요.' },
   ]);
 
-  /* 곡 고르기 · 찾기 · 진행 편집에서 뺀 진행 (12-11, 사용자와 하나씩 보며 정함).
-   *  사용자: "웬만한 막 12키 이런거 싹 지워도 될것같아" · "숨기지말고 빼버려" · "온음씩 내려가기 이런거 싹갖다버리자".
-   *  휴지통의 학습 모드 라인과 테스트가 이 진행을 써서, 자료는 byId로만 남긴다 (사용자가 학습 모드 삭제를 생각 중: 지우게 되면 여기 것도 같이 지운다) */
-  const REMOVED = new Set([
-    'diatonic-up2', 'diatonic-down2', 'diatonic-up3', 'diatonic-down3', 'diatonic-up4', 'diatonic-up4-fast', 'diatonic-up5',
-    'minor-up2', 'minor-down2', 'minor-up3', 'minor-down3', 'minor-up4', 'minor-up5',
-    'dom-cycle', 'dom-chromatic', 'drill-test',
-    'ii-v-12keys', 'ii-v-whole-down', 'ii-v-chain', 'ii-v-minor-chain',
-    'ii-v-i-minor', // A 마이너 판(ii-v-i-minor-a)으로 바꿨다
-  ]);
-  const LIST = Object.freeze(ALL.filter((p) => !REMOVED.has(p.id)));
-  const byId = (id) => ALL.find((p) => p.id === id) || null;
+  /* 12-11, 사용자와 하나씩 보며 연습용 진행 20개를 뺐다 ("웬만한 막 12키 이런거 싹 지워도 될것같아" · "숨기지말고 빼버려" · "온음씩 내려가기 이런거 싹갖다버리자").
+   *  학습 모드 라인과 테스트가 쓰던 자료라 잠깐 byId로 남겼다가, 같은 날 학습 모드를 지우면서 자료째 지웠다 (C 마이너 ii–V도. 지우기 전 모습은 커밋 8ae5973) */
+  const byId = (id) => LIST.find((p) => p.id === id) || null;
   const groupOf = (p) => GROUPS.find((g) => g.id === p.group);
   const catOf = (p) => groupOf(p).cat;
   const inCat = (cat) => LIST.filter((p) => catOf(p) === cat);

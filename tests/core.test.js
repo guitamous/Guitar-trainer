@@ -616,6 +616,17 @@ test('패턴 다듬기·내 패턴: 모르는 값은 고치고, 같은 이름은
 // ===================== v2 =====================
 const PR = globalThis.TT.presets;
 const LN = globalThis.TT.lines;
+/* 12-11에 진행 목록에서 지운 연습용 진행 (사용자와 하나씩 보며 뺐다. 지우기 전 모습은 커밋 8ae5973).
+ *  키를 여러 번 바꾸는 진행이라 조옮김 이름 맞추기 · 잠깐 다른 키 · 베이스 테스트의 재료로 좋아서, 글만 여기 남긴다 */
+const OLD = Object.fromEntries([
+  ['ii-v-12keys', '| Dm7 G7 | Cmaj7 | Gm7 C7 | Fmaj7 | Cm7 F7 | Bbmaj7 | Fm7 Bb7 | Ebmaj7 | Bbm7 Eb7 | Abmaj7 | Ebm7 Ab7 | Dbmaj7 | Abm7 Db7 | Gbmaj7 | C#m7 F#7 | Bmaj7 | F#m7 B7 | Emaj7 | Bm7 E7 | Amaj7 | Em7 A7 | Dmaj7 | Am7 D7 | Gmaj7 |'],
+  ['ii-v-whole-down', '| Dm7 G7 | Cmaj7 | Cm7 F7 | Bbmaj7 | Bbm7 Eb7 | Abmaj7 | Abm7 Db7 | Gbmaj7 | F#m7 B7 | Emaj7 | Em7 A7 | Dmaj7 |'],
+  ['ii-v-chain', '| Em7 A7 | Dm7 G7 | Cm7 F7 | Bbm7 Eb7 | Abm7 Db7 | F#m7 B7 |'],
+  ['ii-v-minor-chain', '| Em7b5 A7 | Dm7b5 G7 | Cm7b5 F7 | Bbm7b5 Eb7 | Abm7b5 Db7 | F#m7b5 B7 |'],
+  ['dom-cycle', '| E7 | A7 | D7 | G7 | C7 | F7 | Bb7 | Eb7 | Ab7 | Db7 | F#7 | B7 |'],
+  ['ii-v-i-minor', '| Dm7b5 | G7 | Cm7 | Cm7 |', 'minor'],
+].map(([id, text, mode = 'major']) => [id, { id: 'old-' + id, name: id, text, key: { pc: 0, mode } }]));
+const preset = (id) => PR.byId(id) || OLD[id] || null;
 const KEY_C = { pc: 0, mode: 'major' };
 const parse = (t) => TH.parseProgression(t);
 const sig = (t) => parse(t).slots.map((s) => `${s.chord.rootPc}${s.chord.quality}.${s.beats}`).join(' ');
@@ -658,14 +669,15 @@ test('휴지통 (trash.js): 숨겨 둔 기능마다 id · 이름 · 있던 자�
   const T = globalThis.TT.trash;
   eq(new Set(T.LIST.map((x) => x.id)).size, T.LIST.length, 'id');
   T.LIST.forEach((x) => ok(/^[a-z][a-z0-9-]*$/.test(x.id) && x.name && x.where && x.what && x.code && /^\d{4}-\d{2}-\d{2}$/.test(x.since) && x.why, x.id));
-  ok(T.byId('orn') && T.byId('drill-manual') && !T.byId('nope'));
+  ok(T.byId('shape-box') && T.byId('jam-dials') && !T.byId('nope'));
+  ok(!T.byId('orn') && !T.byId('learn-mode') && !T.byId('drill-all') && !T.byId('now-big'), '12-11에 코드째 지운 것은 목록에도 없다');
 });
 test('내장 진행: id가 겹치지 않고, 모두 묶음이 있고, 연습용·음악용 둘 다 넉넉히', () => {
   eq(new Set(PR.LIST.map((p) => p.id)).size, PR.LIST.length);
   ok(PR.LIST.every((p) => PR.GROUPS.some((g) => g.id === p.group) && p.desc && p.name), '묶음·설명·이름');
   ok(PR.inCat('practice').length >= 20, '연습용 ' + PR.inCat('practice').length);
   ok(PR.inCat('music').length >= 12, '음악용 ' + PR.inCat('music').length);
-  eq(PR.GROUPS.filter((g) => !PR.LIST.some((p) => p.group === g.id)).map((g) => g.id), ['diatonic-major', 'diatonic-minor'], '빈 묶음은 12-11에 통째로 뺀 다이어토닉 둘뿐');
+  eq(PR.GROUPS.filter((g) => !PR.LIST.some((p) => p.group === g.id)).map((g) => g.id), [], '빈 묶음 없음 (12-11에 다이아토닉 순환 둘은 묶음째 지웠다)');
 });
 test('내장 진행: 모두 읽히고 12키로 옮겨도 읽힌다 (겹변화표·C♭·F♭·E♯·B♯ 근음 없음, 코드 모양 같음)', () => {
   PR.LIST.forEach((p) => {
@@ -683,45 +695,23 @@ test('내장 진행: 모두 읽히고 12키로 옮겨도 읽힌다 (겹변화표
 });
 test('키를 여러 번 바꾸는 진행: 12키로 옮겨도 이웃 코드 글자가 기본 키처럼 맞는다 (C♯m7 G♭7 | B 같은 어긋남 없음)', () => {
   ['ii-v-12keys', 'ii-v-whole-down', 'ii-v-chain', 'ii-v-minor-chain', 'ii-v-chromatic', 'thirds-ii-v', 'thirds-cycle', 'dom-cycle', 'secondary'].forEach((id) => {
-    const p = PR.byId(id);
+    const p = preset(id);
     const m0 = mism(PR.textIn(p, p.key.pc));
     for (let pc = 0; pc < 12; pc++) ok(mism(PR.textIn(p, pc)) <= m0, `${id} ${pc}: ${mism(PR.textIn(p, pc))} > ${m0}`);
   });
 });
 test('12키 ii–V–I을 G로: …| E♭m7 A♭7 | D♭maj7 | G♯m7 C♯7 | F♯maj7 | C♯m7 F♯7 | Bmaj7 |…', () => {
-  const t = PR.textIn(PR.byId('ii-v-12keys'), 7);
+  const t = PR.textIn(preset('ii-v-12keys'), 7);
   ok(t.includes('| Ebm7 Ab7 | Dbmaj7 | G#m7 C#7 | F#maj7 | C#m7 F#7 | Bmaj7 |'), t);
   ok(t.startsWith('| Am7 D7 | Gmaj7 |'), t);
 });
 test('12 도미넌트 순환은 이름을 한 번만 바꾼다 (D♭7 → F♯7: G♭7의 F♭을 피해서)', () => {
-  eq(PR.textIn(PR.byId('dom-cycle'), 0), '| E7 | A7 | D7 | G7 | C7 | F7 | Bb7 | Eb7 | Ab7 | Db7 | F#7 | B7 |');
-  ok(mism(PR.textIn(PR.byId('dom-cycle'), 5)) <= 1, '어딘가 한 번 바뀌거나, 맞는 이름이 어색한 곳에서 바뀐다');
-});
-test('다이아토닉 순환: 7마디에 키 안의 7코드를 한 번씩 (메이저·마이너)', () => {
-  PR.LIST.filter((p) => p.group.startsWith('diatonic') && !p.id.endsWith('fast')).forEach((p) => {
-    const r = parse(PR.textIn(p, p.key.pc));
-    eq(r.barCount, 7, p.id);
-    eq(new Set(r.slots.map((s) => s.chord.rootPc)).size, 7, p.id);
-    ok(r.slots.every((s) => TH.chordCategory(s.chord, p.key).id === 'diatonic'), p.id);
-  });
-});
-test('다이아토닉 순환 간격: 2도 위 = +1, 3도 위 = +2, 4도 위 = +3, 5도 위 = +4 (7도 아래 = 2도 위)', () => {
-  const step = (id) => {
-    const p = PR.byId(id);
-    const scale = TH.keyScale(p.key).map(TH.pcOf);
-    const degs = parse(p.text).slots.map((s) => scale.indexOf(s.chord.rootPc));
-    return degs.slice(1).map((d, i) => TH.mod(d - degs[i], 7));
-  };
-  eq(step('diatonic-up2'), [1, 1, 1, 1, 1, 1]);
-  eq(step('diatonic-down2'), [6, 6, 6, 6, 6, 6]);
-  eq(step('diatonic-up3'), [2, 2, 2, 2, 2, 2]);
-  eq(step('diatonic-up4'), [3, 3, 3, 3, 3, 3]);
-  eq(step('diatonic-up5'), [4, 4, 4, 4, 4, 4]);
-  eq(step('minor-up4'), [3, 3, 3, 3, 3, 3]);
+  eq(PR.textIn(preset('dom-cycle'), 0), '| E7 | A7 | D7 | G7 | C7 | F7 | Bb7 | Eb7 | Ab7 | Db7 | F#7 | B7 |');
+  ok(mism(PR.textIn(preset('dom-cycle'), 5)) <= 1, '어딘가 한 번 바뀌거나, 맞는 이름이 어색한 곳에서 바뀐다');
 });
 test('예전 프리셋 5개(id 그대로)는 예전과 같은 코드 (12키)', () => {
   ['ii-v-i', 'ii-v-i-minor', 'i-vi-ii-v', 'iii-vi-ii-v-i', 'jazz-blues'].forEach((id) => {
-    for (let pc = 0; pc < 12; pc++) eq(sig(PR.textIn(PR.byId(id), pc)), sig(TH.progressionText(TH.buildPreset(id, pc).slots)), `${id} ${pc}`);
+    for (let pc = 0; pc < 12; pc++) eq(sig(PR.textIn(preset(id), pc)), sig(TH.progressionText(TH.buildPreset(id, pc).slots)), `${id} ${pc}`);
   });
 });
 test('찾기: 이름·설명·코드 글에서, 대시·띄어쓰기 무시', () => {
@@ -741,7 +731,7 @@ test('편집 창 초안으로 읽어 다시 적어도 내장 진행 글이 같�
 
 console.log('타겟 라인 (lines.js)');
 const lineOf = (id, loops = 1, pc = null) => {
-  const p = PR.byId(id);
+  const p = preset(id);
   const key = PR.keyOf(p, pc);
   const r = parse(PR.textIn(p, key.pc));
   return new LN.Line({ slots: r.slots, barCount: r.barCount, key, loops });
@@ -1000,7 +990,7 @@ test('가이드톤 연결: 두 음이 한 음으로 몰리지 않게 짝을 고�
   eq(same, 0, '모든 내장 진행에서 두 가이드톤이 같은 음으로 가는 곳');
 });
 test('잠깐 다른 키: ii–V–I은 그 키로 (12키 ii–V–I의 Emaj7은 E 메이저, F♯m7은 도리안)', () => {
-  const p = PR.byId('ii-v-12keys');
+  const p = preset('ii-v-12keys');
   const sl = parse(p.text).slots;
   const keys = LN.localKeys(sl.map((x) => x.chord), p.key);
   const at = (sym) => { const k = keys[sl.findIndex((x) => x.chord.ascii === sym)]; return { pc: k.pc, mode: k.mode }; };
@@ -1163,71 +1153,6 @@ console.log('작곡 모드 곡 (song.js)');
     eq(g.key.pc, 10);
     eq(g.view(1).target.midi, FB.midiAt(1, 1) - 2);
   });
-  test('키 돌기(rotateKey): 12키를 돌면 곡 · 목표음 · 되돌리기 기록이 돌기 전 그대로, 도는 중에는 되돌리기 한 번에 돌기 전으로', () => {
-    const text = '| Dm7 G7 | Cmaj7 C#dim7 | F#m7b5 B7 | Em7 A7b9 |';
-    const g = mk(text);
-    g.setTarget(0, { string: 2, fret: 6 });  // F4
-    g.setTarget(1, { string: 6, fret: 3 });  // G2: 지판 맨 아래 가까이
-    g.setTarget(3, { string: 1, fret: 14 }); // F#5: 맨 위 가까이
-    g.setTarget(5, { string: 3, fret: 4 });  // B3
-    const home = JSON.stringify(g.toJSON());
-    const n0 = g.undoStack.length;
-    // 그냥 조옮김을 +5씩 12번 하면 목표음이 다른 옥타브로 밀려 있다 (그래서 키 돌기를 따로 둔다)
-    const naive = Song.fromJSON(JSON.parse(home));
-    for (let k = 0; k < 12; k++) naive.transpose(5);
-    ok(JSON.stringify(naive.toJSON()) !== home, '그냥 조옮김 12번은 제자리가 아니다');
-    const seen = [];
-    for (let k = 1; k <= 12; k++) {
-      const was = JSON.stringify(g.toJSON());
-      const pre = g.rotated(5).toJSON(); // 미리 보기: 곡은 그대로 두고 다음 키의 곡을 복사본으로
-      eq(JSON.stringify(g.toJSON()), was, '미리 보기는 곡을 건드리지 않는다');
-      ok(g.rotateKey(5), `${k}번째`);
-      eq([pre.key, pre.bars], [g.toJSON().key, g.toJSON().bars], `${k}번째: 미리 본 곡 = 옮긴 곡`);
-      seen.push(g.key.pc);
-      if (k < 12) {
-        eq(g.undoStack.length, n0 + 1, `${k}번째: 기록은 하나만`);
-        // 온 길과 상관없다: 돌기 전 곡을 그 키로 바로 옮긴 것과 같다
-        const direct = Song.fromJSON(JSON.parse(home));
-        let d = (g.key.pc + 12) % 12; if (d > 6) d -= 12;
-        direct.transpose(d);
-        eq(g.toJSON(), direct.toJSON(), `${k}번째 키 ${g.key.pc}: 바로 옮긴 것과 같다`);
-      }
-    }
-    eq(seen, [5, 10, 3, 8, 1, 6, 11, 4, 9, 2, 7, 0], '4도씩 12키');
-    eq(JSON.stringify(g.toJSON()), home, '12키를 돌면 제자리');
-    eq(g.undoStack.length, n0, '기록도 돌기 전 그대로');
-    // 도는 중에 되돌리기 한 번 → 돌기 전
-    g.rotateKey(5); g.rotateKey(5); g.rotateKey(5);
-    eq([g.key.pc, g.undoStack.length], [3, n0 + 1]);
-    ok(g.undo());
-    eq(JSON.stringify(g.toJSON()), home, '되돌리기 한 번에 돌기 전');
-    ok(g.redo() && g.key.pc === 3, '다시 하기는 마지막 키로');
-    // 두 키 돌고 손으로 처음 키로 돌아와도 제자리 (C → F → B♭ → 손으로 C)
-    const h = Song.fromJSON(JSON.parse(home));
-    h.rotateKey(5); h.rotateKey(5);
-    h.transpose(2);
-    eq(JSON.stringify(h.toJSON()), home, '손으로 돌아와도 제자리');
-  });
-  test('키 돌기: 도는 사이에 곡을 고치면 거기가 새 돌기 전 (기록이 따로 남고, 고친 것은 그대로)', () => {
-    const g = mk('| Dm7 | G7 | Cmaj7 | Cmaj7 |');
-    g.setTarget(0, { string: 2, fret: 6 });
-    const n0 = g.undoStack.length;
-    g.rotateKey(5); g.rotateKey(5); // C → F → B♭
-    eq([syms(g), g.undoStack.length], ['Cm7 F7 B♭maj7 B♭maj7', n0 + 1]);
-    g.selectIndex(2); // 칸을 고르는 것은 고친 게 아니다
-    g.rotateKey(5);
-    eq([g.key.pc, g.undoStack.length], [3, n0 + 1], '칸만 골랐으면 이어진다');
-    ok(g.setTarget(2, { string: 1, fret: 3 }), 'E♭ 키에서 목표음을 찍었다'); // G4
-    const mid = JSON.stringify(g.toJSON());
-    g.rotateKey(5); g.rotateKey(5);
-    eq([g.key.pc, g.undoStack.length], [1, n0 + 3], '찍은 것 + 새 돌기 하나');
-    ok(g.view(2).target, '찍은 목표음도 같이 옮겨 간다');
-    g.undo();
-    eq(JSON.stringify(g.toJSON()), mid, '되돌리기 한 번: 목표음을 찍은 E♭ 곡');
-    g.undo(); g.undo();
-    eq([g.key.pc, syms(g)], [0, 'Dm7 G7 Cmaj7 Cmaj7'], '세 번이면 처음 C');
-    ok(!mk('| C |').rotateKey(0) && !mk('| C |').rotateKey(12) && !new Song({ key: KC }).rotateKey(5), '0 · 12반음 · 빈 곡은 안 한다');
-  });
   /* 멜로디 (12-10 밤, 프리 모드의 [멜로디 찍기]): 곡에 붙는 마디마다 음 글 + 누른 자리 */
   const TUNE = { bars: ['D4:4 C4:4 A3:8', 'B3:16', '~B3:4 r:4 G3:8'], places: [[[2, 3], [2, 1], [3, 2]], [[2, 0]], [[3, 0]]] }; // 자리는 그 음높이 (2번줄 3프렛 = D4)
   const mkTune = () => { const g = mk('| Dm7 | G7 | Cmaj7 | A7 |'); ok(g.setTune(TUNE), '적었다'); return g; };
@@ -1245,7 +1170,7 @@ console.log('작곡 모드 곡 (song.js)');
     k.loadProgression({ text: '| C | F |', key: KC });
     eq(k.tune, null, '다른 진행을 불러오면 멜로디도 새로');
   });
-  test('멜로디: 조옮김하면 목표음처럼 가까운 쪽으로 같이 (누른 자리도) · 지판 밖(G5 위)으로 나가면 옥타브째 반대쪽 · 되돌리기 · 키 돌기 12번이면 제자리', () => {
+  test('멜로디: 조옮김하면 목표음처럼 가까운 쪽으로 같이 (누른 자리도) · 지판 밖(G5 위)으로 나가면 옥타브째 반대쪽 · 되돌리기', () => {
     const g = mkTune();
     g.transpose(5); // C → F: 위로 5
     eq(g.tune.bars.slice(0, 3), ['G4:4 F4:4 D4:8', 'E4:16', '~E4:4 r:4 C4:8']);
@@ -1257,9 +1182,6 @@ console.log('작곡 모드 곡 (song.js)');
     hi.transpose(2); // C → D: 위로 2면 G5 → A5 (지판 밖) → 옥타브째 아래로 (아래로 10)
     eq(hi.tune.bars[0], 'Gb4:4 A4:4 r:8', '옥타브째 아래로');
     eq(hi.tune.places[0], [[1, 2], [1, 5]], '자리도 그 음높이 (1번줄 2 · 5프렛)');
-    const home = JSON.stringify(g.toJSON());
-    for (let i = 0; i < 12; i++) g.rotateKey(5);
-    eq(JSON.stringify(g.toJSON()), home, '키 돌기 12번이면 멜로디 · 자리까지 제자리');
   });
   test('멜로디: 마디를 지우면 같은 마디를 따라간다 (앞 마디가 없어져 이어 끌 음이 없으면 새로 치는 음으로) · 박 나누기 · 글로 고치기는 자리대로 · 마디 복제는 쉼표 마디 · 되돌리기', () => {
     let g = mkTune();
@@ -1590,7 +1512,7 @@ console.log('반주 밴드: 워킹 베이스 (band.js)');
   const rngOf = (seed) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const pcm = (m) => ((m % 12) + 12) % 12;
   const run = (id, seed, mode = 'walk', loops = 2) => {
-    const p = P.byId(id);
+    const p = P.byId(id) || OLD[id];
     const slots = TH.parseProgression(p.text).slots;
     const keys = L.localKeys(slots.map((s) => s.chord), p.key);
     const rng = rngOf(seed);
@@ -1689,7 +1611,7 @@ console.log('반주 밴드: 워킹 베이스 (band.js)');
   const PROGS = ['ii-v-i', 'jazz-blues', 'blues-basic', 'pop-1645', 'bossa', 'rhythm-changes', 'cliche-minor', 'turn-dim', 'ii-v-12keys'];
   // 진행을 한 스타일로 loops바퀴. fillEvery 마디마다 필인, tgt(i) = 칸 i 목표음 MIDI, noNext = 다음 칸 목표음은 넘기지 않기, end = 마지막 칸이 곡 끝
   const play = (id, seed, style, { loops = 2, fillEvery = 0, tgt = null, noNext = false, end = false } = {}) => {
-    const p = P.byId(id);
+    const p = P.byId(id) || OLD[id];
     const slots = TH.parseProgression(p.text).slots;
     const keys = L.localKeys(slots.map((s) => s.chord), p.key);
     const rng = rngOf(seed);
@@ -2165,7 +2087,7 @@ console.log('점검 뒤 정리 (2026-12-01): 블루스 IV7 · 3박 칸 베이스
   });
 }
 
-console.log('라인 맛보기 (licks.js)');
+console.log('음 글 (licks.js: 멜로디 찍기의 멜로디를 글로)');
 {
   require(path.join(__dirname, '..', 'js', 'licks.js'));
   const LKX = globalThis.TT.licks;
@@ -2177,78 +2099,16 @@ console.log('라인 맛보기 (licks.js)');
     ok(LKX.parseNotes('C4:8 | D4:16').errors.length === 1, '1마디가 8칸');
     ok(LKX.parseNotes('C4:14 ~D4:2').errors.length === 1, '다른 음은 이어 끌 수 없다');
   });
-  test('내장 라인 67개: 모두 읽히고, 마디 수가 진행과 같고, id가 겹치지 않는다 · 레벨 1~8의 진행마다 라인이 있다 (12-02)', () => {
-    const all = LKX.all();
-    eq(all.length, 67);
-    eq(PR.LEVEL_LIST.filter(([n]) => n <= 8).flatMap(([, ids]) => ids).filter((id) => id !== 'ii-v-i-minor-a' && !LKX.inProg(id).length), [], '라인 없는 진행'); // A 마이너 판(12-11)은 학습 모드(휴지통) 뒤에 생겼다
-    eq(new Set(all.map((l) => l.id)).size, all.length, 'id 겹침');
-    all.forEach((l) => { eq(l.errors, [], l.id); eq(l.bars, l.progBars, l.id + ' 마디 수'); ok(LKX.inProg(l.prog).includes(l), l.id); ok(l.focus && l.coach.length === 3, l.id + ' 설명'); });
+  test('셋잇단: 박 머리에서 3(음 음 음):4 · 8, 음은 16분 칸의 3분의 1 자리 · 차례 ↔ 글 그대로 · 박 머리가 아니면 틀림', () => {
+    const r = LKX.parseNotes('3(C4 r E4):4 r:4 3(G4 A4 B4):8');
+    eq(r.errors, []);
+    eq(r.notes.map((n) => [n.at, Math.round(n.len * 3), n.midi, n.tri.k]), [[0, 4, 60, 0], [4 / 3 * 2, 4, 64, 2], [8, 8, 67, 0], [8 + 8 / 3, 8, 69, 1], [8 + 16 / 3, 8, 71, 2]].map(([a, l, m, k]) => [Math.round(a * 3) / 3, l, m, k]));
+    const ev = LKX.eventsOf(r.notes);
+    eq(ev, [{ tri: [60, null, 64], len: 4 }, { midi: null, len: 4 }, { tri: [67, 69, 71], len: 8 }]);
+    eq(LKX.textOf(ev, 1), '3(C4 r E4):4 r:4 3(G4 A4 B4):8');
+    ok(LKX.parseNotes('r:2 3(C4 D4 E4):4 r:10').errors.length === 1, '박 머리가 아니면 틀림');
   });
-  test('목록(2026-12-01): 레벨 차례 → 레벨 안 진행 차례, 모든 라인이 한 번씩. 레벨 1~8에 라인이 있다', () => {
-    const idx = LKX.index();
-    eq(idx.map((lv) => lv.level), [1, 2, 3, 4, 5, 6, 7, 8]);
-    const seen = idx.flatMap((lv) => lv.progs.flatMap((g) => g.lines.map((l) => l.id)));
-    eq(seen.slice().sort(), LKX.all().map((l) => l.id).sort());
-    idx.forEach((lv) => lv.progs.forEach((g) => g.lines.forEach((l) => { eq(l.level, lv.level, l.id); eq(l.prog, g.prog, l.id); })));
-    const order = PR.LEVEL_LIST.flatMap(([, ids]) => ids);
-    const progs = idx.flatMap((lv) => lv.progs.map((g) => g.prog));
-    eq(progs, order.filter((id) => progs.includes(id)), '진행 차례');
-    eq(idx[1].progs.map((g) => g.prog), ['pop-1645', 'pop-1564', 'pop-6415', 'pop-canon', 'rock-mixo'], '레벨 2 팝 진행마다 라인');
-  });
-  test('같은 말을 여러 키로(seq): 옮길 때마다 첫 음이 [lo, lo+11] 안, 마디 수는 말 × 키 수, 음정은 그대로', () => {
-    const cell = 'D5:2 C5:2 A4:2 F4:2 G4:2 B4:2 D5:2 F5:2 | E5:4 D5:2 B4:2 C5:8';
-    const keys = [0, 5, 10, 3, 8, 1, 6, 11, 4, 9, 2, 7];
-    const r = LKX.parseNotes(LKX.seq(cell, keys, 62));
-    eq([r.errors, r.bars], [[], 24]);
-    const c = LKX.parseNotes(cell).notes;
-    keys.forEach((k, i) => {
-      const part = r.notes.slice(i * c.length, (i + 1) * c.length);
-      ok(part[0].midi >= 62 && part[0].midi <= 73, `키 ${k} 첫 음 ${part[0].midi}`);
-      eq(part.map((n) => n.midi - part[0].midi), c.map((n) => n.midi - c[0].midi), `키 ${k} 음정`);
-      eq(((part[0].midi - c[0].midi) % 12 + 12) % 12, k, `키 ${k} 옮긴 반음`);
-    });
-    eq(LKX.shiftText('r:4 C4:4 ~C4:4 Bb3:4', 1), 'r:4 Db4:4 ~Db4:4 B3:4', '쉼표·붙임줄은 그대로');
-  });
-  test('곡 안에서 찾기(2026-12-02): 마디 처음에서 시작해 마디 끝에서 끝나는 자리만, 옮긴 키까지 · B♭6 = Cmaj7 계열', () => {
-    const slots = (t) => TH.parseProgression(t).slots;
-    const aaba = PR.byId('aaba-standard');
-    const song = slots(PR.textIn(aaba, 0));
-    const at = (id) => LKX.findIn(LKX.get(id), song).map((w) => [w.bar, w.semis]);
-    eq(at('iiVI-arp'), [[16, 5]], '17–20마디 Gm7 C7 Fmaj7 Fmaj7 = F 키 ii–V–I');
-    eq(at('fast-guide'), [[6, 0], [14, 0], [28, 0]].filter((x) => LKX.findIn(LKX.get('fast-guide'), song).some((w) => w.bar === x[0])), '턴어라운드');
-    ok(at('fast-guide').some((x) => x[0] === 6), '7–8마디 Cmaj7 A7 | Dm7 G7');
-    eq(LKX.findIn(LKX.get('iiv-guide'), slots('| C Dm7 | G7 | Dm7 | G7 |')).map((w) => w.bar), [2], '마디 가운데서 시작하는 Dm7은 빼고');
-    eq(LKX.findIn(LKX.get('fast-guide'), slots('| Bb6 G7 | Cm7 F7 |')).map((w) => w.semis), [10], 'B♭6 G7을 Cmaj7 A7처럼');
-    eq(LKX.shapeShift([[0, 'maj7', 4]], [[2, 'm7', 4]]), null);
-    eq(LKX.fit(LKX.get('fast-guide'), slots('| Bb6 G7 | Cm7 F7 |')).semis, 10, '곡 전체도 같은 기준');
-  });
-  test('연습 기록(12-02): 바퀴마다 그날에 쌓이고, 최근 n일 합 · 마지막으로 친 날 · 90일만 남긴다 · 지우면 같이', () => {
-    const mem = new Map();
-    globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) };
-    try {
-      const day = (s) => new Date(s + 'T12:00:00').getTime();
-      LKX.log.add('a', day('2026-12-01'));
-      LKX.log.add('a', day('2026-12-02'));
-      LKX.log.add('a', day('2026-12-02'));
-      LKX.log.add('b', day('2026-11-20'));
-      eq(LKX.log.since(1, day('2026-12-02')), { a: 2 });
-      eq(LKX.log.since(7, day('2026-12-02')), { a: 3 });
-      eq(LKX.log.since(30, day('2026-12-02')), { a: 3, b: 1 });
-      eq([LKX.log.lastDay('a'), LKX.log.lastDay('b'), LKX.log.lastDay('c')], ['2026-12-02', '2026-11-20', null]);
-      for (let i = 0; i < 100; i++) LKX.log.add('z', day('2026-01-01') + i * 864e5);
-      ok(Object.keys(JSON.parse(mem.get(LKX.DAYS))).length === 90, '90일만');
-      LKX.progress.addCycle('q');
-      eq(LKX.log.since(1)['q'], 1, '바퀴를 세면 오늘에');
-      LKX.progress.forget('q');
-      eq(LKX.log.since(1)['q'], undefined, '지우면 기록도');
-      require(path.join(__dirname, '..', 'js', 'backup.js'));
-      const BKY = globalThis.TT.backup;
-      const here = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) };
-      BKY.merge(here, { [BKY.DAYS]: JSON.stringify({ '2026-12-02': { a: 1, c: 4 }, 'bad': { a: 9 } }) });
-      eq(JSON.parse(mem.get(LKX.DAYS))['2026-12-02'], { a: 2, c: 4 }, '백업 합치기: 같은 날 같은 라인은 큰 쪽');
-    } finally { delete globalThis.localStorage; }
-  });
-  test('내 라인 적기: 차례 ↔ 글 (마디를 넘는 음은 붙임줄로 나누고 남는 칸은 쉼표, 다시 읽으면 같은 차례)', () => {
+  test('차례 ↔ 글 (마디를 넘는 음은 붙임줄로 나누고 남는 칸은 쉼표, 다시 읽으면 같은 차례)', () => {
     const ev = [{ midi: 62, len: 2 }, { midi: null, len: 4 }, { midi: 65, len: 12 }, { midi: 69, len: 3 }];
     const txt = LKX.textOf(ev, 3);
     eq(txt, 'D4:2 r:4 F4:10 | ~F4:2 A4:3 r:11 | r:16');
@@ -2259,79 +2119,10 @@ console.log('라인 맛보기 (licks.js)');
     eq(LKX.textOf([], 2), 'r:16 | r:16');
     eq([LKX.nameOf(60), LKX.nameOf(61), LKX.nameOf(70), LKX.nameOf(40), LKX.nameOf(79)], ['C4', 'Db4', 'Bb4', 'E2', 'G5']);
   });
-  test('내 라인 저장: 진행 글·키와 같이, 마디가 안 맞으면 저장 안 함, 고치면 같은 id, 지우면 바퀴 수도 지운다', () => {
-    const mem = new Map();
-    globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) };
-    try {
-      eq(LKX.mine.list(), []);
-      eq(LKX.mine.save({ name: 'x', text: '| Dm7 | G7 |', key: { pc: 0, mode: 'major' }, notes: 'F4:16' }), null, '1마디 글 · 2마디 진행');
-      const id = LKX.mine.save({ name: ' 내 첫 라인 ', memo: 'C → B', text: '| Dm7 | G7 |', key: { pc: 0, mode: 'major' }, notes: 'F4:8 C5:8 | B4:16', bpm: 88, drum: 'swing' });
-      ok(/^mine:/.test(id), id);
-      const l = LKX.get(id);
-      eq([l.mine, l.name, l.memo, l.bars, l.progBars, l.notes.map((n) => n.midi), l.bpm, l.drum], [true, '내 첫 라인', 'C → B', 2, 2, [65, 72, 71], 88, 'swing']);
-      const f = LKX.fit(l, TH.parseProgression('| Gm7 | C7 |').slots);
-      eq([f.semis, f.notes.map((n) => n.midi)], [5, [70, 77, 76]], 'F 키로 옮기면 따라 옮긴다');
-      eq(LKX.fit(l, TH.parseProgression('| Dm7 | G7 | C |').slots), null);
-      LKX.progress.addCycle(id);
-      eq(LKX.mine.save({ id, name: '고친 이름', text: '| Dm7 | G7 |', key: { pc: 0, mode: 'major' }, notes: 'r:16 | B4:16' }), id);
-      eq([LKX.mine.list().length, LKX.get(id).name, LKX.get(id).notes.length], [1, '고친 이름', 1]);
-      mem.set(LKX.MINE, JSON.stringify(JSON.parse(mem.get(LKX.MINE)).concat([{ id: 'mine:bad', name: 'b', text: '| C |', key: { pc: 0, mode: 'major' }, notes: 'C4:4' }, { id: 'x', name: 'n' }])));
-      eq(LKX.mine.list().map((x) => x.id), [id], '읽을 수 없는 것은 목록에서 뺀다');
-      ok(LKX.mine.remove(id));
-      eq([LKX.mine.list(), LKX.get(id), LKX.progress.get(id).cycles], [[], null, 0]);
-      eq(LKX.fit({ shape: LN.chordShape(TH.parseProgression('| C |').slots), notes: [] }, TH.parseProgression('| D |').slots), { semis: 2, shift: 0, notes: [] }, '빈 라인도 맞춘다');
-    } finally { delete globalThis.localStorage; }
-  });
-  test('음악 규칙: 코드가 바뀌는 첫 박에 시작하는 음은 코드톤이나 텐션, 센 박(칸 안 1·3박)에는 스케일 밖 음이 없다 (반음 어프로치·블루노트는 약박에)', () => {
-    LKX.all().forEach((l) => {
-      const slots = TH.parseProgression(l.text).slots;
-      const keys = LN.localKeys(slots.map((s) => s.chord), l.key);
-      const starts = [];
-      let acc = 0;
-      slots.forEach((s) => { starts.push(acc); acc += s.beats * 4; });
-      l.notes.forEach((n) => {
-        const t = n.bar * 16 + n.at;
-        let i = 0;
-        starts.forEach((s0, j) => { if (s0 <= t) i = j; });
-        const tone = LN.toneOf(slots[i].chord, n.midi % 12, keys[i]);
-        const rel = t - starts[i];
-        if (rel === 0) ok(tone.kind === 'chord' || tone.kind === 'tension', `${l.id} ${n.bar + 1}마디 ${slots[i].chord.symbol} 첫 음 ${tone.name}(${tone.degree})`);
-        if (rel % 8 === 0) ok(tone.kind !== 'out', `${l.id} ${n.bar + 1}마디 센 박 ${tone.name}`);
-      });
-    });
-  });
-  test('옮기기: 12키 모두 지판(E2~G5) 안 · 가까운 쪽으로 · 다른 진행이면 null', () => {
-    LKX.all().forEach((l) => {
-      for (let pc = 0; pc < 12; pc++) {
-        const slots = TH.parseProgression(TH.transposeText(l.text, l.key, { pc, mode: l.key.mode })).slots;
-        const f = LKX.fit(l, slots);
-        ok(f && f.notes.every((n) => n.midi >= LKX.LO && n.midi <= LKX.HI), `${l.id} 키 ${pc}`);
-        ok(f && Math.abs(f.shift) <= 12, `${l.id} 키 ${pc} 옮긴 반음 ${f && f.shift}`);
-      }
-    });
-    const l = LKX.get('iiVI-arp');
-    const f = LKX.fit(l, TH.parseProgression('| Gm7 | C7 | Fmaj7 | Fmaj7 |').slots);
-    eq([f.semis, f.shift, f.notes[0].midi], [5, -7, 55], 'C → F는 4도 위(+5)지만 라인은 가까운 쪽 아래로(−7)');
-    eq(LKX.fit(l, TH.parseProgression('| Dm7 | G7 | Cmaj7 | Am7 |').slots), null, '코드가 다르면 맞지 않는다');
-  });
-  test('박자: 스윙이면 8분 뒷박이 드럼과 같이 늦다 (0.64박), 16분은 그 사이 · 지금 울리는 음 찾기 (쉼표는 -1)', () => {
+  test('박자: 스윙이면 8분 뒷박이 드럼과 같이 늦다 (0.64박), 16분은 그 사이', () => {
     const r3 = (x) => Math.round(x * 1000) / 1000;
     eq([LKX.beatTime(0, 0.64), LKX.beatTime(2, 0.64), LKX.beatTime(4, 0.64), LKX.beatTime(6, 0.64), LKX.beatTime(2)].map(r3), [0, 0.64, 1, 1.64, 0.5]);
     eq([LKX.subTime(1, 0.6), LKX.subTime(3, 0.6)], [0.3, 0.8]);
-    const ns = LKX.parseNotes('r:4 G4:2 E4:2 r:8').notes;
-    eq([0, 4, 5, 6, 7, 8, 15].map((t) => LKX.noteAt(ns, t)), [-1, 0, 0, 1, 1, -1, -1]);
-  });
-  test('쳐 본 바퀴 수 · 익숙해요: 라인마다 저장, 읽지 못하는 값은 0', () => {
-    const mem = new Map([[LKX.STORE, JSON.stringify({ x: { cycles: 'bad' } })]]);
-    globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) };
-    try {
-      eq(LKX.progress.get('x'), { cycles: 0, done: false });
-      eq([LKX.progress.addCycle('iiVI-arp'), LKX.progress.addCycle('iiVI-arp')], [1, 2]);
-      LKX.progress.setDone('iiVI-arp', true);
-      eq(LKX.progress.get('iiVI-arp'), { cycles: 2, done: true });
-      LKX.progress.clear();
-      eq(LKX.progress.get('iiVI-arp'), { cycles: 0, done: false });
-    } finally { delete globalThis.localStorage; }
   });
 }
 
@@ -2342,10 +2133,9 @@ console.log('백업 (backup.js): 내보내기 · 가져오기');
   const mem = (o = {}) => { const m = new Map(Object.entries(o)); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m }; };
   const SONGS = 'chordtone-target/songs/v1';
   const MINE = 'chordtone-target/licks/mine/v1';
-  const PROG = 'chordtone-target/licks/v1';
   const SET = 'chordtone-target/v2';
   test('내보내기: 저장된 키만 글 그대로 · 다시 읽으면 같다 · 다른 파일은 거절', () => {
-    const a = mem({ [SONGS]: '[{"id":"s1","name":"a"}]', [SET]: '{"bpm":90}', 'other/key': 'x' });
+    const a = mem({ [SONGS]: '[{"id":"s1","name":"a"}]', [SET]: '{"bpm":90}', 'other/key': 'x', [MINE]: '[]' }); // 내 라인(학습 모드, 12-11에 지웠다)은 내보내지 않는다
     const text = BKX.make(a, new Date('2026-12-02T03:00:00Z'));
     const r = BKX.read(text);
     eq([r.ok, Object.keys(r.data).sort(), r.data[SONGS], r.exported], [true, [SONGS, SET].sort(), '[{"id":"s1","name":"a"}]', '2026-12-02T03:00:00.000Z']);
@@ -2357,7 +2147,6 @@ console.log('백업 (backup.js): 내보내기 · 가져오기');
   test('가져오기: 목록은 합친다 (새 것 추가 · 같은 id는 최근 것 · 내 곡은 이름이 같으면 같은 곡) · 아무것도 지우지 않는다', () => {
     const here = mem({
       [SONGS]: JSON.stringify([{ id: 's1', name: '가', updated: 5 }, { id: 's2', name: '나', updated: 9 }]),
-      [MINE]: JSON.stringify([{ id: 'mine:a', name: 'A', made: 1 }]),
       [SET]: '{"bpm":90}',
     });
     const there = {
@@ -2368,7 +2157,7 @@ console.log('백업 (backup.js): 내보내기 · 가져오기');
     const rep = BKX.merge(here, there);
     const songs = JSON.parse(here.getItem(SONGS));
     eq(songs.map((x) => [x.id, x.name, x.updated]), [['s1', '가', 7], ['s2', '나', 9], ['s3', '다', 1]], '같은 이름은 최근 것으로(id는 이 기기 것), 오래된 건 그대로');
-    eq(JSON.parse(here.getItem(MINE)).map((x) => x.name), ['A2', 'B']);
+    eq(here.getItem(MINE), null, '내 라인은 가져오지 않는다 (12-11에 학습 모드를 지웠다)');
     eq(here.getItem(SET), '{"bpm":90}', '설정은 고르지 않으면 그대로');
     eq(rep.filter((r) => r.name === '내 곡')[0], { name: '내 곡', added: 1, updated: 1 });
     BKX.merge(here, there, { withSettings: true });
@@ -2382,11 +2171,6 @@ console.log('백업 (backup.js): 내보내기 · 가져오기');
     BKX.merge(here, { [DR]: JSON.stringify([{ id: 'd1', name: '셔플', steps: 'b' }]), [PG]: JSON.stringify([{ id: 'p9', name: '블루스 연습', text: '| F7 |' }]) });
     eq(JSON.parse(here.getItem(DR)), [{ id: 'd1', name: '셔플', steps: 'b' }]);
     eq(JSON.parse(here.getItem(PG)), [{ id: 'p1', name: '블루스 연습', text: '| F7 |' }]);
-  });
-  test('가져오기: 연습 기록은 바퀴 수 큰 쪽, 익숙해요는 어느 쪽이든 켜져 있으면', () => {
-    const here = mem({ [PROG]: JSON.stringify({ a: { cycles: 5, done: false }, b: { cycles: 1, done: true } }) });
-    BKX.merge(here, { [PROG]: JSON.stringify({ a: { cycles: 3, done: true }, b: { cycles: 4, done: false }, c: { cycles: 2, done: false }, bad: 7 }) });
-    eq(JSON.parse(here.getItem(PROG)), { a: { cycles: 5, done: true }, b: { cycles: 4, done: true }, c: { cycles: 2, done: false } });
   });
 }
 
