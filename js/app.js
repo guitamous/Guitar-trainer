@@ -38,7 +38,7 @@
     jamDense: 0.5, jamOut: 0.5, jamMix: null, // 잼 파트너 게이지 (12-10 밤): 간단 ↔ 복잡 · 가이드톤 ↔ 우주 (0~1, 가운데면 예전 그대로) · 말투 비율 { bebop, melody, blues } (null이면 곡을 보고)
     jamTheme: true,      // 곡에 멜로디가 있으면 잼 파트너가 테마와 가깝게 · 멀게를 섞어 치기 (12-10 밤). 끄면 멜로디를 안 본다
     jamStyles: true,     // 잼 파트너가 말투(비밥 · 노래하듯 · 블루지)를 바꿔 가며 치기 (12-10 오후). 끄면 오전 판처럼 한 가지로
-    scaleView: 'scale', targetSet: ['3', '7'], tensionColor: true, guideRing: true, endTonic: true, rhythmKind: 'click', labelMode: 'note', showNext: true, showLinks: true, showPrev: true, showNow: true, scoreRows: 'one', autoAdvance: true, panelOpen: true,
+    scaleView: 'scale', targetSet: ['3', '7'], tensionColor: true, guideRing: true, endTonic: true, rhythmKind: 'click', labelMode: 'note', showNext: true, showLinks: true, showPrev: true, scoreRows: 'one', autoAdvance: true, panelOpen: true,
     pearlAll: false,     // 작곡: 고른 목표음과 같은 음(모든 옥타브·모든 줄)을 지판 전체에 진주로. 고른 음을 따라가되 옥타브·자리는 자유롭게
     cellTarget: 'degree', // 진행 줄 칸의 목표음: 'degree' 도수만 · 'both' 음이름+도수 · 'note' 음이름만
     quiet: false,        // 조용히 듣기 (압축을 세게: 작게 틀어도 약한 음·저음이 들리게)
@@ -114,7 +114,7 @@
   S.boxString = clampNum(S.boxString, 1, 6, DEFAULTS.boxString, true);
   if (!['1', '2', 'all'].includes(S.boxRange)) S.boxRange = DEFAULTS.boxRange;
   if (!['guide', 'chord'].includes(S.boxTones)) S.boxTones = DEFAULTS.boxTones;
-  ['chords', 'bass', 'click', 'countIn', 'targetSound', 'showNext', 'showLinks', 'showPrev', 'showNow', 'autoAdvance', 'panelOpen', 'drums', 'drumComp', 'drumHuman', 'pearlAll', 'bandReact', 'jam', 'jamShow', 'jamHand', 'jamMind', 'jamStyles', 'jamTheme']
+  ['chords', 'bass', 'click', 'countIn', 'targetSound', 'showNext', 'showLinks', 'showPrev', 'autoAdvance', 'panelOpen', 'drums', 'drumComp', 'drumHuman', 'pearlAll', 'bandReact', 'jam', 'jamShow', 'jamHand', 'jamMind', 'jamStyles', 'jamTheme']
     .forEach((k) => { if (typeof S[k] !== 'boolean') S[k] = DEFAULTS[k]; });
   S.drumSwing = clampNum(S.drumSwing, 50, 75, DEFAULTS.drumSwing, true);
   S.drumVolume = clampNum(S.drumVolume, 0, 1, DEFAULTS.drumVolume);
@@ -316,7 +316,6 @@
   const toneLabel = (t) => (S.labelMode === 'note' ? t.name : S.labelMode === 'key' ? SH.degreeLabel(t.pc, t.spell, labelKey()) : t.degree);
   const labelKey = () => { const bx = boxNow(); return bx ? bx.anchor : keyNow(); };
   // 도수 표기: 잠깐 다른 키로 간 곳(tonicized)은 그 키의 도수와 키 이름, 키 안의 세컨더리 도미넌트는 진행 키의 도수(VI7)
-  const romanText = (s) => (s.key.tonicized && !LN.sameKey(s.key, keyNow()) ? `${TH.romanOf(s.chord, s.key)} · ${keyShort(s.key)} 키` : TH.romanOf(s.chord, keyNow()));
 
   // ---------- 지판 ----------
   const PLACES = Array.from({ length: 12 }, (_, pc) => LN.placesOfPc(pc)); // 음이름마다 지판 자리
@@ -549,78 +548,6 @@
     const x = fr * box.scrollWidth;
     if (x > box.scrollLeft + 40 && x < box.scrollLeft + box.clientWidth - 40) return;
     box.scrollTo({ left: Math.max(0, x - box.clientWidth / 2), behavior: reduceMotion ? 'auto' : 'smooth' });
-  }
-
-  // ---------- 지금 칸 (위쪽) ----------
-  // all: 상자 안 타겟이 코드톤 전부(1·3·5·7)일 때는 코드톤 넷을 다 적는다
-  function guideList(chord, cls = '', all = false) {
-    const g = all ? chord.tones : LN.guideTones(chord);
-    const note = !all && g.length < 2 ? '<span class="gl-note">3화음이라 7도가 없어요</span>' : '';
-    return `<div class="guides ${cls}">${g.map((t) => `<span class="gt">${noteHTML(t.spell)}<span class="deg${t.guide ? ' guide' : ''}">${esc(t.degree)}</span></span>`).join('')}${note}</div>`;
-  }
-  function linkText(from, to) {
-    return LN.guideLinks(from, to).filter((l) => l.to).map((l) => `<span class="lk${l.d === 0 ? ' same' : Math.abs(l.d) <= 2 ? ' near' : ''}">`
-      + `${esc(l.from.name)}<i>(${esc(l.from.degree)})</i>→${esc(l.to.name)}<i>(${esc(l.to.degree)})</i> <b>${esc(LN.shortStep(l.d))}</b></span>`).join('');
-  }
-  function renderNow(k) {
-    const s = slotAt(k);
-    const n = slotAt(nextK(k));
-    const bars = barsPerCycle();
-    // 작곡의 끝 자리(코드 붙이기)를 고른 중: 큰 칸은 마지막 칸을 보여 주지만, 지판을 누르면 새 마디의 음이 찍힌다
-    const ending = isLine() && !playing && atEnd();
-    $('nowBar').textContent = ending ? `${s.bar + 1}마디(마지막) · 다음은 새 ${bars + 1}마디` : `${s.bar + 1} / ${bars}마디`;
-    $('nowTag').textContent = s.changed ? '바꾼 코드' : '';
-    $('chordNow').innerHTML = chordHTML(s.chord);
-    $('romanNow').textContent = romanText(s) + (s.changed ? ` · 원래 ${s.baseChord.symbol}` : '');
-    if (drillOn()) { renderNowDrill(s, n); return; }
-    const t = targetTone(s);
-    if (t) {
-      const p = song.prevTarget(s.i);
-      const motion = p && p.i !== s.i ? `앞 목표음에서 ${LN.motionText(LN.midiOf(p.place), s.target.midi)}` : '처음 목표음';
-      $('nowTarget').innerHTML = '<p class="nt-label">목표음</p>'
-        + `<div class="note-big">${noteHTML(t.spell, s.target.midi)}</div>`
-        + `<p class="nt-meta"><span class="deg${t.guide ? ' guide' : ''}">${esc(t.degree)}</span><span class="place">${FB.placeLabel(s.target.string, s.target.fret)}</span></p>`
-        + `<p class="motion">${esc(motion)}${t.kind === 'out' ? ' · 스케일 밖 음' : t.kind === 'scale' ? ' · 지나가는 음(어보이드)' : ''}</p>`;
-    } else {
-      const all = allTonesOn();
-      $('nowTarget').innerHTML = `<p class="nt-label">${isLine() ? '목표음 없음 · ' : ''}타겟 (${all ? '코드톤 · 상자 안' : '3·7도'})</p>${guideList(s.chord, '', all)}`
-        + (isLine() ? `<p class="motion">${playing ? '이 칸은 비어 있어서 3·7도를 보여 줘요' : ending ? '지판을 누르면 새 마디의 음이 먼저 찍혀요' : '지판을 눌러 정해요'}</p>` : '');
-    }
-    let next = `<p class="next-label">다음</p><div class="chord-next">${chordHTML(n.chord)}</div>`;
-    const nt = isLine() ? targetTone(n) : null;
-    if (nt) {
-      const motion = s.target ? LN.motionText(s.target.midi, n.target.midi) : '';
-      next += `<p class="next-target">${noteHTML(nt.spell, n.target.midi)}<span class="deg sm${nt.guide ? ' guide' : ''}">${esc(nt.degree)}</span>${motion ? `<span class="np">${esc(motion)}</span>` : ''}</p>`;
-    } else {
-      next += guideList(n.chord, 'sm', allTonesOn());
-      if (S.showLinks && !t) next += `<p class="links">${linkText(s.chord, n.chord)}</p>`;
-    }
-    // 끝 자리: 다음은 처음 마디가 아니라 새 마디 (아직 코드가 없다)
-    if (ending) next = '<p class="next-label">다음</p><p class="next-new">새 마디 — 오른쪽 후보에서 코드를 고르거나, 지판에서 음을 먼저 찍어요</p>';
-    $('nowNext').innerHTML = next;
-    $('nowNext').classList.remove('soon');
-  }
-
-  // 연습 탭: 큰 칸에는 이 칸의 착지 음 (목표음 자리), 다음 칸의 착지 음
-  function renderNowDrill(s, n) {
-    const dr = drillFit();
-    const ns = dr ? drillNotesIn(dr, s.i) : [];
-    const L = ns[0];
-    if (L) {
-      const x = LN.toneOf(s.chord, mod(L.midi, 12), s.key);
-      $('nowTarget').innerHTML = '<p class="nt-label">착지 음 · 연습</p>'
-        + `<div class="note-big">${noteHTML(x.spell, L.midi)}</div>`
-        + `<p class="nt-meta"><span class="deg${x.guide ? ' guide' : ''}">${esc(x.degree)}</span>${L.place ? `<span class="place">${FB.placeLabel(L.place.string, L.place.fret)}</span>` : ''}</p>`
-        + `<p class="motion">${esc(DRL.describe(dr.rule))}</p>`;
-    } else $('nowTarget').innerHTML = '<p class="nt-label">연습</p>';
-    const nl = dr && ns.length ? dr.notes[(ns[ns.length - 1].i + 1) % dr.notes.length] : dr ? drillNotesIn(dr, n.i)[0] : null; // 이 칸 다음 음 (여러 바퀴면 다음 바퀴로 넘어가도)
-    let next = `<p class="next-label">다음</p><div class="chord-next">${chordHTML(n.chord)}</div>`;
-    if (nl) {
-      const y = LN.toneOf(n.chord, mod(nl.midi, 12), n.key);
-      next += `<p class="next-target">${noteHTML(y.spell, nl.midi)}<span class="deg sm${y.guide ? ' guide' : ''}">${esc(y.degree)}</span>${ns.length ? `<span class="np">${esc(LN.motionText(ns[ns.length - 1].midi, nl.midi))}</span>` : ''}</p>`;
-    }
-    $('nowNext').innerHTML = next;
-    $('nowNext').classList.remove('soon');
   }
 
   // ---------- 라인 (licks.js): 진행 위에 박자까지 적어 둔 라인을 프리에서 따라 친다 ----------
@@ -2300,7 +2227,6 @@
     if (isEmpty()) { renderEmpty(); return; }
     if (isLine() && k >= song.length && !playing) k = song.length - 1; // 끝 자리를 고르면 마지막 칸을 보여 준다
     viewK = k;
-    renderNow(k);
     renderBoard(k);
     markTimeline();
     const s = slotAt(k);
@@ -2316,12 +2242,6 @@
     board.render(isLine() && pendingNotes.length ? pendingItem({ dots: [], rings: [], links: [], stepKey: 'empty' }) : { dots: [], rings: [], links: [], stepKey: 'empty' });
     board.setSoon(false);
     $('board').classList.toggle('editable', isLine());
-    $('nowBar').textContent = '빈 곡';
-    $('nowTag').textContent = '';
-    $('chordNow').innerHTML = '';
-    $('romanNow').textContent = '';
-    $('nowTarget').innerHTML = `<p class="nt-label">코드가 없어요</p><p class="motion">${isLine() ? '작곡 패널에서 근음을 누르면 코드가 붙어요. 위쪽 곡 이름(▾)으로 진행을 가져와서 시작해도 돼요.' : '위쪽 곡 이름(▾)으로 진행을 가져오거나 내 곡을 불러와요. 작곡에서 코드를 붙여도 돼요.'}</p>`;
-    $('nowNext').innerHTML = '';
     $('posText').textContent = '';
     markTimeline();
     syncBoxText();
@@ -2369,10 +2289,7 @@
     $('pearlSeg').hidden = !isLine(); // 고른 목표음은 작곡에만 있다
     $('pearlSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.pearl === 'all') === S.pearlAll)));
     renderBoxTools();
-    document.querySelector('.stage').classList.toggle('no-now', !S.showNow || inTrash('now-big')); // 큰 코드 칸은 휴지통에 (12-09 밤): 악보가 그 자리로
-    $('showNow').closest('label').style.display = inTrash('now-big') ? 'none' : '';
     { const off = viewNow() === 'off' && !drillOn(); $('boardScroll').hidden = off; $('legend').hidden = off; } // 지판에 보일 음이 [끔]이면 지판도 끈다 (12-09 밤, 사용자: "끔이면 지판도 꺼 버려"). 연습 탭의 끔은 연습 음만 보는 것이라 그대로
-    $('beats').style.display = inTrash('beat-dots') ? 'none' : ''; // [시작] 옆 박 점도 휴지통에: 박은 악보의 마디 게이지로 본다
     // [보기 ▾] 접힌 줄에 지금 고른 것 (점 글자 · 상자 · 진주)
     const lab = { degree: '코드 도수', key: '키 도수', note: '음이름' }[S.labelMode] || '';
     const box = inTrash('shape-box') ? '' : S.boxShape === 'off' ? '상자 끔' : `상자 ${{ 1: '1번', 2: '2번', 12: '1+2', 21: '2+1' }[S.boxShape] || S.boxShape}`; // 모양 상자: 휴지통 (trash.js)
@@ -4436,7 +4353,7 @@
   const swingText = (v) => (v <= 50 ? '스트레이트' : `${v}%${v === 67 ? ' (셋잇단)' : ''}`);
   // 설정 서랍과 드럼머신 창의 '연습할 때' 칸
   const BOX_KEYS = ['boxShape', 'boxFamily', 'boxString', 'boxRange', 'boxTones'];
-  const FORM_KEYS = ['volume', 'quiet', 'targetOct', 'countIn', 'jamShow', 'jamHand', 'jamMind', 'jamStyles', 'jamTheme', 'showNow', 'cellTarget', 'showNext', 'showLinks', 'showPrev', 'pearlAll', 'drumFill', 'drumComp', 'drumHuman', 'bassStyle', 'bandReact'].concat(BOX_KEYS);
+  const FORM_KEYS = ['volume', 'quiet', 'targetOct', 'countIn', 'jamShow', 'jamHand', 'jamMind', 'jamStyles', 'jamTheme', 'cellTarget', 'showNext', 'showLinks', 'showPrev', 'pearlAll', 'drumFill', 'drumComp', 'drumHuman', 'bassStyle', 'bandReact'].concat(BOX_KEYS);
   function syncForm() {
     FORM_KEYS.forEach((k) => {
       const el = $(k);
@@ -4494,7 +4411,6 @@
     updateOutputs();
     if (GROOVE_KEYS.includes(k)) grooveTouched();
     if (k === 'bassStyle') syncTop(); // [베이스] 게이지 옆 칸도 같은 값으로
-    if (k === 'showNow') renderViewTools(); // 지판 위 큰 코드 칸 보이기·숨기기
     if (k === 'cellTarget') renderTimeline();
     if (VIEW_KEYS.includes(k)) { renderLegend(); renderViewTools(); renderStep(viewK); }
     if (BOX_KEYS.includes(k)) { renderBoxForm(); renderViewTools(); renderStep(viewK); }
@@ -4732,7 +4648,6 @@
     renderLickMeta(); // 연습 흐름 글을 '재생 전' 글로
     document.body.classList.remove('is-playing');
     $('playText').textContent = '시작';
-    setBeat(-1);
     barProgress(null);
     $('status').textContent = '';
     board.setSoon(false);
@@ -4920,7 +4835,6 @@
   }
   function apply(ev) {
     if (ev.count) {
-      setBeat(ev.count - 1);
       barProgress(slotAt(viewK).bar, ev.count - 1, true);
       $('status').textContent = `카운트인 ${ev.count}`;
       return;
@@ -4951,16 +4865,11 @@
         markLickStrip();
       }
     }
-    setBeat(ev.info.beatInBar);
     barProgress(slotAt(ev.k).bar, ev.info.beatInBar);
     // 코드의 마지막 박: 다음 코드 타겟을 밝게 (한 박짜리 코드는 그대로)
     const s = slotAt(ev.k);
     const soon = s.beats >= 2 && ev.info.beatInSlot === s.beats - 1;
     board.setSoon(soon);
-    $('nowNext').classList.toggle('soon', soon);
-  }
-  function setBeat(i) {
-    $('beats').querySelectorAll('i').forEach((el, j) => el.classList.toggle('on', j === i));
   }
 
   // ---------- 키보드 ----------
@@ -5080,21 +4989,7 @@
   keepSong();
   try { const m = sessionStorage.getItem(BK_NOTICE); if (m) { sessionStorage.removeItem(BK_NOTICE); startNotice = m; } } catch (e) { /* 없으면 그만 */ }
   if (startNotice) notice(startNotice, 0);
-  /* [테스트 기간 · 2026-12-08] 내 컴퓨터에서 파일로 열면(file://) 연습 테스트 곡 · 작곡 → [연습] 탭으로 시작한다 (docs/test-song.md).
-   *  사용자: "테스트 기간 동안은 새로고침이든 하면 맨 처음 그 곡이 자동으로 열리게끔 하자"
-   *  - 올려 둔 사이트(https)에서는 안 한다: 거기서 치던 곡을 새로고침마다 바꾸지 않게
-   *  - 지금 곡이 이미 그 곡이면 다시 불러오지 않는다 (만들어 둔 이 곡 연습이 새로고침에 남게)
-   *  - 링크로 받은 곡(#song=…)이 있으면 그 곡이 먼저. 테스트가 끝나면 TEST_SONG을 null로 (또는 이 덩이를 지운다) */
-  const TEST_SONG = 'drill-test';
   if (isLine()) setMode('free'); // 새로 열면 늘 프리 모드부터 (12-09 밤, 사용자: "기본은 프리 모드로 가게 해 줘"). 곡은 그대로다 (프리와 작곡은 같은 곡)
-  if (TEST_SONG && !inTrash('test-song-auto') && location.protocol === 'file:' && !/^#song=/.test(location.hash)) { // 휴지통에 (12-09 밤)
-    const p = PR.byId(TEST_SONG);
-    if (p) {
-      if (!isLine()) setMode('line');
-      if (song.name !== p.name) startSongFrom(Object.assign({}, p, { source: 'preset' }));
-      setComposeTab('drill');
-    }
-  }
   openSongLink(); // 링크로 받은 곡 (#song=…)
   syncMind(); // 잼 파트너의 생각 줄 (잼 파트너가 켜져 있으면 자리를 잡아 둔다)
   if (isLearn() && inTrash('learn-mode')) setMode('free'); // 학습 모드로 닫았던 기기: 프리로 연다
