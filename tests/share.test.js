@@ -73,6 +73,23 @@ function ok(c, msg) { if (!c) throw new Error(msg || '조건 불만족'); }
     eq(back.tune, g.tune);
   });
 
+  await test('캡처 받기 도구(12-12, tools/capture-link.js · docs/capture.md): Claude가 읽은 줄 · 프렛 → 확인 표(키와 코드에서의 도수) · 멜로디를 담은 곡의 링크 → 그대로 읽힌다 · 틀린 것은 링크 없이 까닭만', async () => {
+    const CL = require(path.join(__dirname, '..', 'tools', 'capture-link.js'));
+    const read = { name: '캡처 시험', key: 'E', mode: 'major', bpm: 80, chords: ['E7', 'A7 E7'], bars: [[['r', 1], [4, 8, 1], [4, 9, 2], [3, 9, 4], ['r', 8]], [['3', [[3, 9], null, [2, 7]], 4], [1, 0, 4], ['r', 8]]] };
+    const r = CL.build(read);
+    eq(r.errors, []);
+    ok(r.rows[0].includes('4번줄 8프렛 Bb3 (키 ♭5 · E7의 ♭5)') && r.rows[0].includes('3번줄 9프렛 E4 (키 1 · E7의 1)'), r.rows[0]);
+    ok(r.rows[1].includes('셋잇단') && r.rows[1].includes('2번줄 7프렛 Gb4 (키 2 · A7의 6)'), r.rows[1]);
+    const url = await CL.link(r.song);
+    ok(url.startsWith('https://guitamous.github.io/Guitar-trainer/#song=z'), url.slice(0, 60));
+    const g = Song.fromJSON(await SH.songFromHash(url.slice(url.indexOf('#'))));
+    eq(g.tune.bars, ['r:1 Bb3:1 B3:2 E4:4 r:8', '3(E4 r Gb4):4 E4:4 r:8']);
+    eq(g.tune.places, [[[4, 8], [4, 9], [3, 9]], [[3, 9], [2, 7], [1, 0]]]);
+    eq([g.name, g.groove.bpm, g.key.pc], ['캡처 시험', 80, 4]);
+    const bad = CL.build({ key: 'E', chords: ['E7'], bars: [[[7, 3, 4], [1, 20, 4], [2, 3, 4]]] });
+    ok(!bad.song && bad.errors.some((x) => x.includes('7번줄')) && bad.errors.some((x) => x.includes('20프렛')) && bad.errors.some((x) => x.includes('합치면')), bad.errors.join(' / '));
+  });
+
   console.log(`\n${pass}개 통과, ${fail}개 실패`);
   process.exit(fail ? 1 : 0);
 })();

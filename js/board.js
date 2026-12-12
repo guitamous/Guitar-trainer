@@ -68,6 +68,8 @@
     });
     for (let f = 1; f <= FB.MAX_FRET; f++) p.push(`<text class="fret-num" x="${r1(xOf(f))}" y="${BOARD_BOTTOM + 23}">${f}</text>`);
     p.push(`<g class="handz" aria-hidden="true"><rect x="-6" y="${BOARD_TOP - 7}" width="${r1(CELL * 4 + 12)}" height="${BOARD_BOTTOM - BOARD_TOP + 14}" rx="12"/></g>`); // 손 자리 띠 (점들 밑)
+    p.push('<g class="piecez" aria-hidden="true"></g>'); // 1번 폼의 지금 조각 (12-12 밤: 손 자리를 도 ~ 시 세 줄로, 점들 밑)
+    p.push('<g class="piecenz" aria-hidden="true"></g>'); // 1번 폼의 다음 조각 (미리 보기, 점선)
     p.push('<g class="dyn"></g><g class="jam" aria-hidden="true"></g><g class="hov" aria-hidden="true"></g>');
     return p.join('');
   }
@@ -96,7 +98,7 @@
     }).join(' ');
     const rt = box.root;
     const root = rt ? `<rect class="box-root" x="${r1(edgeL(rt.fret) + PAD + 3)}" y="${r1(yOf(rt.string) - 12)}" width="${r1(edgeR(rt.fret) - edgeL(rt.fret) - 2 * PAD - 6)}" height="24" rx="7"/>` : '';
-    return `<g class="box b${box.n || 0}${box.cut ? ' cut' : ''}"><path d="${d}"/>${root}</g>`;
+    return `<g class="box b${box.n || 0}${box.cut ? ' cut' : ''}${box.cls ? ' ' + box.cls : ''}"><path d="${d}"/>${root}</g>`; // cls: 'hold' 잼 파트너의 1번 폼 (12-12 밤)
   }
   // 두 자리를 잇는 살짝 휜 화살표. 양 끝은 점 둘레에서 멈춘다
   function linkPath(a, b, r0 = 15, r2 = 19) {
@@ -124,6 +126,10 @@
       this.hov = svg.querySelector('.hov');
       this.jamLayer = svg.querySelector('.jam');
       this.handLayer = svg.querySelector('.handz');
+      this.pieceLayer = svg.querySelector('.piecez');
+      this.pieceSig = null;
+      this.nextLayer = svg.querySelector('.piecenz');
+      this.nextSig = null;
       this.lastKey = null;
     }
 
@@ -223,6 +229,26 @@
       g.classList.toggle('rest', state === 'rest');
     }
 
+    /* 1번 폼의 지금 조각 (12-12 밤, 사용자: "대략적인 손위치를 그 도~시로 약하게 조각내서 표시해줄래? 그건 따라다닐 수 있겠다"):
+     *  piece { rows: [{ string, lo, hi }] } 세 줄의 계단(모양 상자와 같은 그림)을 옅게. state 'on' 말을 치는 중 · 'rest' 숨 쉬는 중(더 흐리게). null이면 숨긴다 */
+    piece(piece, state = 'on') {
+      const g = this.pieceLayer;
+      if (!piece || !piece.rows || !piece.rows.length) { g.classList.remove('on', 'rest'); this.pieceSig = null; return; }
+      const sig = JSON.stringify(piece.rows);
+      if (sig !== this.pieceSig) { g.innerHTML = boxMarkup({ rows: piece.rows, root: null, cls: 'piece' }); this.pieceSig = sig; }
+      g.classList.toggle('on', state === 'on');
+      g.classList.toggle('rest', state === 'rest');
+    }
+
+    // 1번 폼의 다음 조각 (12-12 밤, 사용자: "손이 가있을 위치를 미리 좀 예견해줄수 있나"): 손이 옮겨 갈 조각을 점선으로 미리. null이면 숨긴다
+    pieceNext(piece) {
+      const g = this.nextLayer;
+      if (!piece || !piece.rows || !piece.rows.length) { g.classList.remove('on'); this.nextSig = null; return; }
+      const sig = JSON.stringify(piece.rows);
+      if (sig !== this.nextSig) { g.innerHTML = boxMarkup({ rows: piece.rows, root: null, cls: 'piece' }); this.nextSig = sig; }
+      g.classList.add('on');
+    }
+
     // 누르기 전 미리 보기 (null이면 지운다)
     hover(cell, label) {
       if (!cell) { this.hov.innerHTML = ''; return; }
@@ -243,6 +269,19 @@
       if (p.x < LEFT + 2 || p.x > END + 10) return null;
       const fret = p.x < NUT - 2 ? 0 : Math.min(FB.MAX_FRET, Math.floor((p.x - NUT) / CELL) + 1);
       return { string, fret };
+    }
+
+    /* 화면 좌표 → 프렛 (줄과 상관없이: 손 자리 띠를 끌 때. 12-12). 지판 띠 높이 안이면 1~15 (줄받침 왼쪽이면 0), 밖이면 null.
+     * clamp면 지판 밖으로 끌고 나가도 가장 가까운 프렛으로 */
+    fretAt(clientX, clientY, clamp = false) {
+      const ctm = this.svg.getScreenCTM && this.svg.getScreenCTM();
+      if (!ctm) return null;
+      const pt = this.svg.createSVGPoint();
+      pt.x = clientX;
+      pt.y = clientY;
+      const p = pt.matrixTransform(ctm.inverse());
+      if (!clamp && (p.y < BOARD_TOP - 10 || p.y > BOARD_BOTTOM + 10 || p.x < LEFT || p.x > END + 10)) return null;
+      return p.x < NUT ? 0 : Math.max(1, Math.min(FB.MAX_FRET, Math.floor((p.x - NUT) / CELL) + 1));
     }
 
     // 좁은 화면에서 가로 스크롤을 맞출 위치 (지판 왼쪽 끝 0 ~ 오른쪽 끝 1)

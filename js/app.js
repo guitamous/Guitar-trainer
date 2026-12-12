@@ -31,6 +31,11 @@
     jam: false,          // 잼 파트너 (12-10): [시작] 옆 단추. 켜면 치고 끄면 끝 (슬라이더 · 난이도 없음)
     jamShow: false,      // 잼 파트너가 치는 음을 지판에 보이기 (설정 창. 기본은 끔: 소리로만 받게)
     jamHand: true,       // 잼 파트너의 손 자리를 지판에 흐린 띠로 (12-10 오후, 사용자: "정확히 어딘지는 모르고 손이 거기 있으니까 대강 보는 거였지")
+    jamHold: 'free', jamHoldLo: 5, // 손 자리 고정 (12-12): 'free' 자유 · 'guide' 기준 · 'loose' 느슨 · 'tight' 꽉, 박스의 검지 프렛 (네 프렛: lo ~ lo+3)
+    jamRecOn: true, // 잼 파트너 기록 (12-12 밤): 켜 두고 시작하면 파트너가 친 것을 쌓는다 → [기록 열기]로 곡으로. 처음부터 켬 (사용자: "기록은 항상 켜져있고")
+    chordView: 'chord', // 악보의 코드 보기 (12-12 밤): 'chord' 코드 이름 · 'degree' 키의 도수 (ii7 V7 Imaj7)
+    rollLevel: 1, rollBars: 0, // 진행 돌리기 (12-12): 복잡성 0~4 · 길이 0 아무거나 · 8 · 16
+    jamHoldShape: '1-1', // 손 자리 모양 (12-12 밤): 'box' 네 프렛 박스(끌어 옮김) · '1-1' · '1-2' 1번 폼 통짜(곡의 키를 따라 저절로)
     jamMind: true,       // 잼 파트너의 생각을 악보 아래에 보이기 (12-10 오후, 사용자: "잼 파트너의 머릿속을 좀 보여 주는 거야")
     jamHabitsOn: [], // 습관 박물관에서 켜 둔 '처음에는 꺼 둔' 습관(4차부터: 경우의 수로 만든 것)의 id
     jamHabitsOff: [], // 습관 박물관에서 꺼 둔 시퀀스 습관의 id
@@ -92,6 +97,8 @@
   delete S.songAway;
   delete S.grooveAway;
   if (!['free', 'line'].includes(S.mode)) S.mode = DEFAULTS.mode;
+  if (S.mode === 'line' && !S.panelOpen) S.mode = 'free';
+  if (!S.jam) S.jamRecOn = false; // 잼 파트너가 꺼져 있으면 기록도 꺼진 채로 (12-13) // 패널이 닫혀 있으면 프리 (12-13: 모드 = 곡 편집 패널을 열었는가)
   S.bpm = clampNum(S.bpm, 40, 240, DEFAULTS.bpm, true);
   S.volume = clampNum(S.volume, 0, 1, DEFAULTS.volume);
   if (!['off', 'scale', 'penta', 'chord', 'guide'].includes(S.scaleView)) S.scaleView = DEFAULTS.scaleView;
@@ -119,6 +126,12 @@
   S.jamDense = clampNum(S.jamDense, 0, 1, 0.5);
   S.jamOut = clampNum(S.jamOut, 0, 1, 0.5);
   S.jamSeq = clampNum(S.jamSeq, 0, 1, 0);
+  if (!['free', 'guide', 'loose', 'tight'].includes(S.jamHold)) S.jamHold = 'free';
+  S.jamHoldLo = clampNum(S.jamHoldLo, 1, FB.MAX_FRET - 3, 5, true);
+  if (!['box', '1-1', '1-2'].includes(S.jamHoldShape)) S.jamHoldShape = '1-1';
+  if (!['chord', 'degree'].includes(S.chordView)) S.chordView = 'chord';
+  if (![0, 1, 2, 3, 4].includes(S.rollLevel)) S.rollLevel = 1;
+  if (![0, 8, 16].includes(S.rollBars)) S.rollBars = 0;
   S.jamHabitsOff = Array.isArray(S.jamHabitsOff) ? S.jamHabitsOff.filter((x) => typeof x === 'string').slice(0, 1000) : [];
   S.jamHabitsOn = Array.isArray(S.jamHabitsOn) ? S.jamHabitsOn.filter((x) => typeof x === 'string').slice(0, 1000) : [];
   S.jamMix = S.jamMix && ['bebop', 'melody', 'blues'].every((k) => Number.isFinite(S.jamMix[k]) && S.jamMix[k] >= 0) && S.jamMix.bebop + S.jamMix.melody + S.jamMix.blues > 0 ? { bebop: S.jamMix.bebop, melody: S.jamMix.melody, blues: S.jamMix.blues } : null;
@@ -202,7 +215,7 @@
   const barsPerCycle = () => song.barsTotal;
   const isEmpty = () => cycleLen() === 0; // 빈 곡
   const atEnd = () => isLine() && sel >= song.length; // 끝 자리(코드 붙이기)를 고른 중
-  const rangeSpan = () => (isLine() && range ? [Math.min(range.a, range.b), Math.max(range.a, range.b)] : null);
+  const rangeSpan = () => (range ? [Math.min(range.a, range.b), Math.max(range.a, range.b)] : null); // 프리에서도 (12-13: Shift로 고르면 구간 반복)
   const keyNow = () => song.key;
   // 칸 하나. 프리는 진행 그대로, 작곡은 곡의 칸 (cycle = 몇 번째로 도는 중인지, key = 그 자리의 키)
   function slotAt(k) {
@@ -273,6 +286,19 @@
     const bass = ch.bass ? `<span class="bs">/${TH.spellText(ch.bass)}</span>` : '';
     return `<span class="cs"><span class="l">${r.letter}</span>${acc}${q}${bass}</span>`;
   }
+  // 키의 도수로 (♭VII7 → ♭ · VII · 7): 코드 이름과 같은 꼴 (글자 크게, 꼬리 위에 작게)
+  function romanHTML(ch, key) {
+    const m = /^([♭♯]?)([ivIV]+)(.*)$/.exec(TH.romanOf(ch, key) || '');
+    if (!m) return chordHTML(ch);
+    // 겹♭을 줄여 글자를 잃은 이름(D♭ 키의 D7 = ♭II7)은 ♯로 읽혀서, 경과 °7이 아니면 ♭ 쪽으로 (♯I → ♭II, ♯II → ♭III, ♯IV → ♭V, ♯V → ♭VI, ♯VI → ♭VII)
+    const UP = { I: 'II', II: 'III', IV: 'V', V: 'VI', VI: 'VII' };
+    const U = m[2].toUpperCase();
+    if (m[1] === '♯' && UP[U] && !['dim7', 'dim'].includes(ch.quality)) { m[1] = '♭'; m[2] = m[2] === U ? UP[U] : UP[U].toLowerCase(); }
+    const acc = m[1] ? `<span class="acc">${m[1]}</span>` : '';
+    const q = m[3] ? `<span class="q">${esc(m[3])}</span>` : '';
+    return `<span class="cs rn">${acc}<span class="l">${m[2]}</span>${q}</span>`;
+  }
+  const symHTML = (s) => (S.chordView === 'degree' && song ? romanHTML(s.chord, song.key) : chordHTML(s.chord)); // 곡의 키로 센다 (잠깐 간 키가 아니라: 키가 바뀌어도 한 기준으로)
   function noteHTML(spell, midi) {
     const acc = spell.acc ? `<span class="acc">${spell.acc > 0 ? '♯' : '♭'}</span>` : '';
     const oct = midi == null ? '' : `<span class="o">${FB.octaveOf(midi, spell)}</span>`;
@@ -416,7 +442,10 @@
     renderBoxForm();
     renderBoxTools();
   }
-  function renderBoard(k) {
+  // into: 다른 지판(설정의 미리 보기)에 그린다. over: 그동안만 바꿔 볼 설정 값 { tensionColor, guideRing }
+  function renderBoard(k, { into = null, over = null } = {}) {
+    const keep = {};
+    if (over) Object.keys(over).forEach((x) => { keep[x] = S[x]; S[x] = over[x]; });
     const s = slotAt(k);
     const n = slotAt(nextK(k));
     const pearlTone = targetTone(s);
@@ -452,10 +481,22 @@
       item.rings = item.rings.filter((r) => lab.has(`${r.string}:${r.fret}`));
       item.boxes = labBoxes();
     }
+    /* 손 자리 고정 (12-12, 사용자: "동일한 음이 박스 안과 밖에 동시에 있으면 박스 안에꺼로 표기해줘. 그럼 더더욱 정갈하게 보일꺼야"):
+     *  박스(네 프렛) 안에서도 나는 음은 박스 밖의 같은 음 자리(같은 음높이 · 다른 줄)를 그리지 않는다. 박스에서 안 나는 음(더 높거나 낮은 옥타브)은 밖에 그대로 */
+    if (holdOn()) {
+      const inBand = holdMidi();
+      const dup = (p) => !holdInside(p) && inBand.has(FB.midiAt(p.string, p.fret));
+      item.dots = item.dots.filter((d) => !dup(d));
+      item.rings = item.rings.filter((r) => !dup(r));
+      const f = holdForm();
+      if (f) item.boxes = item.boxes.concat([{ rows: f.rows, root: null, cut: f.cut, cls: 'hold' }]); // 1번 폼의 테두리 (모양 상자처럼 줄마다 이어 붙인 계단)
+    }
     if (isLine() && atEnd() && pendingNotes.length && !playing) item = pendingItem(item); // 끝 자리에서 먼저 찍은 음
-    const lk = melodyNow();
+    const lk = melodyShow(true);
     if (lk) item.lick = lickOverlay(lk, k); // 멜로디 찍기: 재생 중 지금 음·다음 음, 멈춰 있으면 이 칸의 음들
+    if (into) { if (over) Object.assign(S, keep); into.render(item); return; } // 설정의 미리 보기: 그리기만
     board.render(item);
+    if (setBoardOpen()) setBoardShow(); // 지판 설정 탭이 열려 있으면 미리 보기도
     board.setSoon(false);
     $('board').classList.toggle('editable', isLine());
     $('board').setAttribute('aria-label', boardLabel(s, n, pearlTone) + (item.twins && item.twins.length ? `. 같은 음 ${item.twins.length}자리 더` : '') + (bx ? `. 모양 상자 ${boxSummary(bx)}` : ''));
@@ -541,7 +582,7 @@
     const s1 = s0 + song.view(i).beats * 4;
     const steps = [];
     notes.filter((n) => n.bar * 16 + n.at >= s0 && n.bar * 16 + n.at < s1).forEach((n, q) => steps.push(...at(n, { n: q + 1 })));
-    if (notes.length) return { steps, now: at(lk.def.selI >= 0 ? notes[lk.def.selI] : notes[notes.length - 1], {}) }; // 마지막에 찍은 음(지금 손 자리)도. 음 수정 중이면 고른 음
+    if (notes.length && lk.def.id !== '__take') return { steps, now: at(lk.def.selI >= 0 ? notes[lk.def.selI] : notes[notes.length - 1], {}) }; // 기록의 테이크는 '마지막 음'이 손 자리가 아니라서 빼고 // 마지막에 찍은 음(지금 손 자리)도. 음 수정 중이면 고른 음
     return { steps };
   }
   // 진행 줄 칸 아래 박자 띠: 칸의 16분 칸 위에 음 블록 (이 칸에서 시작하는 음엔 지판 점과 같은 글자, 앞 칸에서 넘어온 음은 꼬리만)
@@ -592,21 +633,50 @@
       (bars[s.barInLoop] = bars[s.barInLoop] || []).push(s);
     }
     const list = bars.filter(Boolean);
-    let cells = list.map((slots, b) => `<div class="tl-bar${b === list.length - 1 && !isLine() ? ' last' : ''}" data-bar="${slots[0].bar}"><span class="tl-num">${slots[0].bar + 1}</span><div class="tl-slots">`
+    const shownC = !recViewing() && takeFit() ? recShownCycle() : null; // 악보에 보이는 테이크: 띠를 그 테이크 색으로
+    // 테이크의 첫 마디는 왼쪽 세로줄을 굵게 그 테이크 색으로 + 번호 옆에 'N테이크' (끝 마디는 원래의 겹세로줄). 12-13, 사용자: "테이크 시작과 마지막마디에 표시가 좀 되어있으면 좋겠는데"
+    const takeNo = (C) => C - Math.floor(Math.floor(rec.from / 4) / rec.bars) + 1;
+    const tkLab = (C, bar) => (C != null && bar === rec.bar0 ? `<span class="tl-take">${takeNo(C)}테이크</span>` : '');
+    const tkEnds = (bar) => `${bar === rec.bar0 ? ' tk-first' : ''}${bar === rec.bar0 + rec.bars - 1 ? ' tk-last' : ''}`; // 첫 · 끝 마디 세로줄 (12-13, 사용자: "마지막에도 세로줄 넣어줘")
+    const tk = shownC != null ? (bar) => ` tk tk${mod(takeNo(shownC) - 1, REC_COLORS)}${tkEnds(bar)}` : !isLine() && !recViewing() ? (bar) => `${bar === 0 ? ' sg-first' : ''}${bar === list.length - 1 ? ' sg-last' : ''}` // 테이크가 없을 때도 곡의 처음 · 끝 세로줄을 굵게 흰색으로 (12-13, 사용자: "테이크가 없을때도 흰색으로 한 시작과 끝은 표시해주고")
+      : recViewing() ? (bar) => { const A = recView.A0 + bar; return ` tk tk${mod(Math.floor(A / recView.take) - recView.cBase, recView.K)}${bar === 0 || mod(A, recView.take) === 0 ? ' tk-first' : ''}`; } : () => ''; // 색 = 테이크 칸 // 기록 곡: 테이크(바퀴)마다 멜로디 색 (12-12 밤, 사용자: "몇마디부터 첫째테이크인지 둘째테이크인지 모르니까 밑에 멜로디를 색으로 구분할까?")
+    let cells = list.map((slots, b) => `<div class="tl-bar${b === list.length - 1 && !isLine() ? ' last' : ''}${tk(slots[0].bar)}" data-bar="${slots[0].bar}"><span class="tl-num">${slots[0].bar + 1}${tkLab(shownC, slots[0].bar)}</span><div class="tl-rec" aria-hidden="true"></div><div class="tl-slots">`
       + slots.map((s) => cellHTML(s)).join('') + '</div></div>').join('');
+    /* 두 줄 보기에서 마지막 줄 다음 (다시 처음으로 돌아가는 줄): 같은 마디지만 다음 테이크의 멜로디로 (12-13, 사용자: "두줄보기 ui 에서 밑에 예비모양이 다음테이크께 안보이고 같은테이크꺼로 보여").
+     *  첫 줄을 한 벌 더 그려 두고(tl-wrap), markTimeline이 되감길 때만 아랫줄로 쓴다. 다음 테이크가 아직 없으면(지금 녹음 중) 빈 띠. 눌러지지 않는 미리 보기 */
+    if (S.scoreRows === 'one' && list.length) {
+      let nk = null;
+      let ncl = '';
+      if (shownC != null) {
+        const tkk = recTakes();
+        const C = shownC + 1;
+        nk = tkk && C <= tkk.cB ? { def: { id: '__take', tune: true, name: '기록', selI: -1 }, notes: takeNotes(C), oct: 0 } : EMPTY_MELODY;
+        ncl = ` tk tk${mod(takeNo(C) - 1, REC_COLORS)}`;
+      }
+      const nC = shownC != null ? shownC + 1 : null;
+      cells += list.slice(0, 4).map((slots, wi) => `<div class="tl-bar tl-wrap${wi === 0 ? ' wrap-first' : ''} off-row${ncl}${nC != null ? tkEnds(slots[0].bar) : tk(slots[0].bar)}" aria-hidden="true"><span class="tl-num">${slots[0].bar + 1}${tkLab(nC, slots[0].bar)}</span><div class="tl-slots">`
+        + slots.map((x) => cellHTML(x, nk).replace(/ data-i="\d+"/g, '').replace(/ data-ln="/g, ' data-wln="').replace('<button ', '<button tabindex="-1" ')).join('') + '</div></div>').join('');
+    }
     if (isLine()) {
       cells += `<div class="tl-bar last tl-bar-add"><span class="tl-num">${n ? '' : '1'}</span><div class="tl-slots">`
         + `<button type="button" class="tl-cell tl-add" data-i="${n}" style="--beats:4" aria-label="끝에 코드 붙이기">＋ 코드 붙이기</button></div></div>`;
     }
     $('timeline').innerHTML = `<div class="tl-loop"><div class="tl-bars">${cells}</div></div>`;
     $('timeline').classList.toggle('one-row', S.scoreRows === 'one');
-    $('timeline').classList.toggle('show-tune', tuneOn()); // 멜로디 찍기: 칸 아래 박자 띠를 보인다 (악보는 평소 코드만)
+    $('timeline').classList.toggle('show-tune', true); // 프리는 늘 멜로디 띠 (비어 있어도) // 멜로디 찍기: 칸 아래 박자 띠를 보인다 (악보는 평소 코드만)
+    $('stName').textContent = song ? songName() : ''; // 악보 위 곡 제목 · 키 (12-13)
+    const hasKey = !!song && !isEmpty();
+    $('kbRoot').innerHTML = hasKey ? keyRootHTML(song.key.pc, song.key.mode) : '–'; // 키 상자: 으뜸음 크게 · major / minor 작게
+    $('kbMode').textContent = hasKey ? (song.key.mode === 'minor' ? 'minor' : 'major') : '';
+    $('stKeyBox').classList.toggle('off', !hasKey);
     $('scoreSeg').querySelectorAll('button').forEach((b) => press(b, b.dataset.rows === S.scoreRows));
+    $('chordSeg').querySelectorAll('button').forEach((b) => press(b, b.dataset.view === S.chordView));
     markTimeline();
+    markRec(); // 기록 게이지도 다시
     markLickStrip(); // 다시 그렸으면 띠의 지금 음도 다시
     if (playing && barProgAt) barProgress(barProgAt.bar, barProgAt.beat, barProgAt.count, true); // 다시 그렸으면 게이지도 다시
   }
-  function cellHTML(s) {
+  function cellHTML(s, lkWrap = null) {
     let sub;
     const t = isLine() ? targetTone(s) : null;
     if (isLine()) {
@@ -616,15 +686,17 @@
         const dg = S.cellTarget !== 'note' ? `<span class="d${t.guide ? ' guide' : ''}">${esc(t.degree)}</span>` : '';
         sub = `<span class="tl-t tl-t-${S.cellTarget}">${nt}${dg}</span>`;
       } else sub = '<span class="tl-empty">＋</span>';
+      sub += lickStrip(lkWrap || melodyShow() || EMPTY_MELODY, s); // 작곡에서도 멜로디 띠 (12-13, 사용자: "멜로디 띠가 그대로 남는게 좋아")
     } else {
-      const lk = tuneFit(); // 프리의 멜로디 (멜로디 찍기를 켜 둔 동안)
-      sub = lk ? lickStrip(lk, s) // 멜로디: 이 칸의 박자 띠
-        : `<span class="tl-g">${LN.guideTones(s.chord).map((g) => esc(TH.pretty(g.name))).join(' · ')}</span>`;
+      // 프리의 멜로디 (멜로디 찍기를 켜 둔 동안 · 기록이 있으면 테이크). 비어 있어도 늘 빈 띠를 (12-13, 사용자: "어차피 이제 멜로디 키는걸 기본으로 할꺼니까,
+      //  멜로디가 아예 텅텅 비었을때도 항상 멜로디 있는 UI로 나오게해줘"). 예전의 가이드톤 글줄은 뺐다
+      const lk = lkWrap || melodyShow() || EMPTY_MELODY;
+      sub = lickStrip(lk, s);
     }
     const label = `${s.bar + 1}마디 ${s.chord.symbol}${isLine() ? (t ? `, 목표음 ${t.name}` : ', 목표음 없음') : ''}`;
     const un = isLine() ? unresMap.get(s.i) : null;
     return `<button type="button" class="tl-cell b${s.beats}${s.changed ? ' changed' : ''}${s.target ? ' has-t' : ''}${un ? ' unres' : ''}" data-i="${s.i}" style="--beats:${s.beats}" aria-label="${esc(label + (un ? `, ${un}` : ''))}">`
-      + `<span class="tl-sym">${chordHTML(s.chord)}</span>${sub}${un ? `<span class="tl-unres" title="${esc(un)}">↛</span>` : ''}</button>`;
+      + `<span class="tl-sym" title="${esc(TH.pretty(s.chord.symbol || ''))}">${symHTML(s)}</span>${sub}${un ? `<span class="tl-unres" title="${esc(un)}">↛</span>` : ''}</button>`;
   }
   function markTimeline() {
     const n = cycleLen();
@@ -649,7 +721,8 @@
      *  지금 칸(작곡에서 멈춰 있으면 고른 칸)이 든 줄(4마디)만 보인다. 치는 대로 다음 줄로 넘어간다 */
     if (S.scoreRows === 'one') {
       const cur = isLine() && !playing ? sel : now;
-      const bars = [...$('timeline').querySelectorAll('.tl-bars:not(.tl-ghost) > .tl-bar')];
+      const bars = [...$('timeline').querySelectorAll('.tl-bars:not(.tl-ghost) > .tl-bar:not(.tl-wrap)')];
+      const wraps = [...$('timeline').querySelectorAll('.tl-bars:not(.tl-ghost) > .tl-bar.tl-wrap')];
       const curBar = cur >= 0 && cur < n ? slotAt(cur).bar : bars.length - 1; // 끝 자리(코드 붙이기)는 마지막 줄
       const idx = bars.findIndex((el) => Number(el.dataset.bar) === curBar);
       const row = Math.floor((idx < 0 ? bars.length - 1 : idx) / 4);
@@ -678,10 +751,47 @@
         }
         rowShown = row;
       }
-      bars.forEach((el, j) => { const r = Math.floor(j / 4); el.classList.toggle('off-row', r !== row && r !== next); el.classList.toggle('next-row', r === next); el.style.order = r === next ? '2' : r === row ? '1' : ''; });
+      const wrapNext = wrap && wraps.length > 0 && row === rows - 1; // 되감기는 아랫줄은 다음 테이크를 그린 한 벌로 (한 줄짜리 곡도)
+      bars.forEach((el, j) => { const r = Math.floor(j / 4); const nx = r === next && !wrapNext; el.classList.toggle('off-row', r !== row && !nx); el.classList.toggle('next-row', nx); el.style.order = nx ? '2' : r === row ? '1' : ''; });
+      // 한 줄짜리 곡(4마디 이하)에 기록이 없으면 아랫줄은 같은 마디의 되풀이일 뿐이라 자리만 두고 안 보이게 (12-13, 사용자: "4개마디밖에 없는건 다음회차도 어차피 반복이니까 … 공간은 가지고 있어야해 / 지금 4마디곡 켜봤는데 8마디같아서")
+      const idle = rows === 1 && !wraps.some((el) => el.classList.contains('tk'));
+      wraps.forEach((el) => { el.classList.toggle('off-row', !wrapNext); el.classList.toggle('next-row', wrapNext); el.classList.toggle('wrap-idle', wrapNext && idle); el.style.order = wrapNext ? '2' : ''; });
     }
     keepCellInView(isLine() ? sel : now);
   }
+  /* 지판 설정 탭 (12-13, 사용자: "지판설정이라는 탭을 만들어서 지판을 또 똑같이 안에다가 그려줘 … 설정에서 눌러보고 반영? 저장? 하면 저장되게끔" ·
+   *  이어서 타겟음 · 지판에 보일 음 · 점 안 글자 · 다음 코드 미리 보기 등 지판 표시를 다 이 탭으로): 단추는 예전처럼 바로 바꾸고(미리 보기 · 뒤의 연주 화면에 보임),
+   *  창을 열 때 값을 찍어 두었다가(boardSnap) [저장]이면 그대로 두고, 저장하지 않고 닫거나 [처음대로]면 찍어 둔 값으로 되돌린다 */
+  const BOARD_KEYS = ['tensionColor', 'guideRing', 'scaleView', 'labelMode', 'pearlAll', 'showNext', 'showLinks', 'showPrev', 'cellTarget'];
+  let boardSnap = null;
+  let setBoard = null;
+  const snapOf = () => JSON.parse(JSON.stringify(BOARD_KEYS.reduce((o, x) => { o[x] = S[x]; return o; }, {})));
+  const boardChanged = () => !!boardSnap && JSON.stringify(snapOf()) !== JSON.stringify(boardSnap);
+  const setBoardOpen = () => $('settingsDlg').open && !$('setBoardPane').hidden;
+  function setBoardShow() {
+    if (!setBoard) setBoard = new Fretboard($('setBoard'));
+    $('setBoardSave').disabled = !boardChanged();
+    $('setBoardReset').disabled = !boardChanged();
+    if (song && !isEmpty()) renderBoard(playing || !isLine() ? viewK : sel, { into: setBoard });
+  }
+  function boardRestore() {
+    if (!boardSnap) return;
+    Object.assign(S, JSON.parse(JSON.stringify(boardSnap)));
+    save();
+    syncForm();
+    renderViewTools();
+    renderLegend();
+    renderTimeline();
+    renderBoard(playing || !isLine() ? viewK : sel);
+  }
+  function setTab(t) {
+    $('setTabs').querySelectorAll('[data-stab]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.stab === t)));
+    $('settings').hidden = t !== 'main';
+    $('eqForm').hidden = t !== 'eq';
+    $('setBoardPane').hidden = t !== 'board';
+    if (t === 'board') setBoardShow();
+  }
+  $('setTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-stab]'); if (!b) return; if (e.detail) b.blur(); setTab(b.dataset.stab); });
   $('markSeg').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -691,6 +801,8 @@
     renderViewTools();
     renderBoard(playing || !isLine() ? viewK : sel);
   });
+  $('setBoardReset').addEventListener('click', () => { boardRestore(); setBoardShow(); });
+  $('setBoardSave').addEventListener('click', () => { save(); boardSnap = snapOf(); setBoardShow(); });
   $('endTonic').addEventListener('click', (e) => {
     if (e.detail) e.currentTarget.blur();
     S.endTonic = !S.endTonic;
@@ -714,7 +826,7 @@
    *  박스를 어떻게 정할지는 아직 안 정했다. 이건 그걸 정하려고 쓰는 도구다: 칸을 눌러 아무 모양이나 만들고, 이름 붙여 모아 두고, 좌표를 글 · 파일로 뽑는다.
    *  S.boxLab = { cells: ['줄:프렛'], list: [{ name, cells }] } (이 브라우저에 남는다). 프리 모드에서만 */
   let labEdit = false;
-  const labOn = () => !isLine() && S.boxLab.cells.length > 0;
+  const labOn = () => !isLine() && S.boxLab.cells.length > 0 && !inTrash('box-lab'); // 박스 만들기는 휴지통에 (12-13): 숨겨 둔 동안 만든 박스는 안 쓴다
   const labSort = (cells) => cells.slice().sort((a, b) => { const [s1, f1] = a.split(':').map(Number); const [s2, f2] = b.split(':').map(Number); return s2 - s1 || f1 - f2; }); // 굵은 줄부터 · 낮은 프렛부터
   // 줄마다 이어진 프렛 묶음 [{ string, lo, hi }]
   function labRuns(cells) {
@@ -733,6 +845,8 @@
   const labText = (cells) => labRuns(cells).map((r) => `${r.string}번줄 ${r.lo === r.hi ? r.lo : `${r.lo}~${r.hi}`}`).join(' · ') + (cells.length ? `프렛 (칸 ${cells.length}개 · 12음 가운데 ${new Set(cells.map((c) => { const [st, fr] = c.split(':').map(Number); return mod(FB.midiAt(st, fr), 12); })).size}음)` : '');
   const labJSON = (name, cells) => ({ name, cells: labSort(cells).map((c) => c.split(':').map(Number)), rows: labRuns(cells).map((r) => [r.string, r.lo, r.hi]) }); // cells [줄, 프렛] · rows [줄, 첫 프렛, 끝 프렛]
   function renderBoxLab() {
+    $('boxLab').hidden = inTrash('box-lab'); // 휴지통 (12-13)
+    if (inTrash('box-lab')) { labEdit = false; $('board').classList.remove('box-edit'); return; }
     const L = S.boxLab;
     $('blEdit').setAttribute('aria-pressed', String(labEdit));
     $('blEdit').textContent = labEdit ? '박스 만들기 ✓ (지판을 눌러요)' : '박스 만들기';
@@ -839,6 +953,50 @@
    *   - 켜 둔 동안만 멜로디가 지판에 보이고 소리로 들린다 (melodyNow: 재생 중 지금 음 · 다음 음, 멈추면 이 칸의 음과 차례). 잼 파트너는 쉰다
    *  tuneEdit: 켜 둔 동안 { events: [{ midi(쉼표 null), len(16분 칸), place }] (셋잇단은 { tri, len, tp }), arm(모두 지우기를 한 번 눌렀다), sig(맞춰 둔 곡의 멜로디) }.
    *  events는 끝의 쉼표까지 든 '적는 차례'다 (곡에는 쉼표로 채워 적힌다). 곡의 멜로디가 밖에서 바뀌면(조옮김 · 되돌리기 · 다른 곡) 곡에서 다시 읽는다 */
+  let rec = null; // { play(재생 번호), ws, wl, bars(진행 한 바퀴 마디), keep(남길 바퀴), win: [박마다 { chord, start }], notes: [{ tick, len, midi, place }], at(마지막 박), name, key }
+  const REC_RGB = ['#e8b04a', '#6fc3b2', '#c98bd9', '#e57a6b', '#7aa5e8', '#b6d36a', '#e88fb4', '#d9d0b8', '#5fd38a', '#b98a6a']; // css .rc0~9와 같은 색
+  const REC_COLORS = 10; // 기록 게이지의 색 수 (아래 markRec). 4마디 진행이면 32마디 안에 테이크가 아홉까지 (앞 조각 하나) 걸쳐서 열 색
+  /* 테이크를 악보에 바로 (12-13, 사용자: "기록열기가 필요없어진것같기도 한데 … 그냥 줄나오는거 말고 바로 기록열기안에 멜로디 나오게끔 해버릴까??" → 합치기로.
+   *  "테이크 단추는 필요하지 지금이 몇테이크인지는 인지하고싶잖아" · 구간 반복은 "기록대로 계속 반복이 맞지"):
+   *  기록이 있는 곡이면 칸 아래 박자 띠에 지금 테이크의 멜로디가 나온다 (멈춰 있으면 고른 테이크, 치는 중이면 지금 울리는 테이크).
+   *  지판에는 기록대로 칠 때 그 음의 지금 음 · 다음 음 (새로 짓는 동안은 지판에 안 띄운다: 앞에 지어 둔 것이 없다). 소리는 recReplay, 잼 파트너는 쉬지 않는다 */
+  let recShowC = null; // 치는 중 지금 울리는 테이크(바퀴). 멈추면 null (고른 테이크를 보인다)
+  let recLive = false; // 치는 중 지금이 새로 짓는 곳인가 (기록대로 치는 곳이 아니라)
+  let recLoop = null;  // 구간 반복으로 테이크를 기록대로만 되풀이하는 중 { C(테이크 바퀴), d(기록 창 안에서 구간이 시작하는 박) }
+  let takeCache = { key: '', rec: null, notes: [] };
+  // 기록에서 tick 이상인 첫 음의 번호 (음은 tick 차례)
+  function recLower(tick) { const ns = rec.notes; let lo = 0; let hi = ns.length; while (lo < hi) { const m = (lo + hi) >> 1; if (ns[m].tick < tick) lo = m + 1; else hi = m; } return lo; }
+  function recShowable() { return !!rec && rec.notes.length > 0 && rec.from != null && !tuneOn() && !recViewing() && recSame(); } // 기록을 꺼도 쌓인 테이크는 보인다 (12-13)
+  function recShownCycle() { if (playing && recShowC != null) return recShowC; const tk = recTakes(); return tk ? tk.cycleOf(tk.pick) : null; }
+  // 테이크 C의 음 → 멜로디 음 목록 꼴 [{ i, g(기록의 번호), bar(곡의 마디), at · len(16분 칸, 셋잇단은 소수), midi, place }]
+  function takeNotes(C) {
+    const ns = rec.notes;
+    const key = `${C}|${ns.length}|${ns[0].tick}|${ns[ns.length - 1].tick}`;
+    if (takeCache.key === key && takeCache.rec === rec) return takeCache.notes;
+    const a = C * rec.wl * 12;
+    const b = a + rec.wl * 12;
+    const out = [];
+    for (let g = recLower(a); g < ns.length && ns[g].tick < b; g++) {
+      const x = ns[g];
+      const nx = ns[g + 1];
+      const rel = x.tick - a;
+      const len = Math.max(1, nx ? Math.min(x.len, nx.tick - x.tick) : x.len) / 3;
+      out.push({ i: out.length, g, bar: rec.bar0 + Math.floor(rel / 48), at: (rel % 48) / 3, len, midi: x.midi, place: x.place || null });
+    }
+    takeCache = { key, rec, notes: out };
+    return out;
+  }
+  function takeFit(board) {
+    if (!recShowable()) return null;
+    if (board && playing && (recLive || recShowC == null)) return null;
+    const C = recShownCycle();
+    if (C == null) return null;
+    return { def: { id: '__take', tune: true, name: '기록', selI: -1 }, notes: takeNotes(C), oct: 0 };
+  }
+  // 보이는 멜로디: 멜로디 찍기 · 없으면 기록의 테이크 (소리 · 잼 파트너가 쉬는지는 melodyNow = 멜로디 찍기만)
+  const melodyShow = (board) => tuneFit() || takeFit(board);
+  const EMPTY_MELODY = { def: { id: '__empty', tune: true, name: '', selI: -1 }, notes: [], oct: 0 }; // 칸 아래 빈 띠
+  let recView = null; // 기록 곡을 보는 중 { songBars(기록 곡의 마디), back: { entry, saved, tune } } (아래 recClose)
   let tuneEdit = null;
   let tuneDur = 4; // 고른 길이 (16분 칸 수). 처음은 4분음표
   /* 음 수정 (12-10 밤, 사용자: "박스 하나씩 눌러서 음 조절하게 해 줘" → "음 수정이라고 하지!"): 악보 칸 아래 박자 띠의 박스를 누르면 그 음을 고르고,
@@ -1047,17 +1205,21 @@
   // 멜로디를 찍는 동안 잼 파트너는 쉰다 (jamOn: 멜로디가 있으면 안 친다). 켜 둔 단추는 회색으로 (지금 못 쓰는 칩은 숨기지 않고 회색으로)
   const JAM_TITLE = $('jamTog').title;
   function syncJamRest() {
-    const rest = S.jam && tuneOn();
+    const rest = S.jam && (tuneOn() || isLine());
     $('jamTog').classList.toggle('is-rest', rest);
-    $('jamTog').title = rest ? `${JAM_TITLE} (멜로디 찍기를 켜 둔 동안은 쉬어요)` : JAM_TITLE;
+    $('jamTog').title = rest ? `${JAM_TITLE} (멜로디 편집 · 코드진행 편집을 열어 둔 동안은 쉬어요)` : JAM_TITLE;
+    $('jdRec').classList.toggle('paused', rest);
+    syncJamRecDot(); // 쉬는 동안은 잼 파트너의 빨간 점도 끈다 // 잼 파트너가 쉬는 동안은 기록 칸도 꺼진 모양 (12-13, 사용자: "잼 파트너가 일시정지 상태일때도 꺼짐상태로 보이게")
+    $('jamTog').textContent = rest ? '잼 파트너 ⏸' : '잼 파트너'; // 쉬는 느낌 (12-12 밤, 사용자: "기록 재생모드에서 잼파트너가 off 또는 일시정지되는 느낌을 주고")
   }
   function renderTune() {
     const on = tuneOn();
+    syncMel(); // 멜로디 패널은 멜로디 찍기를 따라 오르내린다
     syncJamRest();
     const has = !!song && !isEmpty();
     const b = $('tuEdit');
     b.setAttribute('aria-pressed', String(on));
-    b.textContent = on ? '멜로디 찍기 ✓ (지판을 눌러요)' : '멜로디 찍기';
+    b.textContent = on ? '멜로디 편집 ✓ (지판을 눌러요)' : '멜로디 편집';
     b.disabled = !has;
     $('tuTools').hidden = !on;
     $('tuMore').hidden = !on;
@@ -1144,6 +1306,14 @@
     save();
     renderTimeline();
   });
+  $('chordSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (e.detail) b.blur();
+    S.chordView = S.chordView === 'chord' ? 'degree' : 'chord'; // 악보 보기처럼 어느 쪽을 눌러도 서로 바뀐다
+    save();
+    renderTimeline();
+  });
   // 진행 줄은 따로 스크롤된다: 지금(고른) 칸이 보이게 진행 줄만 움직인다 (페이지는 그대로)
   function keepCellInView(i) {
     const box = $('timeline');
@@ -1157,7 +1327,8 @@
   }
   $('timeline').addEventListener('click', (e) => {
     if (tuneDragJust) { tuneDragJust = false; return; } // 방금 박자 경계를 끌었다
-    if (tuneOn() && e.target.closest('.lk-strip') && !e.target.closest('.tl-ghost')) { // 멜로디의 띠: 박스는 음 수정, 손잡이 · 빈 칸은 아무 일 없음
+    // 기록 곡을 보는 동안은 띠를 눌러도 그 칸 고르기 (12-12 밤, 사용자: "마디 클릭하면 거기서부터 재생되면 좋겠는데 … 자꾸 다른데서 재생돼": 칸의 아래 절반이 띠라 음 수정으로 먹혔다)
+    if (tuneOn() && !recViewing() && e.target.closest('.lk-strip') && !e.target.closest('.tl-ghost')) { // 멜로디의 띠: 박스는 음 수정, 손잡이 · 빈 칸은 아무 일 없음
       const blk = e.target.closest('.lk-n[data-at]');
       if (blk) tuneSelect(Number(blk.dataset.at));
       return;
@@ -1165,13 +1336,13 @@
     const cell = e.target.closest('.tl-cell');
     if (!cell) return;
     const i = Number(cell.dataset.i);
-    if (isLine() && e.shiftKey && i < song.length) { // Shift: 마디 범위 고르기 (시작 마디는 고른 칸의 마디)
-      const anchor = range ? range.a : song.posOf(Math.min(sel, song.length - 1)).bar;
+    if (e.shiftKey && i < song.length) { // Shift: 마디 범위 고르기 (시작 마디는 고른 칸의 마디). 프리에서도 (12-13): 고르면 그 구간만 반복
+      const anchor = range ? range.a : isLine() ? song.posOf(Math.min(sel, song.length - 1)).bar : slotAt(mod(viewK, cycleLen())).bar;
       setRange({ a: anchor, b: song.posOf(i).bar });
       return;
     }
     if (playing) { if (i < cycleLen()) seek(i); return; } // 재생 중에는 그 칸으로 건너뛰기
-    if (isLine()) { if (range) setRange(null, { quiet: true }); select(i); } else renderStep(i);
+    if (isLine()) { if (range) setRange(null, { quiet: true }); select(i); } else { if (range) setRange(null, { quiet: true }); renderStep(i); } // 그냥 누르면 구간이 풀린다
     if (i < cycleLen()) previewChord(slotAt(i));
   });
   // 멜로디의 박자 경계 끌기 (위 tuneDrag). 포인터는 악보 줄 전체가 잡는다: 끄는 동안 띠를 다시 그려도 끊기지 않게
@@ -1262,30 +1433,32 @@
     renderPanel();
     renderStep(isLine() && !playing ? sel : viewK);
   }
+  /* 범례 (12-13, 사용자: "이거 행이 있다없다해서그런지 끔이랑 아닐때랑 막 버튼이 왔다갔다해"): 항목을 빼지 않고 늘 같은 차례로 두고, 지금 안 나오는 것만 흐리게.
+   *  그래서 보기를 바꿔도 범례 줄 길이 · 줄 수가 그대로라 아래 단추가 오르내리지 않는다 (못 쓰는 칩은 숨기지 않고 회색으로) */
   function renderLegend() {
     const items = [];
     if (isLine()) items.push(['pearl', S.pearlAll ? '고른 목표음 (같은 음 전부)' : '고른 목표음'], ['next', '다음 목표음'], ['from', '앞 목표음']);
-    const mel = melodyNow();
-    if (mel) items.push(['lick', playing ? '멜로디 지금 음' : tuneSelAt != null ? '멜로디: 고른 음(음 수정) · 이 칸의 음(차례)' : '멜로디: 마지막에 찍은 음 · 이 칸의 음(차례)'], ['lick-next', '멜로디 다음 음']);
+    const mel = melodyShow(true);
+    if (!isLine()) items.push(['lick', '멜로디 · 기록', !mel], ['lick-next', '다음 음', !mel]); // 글은 늘 같게 (길이가 바뀌면 줄이 바뀐다)
     const view = viewNow();
-    if (view !== 'off') items.push(['target', `${!targetIsGuide() ? `타겟 ${targetName()}` : allTonesOn() ? '타겟 1·3·5·7' : '타겟 3·7도'}${isLine() ? ' (빈 칸)' : ''}`]);
-    if (view !== 'guide' && view !== 'off') items.push(['chord', '코드톤']);
-    if (view === 'scale' || view === 'penta') items.push(['tension', '텐션'], ['scale', '지나가는 음']);
-    if (S.showNext && view !== 'off') items.push(['ring', '다음 코드 타겟']);
+    const off = view === 'off';
+    items.push(['target', `${!targetIsGuide() ? `타겟 ${targetName()}` : allTonesOn() ? '타겟 1·3·5·7' : '타겟 3·7도'}${isLine() ? ' (빈 칸)' : ''}`, off]);
+    items.push(['chord', '코드톤', off || view === 'guide']);
+    items.push(['tension', '텐션', !(view === 'scale' || view === 'penta')], ['scale', '지나가는 음', !(view === 'scale' || view === 'penta')]);
+    items.push(['ring', '다음 코드 타겟', off || !S.showNext]);
     const bx = boxNow();
     if (bx) items.push(['box', `모양 상자: ${esc(boxSummary(bx))}`]);
-    $('legend').innerHTML = items.map(([c, t]) => `<li class="lg-${c}">${t}</li>`).join('');
+    $('legend').innerHTML = items.map(([c, t, dim]) => `<li class="lg-${c}${dim ? ' lg-off' : ''}">${t}</li>`).join('');
   }
   function renderViewTools() {
     $('viewSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === viewNow())));
     $('labelSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.label === S.labelMode)));
-    $('markSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(!!S[b.dataset.mark])));
     $('endTonic').setAttribute('aria-pressed', String(S.endTonic));
     $('tgtSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(S.targetSet.includes(b.dataset.tgt))));
     $('pearlSeg').hidden = !isLine(); // 고른 목표음은 작곡에만 있다
     $('pearlSeg').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.pearl === 'all') === S.pearlAll)));
     renderBoxTools();
-    { const off = viewNow() === 'off'; $('boardScroll').hidden = off; $('legend').hidden = off; } // 지판에 보일 음이 [끔]이면 지판도 끈다 (12-09 밤, 사용자: "끔이면 지판도 꺼 버려")
+    $('boardScroll').hidden = false; $('legend').hidden = false; // [끔]이어도 지판은 보인다 (12-13, 사용자: "지판에 보일음 끔 하면 지판도 없애는거 했었는데 그냥 지판 보여주자". 12-09 밤엔 "끔이면 지판도 꺼 버려"였다)
     // [보기 ▾] 접힌 줄에 지금 고른 것 (점 글자 · 상자 · 진주)
     const lab = { degree: '코드 도수', key: '키 도수', note: '음이름' }[S.labelMode] || '';
     const box = inTrash('shape-box') ? '' : S.boxShape === 'off' ? '상자 끔' : `상자 ${{ 1: '1번', 2: '2번', 12: '1+2', 21: '2+1' }[S.boxShape] || S.boxShape}`; // 모양 상자: 휴지통 (trash.js)
@@ -1411,6 +1584,7 @@
     const opener = e && e.currentTarget;
     const keyboard = byKeyboard(e);
     if (opener && !keyboard) opener.blur();
+    $('pkEdit').hidden = inTrash('pick-edit'); // [편집해서 쓰기…]는 휴지통에 (12-13: 작곡과 겹친다)
     PK.open({
       current: null,
       at: pickSelNow(),
@@ -1423,10 +1597,14 @@
         else startSongFrom(p);
       },
       onEdit: (p) => openEditor(p, { start: true }),
+      onRoll: () => renderRoll(), // 돌리기 탭 (12-13)
+      onNew: () => newEmptySong(),
+      onRollGo: () => rollSong(), // 아래 [돌리기]: 곡을 지어 열고 창은 닫힌다
       onClose: () => { if (keyboard && opener && opener.isConnected && opener.offsetParent) opener.focus({ preventScroll: true }); },
     });
   }
   $('progBtn').addEventListener('click', (e) => openPicker(e));
+  $('stName').addEventListener('click', (e) => openPicker(e)); // 악보 위 곡 제목도 곡 고르기 창을 연다 (위쪽 단추를 이것으로 바꿀 생각, 12-13)
   // 키: 곡 전체(코드·목표음)를 가까운 쪽으로 옮긴다
   function transposeTo(pc) {
     let semis = mod(pc - song.key.pc, 12);
@@ -1439,6 +1617,32 @@
     return true;
   }
   $('key').addEventListener('change', () => transposeTo(Number($('key').value)));
+  /* 키 상자의 열두 키 (12-13): 누르면 오른쪽으로 쭉 펼쳐져 위에 겹쳐 뜬다 (다른 것을 밀지 않는다). 고르면 곡을 그 키로 옮기고(가까운 쪽) 접힌다. 메이저 · 마이너는 그대로 */
+  // 키 이름 글자: 변화표는 코드 글자처럼 기호 글꼴로 (보기 글꼴의 ♭이 b처럼 보여서)
+  function keyRootHTML(pc, md) { const sp = TH.keyTonic(pc, md); return `${sp.letter}${sp.acc ? `<span class="acc">${sp.acc > 0 ? '♯' : '♭'}</span>` : ''}`; }
+  function keyListOpen(open) {
+    const list = $('kbList');
+    const box = $('stKeyBox');
+    if (open && (!song || isEmpty())) return;
+    box.setAttribute('aria-expanded', String(open));
+    if (!open) { list.classList.remove('open'); list.hidden = true; return; }
+    const md = song.key.mode;
+    list.innerHTML = Array.from({ length: 12 }, (_, i) => mod(song.key.pc + i, 12)).map((pc) => `<button type="button" class="kb-item${pc === song.key.pc ? ' on' : ''}" data-pc="${pc}"><span class="kb-root">${keyRootHTML(pc, md)}</span><span class="kb-mode">${md === 'minor' ? 'minor' : 'major'}</span></button>`).join('');
+    list.hidden = false;
+    void list.offsetWidth;
+    list.classList.add('open');
+  }
+  $('stKeyBox').addEventListener('click', (e) => { e.stopPropagation(); if (e.detail) e.currentTarget.blur(); keyListOpen($('kbList').hidden); });
+  $('kbList').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const b = e.target.closest('[data-pc]');
+    if (!b) return;
+    keyListOpen(false);
+    const pc = Number(b.dataset.pc);
+    if (pc !== song.key.pc) transposeTo(pc);
+  });
+  document.addEventListener('click', () => { if (!$('kbList').hidden) keyListOpen(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('kbList').hidden) { e.stopPropagation(); keyListOpen(false); } }, true);
   /* 메이저 · 마이너 토글 (12-09 밤, 사용자: "마이너 키 저장 시스템이 없어!!!" → "토글 고!"): 누르면 같은 음을 쓰는 키로 (C 메이저 ↔ A 마이너).
    *  코드와 목표음은 그대로 두고 키 이름표만 바꾼다. 자동으로 알아맞히지 않는다: 플라이 미 투 더 문(Am7로 시작해 C로 끝남)처럼 진행만으로는 갈리는 곡이 많다 */
   $('keyMode').addEventListener('click', (e) => {
@@ -1479,10 +1683,10 @@
     S.mode = m;
     save();
     if (m === 'line') { sel = Math.min(at, song.length); song.selectIndex(sel); if (song.groove) applyGroove(song.groove); }
-    else setRange(null, { quiet: true, restart: false });
-    viewK = at;
+    viewK = at; // 구간은 모드를 바꿔도 그대로 (프리에서도 구간 반복, 12-13)
     timeline = makeTimeline();
     renderAll();
+    syncMind(); // 잼 줄(손 자리 칩) · 생각 줄 · 고정한 손 자리 띠는 프리에서만 (12-12). syncMind가 syncDials도 부른다
     if (was && !isEmpty()) play({ countIn: false, from: at });
   }
   document.querySelectorAll('input[name="mode"]').forEach((r) => r.addEventListener('change', () => { if (r.checked) setMode(r.value); }));
@@ -1549,7 +1753,7 @@
     renderLineTools();
     renderRepeat();
     if (restart && playing) { const at = viewK; stop(); play({ countIn: false, from: rangeSpan() ? song.barSlots(rangeSpan()[0])[0] : at }); }
-    if (!quiet && range) { const sp = rangeSpan(); ltStatus(`${sp[0] + 1}~${sp[1] + 1}마디를 골랐어요 (${sp[1] - sp[0] + 1}마디). Esc로 풀어요.`); }
+    if (!quiet && range && isLine()) { const sp = rangeSpan(); ltStatus(`${sp[0] + 1}~${sp[1] + 1}마디를 골랐어요 (${sp[1] - sp[0] + 1}마디). Esc로 풀어요.`); }
   }
   // 범위가 있으면 범위, 없으면 고른 칸의 마디
   function targetBars() {
@@ -2022,13 +2226,18 @@
     if (!window.confirm('이 곡의 목표음을 모두 지울까요? 코드는 그대로예요. (되돌리기로 돌아갈 수 있어요)')) return;
     if (song.clearAll()) { afterSongEdit(); ltStatus('목표음을 모두 비웠어요.'); }
   });
-  $('ltNew').addEventListener('click', () => {
+  // 새 빈 곡 (작곡의 [새 곡] · 곡 고르기 창의 [새 빈 곡]). 코드는 작곡에서 붙이니 프리였으면 작곡으로 바꾼다 (12-13)
+  function newEmptySong() {
+    if (playing || starting) stop();
+    if (!isLine()) setMode('line');
     if (!song.reset('')) return;
     song.saved = false;
+    song.tune = null;
     setRange(null, { quiet: true, restart: false });
     afterSongEdit({ structural: true, select: 0, fromTop: true });
     ltStatus('새 빈 곡이에요. 근음을 누르면 코드가 붙어요. 되돌리기로 앞 곡으로 돌아갈 수 있어요.');
-  });
+  }
+  $('ltNew').addEventListener('click', () => newEmptySong());
   $('autoAdvance').addEventListener('change', () => { S.autoAdvance = $('autoAdvance').checked; save(); });
   // 내 곡 저장 (위쪽 [저장], Ctrl+S): 이미 저장한 곡이면 같은 이름에 덮어쓰고, 처음이면 이름을 묻는다
   function saveSong({ ask = false } = {}) {
@@ -2074,6 +2283,33 @@
     if (isLine()) ltStatus(loaded); // 프리에서는 알리지 않는다: 곡 이름이 위쪽 막대에 보인다
     return true;
   }
+
+  // ---------- 진행 돌리기 (progmaker.js, 12-12) ----------
+  // 복잡성만 고르면 진행 · 키 · 빠르기 · 드럼을 지어 곡으로 연다. 창은 열어 둔 채로 다시 돌릴 수 있다 (되돌리기로 앞 곡에)
+  const PMK = TT.progmaker;
+  function renderRoll() {
+    if (!PMK) return;
+    const lv = $('rollLevels');
+    if (!lv.children.length) {
+      lv.innerHTML = PMK.LEVELS.map((L) => `<button type="button" data-level="${L.id}" title="${L.hint}">${L.id} ${L.name}</button>`).join('');
+    }
+    lv.querySelectorAll('[data-level]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.level === S.rollLevel)));
+    $('rollBars').querySelectorAll('[data-bars]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.bars === S.rollBars)));
+    $('rollHint').textContent = PMK.LEVELS[S.rollLevel].hint;
+  }
+  function rollSong() {
+    const r = PMK.make({ level: S.rollLevel, bars: S.rollBars || null });
+    const g = Song.fromProgression({ text: r.text, key: r.key, name: r.name });
+    if (!g) { ltStatus('진행을 짓지 못했어요.'); return; }
+    const pat = DR.presetById(r.drumPattern);
+    const data = g.toJSON();
+    data.groove = { bpm: r.bpm, drums: true, click: false, drumPattern: r.drumPattern, drumSwing: pat ? Math.round(pat.swing * 100) : S.drumSwing, drumFill: S.drumFill, drumComp: !!(pat && pat.comp), drumHuman: S.drumHuman };
+    if (!loadSongEntry({ name: r.name, data }, { saved: false, quiet: true })) return;
+  }
+  if (PMK) {
+    $('rollLevels').addEventListener('click', (e) => { const b = e.target.closest('[data-level]'); if (!b) return; S.rollLevel = +b.dataset.level; save(); renderRoll(); });
+    $('rollBars').addEventListener('click', (e) => { const b = e.target.closest('[data-bars]'); if (!b) return; S.rollBars = +b.dataset.bars; save(); renderRoll(); });
+  } else $('pkTabs').querySelector('[data-tab="roll"]').hidden = true;
 
   // ---------- 링크로 보내기 · 받기 (share.js) ----------
   // 저장은 기기 · 브라우저마다 따로: 밖에서 짠 곡(목표음 · 템포 · 드럼)을 링크 하나로 다른 기기에 옮긴다
@@ -2269,6 +2505,8 @@
   $('jamTog').addEventListener('click', () => {
     S.jam = !S.jam;
     if (!S.jam) { jamSes = null; jamQueue = []; mindQueue = []; phraseNow = null; board.jam(null); board.hand(null); }
+    // 기록은 잼 파트너를 따라간다 (12-13, 사용자: "잼 파트너가 꺼지면 녹음버튼도 꺼줘"): 끄면 기록도 끄고, 다시 켜면 기록도 켠다 ("기록은 항상 켜져있고")
+    if (S.jamRecOn !== S.jam && (!S.jam || (!playing && !starting))) { S.jamRecOn = S.jam; syncRec(); renderTakes(); } // 끄기는 치는 중에도, 켜기는 멈춰 있을 때만 (기록은 시작 전에 켠다)
     save();
     syncTop();
     syncJamRest();
@@ -2284,9 +2522,15 @@
   /* 잼 파트너 게이지 (12-10 밤): 잼 파트너를 켜 두면 생각 줄 아래에 나온다. 움직이면 다음 말부터 달라진다 (잼을 새로 시작하지 않는다).
    *  말투 비율은 셋이 100%를 나눠 먹는다: 하나를 움직이면 나머지 둘이 제 비율대로 줄고 는다. [곡 보고 알아서]면 예전처럼 곡을 보고 뽑는다 */
   function syncDials() {
-    $('jamDials').hidden = !(JAM && S.jam) || isLine();
+    // 잼 줄은 프리에서 늘 (12-13, 사용자: "UI가 없다가 갑자기 나타나는거는 말자" · "그래야 갑자기 이동되는 느낌이 없어 밀려나고이런느낌이 있어 지금"). 잼 파트너를 끄면 흐리게
+    $('jamDials').hidden = !JAM; // 작곡 패널을 열어도 잼 줄은 그대로 (12-13)
+    $('jamDials').classList.toggle('off', !S.jam);
     const gone = inTrash('jam-dials'); // 게이지는 휴지통에: [습관 박물관]만 남는다
-    $('jamDials').querySelectorAll(':scope > :not(#jdMuseum)').forEach((el) => { el.hidden = gone; });
+    $('jamDials').querySelectorAll(':scope > :not(#jdMuseum):not(#jdHoldWrap):not(#jdRecWrap):not(#jdTgtWrap):not(#jdRowTitle)').forEach((el) => { el.hidden = gone; });
+    $('jdHold').querySelectorAll('[data-hold]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.hold === S.jamHold)));
+    $('jdShape').classList.toggle('off', S.jamHold === 'free'); // 자유면 흐리게 (숨기면 옆 단추가 밀린다, 12-13)
+    $('jdShape').querySelectorAll('[data-shape]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.shape === S.jamHoldShape)));
+    holdBand();
     $('jdDense').value = String(S.jamDense);
     $('jdOut').value = String(S.jamOut);
     $('jdSeq').value = String(S.jamSeq);
@@ -2304,6 +2548,82 @@
     $('jdAuto').setAttribute('aria-pressed', String(!S.jamMix));
     $('jdReset').disabled = S.jamDense === 0.5 && S.jamOut === 0.5;
   }
+  /* 손 자리 고정 (12-12, 사용자: "파트너의 손자리가 대충어디가있는지 보여주는거 고정할수가 있으려나? 지금은 자유모드, 고정모드하면 내가 드래그해서 자리를 옮길 수있어"):
+   *  [자유 · 기준 · 느슨 · 꽉] (사용자가 낸 다섯 단계에서 1 · 2번을 합쳤다: 네 프렛만으로는 줄 사이마다 반음이 비어서). 박스는 네 프렛 네모 (대각선 아님).
+   *  자유가 아니면 지판의 손 자리 띠가 늘 박스 자리에 있고 (치는 중이 아니면 흐리게), 띠를 좌우로 끌면 한 프렛씩 옮겨진다. 잼 파트너는 다음 말부터 그 자리로 (jam.js boxOf) */
+  const holdOn = () => !!JAM && S.jam && S.jamHold !== 'free' && !isLine();
+  const holdBox = () => S.jamHoldShape === 'box'; // 네 프렛 박스 (아니면 1번 폼)
+  const holdZone = () => ({ lo: S.jamHoldLo, hi: S.jamHoldLo + 3 });
+  // 1번 폼 (12-12 밤): 곡의 키를 따라 정해지는 칸들 (jam.js formOf: cells 음높이 → 자리 · wide ♭까지의 음높이 · rows 테두리)
+  const holdForm = () => (holdBox() || !song ? null : JAM.formOf({ mode: S.jamHold, shape: S.jamHoldShape }, song.key));
+  // 박스(네 프렛) · 1번 폼 안에서 나는 음높이들 · 그 음의 안 자리 (박스 안에 같은 음높이는 한 자리뿐: 이웃 줄은 4도라 네 프렛 안에서 겹치지 않는다. 1번 폼도 ♭까지 음마다 한 자리)
+  const holdMidi = () => { const f = holdForm(); if (f) return f.wide; const m = new Set(); for (let s = 1; s <= 6; s++) for (let fr = S.jamHoldLo; fr <= S.jamHoldLo + 3; fr++) m.add(FB.midiAt(s, fr)); return m; };
+  const holdInside = (p) => { const f = holdForm(); if (!f) return p.fret >= S.jamHoldLo && p.fret <= S.jamHoldLo + 3; const c = f.cells.get(FB.midiAt(p.string, p.fret)); return !!c && c.string === p.string && c.fret === p.fret; };
+  const holdPlace = (midi, p) => {
+    if (!p || holdInside(p)) return p;
+    const f = holdForm();
+    if (f) { const c = f.cells.get(midi); return c ? { string: c.string, fret: c.fret } : p; }
+    for (let s = 1; s <= 6; s++) { const fr = midi - FB.TUNING[s - 1]; if (fr >= S.jamHoldLo && fr <= S.jamHoldLo + 3) return { string: s, fret: fr }; }
+    return p;
+  };
+  /* 1번 폼의 지금 조각 (12-12 밤, 사용자: "대략적인 손위치를 그 도~시로 약하게 조각내서 표시해줄래? 그건 따라다닐 수 있겠다"):
+   *  말마다 jam.js가 정한 조각(hand.unit: 음이 가장 많이 든 한 옥타브)을 옅게. 박스 모양 · 자유면 지운다 */
+  function holdPieceShow(cur, nxt, state) {
+    const f = holdOn() ? holdForm() : null;
+    const rowsOf = (u) => { const x = f && u != null ? f.units.find((y) => y.u === u) : null; return x ? { rows: x.rows } : null; };
+    board.piece(rowsOf(cur), state);
+    board.pieceNext(nxt != null && nxt !== cur ? rowsOf(nxt) : null);
+  }
+  let holdShown = null; // 지판 점을 박스 · 폼에 맞춰 마지막으로 그린 상태 (바뀌면 다시 그린다)
+  function holdBand() {
+    if (holdOn()) board.hand(holdBox() ? holdZone() : null, playing && phraseNow && !phraseNow.rest ? 'on' : 'rest'); // 1번 폼이면 띠 대신 폼 테두리 (renderBoard)
+    else if (playing && S.jamHand && phraseNow && phraseNow.hand) board.hand(phraseNow.hand, phraseNow.rest ? 'rest' : 'on'); // 자유로 돌리면 파트너의 손을 다시 따라간다
+    else board.hand(null);
+    if (!holdOn() || holdBox()) { board.piece(null); board.pieceNext(null); } // 1번 폼이 아니게 되면 조각을 지운다 (1번 폼이면 frame이 음마다 고친다)
+    const sig = holdOn() ? `${S.jamHold}|${S.jamHoldShape}|${S.jamHoldLo}|${song ? song.key.pc + song.key.mode : ''}` : null;
+    if (sig !== holdShown) { holdShown = sig; if (song) renderBoard(viewK); } // 박스 밖의 같은 음 자리를 빼고 · 폼 테두리를 그리기 (옮기거나 바꾸거나 켜고 끌 때)
+  }
+  $('jdShape').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-shape]');
+    if (!b || b.dataset.shape === S.jamHoldShape) return;
+    if (e.detail) b.blur();
+    S.jamHoldShape = b.dataset.shape;
+    save();
+    syncDials();
+  });
+  $('jdHold').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-hold]');
+    if (!b || b.dataset.hold === S.jamHold) return;
+    if (e.detail) b.blur();
+    S.jamHold = b.dataset.hold;
+    save();
+    syncDials();
+  });
+  let holdDrag = null; // 띠를 끄는 중 { grab: 띠 안에서 잡은 자리(0~3), moved }
+  const holdHit = (e) => { if (!holdOn() || !holdBox() || labEdit || tuneOn()) return null; const f = board.fretAt(e.clientX, e.clientY); return f != null && f >= S.jamHoldLo && f <= S.jamHoldLo + 3 ? f : null; };
+  $('board').addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    const f = holdHit(e);
+    if (f == null) return;
+    holdDrag = { grab: f - S.jamHoldLo, moved: false };
+    try { $('board').setPointerCapture(e.pointerId); } catch (err) { /* 잡지 못해도 끌 수는 있다 */ }
+    $('board').classList.add('hold-dragging');
+    e.preventDefault();
+  });
+  $('board').addEventListener('pointermove', (e) => {
+    if (!holdDrag) { $('board').classList.toggle('hold-grab', holdHit(e) != null); return; }
+    const f = board.fretAt(e.clientX, e.clientY, true);
+    if (f == null) return;
+    const lo = Math.max(1, Math.min(FB.MAX_FRET - 3, f - holdDrag.grab));
+    if (lo === S.jamHoldLo) return;
+    S.jamHoldLo = lo;
+    holdDrag.moved = true;
+    holdBand();
+  });
+  const holdDragEnd = () => { if (!holdDrag) return; const moved = holdDrag.moved; holdDrag = null; $('board').classList.remove('hold-dragging'); if (moved) save(); };
+  $('board').addEventListener('pointerup', holdDragEnd);
+  $('board').addEventListener('pointercancel', holdDragEnd);
+  $('board').addEventListener('pointerleave', () => { if (!holdDrag) $('board').classList.remove('hold-grab'); });
   $('jdDense').addEventListener('input', () => { S.jamDense = clampNum($('jdDense').value, 0, 1, 0.5); save(); syncDials(); });
   $('jdOut').addEventListener('input', () => { S.jamOut = clampNum($('jdOut').value, 0, 1, 0.5); save(); syncDials(); });
   $('jdSeq').addEventListener('input', () => { S.jamSeq = clampNum($('jdSeq').value, 0, 1, 0); save(); syncDials(); });
@@ -2461,8 +2781,9 @@
     renderMuseum();
     const el = $('jamMindLine');
     const on = !!JAM && S.jam && S.jamMind;
-    el.hidden = !on;
-    if (!on) { el.innerHTML = ''; el.title = ''; mindShown = null; return; }
+    $('jamMind').closest('label').hidden = inTrash('jam-mind'); // 설정의 생각 줄 칸도 같이
+    el.hidden = !JAM || !S.jamMind || isLine() || inTrash('jam-mind'); // 생각 줄은 휴지통에 (12-13: "전혀 안읽혀"). 자리는 늘 지킨다 (잼 파트너를 꺼도: 켜고 끌 때 아래가 밀리지 않게, 12-13)
+    if (!on) { el.innerHTML = el.hidden ? '' : '<span class="jm-wait">잼 파트너를 켜면, 말마다 무슨 생각으로 치는지 여기에 보여요</span>'; el.classList.add('rest'); el.title = ''; mindShown = null; return; }
     if (!mindShown) { el.classList.add('rest'); el.innerHTML = '<span class="jm-wait">잼 파트너가 치기 시작하면, 말마다 무슨 생각으로 치는지 여기에 보여요</span>'; }
   }
   function showMind(m) {
@@ -2492,6 +2813,8 @@
     if (!settingsByKeyboard && e && e.currentTarget) e.currentTarget.blur();
     syncForm();
     renderBackup();
+    boardSnap = snapOf(); // 지판 설정: 열 때 값을 찍어 둔다 (저장하지 않고 닫으면 여기로 되돌린다)
+    setTab('eq'); // 설정은 EQ 탭부터 (12-13)
     $('settingsDlg').showModal();
     if (settingsByKeyboard) $('drawerClose').focus({ preventScroll: true });
   }
@@ -2572,22 +2895,59 @@
     rd.readAsText(f);
   });
   $('drawerClose').addEventListener('click', () => $('settingsDlg').close());
-  $('settingsDlg').addEventListener('close', () => { if (settingsByKeyboard) $('settingsBtn').focus({ preventScroll: true }); });
+  $('settingsDlg').addEventListener('close', () => {
+    if (boardChanged()) boardRestore(); // 지판 설정을 저장하지 않고 닫았다
+    boardSnap = null;
+    if (settingsByKeyboard) $('settingsBtn').focus({ preventScroll: true });
+  });
+  $('setBoardForm').addEventListener('input', onSetting); // 지판 설정 탭의 체크 · 고르기 칸 (다음 코드 미리 보기 · 칸의 목표음 등)
+  $('setBoardForm').addEventListener('change', onSetting);
+  $('setBoardForm').addEventListener('submit', (e) => e.preventDefault());
   $('settingsDlg').addEventListener('click', (e) => { if (e.target === $('settingsDlg')) $('settingsDlg').close(); }); // 바깥(어두운 곳)을 누르면 닫기
 
   // ---------- 작곡 패널 (오른쪽. 모달이 아니다: 열어 둔 채 연주) ----------
+  /* 프리 · 작곡의 경계를 없앴다 (12-13): 모드 단추 대신 오른쪽 [◀ 작곡 패널]. 패널이 열려 있는 것 = 작곡, 닫힌 것 = 프리.
+   *  손잡이는 예전의 [◀ 작곡 패널] 그대로 (사용자: "작곡패널 단추를 그대로 가져오라고!!!") */
   function renderPanel() {
-    const open = isLine() && S.panelOpen;
+    const open = isLine();
+    syncMel();
     document.body.classList.toggle('panel-open', open);
     $('lineTools').hidden = !open;
-    $('panelBtn').hidden = !isLine() || S.panelOpen;
+    $('panelBtn').hidden = open; // 닫혀 있을 때 오른쪽 끝 손잡이 (예전 그대로, 이제 프리에서도)
+  }
+  function setPanel(open) {
+    S.panelOpen = open;
+    save();
+    if (open !== isLine()) setMode(open ? 'line' : 'free');
+    renderPanel();
+    if (open) renderLineTools();
   }
   // 패널은 위쪽 막대 아래부터 (막대 높이는 화면 폭에 따라 바뀐다)
   const topbarH = () => document.documentElement.style.setProperty('--tb-h', `${document.querySelector('.topbar').offsetHeight}px`);
   if (window.ResizeObserver) new ResizeObserver(topbarH).observe(document.querySelector('.topbar'));
   topbarH();
-  $('panelClose').addEventListener('click', () => { S.panelOpen = false; save(); renderPanel(); });
-  $('panelBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.panelOpen = true; save(); renderPanel(); renderLineTools(); });
+  /* 멜로디 패널 (12-13): 오른쪽 [▲ 멜로디 패널] → 아래에서 올라오는 판. 올리면 멜로디 찍기가 켜지고, 내리면 꺼진다.
+   *  작곡 패널을 열면 내린다 (멜로디 찍기는 프리의 일) */
+  document.body.appendChild($('tuneEd')); // 판은 화면에 붙어 있어야 해서 body 바로 밑으로 (안쪽 칸에 들어 있으면 그 칸 기준으로 붙는다)
+  function syncMel() {
+    const open = tuneOn();
+    document.body.classList.toggle('mel-open', open);
+    $('tuneEd').classList.toggle('open', open);
+    $('melBtn').setAttribute('aria-expanded', String(open));
+    $('melBtn').hidden = isLine();
+    // 열어도 손잡이는 같은 자리에 남아 [접기]가 된다 (12-13, 사용자: "멜로디 편집을 누르면 접기 버튼 정도까지는 남기고 … 잘못눌렀을때 같은위치에서 바로 끄고싶으니까")
+    $('melBtn').textContent = open ? '▼ 멜로디 접기' : '▲ 멜로디 편집';
+    $('melBtn').classList.toggle('on', open);
+  }
+  function setMel(open) {
+    if (open && isLine()) return;
+    if (open !== tuneOn()) $('tuEdit').click(); // 멜로디 찍기 켜고 끄기 (그 단추의 일을 그대로)
+    syncMel();
+  }
+  $('melBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); setMel(!tuneOn()); });
+  $('melClose').addEventListener('click', () => setMel(false));
+  $('panelClose').addEventListener('click', () => setPanel(false));
+  $('panelBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); setPanel(true); });
 
   // 드럼 패턴 (박마다 읽으니 바뀔 때만 다시 찾아 둔다)
   let drumPat = null;
@@ -2690,6 +3050,10 @@
   $('settings').addEventListener('input', onSetting);
   $('settings').addEventListener('change', onSetting);
   $('settings').addEventListener('submit', (e) => e.preventDefault());
+  // EQ 창 (12-13): 소리 칸은 설정과 같은 처리 (onSetting), 반주 게이지는 .toggles의 처리가 그대로 따라온다
+  $('eqForm').addEventListener('input', onSetting);
+  $('eqForm').addEventListener('change', onSetting);
+  $('eqForm').addEventListener('submit', (e) => e.preventDefault());
   $('dmLive').addEventListener('change', onSetting);
   // 드럼머신: 고친 패턴을 적용하면 '편집한 패턴'으로 드럼을 켠다. 미리 듣기와 연습 재생이 겹치지 않게 재생은 멈춘다
   // 드럼 설정은 모두 이 창에서: 패턴(불러오기·고치기·적용), 스윙, 그리고 '연습할 때'(필인·변주·사람처럼)
@@ -2759,6 +3123,9 @@
   /* 지판에 보이기 (설정의 jamShow, 기본 끔): 머신의 음마다 손이 덜 움직이는 자리를 골라 그 음이 울릴 때 연보라 고리를 띄운다.
    *  사용자: "보여주기에 코스트가 없다면 보여주기, 일단 안보여주기 해도 상관없어". Claude는 처음엔 소리로만 받기를 권해서 꺼 둔 채로 넣었다 */
   let jamQueue = []; // [{ t(울리는 시각), dur(초), place }]
+  let pieceQueue = []; // 1번 폼 (12-12 밤): 예약한 파트너 음마다 [{ t, unit(조각) }] → 지금 조각
+  let pieceAhead = []; // 앞으로 두세 박 동안 칠 음의 조각 [{ t, unit }] (jam.js ahead) → 다음 조각 미리 보기
+  let pieceNow = null; // 지금 조각
   let jamHand = { string: 3, fret: 7 }; // 머신의 손 자리 (지판 가운데에서 시작)
   function jamPlace(midi) {
     let best = null;
@@ -2773,15 +3140,314 @@
     return best;
   }
   let jamKeep = null; // 마지막으로 친 잼 { ses, bar0, bars, name, key, bpm, at(마지막으로 예약한 박) }: 멈춘 뒤에도 [방금 들은 말 복사]가 읽는다
-  const jamOn = () => !!JAM && S.jam && !melodyNow();
+  const jamOn = () => !!JAM && S.jam && !melodyNow() && !isLine(); // 멜로디 편집 · 코드진행 편집 동안은 쉰다 (12-13, 사용자: "코드진행 편집에 들어가도 잼 파트너는 일시정지")
   /* 잼 파트너에게 주는 것 (말마다 읽는다). 게이지가 휴지통에 있으면(12-10 밤부터) 타겟음과 습관으로만:
    *  habits = 박물관에서 켜 둔 습관 · targets = 지판 아래 타겟음 단추에서 켜 둔 도수. 게이지를 꺼내면 예전처럼 게이지 값 + 시퀀스 습관의 켬 · 끔 */
   // 습관을 쓰는가: 처음부터 켜 둔 습관은 꺼 둔 목록에 없으면, 처음에는 꺼 둔 습관(auto: 경우의 수로 만든 것)은 켜 둔 목록에 있으면
   const habitOn = (h) => (h.auto ? S.jamHabitsOn.includes(h.id) : !S.jamHabitsOff.includes(h.id));
   // 주법(해머링 · 풀링 · 슬라이드 · 벤딩 · 겹음)은 안 쓴다: 휴지통이 아니라 참고 목록으로 옮겼다 (12-11, docs/jam.md '주법 참고 목록'). 아무 음에나 붙이던 예전 방식(jam.js articulate)은 꺼 둔다
-  const jamDials = () => Object.assign({ noTech: true, endTonic: S.endTonic }, inTrash('jam-dials') // 주법도 휴지통에 있으면 뺀다
+  const jamDials = () => Object.assign({ noTech: true, endTonic: S.endTonic, hand: S.jamHold !== 'free' ? { mode: S.jamHold, shape: S.jamHoldShape, lo: S.jamHoldLo } : null }, inTrash('jam-dials') // 주법도 휴지통에 있으면 뺀다. hand: 손 자리 고정 (12-12)
     ? { habits: [].concat(...JAM.MUSEUM.filter(habitOn).map((h) => h.family || [h.id])), targets: S.targetSet } // 가족(4차의 변형들)은 한 줄로 켜고 끈다
     : { dense: S.jamDense, out: S.jamOut, mix: S.jamMix, seq: S.jamSeq, habitsOff: [].concat(...JAM.MUSEUM.filter((h) => h.seq && !habitOn(h)).map((h) => h.family || [h.id])) });
+  /* 기록 (12-12 밤, 사용자: "잼 파트너 기록모드를 키면 ( 시작 전에 애초에 켜야해 중간에 키려면 멈추고 켜야함 ) 잼 파트너가 친 플레이가 기록이 되면서 쌓이는거야
+   *  … 4마디 8마디 12마디 16마디 20마디 늘어나면서 쌓이는거야 / 거기에서 나는 특정부분 반복재생이라던지 속도를 조절해본다던지 하면서 따라쳐보고"
+   *  · "기록곡으로 바꿔서 열어주고 … 저장은 안할꺼야 그냥 배우고 땡" · "기록모드를 항상 켜놓고, 우연히 오 이 라인은 따봐야겠다라고 만날것같은데").
+   *  켜 두고 [시작]하면 그 재생 동안 파트너가 친 음(박자 그대로의 틱 · 음 · 지판 자리)을 쌓는다. 늘 켜 두는 쓰임이라 테이크 칸(recSlots)만큼만 남기고 앞을 마디 단위로 덮어 쓴다
+   *  (처음엔 바퀴 단위였는데 32마디 곡이면 처음으로 돌아올 때 앞 바퀴가 통째로 지워졌다. 사용자: "32마디로 시작해보면 처음으로 돌아왔을때 아예 싹지우고 새로 기록되네").
+   *  박은 재생 창의 처음부터 이어서 센다: 마디 번호 A = 박 / 4, 바퀴 = A / (진행 마디 수), 진행 안의 마디 = A % (진행 마디 수).
+   *  [기록 열기]: 멈추고, 쌓인 바퀴만큼 진행을 이어 붙인 곡에 파트너의 음을 멜로디(tune)로 넣어 연다 (저장 안 함 · 되돌리기로 앞 곡). 멜로디 찍기를 켜서 지판에 음이 보이고 들린다 (그동안 파트너는 쉰다) */
+  /* 테이크 칸 수 (12-13, 사용자: "테이크 만약에 처음꺼로 돌아가면 늘리지말고 다시 1으로 세줘 헷갈린다 1테이크에 덮어씌워지는거니까" ·
+   *  "기본적으로 4테이크로 잡고 3마디 곡이라도 12마디하고 13마디부터는 1테이크로 돌아가버리고 / 만약 4테이크하면 32마디가 넘어가면 3테이크로 줄이고 2테이크로 줄이고 /
+   *  32마디라도 64마디까지는 2테이크까지는 챙길까?"): 진행 4바퀴가 32마디 안이면 4칸, 3바퀴가 들어가면 3칸, 아니면 2칸 (긴 곡도 2칸).
+   *  테이크는 칸 번호로 센다: 칸이 다 차면 1테이크 칸에 한 마디씩 덮어 쓴다 (남기는 마디 = 칸 수 × 진행 마디) */
+  function recSlots(bars) { return bars * 4 <= 32 ? 4 : bars * 3 <= 32 ? 3 : 2; }
+  const recOn = () => !!rec && rec.play === playGen && playing;
+  function recStart() {
+    const w = sched.win;
+    const win = [];
+    for (let i = 0; i < w.wl; i++) {
+      const info = timeline.beats[w.ws + i];
+      if (!info) break;
+      win.push({ chord: slotAt(info.slot).chord, start: info.beatInSlot === 0 || info.beatInBar === 0 });
+    }
+    rec = { play: playGen, ws: w.ws, wl: w.wl, bars: w.bars, bar0: w.bar0, songBars: song.bars, sig: recSig(), from: null, off: 0, end: -1, rp: 0, pick: null, K: recSlots(w.bars), keep: recSlots(w.bars) * w.bars, win, notes: [], at: -1, name: song.name || '내 곡', key: Object.assign({}, song.key) };
+  }
+  /* 이어 하기 (12-12 밤, 사용자: "만약 맨처음이라고 새로만들지말고 그 만들어진만큼이 만약 10마디만 만들어져있으면 10마디까지는 그대로 치고 11마디부터 생성되면좋겠다"):
+   *  같은 곡 · 같은 구간에 기록이 있으면 다시 [시작]해도 지우지 않는다. 시작한 자리를 기록 안에서 가장 앞에 있는 같은 자리에 맞추고(off),
+   *  기록이 있는 곳(end까지)은 기록된 음을 그대로 치고, 그 뒤부터 잼 파트너가 새로 지어 기록에 이어 붙인다 */
+  // 기록한 곡과 같은 곡인가: 코드 · 박 · 키로 본다 (기록을 열었다 닫으면 곡을 다시 불러와서 마디 배열이 새것이 된다)
+  function recSig() { const d = song.toJSON(); return JSON.stringify([d.key, d.bars.map((b) => b.map((x) => [x.c, x.b]))]); }
+  function recSame() { return !!rec && (rec.songBars === song.bars || rec.sig === recSig()); }
+  function recResume({ fresh = false } = {}) {
+    const w = sched.win;
+    if (!rec || !rec.notes.length || !recSame() || rec.ws !== w.ws || rec.wl !== w.wl) return false;
+    const p0 = sched.rel0; // 이번 재생의 첫 박 (창 안 자리)
+    // 고른 테이크(바퀴)의 같은 자리부터 (12-12 밤: 처음엔 늘 남은 기록의 맨 앞이었다 → 사용자가 테이크를 고른다. 처음은 마지막 테이크)
+    const tk = recTakes();
+    rec.off = (fresh ? Math.floor(rec.at / rec.wl) + 1 : tk.cycleOf(tk.pick)) * rec.wl; // fresh: 기록대로 치지 않고 바로 새 테이크로
+    rec.pick = null; // 한 번 쓰면 다시 '마지막 테이크'로
+    rec.end = rec.at;
+    rec.play = playGen;
+    rec.rp = 0;
+    return true;
+  }
+  /* 기록의 테이크 (12-13 고침, 사용자: "마지막테이크를 넘어서 다시 1테이크로 넘어왔을때 … 지금처럼 한 도막을 통째로 없애는게 맞는것같기도 하다 …
+   *  새로운 1테이크 할때는 1테이크가 아니라 5테이크 6테이크 테이크는 올라가는데 1테이크가 밀려서 삭제되어서 [ 2테이크 / 3테이크 / 4테이크 / 5테이크 ]"):
+   *  테이크 번호는 기록을 시작한 바퀴(cBase)부터 올라가기만 한다. 남기는 것은 최근 K테이크(바퀴 통째로): 새 테이크가 시작하면 가장 오래된 테이크가 통째로 빠진다.
+   *  slotOf(바퀴) = 테이크 번호, cycleOf(번호) = 바퀴. pick: 이어 하기 · 보기로 고른 번호 (null이면 마지막). step(±1) = 시간 차례로 앞 · 뒤 번호 (없으면 null) */
+  function recTakes() {
+    if (!rec || rec.from == null || !rec.notes.length) return null;
+    const cBase = Math.floor(Math.floor(rec.from / 4) / rec.bars);
+    const cB = Math.floor(Math.floor(rec.at / 4) / rec.bars);
+    const cA = Math.max(cBase, cB - rec.K + 1);
+    const slotOf = (c) => c - cBase + 1;
+    const cycleOf = (k) => k + cBase - 1;
+    const ok = (c) => c >= cA && c <= cB;
+    const pick = rec.pick != null && ok(cycleOf(rec.pick)) ? rec.pick : slotOf(cB);
+    const step = (d) => { const c = cycleOf(pick) + d; return ok(c) ? slotOf(c) : null; };
+    return { K: rec.K, cBase, cA, cB, slotOf, cycleOf, pick, now: slotOf(cB), step };
+  }
+  const recReplaying = (n) => recOn() && n + rec.off <= rec.end;
+  // 기록의 박 tb(기록 창의 박)에서 시작하는 음을 기록대로 친다. 그 테이크가 보이는 중이면 지판의 지금 음 · 다음 음도 (멜로디 찍기와 같은 줄)
+  function recReplayAt(tb, t, spb) {
+    const a = tb * 12;
+    const ns = rec.notes;
+    const C = Math.floor(tb / rec.wl);
+    const g0 = recLower(C * rec.wl * 12);
+    // 박 안 자리는 잼 파트너가 칠 때와 같은 셈으로 (jam.js notesAt의 pos): 스윙 8분은 박 머리를 살짝 늦게 · 엇박을 드럼보다 조금 앞에, 곧게 달린 음은 고르게.
+    //  지금 드럼의 스윙 · 빠르기로 세니, 드럼머신에서 스윙을 바꾸면 기록도 따라간다 (12-13: 처음엔 엇박을 드럼 스윙 그대로 둬서 파트너가 친 것보다 더 튀었다)
+    const sw = Math.max(0, Math.min(0.25, (drumPat ? DR.swingOf(drumPat, S.drumSwing / 100) : 0.5) - 0.5));
+    const off = 0.5 + sw * 0.65;
+    const lay = sw > 0 ? JAM.layBackOf(S.bpm) * Math.min(1, sw / 0.14) : 0;
+    const pos = (k, st) => (st ? k / 12 + lay * 0.5 : k === 0 ? lay : k === 6 ? off : k / 12);
+    for (let g = recLower(a); g < ns.length && ns[g].tick < a + 12; g++) {
+      const x = ns[g];
+      const nx = ns[g + 1];
+      const b0 = pos(x.tick - a, x.st);
+      const end = nx ? Math.min(x.len, nx.tick - x.tick) : x.len;
+      const dur = x.dur != null ? x.dur : Math.max(0.1, (end / 12) * 0.9);
+      backing.jam(t + b0 * spb, dur * spb, x.midi, JAM_VOL * (x.vel != null ? x.vel : 0.9), x.art || null);
+      if (S.jamShow && x.place) jamQueue.push({ t: t + b0 * spb, dur: dur * spb, place: x.place });
+      lickQueue.push({ t: t + b0 * spb, i: g - g0 }, { t: t + (b0 + dur) * spb - 0.005, i: g - g0, off: true });
+    }
+  }
+  /* 구간 반복이면 테이크를 기록대로만 되풀이한다 (사용자: "기록대로 계속 반복이 맞지"): 구간이 기록한 창 안에 있을 때. 새로 짓지도 기록하지도 않는다 */
+  function recLoopStart() {
+    const w = sched.win;
+    if (!w.range || !rec || !rec.notes.length || !recSame() || w.ws < rec.ws || w.ws + w.wl > rec.ws + rec.wl) return false; // 구간이 잡혀 있을 때만 (지금은 작곡의 범위뿐)
+    const tk = recTakes();
+    if (!tk) return false;
+    recLoop = { C: tk.cycleOf(tk.pick), d: w.ws - rec.ws };
+    return true;
+  }
+  function recBeat(abs) {
+    if (!S.jamRecOn || abs <= rec.at) return; // 기록을 꺼 두었으면 쌓지 않는다
+    if (rec.from == null) rec.from = abs;
+    const A = Math.floor(abs / 4);
+    const newBar = Math.floor(rec.at / 4) !== A;
+    rec.at = abs;
+    const from = (Math.floor(A / rec.bars) - rec.K + 1) * rec.bars * 48; // 최근 K테이크: 새 테이크가 시작하면 가장 오래된 테이크가 통째로 빠진다 (12-13)
+    if (rec.notes.length && rec.notes[0].tick < from) rec.notes = rec.notes.filter((n) => n.tick >= from);
+    if (newBar) { syncRecOpen(); renderTakes(); if (recShowable() && Math.floor(abs / rec.wl) === recShowC) renderTimeline(); } // 지금 테이크의 띠가 새로 지은 만큼 찬다
+    markRec();
+  }
+  /* 기록 게이지 (12-12 밤, 사용자: "코드에 레코딩 게이지가 생기게끔 … 처음마디는 첫번째색 두번째마디는 두번쨰색 세번째마디 세번째색인데 첫번째색이 지워지면서 되겠지
+   *  만약에 4마디꺼 반복이면 8줄까지 쌓이니까 레코딩 선이 얇아야겠네"): 마디마다 남긴 바퀴 수만큼 가는 선을 쌓는다. 바퀴마다 색이 다르고(여덟 색을 돈다),
+   *  지금 바퀴의 선은 친 만큼 차오른다. 줄 자리와 색은 테이크 칸을 따라서, 칸이 다 차면 1테이크 줄이 한 마디씩 다시 찬다 (12-13). 기록을 한 그 곡에서만 보인다 */
+  function markRec() {
+    syncRecOpen(); // 곡이 바뀌면 [기록 열기 · 닫기]도
+    renderTakes();
+    const show = false; // 코드 밑의 선(게이지)은 뺐다 (12-13, 사용자: "지금 코드 밑에 선으로 표시되잖아 그건 없애"): 테이크 블럭이 대신한다
+    $('timeline').classList.toggle('has-rec', show);
+    if (!show) { $('timeline').querySelectorAll('.tl-rec').forEach((el) => { if (el.firstChild) el.innerHTML = ''; }); return; }
+    const A1 = Math.floor(rec.at / 4);
+    const A0 = Math.max(Math.floor(rec.from / 4), A1 - rec.keep + 1);
+    const h = Math.max(2, Math.min(4, Math.floor(10 / rec.K))); // 칸이 많으면 얇게 (4칸 2px · 2칸 4px)
+    const cBase = Math.floor(Math.floor(rec.from / 4) / rec.bars);
+    $('timeline').querySelectorAll('.tl-bar[data-bar]').forEach((el) => {
+      const j = Number(el.dataset.bar) - rec.bar0;
+      const box = el.querySelector('.tl-rec');
+      if (!box) return;
+      if (j < 0 || j >= rec.bars) { if (box.firstChild) box.innerHTML = ''; return; }
+      let html = '';
+      for (let c = Math.floor(A0 / rec.bars); c <= Math.floor(A1 / rec.bars); c++) {
+        const A = c * rec.bars + j;
+        if (A < A0 || A > A1) continue;
+        const b0 = A * 4;
+        const f = Math.max(0, Math.min(1, (Math.min(rec.at + 1, b0 + 4) - Math.max(rec.from, b0)) / 4));
+        if (f <= 0) continue;
+        const k = mod(c - cBase, rec.K); // 테이크 칸: 줄 자리와 색이 칸을 따른다 (1테이크를 덮어 쓰면 맨 위 줄이 다시 찬다)
+        html += `<i class="rc${k}" style="--rf:${f};--rh:${h}px;order:${k}"></i>`;
+      }
+      if (box.innerHTML !== html) box.innerHTML = html;
+    });
+  }
+  function recNote(q, place) {
+    if (!S.jamRecOn || q.tick == null) return;
+    // 이어 하기면 기록의 박으로 옮겨 적는다. 다시 칠 때 똑같이 들리게 친 모양도 (곧게 달린 음 · 길이 · 세기 · 주법. 12-13, 사용자: "스윙정도가 잼 파트너가 한거랑 이번에 재생할때랑 안맞는것같아")
+    const art = {};
+    ['dyad', 'bend', 'slide', 'legato'].forEach((k) => { if (q[k] != null) art[k] = q[k]; });
+    rec.notes.push({ tick: q.tick + rec.off * 12, len: q.len || 3, midi: q.midi, place: place || null, st: !!q.straight, dur: q.dur, vel: q.vel, art });
+  }
+  // 쌓인 기록의 마디 [A0, A1] (첫 음이 든 마디부터 지금 마디까지, 없으면 null)
+  function recSpan() {
+    if (!rec || !rec.notes.length) return null;
+    const A1 = Math.floor(rec.at / 4);
+    const A0 = Math.max(Math.floor(rec.notes[0].tick / 48), (Math.floor(A1 / rec.bars) - rec.K + 1) * rec.bars);
+    return [A0, A1];
+  }
+  function recOpen() {
+    const sp = recSpan();
+    if (!sp) return;
+    if (playing || starting) stop();
+    const [A0, A1] = sp;
+    const bars = [];
+    for (let A = A0; A <= A1; A++) { // 바퀴 중간부터일 수도 있다
+      const j = mod(A, rec.bars);
+      const bar = [];
+      for (let k = 0; k < 4; k++) {
+        const x = rec.win[j * 4 + k] || rec.win[rec.win.length - 1];
+        const last = bar[bar.length - 1];
+        if (!last || x.start) bar.push({ c: x.chord.ascii, b: 1 }); else last.b++;
+      }
+      bars.push(bar);
+    }
+    const t0 = A0 * 48;
+    const tune = LK.tuneOfTicks(rec.notes.map((n) => Object.assign({}, n, { tick: n.tick - t0 })), bars.length);
+    const name = `기록 · ${rec.name}`;
+    song.groove = grooveNow();
+    const back = { entry: { name: song.name, data: song.toJSON() }, saved: !!song.saved, tune: tuneOn(), rows: S.scoreRows };
+    recView = { songBars: null, back, take: rec.bars, A0, K: rec.K, cBase: Math.floor(Math.floor(rec.from / 4) / rec.bars) }; // [기록 닫기]가 돌아갈 곡 · 테이크(바퀴)마다 색 (게이지와 같은 색: 곡의 i번째 마디 = A0 + i번째 마디)
+    S.scoreRows = 'all'; // 기록은 여러 줄로 (12-12 밤, 사용자: "기록열기를 누르면 기본적으로 여러줄모드로 옮겨주고")
+    if (!loadSongEntry({ name, data: { v: 2, name, key: rec.key, bars, tune } }, { saved: false, quiet: true })) { S.scoreRows = back.rows; recView = null; renderTimeline(); return; }
+    recView.songBars = song.bars;
+    save();
+    renderTimeline(); // 테이크 색 (곡을 불러올 때 그린 것은 아직 기록 곡인 줄 몰랐다)
+    markRec(); // 기록 곡에는 게이지가 없다
+    if (!tuneOn()) $('tuEdit').click(); // 멜로디 찍기를 켜서 음이 지판에 보이고 들린다
+  }
+  /* 기록 닫기 (12-12 밤, 사용자: "기록 열기를 닫으려면어떻게해?"): 기록 곡을 보는 동안 [기록 열기]가 [기록 닫기]가 되어, 열기 전의 곡으로 돌아간다
+   *  (멜로디 찍기도 열기 전대로. 기록은 그대로 남아서 다시 열 수 있다) */
+  function recViewing() { return !!recView && !!song && recView.songBars === song.bars; }
+  function recClose() {
+    const v = recView;
+    recView = null;
+    if (!v) return;
+    if (playing || starting) stop();
+    if (tuneOn() && !v.back.tune) $('tuEdit').click();
+    S.scoreRows = v.back.rows; // 악보 보기도 열기 전대로
+    save();
+    loadSongEntry(v.back.entry, { saved: v.back.saved, quiet: true });
+    markRec();
+    syncRec();
+  }
+  // 잼 파트너 단추의 점: 기록이 켜져 있으면 빨강, 지금 새로 기록하는 중이면 숨 쉬기 (12-13)
+  function syncJamRecDot() {
+    $('jamTog').classList.toggle('is-rec', !!S.jamRecOn && !tuneOn() && !isLine());
+    $('jamTog').classList.toggle('is-rec-live', !!S.jamRecOn && playing && recOn() && recLive);
+  }
+  function syncRec() {
+    syncJamRecDot();
+    const b = $('jdRec');
+    b.setAttribute('aria-pressed', String(!!S.jamRecOn));
+    b.title = S.jamRecOn ? '기록 켜짐: 잼 파트너가 친 것을 테이크로 쌓아요 (누르면 꺼요. 치는 중에는 멈추고 바꿔요)' : '기록 꺼짐 (누르면 켜요)'; // 켜면 빨간 점 · 끄면 빈 점 (12-13: 테이크 옆 좁은 칸으로 옮김)
+    b.disabled = playing || starting; // 시작 전에만 (사용자: "중간에 키려면 멈추고 켜야함")
+    syncRecOpen();
+  }
+  function syncRecOpen() {
+    const sp = recSpan();
+    const o = $('jdRecOpen');
+    if (recViewing()) { o.hidden = false; o.disabled = false; o.textContent = '기록 닫기'; o.title = '기록을 열기 전의 곡으로 돌아가요 (기록은 남아서 다시 열 수 있어요)'; return; }
+    o.title = '쌓인 기록을 곡으로 열어요: 진행을 돈 만큼 이어 붙이고 파트너가 친 음은 멜로디로. 구간 반복 · 템포로 따라 쳐요';
+    o.hidden = (!S.jamRecOn && !sp) || inTrash('rec-open'); // 테이크가 악보에 바로 나와서 휴지통에 (12-13)
+    o.disabled = !sp;
+    o.textContent = sp ? `기록 열기 (${sp[1] - sp[0] + 1}마디)` : '기록 열기';
+  }
+  /* 테이크 블럭 (12-13, 사용자: "테이크 안내는 두줄 여러줄 있는 그 왼쪽에다가 시각적인 블럭으로 해서 / 1테이크 녹음중에는 [1테이크/      /        /         ] …
+   *  [ 2테이크 / 3테이크 / 4테이크 / 5테이크 ]"): K칸. 남은 테이크를 시간 차례로, 빈 칸은 비워 둔다. 보이는(고른 · 울리는) 테이크는 밝게,
+   *  녹음 중인 테이크는 빨간 점과 친 만큼 차오르는 바닥. 누르면 그 테이크를 고른다 (치는 중이면 그 테이크의 지금 마디로 건너뛴다) */
+  function renderTakes() {
+    const box = $('takeBlocks');
+    // 틀은 프리에서 늘 보인다: 기록이 없으면 빈 칸만 (12-13, 사용자: "기본적으로 UI가 없다가 갑자기 나타나는거는 말자 … 테이크가 들어갈 틀이 녹음이 없더라도 빈상태로 있는거야").
+    //  기록을 꺼 두면 흐리게 (못 쓰는 칩은 숨기지 않고 회색으로)
+    box.hidden = !song || isEmpty(); // 작곡 패널을 열어도 그대로 (12-13: "이제 쌍둥이가 아니라 한개를 쓰는거야")
+    $('takeWrap').hidden = box.hidden; // 기록 칸도 같이
+    box.classList.toggle('off', !S.jamRecOn && !(rec && recSame() && rec.notes.length)); // 기록이 꺼져 있고 테이크도 없을 때만 흐리게
+    if (box.hidden) return;
+    const has = !!rec && recSame() && !recViewing(); // 기록을 꺼도 쌓인 테이크는 그대로 (12-13, 사용자: "녹음버튼을 꺼봤더니 기록된 테이크도 숨김이 되었어")
+    const tk = has ? recTakes() : null;
+    if (!tk) {
+      const html = '<span class="tb tb-empty"></span>'.repeat(recSlots(barsPerCycle()));
+      box.title = S.jamRecOn ? '기록 테이크: 잼 파트너를 켜고 [시작]하면 여기에 테이크가 쌓여요' : '기록을 꺼 두었어요 ([○ 기록 끔]을 누르면 켜져요)';
+      if (box._html !== html) { box._html = html; box.innerHTML = html; }
+      return;
+    }
+    box.title = '';
+    const shown = recShownCycle();
+    const recC = playing && recOn() && !recLoop ? Math.floor(Math.floor(rec.at / 4) / rec.bars) : null;
+    let html = '';
+    for (let i = 0; i < tk.K; i++) {
+      const c = tk.cA + i;
+      if (c > tk.cB) { html += '<span class="tb tb-empty"></span>'; continue; }
+      const n = tk.slotOf(c);
+      const live = c === recC && recLive;
+      const fill = live ? Math.max(0, Math.min(1, (rec.at + 1 - c * rec.wl) / rec.wl)) : 1;
+      html += `<button type="button" class="tb${c === shown ? ' on' : ''}${live ? ' rec' : ''}" data-take="${n}" style="--tb:${REC_RGB[mod(n - 1, REC_COLORS)]};--tf:${fill}" title="${n}테이크${live ? ' (녹음 중)' : ''}: 누르면 이 테이크를 봐요 · [시작]하면 여기서부터 기록대로 쳐요">${n}테이크</button>`;
+    }
+    if (box._html !== html) { box._html = html; takesSwap(box, html); } // 지난번에 쓴 글과 견준다 (움직이는 중의 style 때문에 innerHTML은 늘 달라 보인다)
+  }
+  /* 테이크가 밀릴 때 (12-13, 사용자: "테이크가 밀려서 삭제되는애는 아래로 떨어지면서 사라지고 나머지는 왼쪽으로 밀리게끔 새 테이크는 오른쪽에서 갑자기 생겨나는거지"):
+   *  남는 블럭은 원래 자리에서 왼쪽으로 미끄러지게(FLIP), 새 블럭은 톡 생겨난다. (떨어지는 움직임은 해 보고 뺐다)
+   *  움직임은 transform · opacity만 (폰에서도 싸다). 움직임 줄이기를 켠 기기에서는 그냥 바꾼다 */
+  function takesSwap(box, html) {
+    const nums = (el) => [...el.querySelectorAll('[data-take]')].map((b) => Number(b.dataset.take));
+    const before = nums(box);
+    const rects = new Map([...box.querySelectorAll('[data-take]')].map((b) => [Number(b.dataset.take), { left: b.offsetLeft, top: b.offsetTop, width: b.offsetWidth, height: b.offsetHeight, abs: b.getBoundingClientRect() }])); // offset*은 움직이는 중의 transform을 안 탄다
+    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // 빠지는 테이크는 따로 움직이지 않고 그냥 사라진다: 남는 블럭이 그 자리를 덮으며 미끄러져 온다 (12-13, 사용자: "뭔가 별로다 떨어지는거 없애면 자연스럽게 사라지지?")
+    box.innerHTML = html;
+    if (calm || !before.length) return;
+    box.querySelectorAll('[data-take]').forEach((b) => {
+      const n = Number(b.dataset.take);
+      const r0 = rects.get(n);
+      if (!r0) { if (!before.includes(n)) b.classList.add('tb-new'); return; } // 새 테이크: 톡
+      const dx = r0.left - b.offsetLeft;
+      if (Math.abs(dx) < 1) return;
+      b.style.transform = `translateX(${dx}px)`; // 원래 자리에서
+      void b.offsetWidth;
+      b.style.transition = 'transform .38s cubic-bezier(.2, .7, .2, 1)';
+      b.style.transform = '';
+      b.addEventListener('transitionend', () => { b.style.transition = ''; }, { once: true });
+    });
+  }
+  $('takeBlocks').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-take]');
+    if (!b) return;
+    if (e.detail) b.blur();
+    const tk = recTakes();
+    if (!tk) return;
+    const n = Number(b.dataset.take);
+    if (playing) { // 치는 중: 그 테이크의 지금 마디로
+      if (recShowC != null && tk.slotOf(recShowC) === n) return;
+      rec.pick = n;
+      seek(song.barSlots(Math.min(song.barsTotal - 1, slotAt(mod(viewK, cycleLen())).bar))[0], { pick: true });
+      return;
+    }
+    rec.pick = n === tk.now ? null : n;
+    lickNotesChanged();
+    renderTimeline();
+    renderStep(viewK);
+  });
+  $('jdRec').addEventListener('click', (e) => {
+    if (e.detail) e.currentTarget.blur();
+    if (playing || starting) return;
+    S.jamRecOn = !S.jamRecOn;
+    save();
+    syncRec();
+    renderTakes();
+  });
+  $('jdRecOpen').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); if (recViewing()) recClose(); else { recOpen(); syncRec(); } });
+
   function jamNew(from) {
     const at = (abs) => {
       const wl = sched.win.wl;
@@ -2806,6 +3472,7 @@
   let playGen = 0; // 시작 준비가 겹칠 때 늦게 끝난 앞 준비를 버린다
   let cancelStart = false;
   let frameGen = 0;
+  syncRec(); // 기록 단추 처음 모습 (starting · playing을 읽어서 그 선언 뒤에)
   // 보던 칸(작곡은 고른 칸, from을 주면 그 칸)이 든 마디의 처음부터. countIn: false면 바로 (재생 중에 바꿔서 이어 칠 때)
   async function play({ countIn = S.countIn, from = null } = {}) {
     if (playing || starting || isEmpty()) return;
@@ -2829,7 +3496,7 @@
     renderLegend(); // 범례는 치는 중 · 멈춤이 다르다 (멜로디)
     $('playText').textContent = '정지';
     const n = cycleLen();
-    let start = mod(from != null ? from : isLine() ? Math.min(sel, n - 1) : tuneOn() ? tuneFrom() : viewK, n); // 멜로디를 찍는 중이면 마지막 음이 든 줄의 처음부터
+    let start = mod(from != null ? from : isLine() ? Math.min(sel, n - 1) : tuneOn() && !recViewing() ? tuneFrom() : viewK, n); // 멜로디를 찍는 중이면 마지막 음이 든 줄의 처음부터 (기록 곡은 누른 마디부터)
     const win = playWindow();
     if (start < win.first || start > win.last) start = win.first; // 구간 밖에서 시작하면 구간 처음부터
     const bar = slotAt(start).bar;
@@ -2845,6 +3512,22 @@
       spb: 60 / S.bpm, // 한 박 길이. 템포를 바꾸면 다음 코드부터
       timer: 0,
     };
+    recLoop = null;
+    recShowC = null;
+    recLive = false;
+    /* 구간과 기록 (12-13, 사용자: "시프트로 선택을 하면 무조건 재생모드인거야 / 단! 처음부터 끝까지 다 범위지정을 한다면 그것만 한번 기록모드로 가는거야!"):
+     *  구간(일부) = 재생 모드: 고른 테이크를 기록대로 되풀이만 하고 새로 기록하지 않는다 (기록이 없으면 파트너가 그냥 친다).
+     *  처음부터 끝까지 = 한 번 기록: 새 테이크 하나를 기록하며 한 바퀴 치고 멈춘다. 구간 없음 = 늘 하던 대로 (이어 하기 · 쌓기) */
+    if (!S.jamRecOn && jamOn() && rec && rec.notes.length) { // 기록을 꺼 둔 채: 쌓인 테이크는 기록대로 치고(구간이면 되풀이), 그 뒤 새로 짓는 건 기록하지 않는다
+      if (S.repeat === 'range') recLoopStart();
+      else if (S.repeat !== 'once') recResume();
+    } else if (S.jamRecOn && jamOn()) {
+      if (S.repeat === 'range') recLoopStart();
+      else if (S.repeat === 'once') { if (!recResume({ fresh: true })) recStart(); }
+      else if (!recResume()) recStart();
+    }
+    syncRec(); // 치는 중에는 [기록]을 못 바꾼다
+    // ↑ 기록: 이번 재생에서 파트너가 칠 때만 새로 (기록 곡을 멜로디로 따라 치는 동안은 파트너가 쉬니 앞 기록이 남는다)
     queue = [];
     lickQueue = [];
     lickShown = -1;
@@ -2855,6 +3538,9 @@
     jamSes = null;
     jamQueue = [];
     mindQueue = [];
+    pieceQueue = [];
+    pieceAhead = [];
+    pieceNow = null;
     jamHand = { string: 3, fret: 7 };
     if (isLine()) { sel = start; song.selectIndex(sel); }
     renderStep(start);
@@ -2879,10 +3565,21 @@
     lickQueue = [];
     jamQueue = [];
     mindQueue = [];
+    pieceQueue = [];
+    pieceAhead = [];
+    pieceNow = null;
     phraseNow = null;
+    recShowC = null; // 멈추면 고른 테이크를 보인다
+    recLive = false;
+    recLoop = null;
+    syncRec();
+    if (recShowable()) { lickNotesChanged(); renderTimeline(); }
     mindRest();
     board.jam(null);
     board.hand(null);
+    board.piece(null);
+    board.pieceNext(null);
+    holdBand();
     lickShown = -1;
     viewEv = null;
     markLickStrip();
@@ -2895,8 +3592,10 @@
     renderLegend();
   }
   // 재생 중 그 칸으로 건너뛰기 (카운트인 없이 그 칸이 든 마디부터). 구간 반복 중이면 구간 밖은 구간 처음으로
-  function seek(i) {
+  function seek(i, { pick = false } = {}) {
     if (!playing) return;
+    // 기록대로 치는 테이크 안에서 건너뛰면 그 테이크에 머문다 (안 그러면 다시 시작할 때 마지막 테이크로 간다). pick: 부른 쪽이 테이크를 이미 골랐다
+    if (!pick && rec && recShowC != null) { const tk = recTakes(); if (tk && tk.cycleOf(tk.slotOf(recShowC)) === recShowC) { const k2 = tk.slotOf(recShowC); rec.pick = k2 === tk.now ? null : k2; } }
     stop();
     if (isLine()) sel = i; else viewK = i;
     play({ countIn: false, from: i });
@@ -2907,12 +3606,21 @@
   // 재생 방식: 전체 반복 / 구간 반복(작곡에서 마디를 골랐을 때) / 한 번
   //  프리에는 마디 범위를 고르는 곳이 없어서 구간 반복은 늘 꺼져 있었다: 프리에서는 단추를 숨긴다
   function renderRepeat() {
-    const canRange = isLine() && !!rangeSpan();
+    /* 재생 방식 단추는 휴지통에 (12-13, 사용자: "전체반복에서 한번으로 가는기능은 절대 안쓴다 없애버리자 / 기본은 무조건 전체반복 / 구간반복은 시프트로 구간 설정하면 무조건 구간반복"):
+     *  단추 없이, 구간을 골라 두었으면 구간 반복 · 아니면 전체 반복 */
+    if (inTrash('repeat-seg')) {
+      $('repeatSeg').hidden = true;
+      // 처음부터 끝까지를 구간으로 고르면 한 번만 치고 멈춘다 (같은 날, 사용자: "아 아니다 처음부터 끝까지 범위지정하면 한번 반복하는거로하면 되겠네")
+      const sp = rangeSpan();
+      S.repeat = !sp ? 'all' : sp[0] === 0 && sp[1] >= song.barsTotal - 1 ? 'once' : 'range';
+      return;
+    }
+    $('repeatSeg').hidden = false;
+    const canRange = !!rangeSpan();
     if (S.repeat === 'range' && !canRange) S.repeat = 'all';
     $('repeatSeg').querySelectorAll('button').forEach((b) => {
       b.setAttribute('aria-pressed', String(b.dataset.repeat === S.repeat));
       if (b.dataset.repeat === 'range') {
-        b.hidden = !isLine();
         b.disabled = !canRange;
         b.title = canRange ? `${barsText(rangeSpan())}만 반복` : '작곡에서 진행 줄을 Shift+클릭해 마디 범위를 고르면 그 구간만 반복해요';
       }
@@ -3005,19 +3713,32 @@
       }
       if (isLine() && S.targetSound && s.target) backing.guide(t, Math.min(dur, 2 * spb), heard(s.target.midi), S.targetVol);
     }
-    if (jamOn()) { // 잼 파트너: 이 박에서 시작하는 음 (엇박은 드럼의 스윙만큼 뒤로)
+    const nAbs = sched.rel0 + b;
+    let tc = null; // 이 박이 울리는 테이크 (화면이 그 테이크를 보인다)
+    let live = false;
+    if (jamOn() && recLoop) { // 구간 반복: 고른 테이크를 기록대로만
+      tc = recLoop.C;
+      recReplayAt(recLoop.C * rec.wl + recLoop.d + mod(nAbs, sched.win.wl), t, spb);
+    } else if (jamOn() && recReplaying(nAbs)) { // 기록 이어 하기: 이미 기록된 곳은 기록 그대로 친다 (아래 recResume)
+      tc = Math.floor((nAbs + rec.off) / rec.wl);
+      recReplayAt(nAbs + rec.off, t, spb);
+    } else if (jamOn()) {
+      if (recOn() && S.jamRecOn) { tc = Math.floor((nAbs + rec.off) / rec.wl); live = true; } // 잼 파트너: 이 박에서 시작하는 음 (엇박은 드럼의 스윙만큼 뒤로)
       if (!jamSes) { jamSes = jamNew(sched.rel0 + b); jamKeep = { ses: jamSes, bar0: sched.win.bar0, bars: sched.win.bars, name: song.name || '내 곡', key: keyLabel(song.key), bpm: S.bpm, at: 0 }; }
+      if (recOn()) recBeat(sched.rel0 + b + rec.off);
       jamKeep.at = sched.rel0 + b;
       jamSes.notesAt(sched.rel0 + b, { swing: drumPat ? DR.swingOf(drumPat, S.drumSwing / 100) : 0.5 })
         .forEach((q) => {
           backing.jam(t + q.beat * spb, q.dur * spb, q.midi, JAM_VOL * q.vel, q); // q에 주법(겹음 · 벤딩 · 슬라이드 · 해머링)이 붙어 온다
-          if (S.jamShow) { const place = q.place || jamPlace(q.midi); if (place) jamQueue.push({ t: t + q.beat * spb, dur: q.dur * spb, place }); } // 자리는 잼 파트너가 말 단위로 정한 줄 · 프렛
+          if (S.jamShow || recOn()) { let place = q.place || jamPlace(q.midi); if (holdOn()) place = holdPlace(q.midi, place); if (S.jamShow && place) jamQueue.push({ t: t + q.beat * spb, dur: q.dur * spb, place }); if (recOn()) recNote(q, place); } // 자리는 잼 파트너가 말 단위로 정한 줄 · 프렛. 손 자리를 고정했으면 박스 안에서 나는 음은 박스 안 자리로 (12-12)
           if (q.phrase && (S.jamMind || S.jamHand)) mindQueue.push({ t: t + q.beat * spb, end: t + (q.beat + q.span) * spb, id: q.phrase, hand: q.hand, ses: jamSes }); // 말의 첫 음: 생각 줄 · 손 자리
+          if (q.unit != null) pieceQueue.push({ t: t + q.beat * spb, unit: q.unit }); // 1번 폼: 이 음을 치는 조각
         });
+      if (holdOn() && !holdBox()) { const b0 = sched.rel0 + b; pieceAhead = jamSes.ahead(b0 + 1, 3).filter((x) => x.unit != null).map((x) => ({ t: t + (x.tick / 12 - b0) * spb, unit: x.unit })); } // 앞으로 두세 박 (지어 둔 음)
     } else if (jamSes) jamSes = null;
     const lk = melodyNow();
     if (lk) scheduleLick(lk, s, info, t, spb); // 멜로디 찍기: 이 박에서 시작하는 음
-    queue.push({ t, k, info });
+    queue.push({ t, k, info, tc, live });
   }
   function frame(gen) {
     if (!playing || gen !== frameGen) return;
@@ -3045,12 +3766,23 @@
       while (mindQueue.length && mindQueue[0].t <= now) m = mindQueue.shift();
       phraseNow = { end: m.end, hand: m.hand, rest: false };
       if (S.jamMind) showMind(m);
-      if (S.jamHand && m.hand) board.hand(m.hand, 'on');
+      if (holdOn()) board.hand(holdBox() ? holdZone() : null, 'on'); // 손 자리 고정: 띠는 박스 자리 그대로 (기준은 파트너가 둘레로 나가도 띠는 박스). 1번 폼이면 띠 대신 폼 테두리
+      else if (S.jamHand && m.hand) board.hand(m.hand, 'on');
     }
     if (phraseNow && !phraseNow.rest && now >= phraseNow.end) {
       phraseNow.rest = true;
       mindRest();
-      if (S.jamHand && phraseNow.hand) board.hand(phraseNow.hand, 'rest');
+      if (holdOn()) board.hand(holdBox() ? holdZone() : null, 'rest');
+      else if (S.jamHand && phraseNow.hand) board.hand(phraseNow.hand, 'rest');
+    }
+    /* 1번 폼의 조각 (12-12 밤, 사용자: "훼이크가 있어 나온곳과 실제 치는곳이 다른게 있어" · "손이 가있을 위치를 미리 좀 예견해줄수 있나"):
+     *  지금 조각 = 방금 울린 파트너 음의 조각 (말 단위가 아니라 음을 따라. 깜빡이지 않게 jam.js가 고른 것)
+     *  다음 조각 = 한 박쯤 안에 다른 조각의 음이 오면 그 조각을 점선으로 미리 (빠른 곡이면 0.6초까지, 두 박을 넘지 않게) */
+    if (holdOn() && !holdBox()) {
+      while (pieceQueue.length && pieceQueue[0].t <= now) pieceNow = pieceQueue.shift().unit;
+      const lead = Math.min(2 * sched.spb, Math.max(sched.spb, 0.6));
+      const nx = pieceQueue.concat(pieceAhead).find((x) => x.t > now && x.t <= now + lead && x.unit !== pieceNow);
+      holdPieceShow(pieceNow, nx ? nx.unit : null, phraseNow && !phraseNow.rest ? 'on' : 'rest');
     }
     if (sched.endTime && !queue.length && now >= sched.endTime) { // 한 번: 끝나면 멈추고 시작한 칸으로
       const back = sched.startAt;
@@ -3069,6 +3801,15 @@
     }
     if (ev.info.beatInSlot === 0 || $('status').textContent.startsWith('카운트인')) $('status').textContent = '';
     viewEv = ev;
+    if (ev.tc !== recShowC || (ev.tc != null && ev.live !== recLive)) { // 울리는 테이크가 바뀌었다 · 기록대로 치다가 새로 짓기 시작했다
+      const moved = ev.tc !== recShowC;
+      recShowC = ev.tc;
+      recLive = !!ev.live;
+      syncJamRecDot();
+      if (moved) { lickNotesChanged(); renderTimeline(); }
+      renderTakes();
+      renderBoard(viewK);
+    }
     if (ev.k !== viewK) {
       if (isLine()) { sel = mod(ev.k, song.length); song.selectIndex(sel); } // 재생 중에는 지금 연주되는 칸을 고친다
       renderStep(ev.k);
@@ -3087,7 +3828,7 @@
     const t = e.target;
     const field = t.closest && t.closest('input, select, textarea');
     if (e.key === 'Escape' && isLine() && !field && !range && atEnd() && pendingNotes.length) { e.preventDefault(); clearPending(); return; }
-    if (e.key === 'Escape' && isLine() && range && !field) { e.preventDefault(); setRange(null); ltStatus('범위를 풀었어요.'); return; }
+    if (e.key === 'Escape' && range && !field) { e.preventDefault(); setRange(null); if (isLine()) ltStatus('범위를 풀었어요.'); return; }
     const mod2 = e.ctrlKey || e.metaKey;
     if (tuneOn() && !field && !mod2 && !e.altKey && e.key === 'Backspace') { e.preventDefault(); tuneAct('back'); return; } // 멜로디 찍기: 마지막 음 지우기
     if (tuneOn() && tuneSelAt != null && !field && e.key === 'Escape') { e.preventDefault(); tuneSelect(tuneSelAt); return; } // 음 수정 끝내기
@@ -3111,6 +3852,52 @@
       if (t.closest && t.closest('button, summary, a') && !t.closest('.tl-cell')) return; // 키보드로 고른 단추는 원래대로 눌린다
       e.preventDefault();
       if (!e.repeat) togglePlay();
+      return;
+    }
+    /* 마디 옮기기 (12-13, 사용자: "맥에 로직프로에서는 , .  버튼으로 마디를 오가거든? … 시프트를 누른상태인 < > 버튼으로는 같은테이크에서 시작과 끝으로 이동 …
+     *  끝은끝이고 시작은 시작이게해줘!"): , . 한 마디씩 (끝에서 돌지 않는다), Shift+, . 지금 테이크의 처음 · 끝 (기록 곡이 아니면 곡의 처음 · 끝).
+     *  테이크 끝에서 . 은 다음 테이크 처음으로 (마디가 이어져 있어서 그냥 다음 마디). 치는 중이면 그 마디로 건너뛴다. 한글 자판이어도 되게 e.code로 */
+    if ((e.code === 'Comma' || e.code === 'Period') && !isLine()) {
+      if (isEmpty()) return;
+      e.preventDefault();
+      const nb = song.barsTotal;
+      const cur = Math.min(nb - 1, slotAt(mod(viewK, cycleLen())).bar);
+      const back = e.code === 'Comma';
+      let to;
+      let crossed = false; // 테이크를 넘었다
+      if (e.shiftKey) {
+        let a0 = 0;
+        let a1 = nb - 1;
+        if (recShowable()) { a0 = rec.bar0; a1 = Math.min(nb - 1, rec.bar0 + rec.bars - 1); } // 악보에 테이크가 보이면: 테이크 = 진행 한 바퀴
+        else if (recViewing()) { // 테이크 = 기록 곡에서 진행 한 바퀴 (첫 테이크는 조각일 수 있다)
+          const T = recView.take;
+          const first = (b) => b === 0 || mod(recView.A0 + b, T) === 0;
+          a0 = cur; while (!first(a0)) a0--;
+          a1 = cur; while (a1 + 1 < nb && !first(a1 + 1)) a1++;
+        }
+        to = back ? a0 : a1;
+      } else {
+        to = Math.max(0, Math.min(nb - 1, cur + (back ? -1 : 1)));
+        // 악보에 테이크가 보이면 테이크 끝에서 . 은 다음 테이크 처음, 처음에서 , 는 앞 테이크 끝 (첫 테이크 · 마지막 테이크에서는 멈춘다).
+        //  치는 중에도 (12-13, 사용자: "혹시 재생중에 뒤로가기 눌러도 테이크를 넘어갈수있을까?"): 지금 울리는 테이크에서 센다
+        const tk = recShowable() ? recTakes() : null;
+        const w0 = rec ? rec.bar0 : 0;
+        const w1 = rec ? rec.bar0 + rec.bars - 1 : 0;
+        if (tk && (back ? cur === w0 : cur === w1)) {
+          const C = (playing && recShowC != null ? recShowC : tk.cycleOf(tk.pick)) + (back ? -1 : 1);
+          if (C >= tk.cA && C <= tk.cB && tk.cycleOf(tk.slotOf(C)) === C) {
+            const k2 = tk.slotOf(C);
+            rec.pick = k2 === tk.now ? null : k2;
+            to = back ? w1 : w0;
+            crossed = true;
+            syncRecOpen();
+            lickNotesChanged();
+            renderTimeline();
+          }
+        }
+      }
+      const k = song.barSlots(to)[0];
+      if (playing) { if (to !== cur || e.shiftKey || crossed) seek(k, { pick: crossed }); } else { renderStep(k); previewChord(slotAt(k)); }
       return;
     }
     if (['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) {

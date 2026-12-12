@@ -3,7 +3,7 @@
  *  - 탭: 연습용 / 음악용 / 내 진행(저장한 진행 + 마지막으로 편집한 진행). 찾기 칸에 적으면 모든 탭에서 찾는다
  *  - 왼쪽 목록에서 고르면 오른쪽에 설명과 마디 차트(도수 포함). [이 진행으로] 또는 Enter·두 번 누르기로 바꾼다
  *  - ProgPicker.open({ current, at, tonic, customProg, onUse(prog), onEdit(prog), onClose })
- *    at: 처음 고를 칸(지금 곡이 시작한 진행). 그 칸이 보이는 탭으로 열고 '지금 곡' 표시. current와 달리 [이 진행으로]는 그대로 곡을 새로 시작
+ *    at: 처음 고를 칸(지금 곡이 시작한 진행). 목록에서 그 칸을 고르고 '지금 곡' 표시. current와 달리 [이 진행으로]는 그대로 곡을 새로 시작
  *    prog = { source: 'preset'|'saved'|'custom'|'song', id, name, text, key }
  *  - 탭: 연습용 / 음악용 / 내 진행 / 내 곡 (작곡에서 저장한 곡. 프리에서는 그 곡의 코드로 반주)
  *  - 레벨은 여기서 고르지 않는다 (2026-12-03: 레벨은 학습 모드의 코스 순서). 탭은 연습용 · 음악용 · 내 진행 · 내 곡
@@ -34,10 +34,24 @@
   }
 
   let opts = {};
-  let cat = 'practice';
+  /* 탭 없음 (12-13, 사용자: "연습용 음악용 그 카테고리를 일단 없애고싶어" → "아니 내진행 내곡도 다 없애는거야 카테고리 속성은 속성인데 구분이 없이 다 나열되는거지"):
+   *  내장 진행 · 내 진행 · 내 곡을 한 목록에 다 늘어놓는다. 갈래는 묶음 제목으로만 (ii–V 연습 · … · 내 진행 · 내 곡) */
   const filter = { genre: null, rhythm: null }; // 태그 거르기 (창을 열 때마다 풀린다)
   const TAGS = () => PR.TAG_GROUPS.filter((g) => g.id !== 'level'); // 레벨 태그는 쓰지 않는다
   const filtering = () => Object.values(filter).some(Boolean);
+  let tab = 'load'; // 'load' 곡 불러오기 · 'roll' 돌리기 (12-13). 열 때마다 곡 불러오기로
+  function setTab(t) {
+    tab = t;
+    const roll = t === 'roll';
+    $('pkTabs').querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === t)));
+    // 탭을 바꿔도 창 크기 · 자리가 그대로이게 (UI가 갑자기 나타나거나 밀리지 않게): 찾기 · 태그 줄 · 아래 단추는 자리를 남긴 채 감추고, 목록 자리에 돌리기가 들어간다
+    dlg.classList.toggle('is-roll', roll);
+    dlg.querySelector('.pk-body').hidden = roll;
+    $('pkRoll').hidden = !roll;
+    if (roll && opts.onRoll) opts.onRoll(); // 돌리기 칩은 app.js가 그린다
+    // 돌리기 단추는 [이 진행으로 곡 시작] 자리에 (12-13, 사용자: "돌리기 버튼이 곡 불러오기에 이 진행으로 곡 시작 위치에 있어야하고 돌리기를 누르면 그냥 바로 반영되어서 모달 닫히게끔")
+    if (roll) { $('pkUse').textContent = '돌리기'; $('pkUse').disabled = false; } else renderList();
+  }
   let selId = null;  // 'preset:<id>' | 'saved:<id>' | 'custom' | 'song:<id>'
   let nowSel = null; // 지금 곡이 시작한 칸 (목록에 '지금 곡')
   let items = [];    // 지금 목록에 보이는 항목 (차례대로)
@@ -71,14 +85,13 @@
       const presets = PR.search(q).filter((p) => PR.matches(p, filter)).map((p) => presetItem(p));
       return filtering() ? presets : presets.concat(mine, songs); // 태그로 거르면 태그 없는 내 진행·내 곡은 뺀다
     }
-    if (cat === 'mine') return mineItems();
-    if (cat === 'songs') return songItems();
-    return PR.inCat(cat).filter((p) => PR.matches(p, filter)).map((p) => presetItem(p));
+    const presets = PR.LIST.filter((p) => PR.matches(p, filter)).map((p) => presetItem(p));
+    return filtering() ? presets : presets.concat(mineItems(), songItems()); // 태그로 거르면 태그 없는 내 진행 · 내 곡은 뺀다
   }
   // 태그 단추 줄: 내장 진행이 보일 때만 (내 진행·내 곡 탭에서는 숨김, 찾는 중이면 보임)
   function renderFilters() {
     const box = $('pkFilters');
-    const show = !!$('pkSearch').value.trim() || !['mine', 'songs'].includes(cat);
+    const show = true;
     box.hidden = !show;
     if (!show) return;
     box.innerHTML = TAGS().map((g) => `<span class="pk-fgroup" role="group" aria-label="${esc(g.name)}"><span class="pk-fname">${esc(g.name)}</span>`
@@ -100,11 +113,9 @@
   function renderList() {
     items = collect();
     const searching = !!$('pkSearch').value.trim();
-    $('pkTabs').classList.toggle('is-dim', searching);
-    $('pkTabs').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(!searching && b.dataset.cat === cat)));
     renderFilters();
     if (!items.length) {
-      $('pkList').innerHTML = `<p class="pk-empty">${filtering() && !['mine', 'songs'].includes(cat) ? '이 태그에 맞는 진행이 없어요. [태그 풀기]로 다시 다 봐요.' : searching ? '찾는 진행이 없어요.' : cat === 'songs' ? '저장한 곡이 없어요. 작곡에서 [저장](Ctrl+S)을 누르면 이름을 묻고, 저장한 곡이 여기에 모여요.' : '저장한 진행이 없어요. 진행 편집 창에서 [이 이름으로 저장]을 누르면 여기에 모여요.'}</p>`;
+      $('pkList').innerHTML = `<p class="pk-empty">${filtering() ? '이 태그에 맞는 진행이 없어요. [태그 풀기]로 다시 다 봐요.' : searching ? '찾는 진행이 없어요.' : '진행이 없어요.'}</p>`;
       renderPreview(null);
       return;
     }
@@ -143,7 +154,7 @@
       : '진행 편집 창에서 마지막으로 적용한 진행이에요.';
     const drum = it.type === 'preset' && it.p.drum && it.p.drum !== 'swing' ? `<p class="pk-drum">드럼은 ‘${esc(DRUM_NAMES[it.p.drum] || it.p.drum)}’ 패턴이 잘 맞아요. 이 진행으로 곡을 시작하면 그 드럼으로 켜져요 (바꾸려면 드럼 게이지 옆 [드럼머신…]).</p>` : '';
     const tags = it.type === 'preset' ? `<p class="pk-tags pk-ptags">${PR.tagsOf(it.p).filter((t) => t.group !== 'level').map((t) => `<span class="pk-tag pk-${t.group}">${esc(t.name)}</span>`).join('')}</p>` : '';
-    box.innerHTML = `<p class="pk-kicker">${esc(g ? `${PR.CATS.find((c) => c.id === g.cat).name} · ${g.name}` : it.group)}</p>`
+    box.innerHTML = `<p class="pk-kicker">${esc(g ? g.name : it.group)}</p>`
       + `<h3 class="pk-title">${esc(it.name)}</h3>`
       + tags
       + `<p class="pk-meta">${r.barCount}마디 · ${esc(keyLabel(prog.key))}</p>`
@@ -186,18 +197,14 @@
   // ---------- 열고 닫기 ----------
   function open(o) {
     opts = o || {};
-    // 처음 고를 칸: 지금 곡이 시작한 진행(at). 그 칸이 보이는 탭으로 연다 (지금 탭에 있으면 탭은 그대로)
+    // 처음 고를 칸: 지금 곡이 시작한 진행(at)
     selId = opts.at || opts.current || null;
     nowSel = opts.at || opts.current || null;
-    const cur = selId && selId.startsWith('preset:') ? PR.byId(selId.slice(7)) : null;
-    if (cur) cat = PR.catOf(cur); // 지금 진행이 든 탭으로
-    else if (selId && selId.startsWith('song:')) cat = 'songs';
-    else if (selId && (selId.startsWith('saved:') || selId === 'custom')) cat = 'mine';
-    else if (!opts.songMode && !['practice', 'music'].includes(cat)) cat = 'practice';
     Object.keys(filter).forEach((k) => { filter[k] = null; });
     $('pkSearch').value = '';
     $('pkTitle').textContent = opts.songMode ? '곡 시작 · 불러오기' : '진행 고르기';
     renderList();
+    setTab('load');
     dlg.showModal();
     const el = $('pkList').querySelector('.pk-item.is-sel') || $('pkSearch');
     el.focus({ preventScroll: true });
@@ -215,6 +222,7 @@
     if (opts.onClose) opts.onClose();
   });
   function use() {
+    if (tab === 'roll') { const go = opts.onRollGo; close(); if (go) go(); return; } // 돌리기: 곡을 지어 열고 창은 닫는다
     const it = items.find((x) => x.sel === selId);
     if (!it) return;
     const cb = opts.onUse;
@@ -234,14 +242,10 @@
 
   // ---------- 입력 ----------
   $('pkTabs').addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    if (b.dataset.cat === cat && !$('pkSearch').value.trim()) return;
-    cat = b.dataset.cat;
-    $('pkSearch').value = '';
-    selId = null;
-    renderList();
-    toTop();
+    const b = e.target.closest('[data-tab]');
+    if (!b || b.dataset.tab === tab) return;
+    if (e.detail) b.blur();
+    setTab(b.dataset.tab);
   });
   // 찾기·태그로 목록이 바뀌면 맨 위로 (첫 결과가 골라지는데 스크롤이 남아 붙어 있는 묶음 제목 위로 숨었다)
   const toTop = () => { $('pkList').scrollTop = 0; };
@@ -311,6 +315,7 @@
   });
   $('pkUse').addEventListener('click', use);
   $('pkEdit').addEventListener('click', edit);
+  $('pkNew').addEventListener('click', () => { const cb = opts.onNew; close(); if (cb) cb(); }); // 새 빈 곡 (12-13)
   $('pkClose').addEventListener('click', close);
   // Esc: 창 안 어디에 초점이 있든 문서 단계에서 먼저 받는다 (편집 창과 같은 방식)
   document.addEventListener('keydown', (e) => {

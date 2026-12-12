@@ -130,5 +130,50 @@
   //  셋잇단 자리(16분 칸의 3분의 1)는 박 안에서 고르게: 스윙으로 늦추지 않는다 (셋잇단이 이미 스윙의 뼈대)
   const beatTime = (p, swing = 0.5) => { const q = snap3(p); const b = Math.floor(q / 4); const sub = q - b * 4; return b + (Number.isInteger(sub) ? subTime(sub, swing) : sub / 4); };
 
-  TT.licks = { LO, HI, parseNotes, midiOfName, nameOf, eventsOf, textOf, subTime, beatTime, snap3, TRI_SPANS };
+
+  // ---------- 잼 파트너의 기록 → 곡의 멜로디 (12-12 밤, 기록 모드) ----------
+  /* notes: [{ tick, len, midi, place? }] (잼의 틱: 한 박 12틱, 기록 곡의 처음이 0) → { bars: [마디마다 음 글], places: [마디마다 [[줄, 프렛] | null, …]] }
+   *  박마다: 셋잇단 자리(4 · 8틱)가 있는 박은 8분 셋잇단 한 무리로, 아니면 16분 칸에 맞춘다 (밀고 당김은 반듯하게).
+   *  같은 칸에 둘이 오면(겹음 · 16분 셋잇단) 앞의 것만. 음은 다음 음이 시작하면 끝난다 */
+  function tuneOfTicks(notes, bars) {
+    const src = notes.filter((n) => n && n.tick >= 0 && n.tick < bars * 48 && n.midi != null).slice().sort((a, b) => a.tick - b.tick);
+    const byBeat = new Map();
+    src.forEach((n) => { const b = Math.floor(n.tick / 12); if (!byBeat.has(b)) byBeat.set(b, []); byBeat.get(b).push(n); });
+    const out = [];
+    [...byBeat.keys()].sort((a, b) => a - b).forEach((b) => {
+      const ns = byBeat.get(b);
+      const tri = ns.some((n) => mod(n.tick, 12) % 3 !== 0);
+      if (tri) {
+        const seen = new Set();
+        ns.forEach((n) => {
+          const k = Math.min(2, Math.round(mod(n.tick, 12) / 4));
+          if (seen.has(k)) return;
+          seen.add(k);
+          out.push({ a: b * 4 + (k * 4) / 3, len: 4 / 3, midi: n.midi, place: n.place || null, tri: { s: 4, k } });
+        });
+      } else {
+        ns.forEach((n) => out.push({ a: Math.round(n.tick / 3), len: Math.max(1, Math.round(n.len / 3)), midi: n.midi, place: n.place || null }));
+      }
+    });
+    out.sort((x, y) => x.a - y.a);
+    const list = [];
+    out.forEach((n) => {
+      const prev = list[list.length - 1];
+      if (prev && snap3(n.a) <= snap3(prev.a)) return; // 같은 칸
+      if (prev && !prev.tri) {
+        const room = snap3(n.a - prev.a);
+        if (room < 1) { if (n.tri) list.pop(); else return; } // 16분 하나도 못 되는 앞 음은 셋잇단에 자리를 내준다
+        else prev.len = Math.min(prev.len, Math.floor(room));
+      }
+      list.push(n);
+    });
+    // 16분 칸에서 셋잇단 무리 사이로 끝이 걸치면 무리 앞에서 끊는다 (위에서 이미). 무리 뒤 음은 무리가 끝난 뒤라 겹치지 않는다
+    const LN = list.map((n) => { const bar = Math.floor(n.a / 16); return Object.assign({ bar, at: snap3(n.a - bar * 16) }, n); });
+    const text = textOf(eventsOf(LN), bars).split(' | ');
+    const places = text.map(() => []);
+    LN.forEach((n) => { if (n.bar < bars) places[n.bar].push(n.place ? [n.place.string, n.place.fret] : null); });
+    return { bars: text, places };
+  }
+
+  TT.licks = { LO, HI, tuneOfTicks, parseNotes, midiOfName, nameOf, eventsOf, textOf, subTime, beatTime, snap3, TRI_SPANS };
 })(typeof window !== 'undefined' ? window : globalThis);
