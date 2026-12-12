@@ -527,6 +527,7 @@
   //  둘이 쓰던 길 가운데 멜로디 찍기가 같이 쓰는 것만 남겼다: 음 목록 { def, notes }을 지판 · 박자 띠 · 소리로.
   //  지판: 재생 중에는 지금 음(진주) · 다음 음 둘(점선), 멈춰 있으면 보던 칸에서 시작하는 음들에 차례 번호
   let lickShown = -1; // 재생 중 지금 울리는 멜로디 음 번호 (-1: 쉼표·멈춤)
+  let lickShownT = 0; // 그 음이 울리기 시작한 오디오 시각 (팡 터지는 움직임을 이어 그리려고)
   let lickNext = 0;   // 쉼표일 때 다음에 올 음 번호
   let lickQueue = []; // 재생: 멜로디 음이 시작·끝나는 시각 (화면을 소리에 맞춘다)
   /* 휴지통 (trash.js, 12-08): 숨겨 둔 기능인가. 설정 창에서 꺼내 쓰면(S.trashOut) 다시 보인다 */
@@ -566,16 +567,48 @@
       .filter((c) => FB.midiAt(c.string, c.fret) === midi && !seen.has(cellKey(c)) && seen.add(cellKey(c)));
     return inside.length ? inside : all;
   }
+  // 멜로디 음 하나가 다음에 울릴 오디오 시각 (재생 창 안에서 곡 박 자리로 센다. 창 밖이면 null)
+  function lickNoteTime(n, tVis) {
+    if (!sched || !sched.win) return null;
+    const w = (n.bar * 16 + n.at) / 4 - sched.win.ws; // 창 안의 박
+    const wl = sched.win.wl;
+    if (!(w >= 0 && w < wl)) return null;
+    const spb = sched.spb;
+    const curAbs = sched.rel0 + sched.beat; // 다음에 예약할 박
+    const visAbs = curAbs - (sched.nextTime - tVis) / spb; // 지금 울리는 박
+    let abs = Math.floor(visAbs / wl) * wl + w;
+    if (abs < visAbs - 0.02) abs += wl;
+    return sched.nextTime + (abs - curAbs) * spb;
+  }
   function lickOverlay(lk, k) {
     const bx = boxNow();
     const at = (n, extra) => (n.place ? [n.place] : lickPlaces(n.midi, bx)).map((p) => Object.assign({ string: p.string, fret: p.fret, label: lickLabel(n) }, extra));
     const notes = lk.notes;
+    /* 재생 중 (12-13: 지운 작곡 [연습] 탭의 움직임을 멜로디 편집 · 테이크 재생에 되살림. 그때 사용자: "fade in으로 리듬 게임처럼 나타나거나 작아지는 거에서 커지는 애니메이션" ·
+     *  "점은 미리 생겼는데 칠 때 가까이 될 때 확 온다든지, 색을 바꿔 준다든지"): 올 음마다 두 박 전에 작은 청록 점으로 나타나 천천히 있다가 마지막에 주황으로 바뀌며 확 커지고,
+     *  울리는 순간 진주가 톡 튄다. 바로 다음 음은 빨간 점. 이 마디에서 아직 칠 자리는 작은 회색 점. 그림을 다시 그려도 이어지게 시작 시각을 오디오 시계에서 센다 */
     if (playing) {
+      const AHEAD = 3;
       const cur = lickShown >= 0 ? notes[lickShown] : null; // 재생 중 음 목록이 줄었으면 없을 수 있다
       const from = cur ? lickShown + 1 : lickNext;
-      const next = [];
-      for (let q = 0; q < 2 && notes.length; q++) next.push(...at(notes[mod(from + q, notes.length)], { n: q + 1 }));
-      return { now: cur ? at(cur, {}) : [], next };
+      // 친 음은 팡 터지며 바로 사라진다 (12-13, 사용자: "치면 팡 터져서 없어져야해 미래꺼를 봐야하는게 중요해서"): 연습 탭의 flash
+      const out = { now: cur ? at(cur, { flash: Math.round((lickShownT - (backing.now - backing.latency)) * 1000) / 1000 }) : [], next: [], base: [] };
+      if (!notes.length) return out;
+      const bar = slotAt(mod(k, cycleLen())).bar;
+      const done = cur ? lickShown : lickNext - 1; // 여기까지 쳤다
+      const cells = new Map();
+      notes.forEach((n) => { if (n.bar === bar && n.i > done) (n.place ? [n.place] : lickPlaces(n.midi, bx)).slice(0, 1).forEach((p) => cells.set(`${p.string}:${p.fret}`, p)); });
+      cells.forEach((p) => out.base.push({ string: p.string, fret: p.fret }));
+      const lead = sched ? Math.max(0.7, Math.min(2, sched.spb * 2)) : 1; // 두 박 전에 나타난다
+      const tVis = backing.now - backing.latency;
+      const seen = new Set(); // 더 가까운 음이 이미 있는 자리는 건너뛴다
+      for (let q = 0; q < Math.min(AHEAD + 1, notes.length); q++) {
+        const n = notes[mod(from + q, notes.length)];
+        const T = lickNoteTime(n, tVis);
+        const extra = T == null ? { n: q + 1, lab: true } : { n: 1, lab: true, first: q === 0, grow: { lead: Math.round(lead * 1000) / 1000, delay: Math.round((T - lead - tVis) * 1000) / 1000 } };
+        at(n, extra).forEach((p) => { const key = `${p.string}:${p.fret}`; if (!seen.has(key)) { seen.add(key); out.next.push(p); } });
+      }
+      return out;
     }
     const i = mod(k, cycleLen());
     const s0 = slotStart16(i);
@@ -3750,7 +3783,7 @@
     let lickMoved = false;
     while (lickQueue.length && lickQueue[0].t <= now) {
       const e = lickQueue.shift();
-      if (!e.off) { lickShown = e.i; lickMoved = true; }
+      if (!e.off) { lickShown = e.i; lickShownT = e.t; lickMoved = true; }
       else if (lickShown === e.i) { lickShown = -1; lickNext = e.i + 1; lickMoved = true; }
     }
     if (lickMoved) { renderBoard(viewK); markLickStrip(); }

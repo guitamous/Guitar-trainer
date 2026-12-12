@@ -183,6 +183,8 @@
       });
       if (lick) {
         // 멈춰 있을 때: 지금 칸의 멜로디 음들 (차례 번호). 재생 중: 다음 음(점선, 두 번째는 흐리게) → 지금 음(밝은 진주)
+        // 이 마디에서 (아직) 칠 자리 = 작은 회색 점 (12-13: 지운 연습 탭에서 되살림). 맨 아래에 깔려서 올 음 · 지금 음이 그 위를 덮는다
+        (lick.base || []).forEach((q) => { out.push(`<circle class="lick-base" cx="${r1(xOf(q.fret))}" cy="${yOf(q.string)}" r="6"/>`); });
         (lick.steps || []).forEach((q) => {
           const x = r1(xOf(q.fret)), y = yOf(q.string);
           out.push(`<g class="lick-step"><circle class="body" cx="${x}" cy="${y}" r="13.5"/><text x="${x}" y="${r1(y + 4)}">${esc(q.label || '')}</text>`
@@ -190,11 +192,14 @@
         });
         (lick.next || []).forEach((q) => {
           const x = r1(xOf(q.fret)), y = yOf(q.string);
-          out.push(`<g class="lick-next n${q.n}"><circle cx="${x}" cy="${y}" r="15"/>${q.n === 1 && q.label ? `<text x="${x}" y="${r1(y + 4)}">${esc(q.label)}</text>` : ''}</g>`);
+          // grow: 그 음이 울릴 때 제 크기가 되게 자라난다 (lead초 동안, delay초 뒤에 시작. 음수면 자라는 중). 크기 · 색 · 글자가 같은 시간표로 움직이게 변수로
+          const grow = q.grow ? ` style="--lead:${q.grow.lead}s;--delay:${q.grow.delay}s"` : '';
+          out.push(`<g class="lick-next n${q.n}${q.grow ? ' grow' : ''}${q.first ? ' first' : ''}"${grow}><circle cx="${x}" cy="${y}" r="15"/>${(q.n === 1 || q.lab) && q.label ? `<text x="${x}" y="${r1(y + 4)}">${esc(q.label)}</text>` : ''}</g>`);
         });
         (lick.now || []).forEach((q) => {
           const x = r1(xOf(q.fret)), y = yOf(q.string);
-          out.push(`<g class="lick-now"><circle class="halo" cx="${x}" cy="${y}" r="28"/><circle class="body" cx="${x}" cy="${y}" r="16"/><text x="${x}" y="${r1(y + 4.6)}">${esc(q.label || '')}</text></g>`);
+          // flash: 울리기 시작한 때부터 몇 초 지났나(음수)로 시작을 맞춘다 — 톡 커졌다가 작아지며 사라진다
+          out.push(`<g class="lick-now${q.pop ? ' pop' : ''}${q.flash != null ? ' flash' : ''}"${q.flash != null ? ` style="--delay:${q.flash}s"` : ''}><circle class="halo" cx="${x}" cy="${y}" r="28"/><circle class="body" cx="${x}" cy="${y}" r="16"/><text x="${x}" y="${r1(y + 4.6)}">${esc(q.label || '')}</text></g>`);
         });
       }
       if (pearl) out.push(pearlMarkup(pearl, ''));
