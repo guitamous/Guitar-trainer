@@ -2325,34 +2325,65 @@
   });
   /* 습관 박물관 (12-10 밤, 사용자: "습관 박물관이 필요할 것 같은데. 그냥 톡 누르면 어떤 느낌인지 알려 주는"):
    *  습관을 누르면 지금 보고 있는 칸의 코드 위에서 예시(jam.js demo)를 8분음표로 들려주고, 음을 글로 적는다. 시퀀스 습관은 [쓰기]를 꺼서 뺄 수 있다 (S.jamHabitsOff) */
+  /* 박물관의 탭 (12-12, 사용자가 문장 틀을 '단어를 붙인 새 줄'로 알아서: "안에서 탭을 나눠서 구분해 보는 게 좋을 것 같애").
+   *  words 단어(습관) · sents 문장 틀(단어를 엮는 조합법). [전체 켜기 · 끄기]도 지금 탭의 것만 */
+  let museumTab = 'words';
+  // rules: 플레이 규칙 (21차, 사용자: "똑같은거도 다양하게 치면 그건 다르게 들릴것같은데"): 같은 단어 · 같은 릭도 칠 때마다 다르게 치는 법
+  const TAB_NAMES = { words: '단어', sents: '문장 틀', rules: '규칙' };
+  const tabOf = (h) => (h.rule ? 'rules' : h.sent ? 'sents' : 'words');
+  const inTab = (h) => tabOf(h) === museumTab;
   function renderMuseum() {
     $('jdMuseum').setAttribute('aria-pressed', String($('museumDlg').open));
     if (!$('museumDlg').open || !JAM) return;
     const pool = inTrash('jam-dials'); // 게이지가 휴지통에 있으면 켜 둔 습관만으로 친다
     const can = (h) => h.seq || pool;
-    const list = JAM.MUSEUM.filter(can);
+    const all = JAM.MUSEUM.filter(inTab);
+    const list = all.filter(can);
     const onN = list.filter(habitOn).length;
-    $('hmMeta').textContent = `${JAM.MUSEUM.length}개 가운데 ${onN}개 씀 · ${pool ? '[쓰기]를 켜 둔 습관으로만 쳐요 (말마다 그 가운데 하나). 센 자리는 지판 아래 타겟음으로' : '시퀀스 습관은 [쓰기]로 켜고 꺼요 ([시퀀스] 게이지를 올리면 써요)'}`;
+    $('hmTabs').querySelectorAll('[data-tab]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.tab === museumTab));
+      const n = JAM.MUSEUM.filter((h) => tabOf(h) === b.dataset.tab).length;
+      b.textContent = `${TAB_NAMES[b.dataset.tab]} ${n}`;
+    });
+    $('hmMeta').textContent = museumTab === 'rules'
+      ? `${all.length}개 가운데 ${onN}개 씀 · 말마다 켜 둔 규칙 하나(가끔 둘)를 얹어요. 타겟음은 그대로 (다 끄면 예전처럼)`
+      : museumTab === 'sents'
+      ? `${all.length}개 가운데 ${onN}개 씀 · 켜 둔 틀 가운데 하나로 말을 지어요 (다 끄면 예전처럼 단어를 자리마다)`
+      : `${all.length}개 가운데 ${onN}개 씀 · ${pool ? '[쓰기]를 켜 둔 단어로만 쳐요. 센 자리는 지판 아래 타겟음으로' : '시퀀스 습관은 [쓰기]로 켜고 꺼요 ([시퀀스] 게이지를 올리면 써요)'}`;
     $('hmAllOn').disabled = onN === list.length;
     $('hmAllOff').disabled = onN === 0;
+    $('hmAllOn').title = museumTab === 'rules' ? '규칙을 전부 켜요' : museumTab === 'sents' ? '문장 틀을 전부 켜요' : '단어를 전부 켜요';
+    $('hmAllOff').title = museumTab === 'rules' ? '규칙을 전부 꺼요 (그다음 하나만 켜서 그 규칙만 얹힌 솔로를 들어요)' : museumTab === 'sents' ? '문장 틀을 전부 꺼요 (다 끄면 문장으로 짓지 않고 예전처럼)' : '단어를 전부 꺼요 (그다음 하나만 켜서 그 단어로 도배된 솔로를 들어요)';
     const groups = []; // 차수마다 묶어서, 새로 넣은 차수가 맨 위로 (새로 쌓이는 게 먼저 보이게)
-    JAM.MUSEUM.forEach((h) => { const g = groups.find((x) => x.since === h.since); if (g) g.list.push(h); else groups.push({ since: h.since, list: [h] }); });
+    all.forEach((h) => { const g = groups.find((x) => x.since === h.since); if (g) g.list.push(h); else groups.push({ since: h.since, list: [h] }); });
     const openNow = new Set([...$('hmList').querySelectorAll('details[open]')].map((x) => x.dataset.since));
     const first = !$('hmList').querySelector('details');
-    $('hmList').innerHTML = groups.reverse().map((g, gi) => { // 차수마다 접는 묶음 (처음 열면 맨 위 차수만 펼쳐 둔다), 한 줄에 하나씩
+    // 문장 틀 탭: 어떻게 쓰이는지 한 줄 (단어는 칠 때마다 새로 고른다)
+    const help = museumTab === 'rules' ? `<p class="hm-sent-help">규칙은 단어를 늘리지 않고 <b>치는 법</b>을 바꿔요. 타겟음은 지키고 앉는 음 · 때 · 음역 · 방향 · 밀도를 흔들어요. 키의 펜타 릭 · 자리 습관처럼 통째로 치는 릭에는 당겨 · 밀어 치기와 옥타브만 얹어요. 누르면 ii–V–I 위에서 같은 말을 그대로 한 번, 규칙대로 한 번 들려줘요.</p>`
+      : museumTab === 'sents' ? `<p class="hm-sent-help">문장 틀은 <b>들어가기 · 고조 · 유지 · 맺음</b>의 차례만 정해 둔 조합법이에요. 칠 때마다 그 자리의 구실에 맞는 단어를 [단어] 탭에서 켜 둔 것 가운데서 새로 골라요. 누르면 지금 코드 위에서 그 틀로 지은 말 하나를 들려줘요 (누를 때마다 달라요).</p>` : '';
+    $('hmList').innerHTML = help + groups.reverse().map((g, gi) => { // 차수마다 접는 묶음 (처음 열면 맨 위 차수만 펼쳐 둔다), 한 줄에 하나씩
       const rows = g.list.map((h) => {
         const off = can(h) && !habitOn(h);
         return `<div class="hm-item${off ? ' is-off' : ''}"><button type="button" class="btn small" data-hm="${h.id}" title="눌러서 들어 보기">▶ ${esc(h.name)}</button>`
-          + `<span class="hm-since">${h.where ? `<b class="hm-where" title="이 습관을 꺼내는 자리 (곡을 분석하지 않고 잴 수 있는 것으로)">${esc(h.where)}</b> · ` : ''}${h.n ? `${h.n}음 묶음 · ` : ''}${esc(h.since)}</span>`
+          + `<span class="hm-since">${h.famText ? `<b class="hm-role" title="규칙의 갈래">${esc(h.famText)}</b> · ` : ''}${h.roleText ? `<b class="hm-role" title="이 단어의 구실 (문장 틀에서 이 자리에 들어가요)">${esc(h.roleText)}</b> · ` : ''}${h.where ? `<b class="hm-where" title="이 습관을 꺼내는 자리 (곡을 분석하지 않고 잴 수 있는 것으로)">${esc(h.where)}</b> · ` : ''}${h.n ? `${h.n}음 묶음 · ` : ''}${esc(h.since)}</span>`
           + (can(h) ? `<label title="잼 파트너가 이 습관을 쓸지"><input type="checkbox" data-hm-on="${h.id}"${off ? '' : ' checked'}> 쓰기</label>` : '<label></label>') + '</div>';
       }).join('');
       const on = g.list.filter((h) => can(h) && habitOn(h)).length;
-      return `<details class="hm-group" data-since="${esc(g.since)}"${(first ? gi === 0 : openNow.has(g.since)) ? ' open' : ''}><summary>${esc(g.since)} · ${g.list.length}개 (${on}개 씀)</summary>${rows}</details>`;
+      return `<details class="hm-group" data-since="${esc(g.since)}"${(first || museumTab !== 'words' ? gi === 0 || museumTab !== 'words' : openNow.has(g.since)) ? ' open' : ''}><summary>${esc(g.since)} · ${g.list.length}개 (${on}개 씀)</summary>${rows}</details>`;
     }).join('');
   }
   $('jdMuseum').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); $('museumDlg').showModal(); renderMuseum(); });
   // 전체 켜기 · 끄기 (사용자: "전체 끄기 켜기를 만들어 줘야지 한 개만 켜지~~~~"). 게이지를 꺼내 쓰는 중이면 [쓰기]가 있는 시퀀스 습관만
-  const museumCan = () => JAM.MUSEUM.filter((h) => h.seq || inTrash('jam-dials'));
+  const museumCan = () => JAM.MUSEUM.filter((h) => inTab(h) && (h.seq || inTrash('jam-dials')));
+  $('hmTabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tab]');
+    if (!b || b.dataset.tab === museumTab) return;
+    if (e.detail) b.blur();
+    museumTab = b.dataset.tab;
+    $('hmList').innerHTML = ''; // 탭이 바뀌면 묶음 펼침을 처음처럼
+    $('hmText').textContent = museumTab === 'rules' ? '규칙을 누르면 지금 곡의 키로 ii–V–I를 깔고, 같은 말을 그대로 한 번 · 규칙대로 한 번 들려줘요.' : museumTab === 'sents' ? '문장 틀을 누르면 지금 코드 위에서 그 틀로 지은 말 하나를 들려줘요.' : '습관을 누르면 지금 코드 위에서 어떤 느낌인지 들려줘요.';
+    renderMuseum();
+  });
   const habitSet = (h, on) => { // 켜고 끄기: 처음부터 켜 둔 습관은 '꺼 둔 목록', 처음에는 꺼 둔 습관은 '켜 둔 목록'으로
     if (h.auto) S.jamHabitsOn = on ? [...new Set(S.jamHabitsOn.concat([h.id]))] : S.jamHabitsOn.filter((x) => x !== h.id);
     else S.jamHabitsOff = on ? S.jamHabitsOff.filter((x) => x !== h.id) : [...new Set(S.jamHabitsOff.concat([h.id]))];
@@ -2377,9 +2408,26 @@
     if (e.detail) b.blur();
     const s = slotAt(viewK);
     const item = JAM.MUSEUM.find((x) => x.id === b.dataset.hm);
+    if (item && item.rule) { // 21차 플레이 규칙: 지금 곡의 키로 ii–V–I(네 마디)를 깔고 같은 씨앗으로 지은 말을 그대로 한 번 · 규칙대로 한 번
+      const rd = JAM.ruleDemo(item.id, s.key, jamDials().habits || JAM.MUSEUM.map((x) => x.id), S.targetSet.length ? S.targetSet : ['3', '7']);
+      if (!rd) { $('hmText').textContent = '켜 둔 단어로는 이 규칙을 들려줄 말을 못 지었어요. 단어를 더 켜 보세요.'; return; }
+      const step = 60 / Math.min(S.bpm, 110) / 2; // 8분음표. 빠른 곡이어도 알아들을 만하게
+      const items = [];
+      [rd.a, rd.b].forEach((ph, k) => {
+        const t0 = k * 32; // 네 마디(8분음표 서른둘)마다 한 번씩
+        rd.chords.forEach((nm, i) => { const ch = TH.parseChord(nm); if (ch) items.push({ chord: AU.padVoicing(ch), bass: AU.bassNotes(ch).root, at: (t0 + i * 8) * step, dur: 8 * step * 0.98 }); });
+        ph.forEach((x) => items.push({ lead: x.midi, at: (t0 + x.t) * step, dur: Math.max(0.5, x.l) * step * 0.95 }));
+      });
+      backing.previewSeq(items, { chordVol: 0.6, bassVol: 0.6, leadVol: 0.9 }).catch(() => {});
+      $('hmText').textContent = `${rd.chords.map((x) => TH.pretty(x)).join(' → ')} · 처음은 그대로, 두 번째는 규칙대로: ${rd.say}`;
+      return;
+    }
     const pickId = item && item.family ? item.family[Math.floor(Math.random() * item.family.length)] : null; // 가족: 누를 때마다 그 가운데 하나
     const one = pickId ? JAM.HABITS.find((h) => h.id === pickId) : null;
-    const ms = JAM.demo(one ? one.id : b.dataset.hm, s.chord, s.key);
+    // 문장 틀 (20차): 지금 코드 위에서 그 틀로 지은 말 하나를 켜 둔 단어들로 (누를 때마다 달라진다)
+    const sd = item && item.sent ? JAM.sentenceDemo(item.id, s.chord, s.key, jamDials().habits || JAM.MUSEUM.map((x) => x.id)) : null;
+    if (item && item.sent && !sd) { $('hmText').textContent = '켜 둔 단어로는 이 문장을 못 지었어요. 단어를 더 켜 보세요.'; return; }
+    const ms = sd ? sd.ms : JAM.demo(one ? one.id : b.dataset.hm, s.chord, s.key);
     if (!ms.length) return;
     const step = 60 / Math.min(S.bpm, 110) / 2; // 8분음표. 빠른 곡이어도 알아들을 만하게
     /* 자리 습관(세컨더리 · 라인 클리셰 · 빌려 온 코드 · 릴레이티드 투)은 지금 코드가 아니라 그 자리를 그 키에서 만들어 깔고 들려준다.
@@ -2389,7 +2437,8 @@
     let lens = null;
     if (item && item.sec) { const c = JAM.demoChords(item.id, s.key); pads = [[c[0], 0], [c[1], ms.length - 1]]; lens = JAM.SECDOMS.find((x) => x.id === item.id).notes.map((x) => x[1]); }
     else if (item && item.ctx) { pads = JAM.demoPads(item.id, s.key); lens = JAM.demoLens(item.id); }
-    const padCh = (pads || []).map(([nm, at]) => [TH.parseChord(nm), at]).filter((x) => x[0]);
+    else if (sd) { pads = [[s.chord, 0]]; lens = sd.lens; }
+    const padCh = (pads || []).map(([nm, at]) => [typeof nm === 'string' ? TH.parseChord(nm) : nm, at]).filter((x) => x[0]);
     if (pads && padCh.length === pads.length && lens && lens.length === ms.length - 1) {
       const pre = 2; // 두 박 먼저 코드를 들려준다
       const times = [];
@@ -2404,7 +2453,8 @@
         .concat(ms.map((m, i) => ({ lead: m, at: i * step, dur: i === ms.length - 1 ? step * 3 : step * 0.95 })));
     }
     backing.previewSeq(items, { chordVol: 0.6, bassVol: 0.6, leadVol: 0.9 }).catch(() => {});
-    $('hmText').textContent = `${one ? `${one.name} — ` : ''}${pads ? padCh.map((x) => x[0].symbol).join(' → ') : s.chord.symbol}에서: ${ms.map((m) => TH.pretty(LK.nameOf(m).replace(/-?\d$/, ''))).join(' ')}`;
+    if (sd) { $('hmText').textContent = `${s.chord.symbol}에서 · ${sd.desc.parts.filter((t) => t.includes(': ') && t.includes('→') && !t.startsWith('문장')).join(' · ') || sd.desc.parts.join(' · ')}`; return; } // 문장: 구실마다 쓴 단어
+    $('hmText').textContent = `${one ? `${one.name} — ` : ''}${pads ? padCh.map((x) => x[0].symbol).join(' → ') : s.chord.symbol}에서: ${ms.map((m) => TH.pretty(LN.toneOf(s.chord, mod(m, 12), s.key).name)).join(' ')}`; // 음이름은 곡의 키에 맞는 철자로
   });
   function syncMind() {
     syncDials();

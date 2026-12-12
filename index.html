@@ -602,6 +602,12 @@
         <button type="button" class="ed-x" id="museumClose" aria-label="습관 박물관 닫기">×</button>
       </header>
       <div class="ed-body">
+        <!-- 탭 (12-12, 사용자: "안에서 탭을 나눠서 구분해 보는 게 좋을 것 같애"): 단어(습관) · 문장 틀(단어를 엮는 조합법) · 규칙(같은 것도 다르게 치는 법, 21차) -->
+        <div class="seg-btns hm-tabs" id="hmTabs" role="group" aria-label="박물관 탭">
+          <button type="button" data-tab="words" aria-pressed="true" title="습관 하나하나 (단어). 칠 때마다 이 가운데서 골라요">단어</button>
+          <button type="button" data-tab="sents" aria-pressed="false" title="단어를 엮는 조합법. 들어가기 · 고조 · 유지 · 맺음의 차례만 정해 두고, 단어는 칠 때마다 새로 골라요">문장 틀</button>
+          <button type="button" data-tab="rules" aria-pressed="false" title="같은 단어 · 같은 릭도 칠 때마다 다르게 치는 법 (앉는 음 · 리듬 · 음역 · 방향 · 밀도 · 조각). 타겟음은 그대로 지켜요">규칙</button>
+        </div>
         <p class="so-hint hm-now" id="hmText">습관을 누르면 지금 코드 위에서 어떤 느낌인지 들려줘요.</p>
         <div class="hm-list" id="hmList"></div>
       </div>
