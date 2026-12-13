@@ -629,9 +629,10 @@
         else if (kindOf(e.chord, e.key, m) === 'tension') w = wT * (1 - 0.6 * G) * (1 + 2.5 * OUT); // 우주 쪽이면 센 자리에도 텐션
         else continue;
         if (gt && (i === 0 || changed)) w += COST.guideAt * G; // 코드가 바뀐 첫 음 · 말의 첫 음은 3 · 7도로
-        if (TG) { // 타겟음을 정했으면 (프리 모드의 타겟음 단추): 센 자리는 그 도수로. 다른 코드톤 · 텐션은 드물게
+        const TGe = st.tg || (e.chord.autoTgt ? new Set(e.chord.autoTgt) : TG); // 자동 타겟음: 그 칸의 코드에 붙어 온 도수(3 · 7 + 컴핑의 텐션) (12-13)
+        if (TGe) { // 타겟음을 정했으면 (프리 모드의 타겟음 단추): 센 자리는 그 도수로. 다른 코드톤 · 텐션은 드물게
           const d = role ? ROLE_DEG[role] : String(TH().toneOf(e.chord, mod(m, 12), e.key).degree).replace(/[^0-9]/g, '');
-          w = TG.has(d) ? (st.tg ? 2.2 : 1) + (i === 0 || changed ? COST.guideAt : 0) : role ? 0.3 : 0.12; // 규칙 '앉는 음 바꾸기'로 한쪽만 고른 말은 그 도수로 확실히 (한 옥타브에 하나뿐이라 멀어도)
+          w = TGe.has(d) ? (st.tg ? 2.2 : 1) + (i === 0 || changed ? COST.guideAt : 0) : role ? 0.3 : 0.12; // 규칙 '앉는 음 바꾸기'로 한쪽만 고른 말은 그 도수로 확실히 (한 옥타브에 하나뿐이라 멀어도)
         }
         let s = w - wA * Math.abs(m - aim) + 0.6 * rng();
         if (BOX && BOX.mode === 'guide' && BOX.core.has(m)) s += 0.3; // 손 자리 기준: 박스 안의 음을 조금 더

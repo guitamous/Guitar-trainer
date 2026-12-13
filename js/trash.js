@@ -83,6 +83,16 @@
       since: '2026-12-13',
       why: '잼 파트너의 손 자리 고정(1번 폼 · 박스)과 겹쳐서요. 숨겨 둔 동안은 만들어 둔 박스도 안 써요 (지우지는 않아요).',
     }),
+    // 12-13, 사용자: "도수칩 가이드톤 빼고는 다 정리해버리자.. 자동 코드톤 가이드톤 이렇게 3개만 있으면 될것같다"
+    Object.freeze({
+      id: 'target-degrees',
+      name: '타겟음 도수마다 켜고 끄기 (근음 · 3 · 5 · 7 · 9 · 11 · 13도)',
+      where: '잼 파트너 줄 오른쪽 [타겟음] (지금은 자동 · 코드톤 · 가이드톤 셋)',
+      what: '잼 파트너가 센 자리에 앉는 도수 · 지판의 금색 점을 도수마다 켜고 꺼서 조합해요 (예: 3 · 7 · 9). 고르면 타겟음은 그 조합(직접)이 돼요.',
+      code: "js/app.js #tgtSeg 처리 · S.targetSet · S.targetMode 'custom', index.html #tgtSeg",
+      since: '2026-12-13',
+      why: '자동(컴핑과 같은 색) · 코드톤 · 가이드톤 셋이면 된다고 해서요. 코드(S.targetSet · 잼 파트너의 targets)는 그대로예요.',
+    }),
   ]);
   const byId = (id) => LIST.find((x) => x.id === id) || null;
   TT.trash = { LIST, byId };

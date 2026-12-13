@@ -188,7 +188,14 @@
           <!-- 타겟음 (12-13, 사용자: "위에 습관박물관부터 있는 행이 잼 파트너 설정이니까 그 오른쪽에 타겟음 설정하는거 다시 꺼내와야겠다"): 잼 파트너가 센 자리에 앉는 도수 · 지판의 금색 점 -->
           <span class="jd-tgt" id="jdTgtWrap">
             <span class="view-title" id="tgtTitle">타겟음</span>
-            <div class="seg-btns" id="tgtSeg" role="group" aria-labelledby="tgtTitle">
+            <!-- 타겟음 셋 (12-13, 사용자: "도수칩 가이드톤 빼고는 다 정리해버리자.. 자동 코드톤 가이드톤 이렇게 3개만 있으면 될것같다") -->
+            <div class="seg-btns" id="tgtMode" role="group" aria-labelledby="tgtTitle">
+              <button type="button" data-tmode="auto" aria-pressed="false" title="자동: 잼 파트너는 3 · 7도에 더해 그 칸에서 컴핑이 누르는 텐션(9 · ♭9 · 13 …)도 짚어요 (컴핑과 같은 색). 지판의 금색 점은 3 · 7도 그대로">자동</button>
+              <button type="button" data-tmode="chord" aria-pressed="false" title="코드톤: 1 · 3 · 5 · 7도">코드톤</button>
+              <button type="button" data-tmode="guide" aria-pressed="true" title="가이드톤: 3 · 7도 (6 코드는 6도)">가이드톤</button>
+            </div>
+            <!-- 도수마다 켜고 끄기는 휴지통 (trash.js 'target-degrees'): 꺼내면 이 줄이 보여요 -->
+            <div class="seg-btns" id="tgtSeg" hidden role="group" aria-labelledby="tgtTitle">
               <button type="button" data-tgt="R" aria-pressed="false" title="근음을 타겟으로 (켜고 끄기)">근음</button>
               <button type="button" data-tgt="3" aria-pressed="true" title="3도를 타겟으로 (켜고 끄기)">3도</button>
               <button type="button" data-tgt="5" aria-pressed="false" title="5도를 타겟으로 (켜고 끄기)">5도</button>
@@ -225,17 +232,15 @@
           </div>
           </span>
           <!-- 연주 중에 바로 빼기 (12-13, 사용자: "연주 중간에 이 코드는 절대못쳐 하는것들 바로바로 쳐낼 수 있게 하고싶어 일단 컴핑 왼쪽에 뭔가 그런 버튼이 있었으면 좋겠다") -->
-          <span class="comp-ban comp-title"><button type="button" class="btn small" id="compBan" title="지금 코드의 보이싱(이 보이싱 · 이 코드 종류 · 이 텐션 조합)을 다시는 안 써요. 리딩이 다른 모양으로 이어요">✕ 이 모양 빼기</button><button type="button" class="btn small" id="compBanUndo" title="마지막에 뺀 모양을 되돌려요">되돌리기</button></span>
+          <span class="comp-ban comp-title"><button type="button" class="btn small" id="compBan" title="지금 코드의 손 모양(같은 줄 · 같은 모양이면 자리를 옮겨도)을 다시는 안 써요. 리딩이 다른 모양으로 이어요">✕ 이 모양 빼기</button><button type="button" class="btn small" id="compBanUndo" title="마지막에 뺀 모양을 되돌려요">되돌리기</button></span>
           <span class="jd-row-title">컴핑</span>
           <button type="button" class="btn small" id="compShow" aria-pressed="false" title="지판에 지금 코드의 보이싱(진하게)과 다음 코드의 보이싱(점선)을 보여 줘요">지판에 보이싱</button>
           <button type="button" class="btn small" id="compSound" aria-pressed="false" title="반주의 코드 소리를 내 보이싱의 실제 기타 음으로 (반주 코드가 켜져 있을 때)">반주를 보이싱으로</button>
-          <span class="jd-hold-lab" id="compLeadLab">리딩</span>
-          <span class="seg-btns" id="compLead" role="group" aria-labelledby="compLeadLab">
-            <button type="button" data-lead="near" aria-pressed="true" title="손 박스(네 프렛 · 좌우 한 프렛) 안에서 잡기. 지판의 점선 박스를 끌어 옮겨요">가까이</button>
-            <button type="button" data-lead="top" aria-pressed="false" title="가장 높은 음(탑노트)이 한 줄로 이어지게">탑노트</button>
-          </span>
-          <!-- 텐션 알아서 (12-13, 사용자: "컴핑에서 텐션 알아서 쓰기 on off 하는건 어때" → "얘도 칸을 정해서 간단 복잡으로 가야할까 그러면...? 단계정해서 off부터..") -->
-          <label class="jd jd-fat" id="compTenWrap" title="텐션 알아서"><input type="range" id="compTen" min="0" max="4" step="1" aria-label="텐션 알아서"><span class="jf-ticks" style="--n:4" aria-hidden="true"></span><span class="jf-rec" style="--r:0" aria-hidden="true"></span><span class="jf-l">텐션</span><span class="jf-r" id="compTenName"></span></label>
+          <!-- 리딩 = 자동 하나 + 박스로 자리 잡기 (12-13, 사용자: "탑노트라는 말보다는 또 자동이라는 말이 맞는것같애" · "어차피 같은자리에서 리딩연습을 하는게 좋겠다") -->
+          <span class="jd-hold-lab" id="compLeadLab" title="리딩은 자동: 맨 위 음은 3 · 7도로 반음 · 온음씩 잇고(가이드톤 라인), 손은 덜 움직이게, 텐션은 라인이 원할 때만">리딩 자동</span>
+          <button type="button" class="btn small" id="compBoxTog" aria-pressed="true" title="켜면 지판의 금색 점선 박스(네 프렛 · 좌우 한 프렛) 안에서만 잡아요. 박스를 끌어 자리를 옮겨요. 끄면 자리가 자유롭게 흘러가요">박스로 자리 잡기</button>
+          <!-- 자동 텐션 (12-13, 사용자: "텐션 단계 이렇게 나누지말고 자동텐션 그저 on off 로 해서 잼파트너랑 타협봐서 쓰고싶다 하면 쓰고 말고 하면될것같은데?") -->
+          <button type="button" class="btn small" id="compAuto" aria-pressed="false" title="자동 텐션: 이유가 있을 때만 텐션을 넣어요 (라인이 매끄러워지는 자리 · 잼 파트너와 정한 얼터드). 끄면 악보에 적힌 텐션만. 잼 파트너를 켜면 같이 켜져요">자동 텐션</button>
           <span class="so-hint" id="compNote"></span>
         </div>
 

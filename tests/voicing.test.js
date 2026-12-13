@@ -172,22 +172,26 @@ test('안 쓰는 줄(skip): 5도 안 씀이면 어느 코드든 5도 무리를 �
   eq(V.placements(power, ch('G7'))[0].cells.map((c) => c.label), ['1', '5']);
 });
 
-test('텐션 알아서: 0 끔(적힌 것은 넣음) · 1 가끔 · 2 자주 · 3 늘 · 4 많이(쌓기) · 빈 줄이면 더하고 아니면 바꿔 끼움 · 마이너로 가는 V7은 ♭9', () => {
-  const map = { '1': [5, 3], '3': [4, 2], '♭3': [4, 1], '5': [3, 0], '7': [3, 4], '♭7': [3, 3], '9': [2, 3], '13': [1, 5], '11': [2, 6], '♭9': [2, 2], '♭13': [1, 4] };
+test('자동 텐션: 끄면 적힌 것만 · 켜면 이유가 있을 때만(키 안의 텐션, 마이너로 가는 V7은 ♭9 · ♭13) · 얼터드는 계획(colorPlan)대로 · 둘까지 쌓고 반음 부딪힘은 안 쌓음', () => {
+  const map = { '1': [5, 3], '3': [4, 2], '♭3': [4, 1], '5': [3, 0], '7': [3, 4], '♭7': [3, 3], '9': [2, 3], '13': [1, 5], '11': [2, 6], '♭9': [2, 2], '♯9': [2, 4], '♭13': [1, 4] };
   const shell = { id: 's', map, skip: ['5'] };
   const prog = ['Dm7', 'G7', 'Cmaj7', 'A7', 'Dm7', 'G7', 'Cmaj7', 'Cmaj7'].map(ch);
-  const tens = (L) => V.lead(prog, [shell], { center: 5, tension: L }).filter((p) => p.cand.ten).length;
-  eq(tens(0), 0, '적힌 텐션이 없는 곡');
-  ok(tens(1) >= 1 && tens(1) <= tens(2) && tens(2) <= tens(3), `칸이 오를수록 텐션이 많다: ${tens(1)} · ${tens(2)} · ${tens(3)}`);
-  const p3 = V.lead(prog, [shell], { center: 5, tension: 3 });
-  eq(p3[3].cand.ten, '♭9', 'A7 → Dm7');
-  const p4 = V.lead(prog, [shell], { center: 5, tension: 4 });
-  ok(p4.some((p) => (p.cand.tenN || 0) >= 2), '많이: 텐션을 둘 넘게 쌓은 칸이 있다');
-  p4.forEach((p, i) => { const t = (p.cand.ten || '').split(','); ok(!(t.includes('9') && t.includes('♭9')) && !(t.includes('13') && t.includes('♭13')), `많이: 반음 부딪힘은 안 쌓는다 (${prog[i].symbol} ${p.cand.ten})`); });
-  ok(['Cmaj7', 'Dm7'].every((sym) => V.tensionsFor(ch(sym), ch('G7'), true).every((t) => !/[♭♯]/.test(t))), '많이: 메이저 · 마이너 코드엔 얼터드 색 없음');
-  eq(V.tensionsFor(ch('C7'), ch('F7'), true), ['9', '13', '♭9'], '많이: 풀리는 V7만 ♭9까지');
-  eq(V.tensionsFor(ch('C7'), ch('D7'), true), ['9', '13'], '많이: 안 풀리는 7은 9 · 13만');
-  const g13 = V.lead([ch('G13')], [shell], { center: 5, tension: 0 })[0];
+  eq(V.lead(prog, [shell], { center: 5, tension: false }).filter((p) => p.cand.ten).length, 0, '끄면 (적힌 텐션이 없는 곡) 텐션 없음');
+  const on = V.lead(prog, [shell], { center: 5, tension: true });
+  ok(on.every((p) => (p.cand.ten || '').split(',').filter(Boolean).length <= 2), '둘까지만 쌓는다');
+  ok(!on[3].cand.ten || on[3].cand.ten.split(',').every((t) => ['♭9', '♭13'].includes(t)), `A7 → Dm7은 ♭9 · ♭13만 (${on[3].cand.ten})`);
+  // 계획: 메이저로 풀리는 V7만, 바퀴마다 다르게 · 같은 바퀴는 같은 답
+  const plans = Array.from({ length: 12 }, (_, c) => V.colorPlan(prog, c));
+  plans.forEach((pl) => { [0, 2, 3, 4, 6, 7].forEach((i) => eq(pl[i], null, `계획은 G7(→C)에만 (${prog[i].symbol})`)); });
+  ok(plans.some((pl) => pl[1]) && plans.some((pl) => !pl[1]), '바퀴마다 얼터드로 갈 때 · 안 갈 때가 섞인다');
+  eq(JSON.stringify(V.colorPlan(prog, 3)), JSON.stringify(V.colorPlan(prog, 3)), '같은 바퀴는 같은 계획');
+  const pl = plans.find((x) => x[1]);
+  const withPlan = V.lead(prog, [shell], { center: 5, tension: true, plan: pl });
+  const t1 = (withPlan[1].cand.ten || '').split(',');
+  ok(pl[1].some((t) => t1.includes(t)), `계획한 얼터드를 컴핑이 친다 (${pl[1]} → ${withPlan[1].cand.ten})`);
+  ok(!t1.includes('9') && !t1.includes('13'), '얼터드 칸에는 9 · 13을 안 넣는다');
+  eq(V.lead(prog, [shell], { center: 5, tension: false, plan: pl })[1].cand.ten, undefined, '자동 텐션을 끄면 계획도 안 따른다');
+  const g13 = V.lead([ch('G13')], [shell], { center: 5, tension: false })[0];
   eq(g13.cand.ten, '13', '끔이어도 악보에 적힌 G13은 13');
   const full = { id: 'f', map: { '1': [5, 3], '3': [4, 2], '5': [3, 0], '7': [2, 0], '9': [5, 5] } };
   const t9 = V.tensionShapes(full, ch('Cmaj7'), ['9']);
@@ -280,10 +284,45 @@ test('기본 원형(presets): 쉘 · 드롭2 · 드롭3 · 3화음 + 자리바�
     const pcs = x.cells.map((c) => c.midi % 12);
     ok(new Set(pcs).size === pcs.length, `${t.name} ${sym}: 같은 음을 두 번 안 잡는다`);
   })));
-  const path = V.lead(['Dm7', 'G7', 'Cmaj7', 'C', 'F', 'G'].map(ch), P, { box: 5, tension: 2 });
+  const path = V.lead(['Dm7', 'G7', 'Cmaj7', 'C', 'F', 'G'].map(ch), P, { box: 5, tension: true });
   ok(path.every(Boolean), '다 잡는다');
   ok(path.slice(0, 3).every((p) => p.tpl.kind !== 'triad'), '7도 코드에는 3화음 원형을 안 쓴다');
   path.forEach((p) => { ok(V.spanOk(p.cand.cells) && V.fingers(p.cand.cells) <= 4, `${p.tpl.name}: 다섯 프렛 · 손가락 넷 안`); });
+});
+
+test('탑노트 라인(원형): 맨 위 음은 3 · 7도로 반음 · 온음씩 내려가거나 붙잡고(가이드톤 라인), 손은 두 프렛 안쪽으로 움직인다', () => {
+  const P = V.presets();
+  ['Dm7 G7 Cmaj7 Cmaj7', 'Cm7 F7 B♭maj7 E♭maj7 Am7♭5 D7 Gm7 Gm7', 'Dm7♭5 G7 Cm7 Cm7'].forEach((s) => {
+    const prog = s.split(' ').map(ch);
+    const path = V.lead(prog, P, { mode: 'top', center: 5 });
+    const tops = path.map((p) => p.cand.cells.reduce((a, b) => (a.midi > b.midi ? a : b)));
+    const guide = tops.filter((t) => ['3', '♭3', '7', '♭7', '6'].includes(t.label)).length;
+    ok(guide >= prog.length - 1, `${s}: 맨 위가 거의 다 3 · 7도 (${tops.map((t) => t.label).join(' ')})`);
+    for (let i = 1; i < path.length; i++) {
+      ok(Math.abs(tops[i].midi - tops[i - 1].midi) <= 2, `${s}: 맨 위 음이 두 반음 안 (${prog[i].symbol})`);
+      const m = (p) => (p.cand.lo + p.cand.hi) / 2;
+      ok(Math.abs(m(path[i]) - m(path[i - 1])) <= 2, `${s}: 손이 두 프렛 안 (${prog[i].symbol})`);
+    }
+  });
+});
+
+test('바퀴마다 이어 가기: 앞 바퀴 마지막 모양에서 출발(prev) · 바퀴마다 다른 라인(jitter · avoid) · 방향(dir) · 경계에서도 맨 위 음은 두 반음 안', () => {
+  const P = V.presets();
+  ['Dm7 G7 Cmaj7 Cmaj7', 'Cm7 F7 B♭maj7 E♭maj7 Am7♭5 D7 Gm7 Gm7'].forEach((s) => {
+    const prog = s.split(' ').map(ch);
+    let prev = null; let last = null; let dir = -1;
+    const lines = [];
+    for (let c = 0; c < 6; c++) {
+      if (prev) { const t = prev.cand.top; dir = t < 65 ? 1 : t > 74 ? -1 : dir; }
+      const path = V.lead(prog, P, { mode: 'top', center: 5, prev, jitter: c, dir, avoid: last });
+      ok(path.every(Boolean), `${s}: ${c}바퀴 다 잡는다`);
+      if (prev) ok(Math.abs(path[0].cand.top - prev.cand.top) <= 2, `${s}: ${c}바퀴 경계에서 맨 위 음이 두 반음 안 (${prev.cand.top} → ${path[0].cand.top})`);
+      for (let i = 1; i < path.length; i++) ok(Math.abs(path[i].cand.top - path[i - 1].cand.top) <= 2, `${s}: ${c}바퀴 안에서 맨 위 음이 두 반음 안`);
+      lines.push(path.map((p) => p.cand.top).join(','));
+      last = path; prev = path[path.length - 1];
+    }
+    ok(new Set(lines).size >= 3, `${s}: 여섯 바퀴에 라인이 셋 넘게 (${new Set(lines).size})`);
+  });
 });
 
 console.log(`\n${pass}개 통과, ${fail}개 실패`);

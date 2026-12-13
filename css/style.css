@@ -1240,7 +1240,7 @@ body:not(.is-free) .box-lab { display: none; }
 @media (max-width: 760px), (max-height: 500px) { .notice { top: 8px; } }
 
 /* ---------- 컴핑 · 보이싱 (12-13, docs/comping.md) ---------- */
-.comp-row.off > :not(.comp-view) { opacity: .5; } /* 보이싱이 없으면 컴핑 쪽만 흐리게 */
+.comp-row.off > :not(.comp-view):not(#compAuto) { opacity: .5; } /* 보이싱이 없으면 컴핑 쪽만 흐리게 */
 .comp-row .btn[aria-pressed="true"] { border-color: #7fd1c7; color: #b9f0e8; background: rgba(127, 209, 199, .12); }
 .voice-sheet .voice-derived { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .voice-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 9px; border: 1px solid var(--line); border-radius: 14px; font-size: 12.5px; color: var(--ink); background: rgba(255, 255, 255, .03); cursor: pointer; }
@@ -1306,3 +1306,5 @@ body:not(.is-free) .box-lab { display: none; }
 .voice-sheet .shape-list li.inv { opacity: .92; }
 #compRow .comp-ban { display: inline-flex; gap: 4px; }
 #compRow #compBan:not(:disabled) { border-color: rgba(255, 155, 138, .55); color: #ffb3a6; }
+/* 컴핑 줄 끝 글('내 보이싱 28개로' · '지금 G7(♭9) · …')은 단추 줄 아래 제 줄에 (12-13, 사용자: "이거 위치가 잘못됐어 얘때문에 버튼이 실룩씰룩 춤을춰"): 글 길이가 바뀌어도 단추가 안 밀리게, 높이는 늘 잡아 둔다 */
+#compRow #compNote { flex: 0 0 100%; order: 99; margin: -2px 0 0; min-height: 1.5em; line-height: 1.5; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

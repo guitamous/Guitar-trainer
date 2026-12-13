@@ -140,18 +140,30 @@
     return out;
   }
   // 많이(4)에서 더 쓰는 색 (12-13, 사용자: "마지막단계 수준에서는 이텐션 저텐션 막 생쇼해놓으면 어때? … 최대한 이것저것 지저분해도 많이잡게끔")
-  // 많이(4) = 어울리는 것끼리 둘씩 쌓기 (12-13 다시, 사용자: "많이를 넣으니까 소리가 이해가 안돼" → 처음엔 ♯11 · ♭9 · ♯9 · ♭13까지 아무 데나 섞어 쌓았다).
-  //  얼터드 색(♭9 · ♯9 · ♭13)은 다음 코드로 풀리는 V7(근음이 4도 위로)에서만: 메이저로 풀리면 13♭9까지, 마이너로 풀리면 ♭9 · ♯9 · ♭13
-  const TEN_MORE = { maj7: ['9', '13'], 6: ['9'], maj: ['9', '13'], 7: ['9', '13'], '7sus4': ['9', '13'], m7: ['9', '11'], m6: ['9', '11'], mMaj7: ['9', '11'], m: ['9', '11'], m7b5: ['11', '♭13'], '7b5': ['9', '13'], '7#5': ['9'], aug: ['9'] };
   const CLASH = [['9', '♭9'], ['9', '♯9'], ['13', '♭13']]; // 같이 쌓지 않는 것 (반음 부딪힘)
-  function tensionsFor(chord, next, more = false) {
+  /* 얼터드 계획 (12-13, 사용자: "자동텐션 그저 on off 로 해서 잼파트너랑 타협봐서 쓰고싶다 하면 쓰고 말고 … 잼 파트너가 치는 라인은 지맘대로라서 얼터드를 넣고싶다 하는데 텐션을 쳐줘야만 하는거 아니야?"):
+   *  키 안의 텐션(9 · 11 · 13)은 잼 파트너 스케일에 원래 있어 컴핑이 넣어도 안 부딪힌다. 부딪히는 건 얼터드뿐이라, 메이저 쪽으로 풀리는 V7(근음이 4도 위로)마다
+   *  바퀴마다 '얼터드로 갈까'를 반쯤 정해(잼 파트너의 생각) 둘이 같이 본다. 마이너로 풀리는 V7의 ♭9 · ♭13은 키에 있는 음이라 계획 없이도 둘 다 쓴다.
+   *  → [i] = null 또는 ['♭9'] · ['♭9', '♭13'] · ['♯9'] · ['♯9', '♭13'] */
+  const ALT_SETS = [['♭9'], ['♭9', '♭13'], ['♯9'], ['♯9', '♭13']];
+  function colorPlan(chords, cycle = 0, seed = 0) {
+    return chords.map((ch, i) => {
+      const nx = chords[(i + 1) % chords.length];
+      if (!ch || !nx || ch.quality !== '7' || mod(nx.rootPc - ch.rootPc, 12) !== 5) return null;
+      const nt = nx.tones.find((x) => x.role === 'third');
+      if (nt && mod(nt.pc - nx.rootPc, 12) === 3) return null; // 마이너로 풀리면 키 안의 ♭9 · ♭13 (계획 없이)
+      let h = (seed * 31 + cycle * 977 + i * 131 + ch.rootPc * 7) | 0; // 같은 바퀴 · 같은 칸이면 같은 답 (컴핑 · 잼 파트너 · 지판이 따로 물어도)
+      h = Math.imul(h ^ (h >>> 15), 2246822519); h = Math.imul(h ^ (h >>> 13), 3266489917); h ^= h >>> 16;
+      const r = (h >>> 0) / 4294967296;
+      return r < 0.5 ? ALT_SETS[Math.floor(r * 8) % ALT_SETS.length] : null;
+    });
+  }
+  function tensionsFor(chord, next) { // 키 안의 텐션 (잼 파트너와 안 부딪히는 것)
     const q = chord.quality;
-    let ts = ((more ? TEN_MORE : TEN_OK)[q] || []).slice();
+    let ts = (TEN_OK[q] || []).slice();
     const nt = next && next.tones.find((x) => x.role === 'third');
     const toMinor = nt && mod(nt.pc - next.rootPc, 12) === 3;
-    const resolves = next && mod(next.rootPc - chord.rootPc, 12) === 5; // V → I (근음이 4도 위로)
-    if ((q === '7' || q === '7sus4') && toMinor) ts = more ? ['♭9', '♯9', '♭13'] : ['♭9', '♭13']; // 마이너로 풀리는 V7
-    else if (more && q === '7' && resolves) ts = ['9', '13', '♭9']; // 메이저로 풀리는 V7: 13 · 13♭9
+    if ((q === '7' || q === '7sus4') && toMinor && mod(next.rootPc - chord.rootPc, 12) === 5) ts = ['♭9', '♭13']; // 마이너로 풀리는 V7: 그 키의 음
     return ts;
   }
   // 텐션 하나를 모양에 넣기: 그 텐션의 줄이 비어 있으면 더하고, 아니면 바꿔 끼운다 (못 넣으면 null)
@@ -179,7 +191,7 @@
         const u = used.concat(ts[i]);
         const key = next.map((c) => `${c.string}:${c.fret}`).sort().join(' ');
         if (!seen.has(key)) { seen.add(key); out.push(...shapeAt(next, chord, { ten: u.join(','), tenN: u.length }, true)); } // 손가락이 모자라면 근음을 뺀다
-        if (pile && u.length < 3) walk(next, u, i + 1);
+        if (pile && u.length < 2) walk(next, u, i + 1); // 둘까지만 쌓는다
       }
     };
     walk(base, [], 0);
@@ -315,14 +327,31 @@
    *  mode 'near' 가까이: 음마다 앞 보이싱의 가장 가까운 음까지 움직인 거리의 합 (+ 손이 옮겨 간 칸 조금)
    *       'top' 탑노트: 가장 높은 음이 한 줄로 (그 움직임을 무겁게) + 가까이
    *  center: 첫 코드를 잡을 자리(프렛). 곡 전체를 한 번에 고른다 (앞에서 싸 보여도 뒤에서 크게 뛰면 다른 길로) */
-  function moveCost(a, b, mode) {
+  function moveCost(a, b, mode, dir = -1) { // dir: 탑노트 라인이 가는 쪽 (−1 내려가기 · 1 올라가기)
     const am = a.cand.cells.map((c) => c.midi);
     const bm = b.cand.cells.map((c) => c.midi);
     const near = bm.reduce((s, m) => s + Math.min(...am.map((x) => Math.abs(x - m))), 0) + am.reduce((s, m) => s + Math.min(...bm.map((x) => Math.abs(x - m))), 0) * 0.5;
     const hand = Math.abs(a.cand.w - b.cand.w) * 0.4;
-    if (mode === 'top') return Math.abs(a.cand.top - b.cand.top) * 3 + near * 0.4 + hand;
+    if (mode === 'top') { // 탑노트 라인: 맨 위 음은 반음 · 온음으로 내려가거나 붙잡고(가이드톤 라인의 클리셰), 손은 덜 움직이게 (탑노트를 지키려고 펄쩍 뛰지 않게)
+      const d = b.cand.top - a.cand.top;
+      const ad = Math.abs(d);
+      const tm = d === 0 ? 0.7 : Math.sign(d) === Math.sign(dir) && ad <= 2 ? 0 : ad <= 2 ? 0.9 : ad <= 4 ? 3 : 3 + (ad - 4) * 2.5; // 가는 쪽으로 반음 · 온음이 가장 싸다 (바퀴마다 방향: 12-13, 사용자 "누군가 상행하고있으면 나도 상행 한바퀴 돌아도 계속 상행")
+      const handMove = Math.abs((a.cand.lo + a.cand.hi) / 2 - (b.cand.lo + b.cand.hi) / 2);
+      return tm * 2 + handMove * 1.2 + near * 0.15 + (a.tpl && b.tpl && a.tpl.kind && b.tpl.kind && a.tpl.kind !== b.tpl.kind ? 3 : 0);
+    }
     return near + hand + (a.tpl && b.tpl && a.tpl.kind && b.tpl.kind && a.tpl.kind !== b.tpl.kind ? 3 : 0); // 원형 종류(쉘 · 드롭2 · 드롭3 · 3화음)가 바뀌면 조금 비싸게: 손 모양이 덜 튄다
   }
+  /* 탑노트 라인에서 맨 위 음 (12-13, 사용자: "탑노트의 클리셰라고해야하나? 진행들을 가져와서 그렇게 수행해줘... 단 근데 음을 맞추기위해 모든걸 희생하지말고
+   *  그 코드톤 손모양 움직임이 같은탑노트음 내려고 펄쩍 뛰지 않게 했으면 좋겠어 최대한 또 위치도 오밀조밀하면서 탑노트 지키는 그런 라인...!!"):
+   *  3 · 7도(가이드톤)나 텐션이 위에 오면 싸게, 근음은 비싸게. 맨 위 음이 E4 ~ E5 밖이면 조금씩 비싸게 (내려가기만 하다 바닥에 닿지 않게) */
+  const topNode = (o) => {
+    const cs = o.cand.cells;
+    const t = cs.reduce((x, y) => (x.midi > y.midi ? x : y));
+    const lab = String(t.label || t.key || t.deg || '');
+    const deg = lab.replace(/[♭♯]/g, '');
+    const w = ['3', '7', '6'].includes(deg) ? -1.2 : ['9', '11', '13'].includes(deg) ? -0.6 : deg === '1' ? 1 : deg === '4' ? -0.6 : 0.3;
+    return w + (t.midi < 64 ? (64 - t.midi) * 0.4 : t.midi > 76 ? (t.midi - 76) * 0.4 : 0);
+  };
   const nodeCost = (o, center) => o.cand.cells.filter((c) => c.fret === 0).length * 1.5 + Math.abs(o.cand.w - center) * 0.12 + (o.cand.cells.length < 3 ? 3 : 0); // 두 음뿐인 모양(3화음 코드 위의 쉘)은 덜
   // 뺀 모양의 열쇠 = 손 모양 그대로: 잡는 줄들과 줄마다 프렛 차이 (연주 중에 [이 모양 빼기], 12-13).
   // 사용자: "정확히 같은모양일때는 어째든 잡거나 어째든 못잡는거야 … 같이빠지고 같이사는건 딱 같은줄에 같은모양 자리이동만 하는경우지"
@@ -342,28 +371,51 @@
     return t + out * 30 + (!out && (f < lo || f > lo + 3) ? 2 : 0);
   }, 0);
   const spanOk = (cells) => { const fr = cells.filter((c) => c.fret > 0).map((c) => c.fret); return !fr.length || Math.max(...fr) - Math.min(...fr) <= SPAN; }; // 사용자: "5개 프렛을 넘어가는 모양이 있으면 자동으로 제외해줘 6개프렛부터는 절대절대 못쳐"
-  function lead(chords, tpls, { mode = 'near', off = null, center = 5, prev = null, tension = 0, ban = null, box = null } = {}) { // box: 손 박스의 검지 프렛 (가까이에서, 없으면 center 둘레) // tension: 0 끔(적힌 것만) · 1 가끔 · 2 자주 · 3 늘 · 4 많이 (12-13, 사용자: "끔이랑 적힌것만이랑은 같은거지 … auto 텐션이 끔인거지")
+  function lead(chords, tpls, { mode = 'near', off = null, center = 5, prev = null, tension = false, plan = null, ban = null, box = null, jitter = null, keep = 40, dir = -1, avoid = null, startTop = null, anchor = null } = {}) { // anchor: 시작한 손 자리(프렛 가운데). 박스는 아니지만 거기서 멀어질수록 조금씩 비싸게 // startTop: 앞 바퀴 없이 시작할 때 맨 위 음을 이 둘레에서 (시작마다 다른 출발점) // avoid: 앞 바퀴의 길 (같은 칸에서 맨 위 음이 같으면 조금 비싸게: 바퀴마다 다른 라인) // jitter: 바퀴마다 다른 작은 흔들림의 씨앗 (비슷하게 좋은 길 가운데 바퀴마다 다른 쪽) · keep: 칸마다 남길 후보 수 // tension: 자동 텐션 켜기 (이유가 있을 때만: 라인이 매끄러워지는 자리 · plan의 얼터드) · plan: colorPlan // box: 손 박스의 검지 프렛 (가까이에서, 없으면 center 둘레) // tension: 0 끔(적힌 것만) · 1 가끔 · 2 자주 · 3 늘 · 4 많이 (12-13, 사용자: "끔이랑 적힌것만이랑은 같은거지 … auto 텐션이 끔인거지")
     if (!chords.length || !tpls || !tpls.length) return chords.map(() => null);
     const opts = chords.map((ch, ci) => {
       if (!ch) return [];
       const o = [];
       const nx = chords[(ci + 1) % chords.length];
       const written = writtenTensions(ch); // 악보에 적힌 텐션은 끔에서도
-      const auto = tension >= 1 ? tensionsFor(ch, nx, tension >= 4) : [];
+      const alt = tension && plan && plan[ci] ? plan[ci] : null; // 이번 바퀴에 얼터드로 가기로 한 V7
+      const auto = !tension ? [] : alt || tensionsFor(ch, nx); // 얼터드 칸에서는 9 · 13 대신 그 얼터드만 (잼 파트너와 부딪히지 않게)
       tpls.forEach((tpl) => {
         if (off && off[tpl.id] && off[tpl.id][ch.quality]) return;
         if (tpl.kind === 'triad' && keysFor(ch).some((k) => ['7', '♭7', '6'].includes(k))) return; // 3화음 원형은 7도 · 6도가 없는 코드에만 (7도 코드에서 7도를 빼면 다른 코드가 된다)
         if (tpl.map) {
           const ts = [...new Set(written.concat(auto))];
-          const ten = ts.length ? tensionShapes(tpl, ch, ts, tension >= 4) : [];
+          const ten = ts.length ? tensionShapes(tpl, ch, ts, !!tension) : [];
           const plain = placements(tpl, ch);
-          // 늘: 텐션을 넣을 수 있으면 넣은 것만 · 적힌 텐션이 있으면 넣은 것 먼저
-          const usePlain = !(ten.length && (tension >= 3 || (written.length && ten.some((x) => written.some((t) => x.ten.split(',').includes(t))))));
+          // 적힌 텐션이 있으면 넣은 것만 (넣을 수 있으면) · 얼터드 칸도 넣은 것 먼저 (못 넣으면 텐션 없이: 3 · 7만이면 안 부딪힌다)
+          const must = written.length ? written : alt || [];
+          const usePlain = !(ten.length && must.length && ten.some((x) => must.some((t) => x.ten.split(',').includes(t))));
           if (usePlain) plain.forEach((cand) => o.push({ tpl, cand }));
           ten.forEach((cand) => o.push({ tpl, cand }));
           return;
         } variants(tpl, ch).forEach((notes) => placements({ notes }, ch).forEach((cand) => o.push({ tpl, cand }))); }); // 같은 줄 텐션 선택지마다 따로 (그 가운데 덜 움직이는 것)
       return o.filter((x) => spanOk(x.cand.cells) && !(ban && ban.size && ban.has(banKey(x.cand)))); // 여섯 프렛 넘게 벌어진 모양 · 연주 중에 뺀 모양은 안 쓴다
+    });
+    // 칸마다 값(node)을 먼저 매기고 싼 것 keep개만 남긴다 (후보가 칸마다 100개 넘어 곡 전체 계산이 느렸다: 32칸 200ms → 바퀴마다 다시 계산하려고)
+    const noise = (i, o) => { // 바퀴(jitter)·칸·모양마다 0 ~ 1, 같은 씨앗이면 같은 값
+      let h = (jitter * 7919 + i * 104729) | 0;
+      const k = banKey(o.cand) + (o.cand.ten || '');
+      for (let x = 0; x < k.length; x++) h = Math.imul(h ^ k.charCodeAt(x), 16777619);
+      h ^= h >>> 13; h = Math.imul(h, 2246822519); h ^= h >>> 16;
+      return (h >>> 0) / 4294967296;
+    };
+    opts.forEach((list, i) => {
+      list.forEach((o) => {
+        let node = nodeCost(o, center) + (o.cand.ten && tension && !(plan && plan[i]) ? 0.6 * (o.cand.tenN || 1) : 0); // 자동 텐션은 텐션마다 조금 비싸게: 라인(탑노트 · 가까이)이 그 텐션으로 매끄러워질 때만 고른다 (이유 없이 안 넣는다)
+        // 칸마다: 개방현 · 손 자리에서 먼 것은 조금 비싸게 (재즈 컴핑은 개방현을 잘 안 쓴다. 지판 끝에 붙으면 보기도 어렵다)
+        if (mode === 'top') node += topNode(o);
+        if (box != null) node += boxCost(o.cand.cells, box) - Math.abs(o.cand.w - center) * 0.12; // 박스면 손 자리는 박스가 정한다 (center 둘레 값은 뺌)
+        if (jitter != null) node += noise(i, o) * 1.2; // 바퀴마다 다른 선택 (라인 값보다 작게: 매끄러움은 지킨다)
+        if (avoid && avoid[i] && avoid[i].cand.top === o.cand.top) node += 2.5;
+        if (anchor != null) node += Math.max(0, Math.abs((o.cand.lo + o.cand.hi) / 2 - anchor) - 1.5) * 0.9; // 시작한 자리에서 한두 프렛 넘게 멀어지면 프렛마다 조금씩 (12-13, 사용자: "박스만큼의 규칙은아닌데 시작한 위치에서 최대한 덜 돌아다니면서 리딩했으면좋겠어") // 앞 바퀴와 같은 맨 위 음이면 조금 비싸게
+        o.node = node;
+      });
+      if (list.length > keep) { list.sort((a, b) => a.node - b.node); list.length = keep; }
     });
     // 동적 계획: best[i][j] = i번째 코드를 j번째 후보로 칠 때까지의 가장 싼 값
     const best = [];
@@ -375,14 +427,12 @@
       if (!opts[i].length) continue;
       const pi = lastI;
       opts[i].forEach((o, j) => {
-        let node = nodeCost(o, center) + (o.cand.ten ? (tension === 1 ? 1.5 : tension === 2 ? -0.8 : tension === 3 ? -1.5 : tension >= 4 ? -1.5 * (o.cand.tenN || 1) : 0) : 0); // 텐션 모양: 가끔이면 조금 비싸게 · 자주 · 늘이면 싸게 · 많이면 쌓을수록 싸게
-        // 칸마다: 개방현 · 손 자리에서 먼 것은 조금 비싸게 (재즈 컴핑은 개방현을 잘 안 쓴다. 지판 끝에 붙으면 보기도 어렵다)
-        if (box != null) node += boxCost(o.cand.cells, box) - Math.abs(o.cand.w - center) * 0.12; // 박스면 손 자리는 박스가 정한다 (center 둘레 값은 뺌)
-        const start = (box != null ? 0 : Math.abs(o.cand.w - center) * 0.5) + node + (prev ? moveCost(prev, o, mode) : 0);
+        const node = o.node;
+        const start = (box != null || prev || startTop != null ? 0 : Math.abs(o.cand.w - center) * 0.5) + node + (prev ? moveCost(prev, o, mode, dir) : 0) + (!prev && startTop != null ? Math.abs(o.cand.top - startTop) * 0.8 : 0); // 앞 바퀴에서 이어 가면 그 모양에서 (손 자리 기준은 안 씀)
         if (pi < 0) { best[i][j] = start; return; }
         opts[pi].forEach((p, k) => {
           if (best[pi][k] === Infinity) return;
-          const c = best[pi][k] + moveCost(p, o, mode) + node;
+          const c = best[pi][k] + moveCost(p, o, mode, dir) + node;
           if (c < best[i][j]) { best[i][j] = c; from[i][j] = k; }
         });
       });
@@ -552,5 +602,5 @@
     return out;
   }
 
-  TT.voicing = { presets, fillMap, ARCH, boxCost, spanOk, banKey, invertMap, fingers, tensionShapes, tensionsFor, writtenTensions, MAP_STEPS, MAP_KEYS, KEY_SEMIS, keysFor, mapCell, mapName, optsFromCells, variants, isTension, GRID, gridChord, gridCells, GRID_CM7, GRID_EMPTY, gridKey, notesFor, notesFromCellsFor, rotate, SPAN, REF_DEG, TENSION, degOfRef, pcFor, labelFor, placements, autoName, notesFromCells, usable, lead, moveCost };
+  TT.voicing = { colorPlan, presets, fillMap, ARCH, boxCost, spanOk, banKey, invertMap, fingers, tensionShapes, tensionsFor, writtenTensions, MAP_STEPS, MAP_KEYS, KEY_SEMIS, keysFor, mapCell, mapName, optsFromCells, variants, isTension, GRID, gridChord, gridCells, GRID_CM7, GRID_EMPTY, gridKey, notesFor, notesFromCellsFor, rotate, SPAN, REF_DEG, TENSION, degOfRef, pcFor, labelFor, placements, autoName, notesFromCells, usable, lead, moveCost };
 })(typeof window !== 'undefined' ? window : globalThis);

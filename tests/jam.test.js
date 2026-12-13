@@ -1611,5 +1611,26 @@ test('컴핑과 같은 악보: 컴핑이 G7에 ♭9를 붙이면(tail · compTen
   ok(b.flat > b.nat, `컴핑이 ♭9면 ♭9가 많다 (♭9 ${b.flat} · 9 ${b.nat})`);
 });
 
+test('자동 타겟음: 그 칸의 코드에 autoTgt(3 · 7 + 컴핑의 텐션)가 붙어 오면 센 자리에 그 텐션도 앉는다 (12-13)', () => {
+  const TH = globalThis.TT.theory;
+  const key = { pc: 0, mode: 'major' };
+  const count = (auto) => {
+    const c = TH.parseChord('Cmaj7');
+    const C = Object.assign({}, c, { tail: 'maj7(9)', compTen: '9' }, auto ? { autoTgt: ['3', '7', '9'] } : {});
+    const chart = [];
+    [TH.parseChord('Dm7'), TH.parseChord('G7'), C, C].forEach((x) => { for (let i = 0; i < 4; i++) chart.push({ chord: x, key, start: i === 0, beatInBar: i }); });
+    let d = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const ses = JAM.create({ at: (b) => chart[((b % 16) + 16) % 16], from: 0, bpm: () => 120, rng: rngOf(seed * 17), cycle: 16, dials: () => ({ targets: ['3', '7'] }) });
+      for (let b = 0; b < 64; b++) ses.notesAt(b, {});
+      ses.log.forEach((p) => p.notes.forEach((x) => { if (Math.floor(x.tick / TPB) % 16 >= 8 && x.strong && x.midi % 12 === 2) d++; }));
+    }
+    return d;
+  };
+  const a = count(false);
+  const b = count(true);
+  ok(b > a * 2, `자동이면 Cmaj7(9) 칸의 센 9가 늘어난다 (${a} → ${b})`);
+});
+
 console.log(`${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);
