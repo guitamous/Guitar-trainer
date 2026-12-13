@@ -7,6 +7,9 @@
   'use strict';
   const TT = (root.TT = root.TT || {});
   const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  /* 코드 음의 높이별 세기 (12-13, 사용자: "고음만 너무 두드러진다" → "특정 고음역대부터 소리 줄이는거 더 세게적용되어야겠다"):
+   *  G3(55)까지 그대로 · E4(64)까지 반음마다 2.5% · E4 위로는 반음마다 7%씩 세게 (A4면 0.43, C5부터 바닥 0.25) */
+  const tiltOf = (m) => (m <= 55 ? 1 : m <= 64 ? 1 - (m - 55) * 0.025 : Math.max(0.25, 0.775 - (m - 64) * 0.07));
   /* 소프트 클리퍼 곡선: 입력을 SAFE_PRE배로 줄여 넣고 곡선에서 되돌린다 → |x| ≤ 0.85는 그대로(1배), 그 위는 tanh로 1에 다가간다.
    * 곡선이 다루는 입력은 ±1/SAFE_PRE(약 ±1.43)까지라 그보다 큰 소리도 1을 넘지 않는다 */
   const SAFE_PRE = 0.7;
@@ -43,7 +46,20 @@
         this.post = this.ctx.createGain(); // 조용히 듣기에서 눌러 준 만큼 다시 올리는 단
         this.master = this.ctx.createGain();
         this.master.gain.value = this.volume;
-        this.master.connect(this.comp);
+        // 밝게 (12-13, 사용자: "더 커야해 어때? 약간 고음쪽을 올려야하나??"): 앱 소리는 저음 · 둥근 소리가 많아 귀가 크게 듣는 2 ~ 5 kHz가 비어 있었다.
+        // 숫자(평균 −11 dBFS · 라우드니스 −8 LUFS 어림)는 이미 시중 음악만큼이라 더 올리면 찌그러지기만 해서, 그 대역을 올려 크게 들리게. 압축 · 리미터 앞이라 전체 크기는 그대로 눌린다
+        this.presence = this.ctx.createBiquadFilter();
+        this.presence.type = 'peaking';
+        this.presence.frequency.value = 3000;
+        this.presence.Q.value = 0.8;
+        this.presence.gain.value = 5;
+        this.air = this.ctx.createBiquadFilter();
+        this.air.type = 'highshelf';
+        this.air.frequency.value = 7000;
+        this.air.gain.value = 3;
+        this.master.connect(this.presence);
+        this.presence.connect(this.air);
+        this.air.connect(this.comp);
         this.comp.connect(this.post);
         // 맨 끝 안전장치: 음량 100%에 필인·크래시·코드가 겹치면 0 dBFS를 조금 넘었다(+1 dB). 0.85까지는 그대로 두고
         // 그 위는 부드럽게 눌러 1을 넘지 않게 한다 (평소 소리에는 손대지 않는다)
@@ -52,7 +68,16 @@
         this.limiter = this.ctx.createWaveShaper();
         this.limiter.curve = softClipCurve();
         this.limiter.oversample = '2x';
-        this.post.connect(this.limitIn);
+        // 리미터 (12-13, 사용자: "다른곡을 틀었을때보다 컴퓨터가 같은볼륨일때, 어플 최대크기라도 소리가 매우 작거든??"): 보통 소리를 키우면서(post)
+        // 봉우리는 여기서 먼저 눌러 아래 클리퍼가 찌그러뜨리지 않게. 잰 것: 평균 −17 → −11 dBFS 쯤 (시중 음악 −9 ~ −12)
+        this.lim = this.ctx.createDynamicsCompressor();
+        this.lim.threshold.value = -3;
+        this.lim.knee.value = 2;
+        this.lim.ratio.value = 20;
+        this.lim.attack.value = 0.001;
+        this.lim.release.value = 0.08;
+        this.post.connect(this.lim);
+        this.lim.connect(this.limitIn);
         this.limitIn.connect(this.limiter);
         this.limiter.connect(this.ctx.destination);
         this._applyQuiet();
@@ -106,12 +131,12 @@
     _applyQuiet() {
       if (!this.comp) return;
       const q = !!this.quiet;
-      this.comp.threshold.value = q ? -34 : -16;
-      this.comp.knee.value = q ? 18 : 30;
+      this.comp.threshold.value = q ? -34 : -22; // 보통: −16 → −22 · 키움 1 → 1.8배 (12-13: 앱이 시중 음악보다 6 ~ 8 dB 작았다)
+      this.comp.knee.value = q ? 18 : 24;
       this.comp.ratio.value = q ? 8 : 3;
       this.comp.attack.value = q ? 0.002 : 0.003;
       this.comp.release.value = q ? 0.2 : 0.25;
-      this.post.gain.value = q ? 2.2 : 1;
+      this.post.gain.value = q ? 2.2 : 1.8;
     }
 
     setVolume(v) {
@@ -152,7 +177,7 @@
         const t = t0 + at;
         if (chord && chord.length && chordVol > 0) {
           const peak = 0.13 / Math.sqrt(chord.length) * chordVol;
-          chord.forEach((m) => this._voice('triangle', m, t, dur, { peak, attack: 0.012, sustain: 0.4, decay: 0.5, release: 0.15, cutoff: 2200 }, bus));
+          chord.forEach((m) => this._voice('triangle', m, t, dur, { peak: peak * tiltOf(m), attack: 0.012, sustain: 0.4, decay: 0.5, release: 0.15, cutoff: Math.min(2200, Math.max(900, mtof(m) * 3)) }, bus)); // 높은 음은 작게 (반주 chord와 같게, 12-13)
         }
         if (bass != null && bassVol > 0) this._voice('triangle', bass, t, dur, { peak: 0.3 * bassVol, attack: 0.006, sustain: 0.4, decay: 0.3, release: 0.1, cutoff: 900 }, bus);
         // 목표음은 코드보다 또렷하게 (어울리는지 귀로 판단하라고)
@@ -214,11 +239,16 @@
     click(t, accent, vol = 1) {
       this._voice('sine', accent ? 96 : 89, t, 0.04, { peak: (accent ? 0.3 : 0.17) * vol, attack: 0.001, sustain: 0.001, decay: 0.012, release: 0.02 });
     }
-    chord(t, dur, midis, vol = 1) {
+    /* 코드 (반주): weights = 음마다 세기 (컴핑 보이싱의 텐션은 조금 작게). 높은 음은 낮춰서 고르게 들리게 (12-13, 사용자: "텐션나오니까 사운드 밸런스 깨졌다 고음만 너무 두드러진다"):
+     *  높이별 세기는 tiltOf (E4 위로 세게 줄임), 거친 배음을 거르는 차단도 높은 음일수록 그 음 가까이 */
+    chord(t, dur, midis, vol = 1, weights = null) {
       const peak = 0.15 / Math.sqrt(midis.length) * vol;
-      midis.forEach((m) => {
-        this._voice('triangle', m, t, dur, { peak, attack: 0.012, sustain: 0.35, decay: 0.35, release: 0.12, cutoff: 2200 });
-        this._voice('sine', m, t, dur, { peak: peak * 0.5, attack: 0.02, sustain: 0.5, decay: 0.6, release: 0.12, detune: 6 });
+      midis.forEach((m, i) => {
+        const tilt = tiltOf(m);
+        const p = peak * tilt * (weights && weights[i] != null ? weights[i] : 1);
+        const cutoff = Math.min(2200, Math.max(900, mtof(m) * 3));
+        this._voice('triangle', m, t, dur, { peak: p, attack: 0.012, sustain: 0.35, decay: 0.35, release: 0.12, cutoff });
+        this._voice('sine', m, t, dur, { peak: p * 0.5, attack: 0.02, sustain: 0.5, decay: 0.6, release: 0.12, detune: 6 });
       });
     }
     bass(t, dur, midi, vol = 1) {

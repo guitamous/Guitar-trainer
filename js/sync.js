@@ -17,7 +17,7 @@
   const LISTS = ['chordtone-target/songs/v1', 'chordtone-target/progressions/v1', 'chordtone-target/drums/v1'];
   const META = 'chordtone-target/sync'; // { db: 마지막으로 맞춘 파일의 savedAt, songs: … }
   // 기기마다 다른 것: 음량 · 소리 크기 · 지금 연 곡과 그 그루브 · 보기 상태
-  const LOCAL = ['volume', 'chordVol', 'bassVol', 'clickVol', 'targetVol', 'drumVolume', 'quiet', 'chords', 'bass', 'targetSound',
+  const LOCAL = ['volume', 'chordVol', 'bassVol', 'clickVol', 'targetVol', 'jamVol', 'jamSound', 'drumVolume', 'quiet', 'chords', 'bass', 'targetSound',
     'mode', 'panelOpen', 'viewMore', 'jamRecOn', 'song', 'prog', 'customProg', 'drumCustom',
     'bpm', 'drums', 'click', 'drumPattern', 'drumSwing', 'drumFill', 'drumComp', 'drumHuman', 'bassStyle', 'bandReact'];
   const PARTS = {
@@ -139,6 +139,8 @@
     if (written[part] === sig) { setPending(part, false); return; }
     const data = Object.assign({ savedAt: Date.now() }, body);
     try {
+      // 바로 전 파일을 한 벌 남긴다 (db.bak.js · songs.bak.js): 잘못 지워진 것을 되살릴 수 있게 (12-13, 보이싱이 날아간 일 뒤에)
+      try { const old = await (await (await dir.getFileHandle(PARTS[part].file)).getFile()).text(); if (old && old.includes('savedAt')) { const bh = await dir.getFileHandle(PARTS[part].file.replace('.js', '.bak.js'), { create: true }); const bw = await bh.createWritable(); await bw.write(old); await bw.close(); } } catch (e) { /* 처음이라 파일이 없다 */ }
       const fh = await dir.getFileHandle(PARTS[part].file, { create: true });
       const w = await fh.createWritable();
       await w.write(fileText(part, data));

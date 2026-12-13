@@ -4,3 +4,4 @@ Claude outputs/
 .DS_Store
 Thumbs.db
 boxes.json
+data/*.bak.js

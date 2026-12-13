@@ -1590,5 +1590,26 @@ test('기록: 파트너가 친 음(틱)을 곡의 멜로디 글로 옮긴다 (�
   });
 });
 
+test('컴핑과 같은 악보: 컴핑이 G7에 ♭9를 붙이면(tail · compTen) 잼 파트너도 그 칸에서 9 대신 ♭9 (12-13)', () => {
+  const TH = globalThis.TT.theory;
+  const key = { pc: 0, mode: 'major' };
+  const mk = (sym, ten) => { const c = TH.parseChord(sym); return ten ? Object.assign({}, c, { tail: `${c.tail || ''}(${ten})`, compTen: ten }) : c; };
+  const count = (ten) => {
+    const seq = [mk('Dm7'), mk('G7', ten), mk('Cmaj7'), mk('Cmaj7')];
+    const chart = [];
+    seq.forEach((c) => { for (let i = 0; i < 4; i++) chart.push({ chord: c, key, start: i === 0, beatInBar: i }); });
+    let flat = 0; let nat = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const ses = JAM.create({ at: (b) => chart[((b % 16) + 16) % 16], from: 0, bpm: () => 140, rng: rngOf(seed * 31), cycle: 16 });
+      for (let b = 0; b < 64; b++) ses.notesAt(b, {}).forEach((x) => { const bb = Math.floor(x.tick / TPB) % 16; if (bb >= 4 && bb < 8) { if (x.midi % 12 === 8) flat++; if (x.midi % 12 === 9) nat++; } });
+    }
+    return { flat, nat };
+  };
+  const a = count(null);
+  const b = count('b9');
+  ok(a.nat > a.flat, `텐션 없으면 9가 많다 (♭9 ${a.flat} · 9 ${a.nat})`);
+  ok(b.flat > b.nat, `컴핑이 ♭9면 ♭9가 많다 (♭9 ${b.flat} · 9 ${b.nat})`);
+});
+
 console.log(`${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

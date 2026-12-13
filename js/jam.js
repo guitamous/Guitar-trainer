@@ -406,7 +406,7 @@
    * 말 하나를 지으면서 천 번쯤 묻는다. 같은 코드 · 키 · 음이름의 답은 기억해 둔다 (재생 중에 짓기 때문에 느리면 소리가 밀린다) */
   const KINDS = new Map();
   const kindOf = (chord, key, m) => {
-    const id = chord.symbol + '|' + key.pc + key.mode;
+    const id = chord.symbol + (chord.compTen ? '(' + chord.compTen + ')' : '') + '|' + key.pc + key.mode; // 컴핑이 붙인 텐션(compTen)이 있으면 다른 답 (12-13)
     let a = KINDS.get(id);
     if (!a) { if (KINDS.size > 400) KINDS.clear(); a = new Array(12).fill(null); KINDS.set(id, a); }
     const pc = mod(m, 12);

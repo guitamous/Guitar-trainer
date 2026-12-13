@@ -68,6 +68,7 @@
     });
     for (let f = 1; f <= FB.MAX_FRET; f++) p.push(`<text class="fret-num" x="${r1(xOf(f))}" y="${BOARD_BOTTOM + 23}">${f}</text>`);
     p.push(`<g class="handz" aria-hidden="true"><rect x="-6" y="${BOARD_TOP - 7}" width="${r1(CELL * 4 + 12)}" height="${BOARD_BOTTOM - BOARD_TOP + 14}" rx="12"/></g>`); // 손 자리 띠 (점들 밑)
+    p.push(`<g class="compz" aria-hidden="true"><rect x="-4" y="${BOARD_TOP - 5}" width="${r1(CELL * 4 + 8)}" height="${BOARD_BOTTOM - BOARD_TOP + 10}" rx="10"/></g>`); // 컴핑 손 박스 (12-13: 끌어 옮김, 점들 밑)
     p.push('<g class="piecez" aria-hidden="true"></g>'); // 1번 폼의 지금 조각 (12-12 밤: 손 자리를 도 ~ 시 세 줄로, 점들 밑)
     p.push('<g class="piecenz" aria-hidden="true"></g>'); // 1번 폼의 다음 조각 (미리 보기, 점선)
     p.push('<g class="dyn"></g><g class="jam" aria-hidden="true"></g><g class="hov" aria-hidden="true"></g>');
@@ -126,6 +127,7 @@
       this.hov = svg.querySelector('.hov');
       this.jamLayer = svg.querySelector('.jam');
       this.handLayer = svg.querySelector('.handz');
+      this.compLayer = svg.querySelector('.compz');
       this.pieceLayer = svg.querySelector('.piecez');
       this.pieceSig = null;
       this.nextLayer = svg.querySelector('.piecenz');
@@ -142,7 +144,8 @@
      *  stack: [{ string, fret, label, nums }]  작곡 끝 자리에서 먼저 찍은 음 여러 개 (nums = 몇 번째 음인지 '1·3')
      *  boxes: [{ rows: [{ string, lo, hi }], root: { string, fret }, cut }]  모양 상자 (점보다 먼저, 맨 밑에)
      *  lick: 멜로디 찍기(프리) { now: [자리], next: [자리 + n(1·2번째 다음)], steps: [자리 + n(칸 안 차례)] }. 누른 자리가 없는 음은 같은 음높이의 자리를 다 (상자가 켜져 있으면 상자 안) */
-    render({ dots = [], rings = [], pearl = null, from = null, next = null, links = [], stack = [], twins = [], boxes = [], lick = null, stepKey = null }) {
+    // voice: 보이싱 (컴핑, 12-13) { now: [{ string, fret, label }], next: [자리], edit } 지금 코드의 쉐입은 진한 네모 + 잇는 선, 다음 코드는 점선 네모. edit면 만드는 중(금색)
+    render({ dots = [], rings = [], pearl = null, from = null, next = null, links = [], stack = [], twins = [], boxes = [], lick = null, stepKey = null, voice = null }) {
       const out = [];
       boxes.forEach((b, i) => out.push(boxMarkup(Object.assign({ n: i % 2 }, b)))); // 이웃한 상자는 색을 번갈아 (1번+2번이면 1번 상아색 · 2번 분홍)
       dots.forEach((d) => {
@@ -162,6 +165,14 @@
         const d = linkPath(l.a, l.b, l.r0, l.r2);
         if (d) out.push(`<path class="link${l.kind ? ' ' + l.kind : ''}" d="${d}" marker-end="url(#tt-arrow)"/>`);
       });
+      if (voice) {
+        const sq = (q, r) => { const x = r1(xOf(q.fret)), y = yOf(q.string); return { x, y, rect: `<rect x="${r1(x - r)}" y="${r1(y - r)}" width="${2 * r}" height="${2 * r}" rx="5"/>` }; };
+        (voice.next || []).forEach((q) => { const p = sq(q, 12); out.push(`<g class="voice-next">${p.rect}<text x="${p.x}" y="${r1(p.y + 3.8)}">${esc(q.label || '')}</text></g>`); });
+        const now = (voice.now || []).slice().sort((a, b) => a.string - b.string);
+        const main = now.filter((q) => !q.opt); // 잇는 선은 그 줄의 음만 (선택지 텐션은 빼고)
+        if (main.length > 1) out.push(`<polyline class="voice-line" points="${main.map((q) => `${r1(xOf(q.fret))},${yOf(q.string)}`).join(' ')}"/>`);
+        now.forEach((q) => { const p = sq(q, 13); out.push(`<g class="voice-now${voice.edit ? ' voice-edit' : ''}${q.opt ? ' voice-opt' : ''}">${p.rect}<text x="${p.x}" y="${r1(p.y + 4.2)}">${esc(q.label || '')}</text></g>`); });
+      }
       const land = !!pearl && stepKey !== this.lastKey; // 칸이 바뀌면 진주가 내려앉는 움직임 (같은 음 진주도 같이)
       const pearlMarkup = (p, cls) => {
         const x = r1(xOf(p.fret)), y = yOf(p.string);
@@ -232,6 +243,15 @@
       } else g.style.transform = t;
       g.classList.toggle('on', state === 'on');
       g.classList.toggle('rest', state === 'rest');
+    }
+
+    /* 컴핑 손 박스 (12-13, 사용자: "박스 드래그해서 이 위치에서 가까이 잡고싶은거 잡고 … 손은 최대한안움직이는거야"): lo 검지 프렛부터 네 프렛. null이면 숨긴다 */
+    compHand(lo) {
+      const g = this.compLayer;
+      if (lo == null) { g.classList.remove('on'); return; }
+      const t = `translate(${r1(xWire(Math.max(1, lo) - 1))}px, 0px)`;
+      if (!g.classList.contains('on')) { g.style.transition = 'none'; g.style.transform = t; void g.getBoundingClientRect(); g.style.transition = ''; } else g.style.transform = t;
+      g.classList.add('on');
     }
 
     /* 1번 폼의 지금 조각 (12-12 밤, 사용자: "대략적인 손위치를 그 도~시로 약하게 조각내서 표시해줄래? 그건 따라다닐 수 있겠다"):

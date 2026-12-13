@@ -35,6 +35,7 @@ node tests/core.test.js
 node tests/share.test.js
 node tests/jam.test.js
 node tests/progmaker.test.js
+node tests/voicing.test.js
 ```
 - 화면은 크롬 헤드리스로 확인해요. 작은 HTML에 앱을 iframe으로 띄우고 단추를 눌러 본 뒤 `--dump-dom`으로 결과를 읽거나 `--screenshot`으로 찍어요 (`--allow-file-access-from-files` 필요).
 - 재생 중 모습을 보려면 오디오 시계가 가야 해요. 헤드리스에서는 안 가니까, 앱을 `srcdoc`으로 넣으면서 `AudioContext`의 `currentTime`을 `performance.now()`로, `requestAnimationFrame`을 `setTimeout`으로 바꿔 끼워요.
@@ -42,12 +43,13 @@ node tests/progmaker.test.js
 
 ## 어디에 무엇이
 - `js/app.js`: 화면 전부. 프리의 [멜로디 찍기]는 `tune…` 이름의 함수들 (지판 · 박자 띠 · 소리는 `lick…`: 학습 모드에서 물려받은 이름).
-- `data/db.js` · `data/songs.js`: 자동 저장 DB (12-13). 앱이 연결된 `data/` 폴더에 저절로 써요 (`js/sync.js`, 크롬 · 엣지). db = 손 모양 · 문장 · 기피 · 기본 설정(음량 · 지금 곡 같은 기기 것은 빼고), songs = 내 곡 · 진행 · 드럼. 손으로 고치지 않아요. 앱이 써서 `git status`에 바뀐 것으로 나오면 커밋할 때 같이 올려요 (사용자가 말할 때). pull이 이 파일 때문에 안 되면 억지로 맞추지 말고 사용자에게 말해요.
+- `data/db.js` · `data/songs.js`: 자동 저장 DB (12-13). 앱이 연결된 `data/` 폴더에 저절로 써요 (`js/sync.js`, 크롬 · 엣지). db = 손 모양 · 문장 · 기피 · 기본 설정(음량 · 지금 곡 같은 기기 것은 빼고), songs = 내 곡 · 진행 · 드럼. 손으로 고치지 않아요. 앱은 쓸 때마다 바로 전 파일을 `data/db.bak.js` · `data/songs.bak.js`로 남겨요 (잘못 지워진 것을 되살릴 때, git에는 안 올려요: `.gitignore`). 앱이 써서 `git status`에 바뀐 것으로 나오면 커밋할 때 같이 올려요 (사용자가 말할 때). pull이 이 파일 때문에 안 되면 억지로 맞추지 말고 사용자에게 말해요.
 - `js/trash.js`: 휴지통 목록. `js/board.js`: 지판 그리기. `js/song.js`: 곡과 곡의 멜로디(`tune`).
 - `js/jam.js`: 잼 파트너 (곡 위에서 혼자 솔로를 지어 쭉 들려주는 머신. 차례는 안 나눠요). 말투(비밥 · 노래하듯 · 블루지) · 주법 · 머릿속 글(`describe`)도 여기. 화면 없음. 기획은 `docs/jam.md`.
   - 습관은 세 층이에요 (박물관의 탭): 단어(습관 하나하나) · 문장 틀(`SENTENCES`: 단어를 엮는 구실의 차례) · 플레이 규칙(`RULES`: 같은 단어 · 같은 릭도 칠 때마다 다르게 치는 법. 타겟음은 지켜요). 사용자는 단어를 늘리기보다 정리하고 규칙을 늘리길 원해요 (12-12).
   - 리듬은 `js/jamdata.js`(실제 재즈 솔로에서 센 표)에서 와요. `tools/wjazzd-jam.js`가 만들고 손으로 고치지 않아요.
   - 들어 보고 고치는 숫자는 `js/jam.js`의 `KNOB`(말투를 껐을 때)과 `STYLES`(말투마다)예요. 사용자의 말을 `docs/jam.md` '손잡이' · '말투' 표로 옮겨요.
+- `js/voicing.js`: 컴핑 · 코드 보이싱 (12-13). 보이싱 = 줄마다 코드의 몇 도 (C maj7 기준으로 찍음 → 다른 코드 종류는 역할을 따라 저절로), 놓을 자리 · 자리바꿈 · 곡 전체 보이스 리딩(가까이 = 손 박스) · 기본 원형(`presets`: 쉘 · 드롭2 · 드롭3 · 3화음, 텐션 자리는 `fillMap` 규칙). 화면은 `app.js`의 `voice…` · `comp…`, 기획은 `docs/comping.md`.
 - `js/progmaker.js`: 진행 돌리기 (복잡성 0~4로 진행 · 키 · 빠르기 · 드럼을 지어 곡으로 연다. 기능 뼈대 + 단계별 장난). 화면은 `app.js`의 `roll…`, 기획은 `docs/roadmap.md` §11.
 - `js/band.js`: 반주 베이스 (스타일별 라인). 워킹은 `walkPlan`이 근음에서 다음 근음까지를 한 줄로 이어요. 값은 `WALK`, 기획은 `docs/band.md`.
 - `js/licks.js`: 음 글 읽기 · 쓰기 · 박자 (멜로디 찍기가 쓴다).
