@@ -51,6 +51,7 @@
     if (roll && opts.onRoll) opts.onRoll(); // 돌리기 칩은 app.js가 그린다
     // 돌리기 단추는 [이 진행으로 곡 시작] 자리에 (12-13, 사용자: "돌리기 버튼이 곡 불러오기에 이 진행으로 곡 시작 위치에 있어야하고 돌리기를 누르면 그냥 바로 반영되어서 모달 닫히게끔")
     if (roll) { $('pkUse').textContent = '돌리기'; $('pkUse').disabled = false; } else renderList();
+    $('pkRollNow').disabled = roll || !opts.onRollGo; // 돌리기 탭에서는 아래 큰 [돌리기]가 같은 일이라 흐리게 (자리는 그대로)
   }
   let selId = null;  // 'preset:<id>' | 'saved:<id>' | 'custom' | 'song:<id>'
   let nowSel = null; // 지금 곡이 시작한 칸 (목록에 '지금 곡')
@@ -316,6 +317,7 @@
   $('pkUse').addEventListener('click', use);
   $('pkEdit').addEventListener('click', edit);
   $('pkNew').addEventListener('click', () => { const cb = opts.onNew; close(); if (cb) cb(); }); // 새 빈 곡 (12-13)
+  $('pkRollNow').addEventListener('click', () => { const go = opts.onRollGo; close(); if (go) go(); }); // 곡 불러오기에서 바로 돌리기: 돌리기 탭의 설정 그대로 (12-13)
   $('pkClose').addEventListener('click', close);
   // Esc: 창 안 어디에 초점이 있든 문서 단계에서 먼저 받는다 (편집 창과 같은 방식)
   document.addEventListener('keydown', (e) => {
