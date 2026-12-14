@@ -36,6 +36,7 @@ node tests/share.test.js
 node tests/jam.test.js
 node tests/progmaker.test.js
 node tests/voicing.test.js
+node tests/comp.test.js
 ```
 - 화면은 크롬 헤드리스로 확인해요. 작은 HTML에 앱을 iframe으로 띄우고 단추를 눌러 본 뒤 `--dump-dom`으로 결과를 읽거나 `--screenshot`으로 찍어요 (`--allow-file-access-from-files` 필요).
 - 재생 중 모습을 보려면 오디오 시계가 가야 해요. 헤드리스에서는 안 가니까, 앱을 `srcdoc`으로 넣으면서 `AudioContext`의 `currentTime`을 `performance.now()`로, `requestAnimationFrame`을 `setTimeout`으로 바꿔 끼워요.
@@ -51,6 +52,8 @@ node tests/voicing.test.js
   - 들어 보고 고치는 숫자는 `js/jam.js`의 `KNOB`(말투를 껐을 때)과 `STYLES`(말투마다)예요. 사용자의 말을 `docs/jam.md` '손잡이' · '말투' 표로 옮겨요.
 - `js/voicing.js`: 컴핑 · 코드 보이싱 (12-13). 보이싱 = 줄마다 코드의 몇 도 (C maj7 기준으로 찍음 → 다른 코드 종류는 역할을 따라 저절로), 놓을 자리 · 자리바꿈 · 곡 전체 보이스 리딩(가까이 = 손 박스) · 기본 원형(`presets`: 쉘 · 드롭2 · 드롭3 · 3화음, 텐션 자리는 `fillMap` 규칙). 화면은 `app.js`의 `voice…` · `comp…`, 기획은 `docs/comping.md`.
 - `js/progmaker.js`: 진행 돌리기 (복잡성 0~4로 진행 · 키 · 빠르기 · 드럼을 지어 곡으로 연다. 기능 뼈대 + 단계별 장난). 화면은 `app.js`의 `roll…`, 기획은 `docs/roadmap.md` §11.
+- `js/scene.js`: 밴드 머리 (12-14 밤): 블록(8마디)마다 드럼 · 베이스 · 컴핑이 같이 보는 장면(투필 · 워킹 · 하이햇 컴핑 · 라이드 벨 · 탐 · 워킹 보사 · 하프타임 · 스톱 타임 …). 드럼은 `drums.js` `sceneHits`, 앱은 `bandScene`. 기획은 `docs/band.md` '13'.
+- `js/comp.js`: 컴핑 리듬 (12-14, 드럼 패턴 느낌마다 한 마디 리듬 조각 · 앞당김 · 필인 · 착지 · 에너지 곡선). 치는 곳은 `app.js` `planCompBar` · `playCompHit`, 소리는 `audio.js` `compHit`. 기획은 `docs/band.md` '12'.
 - `js/band.js`: 반주 베이스 (스타일별 라인). 워킹은 `walkPlan`이 근음에서 다음 근음까지를 한 줄로 이어요. 값은 `WALK`, 기획은 `docs/band.md`.
 - `js/licks.js`: 음 글 읽기 · 쓰기 · 박자 (멜로디 찍기가 쓴다).
 - `docs/capture.md`: 캡처 받는 법 (12-12). `tools/capture-link.js`: 캡처에서 읽은 줄 · 프렛 → 확인 표와 멜로디를 담은 링크.

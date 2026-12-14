@@ -19,7 +19,7 @@
   // 기기마다 다른 것: 음량 · 소리 크기 · 지금 연 곡과 그 그루브 · 보기 상태
   const LOCAL = ['volume', 'chordVol', 'bassVol', 'clickVol', 'targetVol', 'jamVol', 'jamSound', 'drumVolume', 'quiet', 'chords', 'bass', 'targetSound',
     'mode', 'panelOpen', 'viewMore', 'jamRecOn', 'song', 'prog', 'customProg', 'drumCustom',
-    'bpm', 'drums', 'click', 'drumPattern', 'drumSwing', 'drumFill', 'drumComp', 'drumHuman', 'bassStyle', 'bandReact'];
+    'bpm', 'drums', 'click', 'drumPattern', 'drumSwing', 'drumFill', 'drumComp', 'drumHuman', 'bassStyle', 'chordStyle', 'compTone', 'jamTone', 'bandReact'];
   const PARTS = {
     db: { file: 'db.js', keys: [SETTINGS] },
     songs: { file: 'songs.js', keys: LISTS },

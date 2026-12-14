@@ -52,6 +52,23 @@
       grid: rows({ pedal: '.... x... .... x...' }), fill: null },
   ].map(Object.freeze));
 
+  /* 필인 갈래 (12-14, 사용자: "아직도 나는 기계적 루프 틀어놓은것처럼 들렸는데" → 퀄리티 올리기): 프리셋마다 두세 가지.
+   *  마디 번호로 고른다(한 마디의 네 박이 같은 필인을 친다). 첫 번째가 프리셋의 필인. 편집한 패턴 · 내 패턴은 제 필인 하나 */
+  const FILL_VARIANTS = {
+    swing: [SWING_FILL,
+      rows({ ride: 'x... X.g. .... ....', pedal: '.... x... .... ....', snare: '.... .... x.gx x.x.', kick: 'g... g... .... ...x' }),
+      rows({ ride: 'x... X.g. x... ....', pedal: '.... x... .... ....', snare: '.... .... ..x. x.g.', tomLo: '.... .... .... ..x.', kick: 'g... g... g... ....' })],
+    shuffle: [null,
+      rows({ hat: 'x.g. x.g. x.g. ....', snare: '.... X... ..x. xxX.', kick: 'x... .... x... ....' })],
+    rock8: [null,
+      rows({ hat: 'x.x. x.x. .... ....', snare: '.... X... x.x. x.x.', kick: 'x... .... x... ....' }),
+      rows({ hat: 'x.x. x.x. x.x. ....', snare: '.... X... .... x...', tomHi: '.... .... .... ..x.', tomLo: '.... .... .... ...x', kick: 'x... .... x.x. ....' })],
+    funk16: [null,
+      rows({ hat: 'xgxg xgxg .... ....', snare: '.... X..g xxgx ....', tomHi: '.... .... .... xx..', tomLo: '.... .... .... ..xx', kick: 'x..x .... ..x. ....' })],
+  };
+  FILL_VARIANTS.two = FILL_VARIANTS.swing;
+  const barHash = (bar, salt = 0) => { let h = Math.imul((bar | 0) + 1 + salt * 7919, 2654435761) >>> 0; h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296; };
+
   // 패턴 다듬기: 모르는 악기는 빼고, 칸 수·세기·값을 맞춘다. 쓸 수 없으면 null
   function normalize(p) {
     if (!p || typeof p !== 'object' || !p.grid || typeof p.grid !== 'object') return null;
@@ -103,13 +120,38 @@
     if (beat === 3 && rng() < 0.12) out.push({ inst: 'kick', sub: 2, lvl: 2 });
     return out;
   }
+  /* 변주 다듬기 (12-14, vary): 에너지가 높을수록 · 프레이즈 끝 마디(phraseBar 3)일수록 스네어 콤핑이 잦고, 프레이즈 끝 4박 뒷박에 킥 '밤'이 잦다.
+   *  스네어 콤핑의 세기도 고르게 흔든다 (고스트가 많고 가끔 세게) */
+  function compHitsVary(beat, rng, energy = 0, phraseBar = null, scene = null) {
+    const out = [];
+    const more = (1 + 0.7 * energy) * (phraseBar === 3 ? 1.4 : 1);
+    const sn = scene && scene.snare != null ? scene.snare : 1; // 장면의 스네어 · 킥 잦기 배율
+    const kk = scene && scene.kick != null ? scene.kick : 1;
+    if (rng() < Math.min(0.42, 0.2 * more * sn)) out.push({ inst: 'snare', sub: 2, lvl: rng() < 0.6 ? 1 : rng() < 0.85 ? 2 : 3 });
+    if (beat === 3 && rng() < Math.min(0.5, 0.12 * more * kk * (phraseBar === 3 ? 1.6 : 1))) out.push({ inst: 'kick', sub: 2, lvl: 2 });
+    if (kk > 1.2 && beat === 1 && rng() < 0.1 * kk) out.push({ inst: 'kick', sub: 2, lvl: 1 }); // 킥이 신난 장면: 2박 뒷박에도 가끔
+    if (beat === 1 && energy > 0.3 && rng() < 0.12) out.push({ inst: 'snare', sub: 3, lvl: 1 }); // 셋잇단 끝 고스트 (스네어 수다)
+    return out;
+  }
   /* 한 박에 칠 것들: at = { beat(마디 안 0~3), bar(진행 처음부터 센 마디), barCount }
    * opts = { swing, fill, comp, rng }. 돌려주는 것 [{ inst, sub, lvl, offset(박 안 위치 0~1) }] */
+  /* opts.vary (12-14, 앱이 켠다): 필인 갈래 · 반 마디 필인 · 필인 크레센도 · 라이드 변주 · 에너지(opts.energy −1 ~ 1) · 프레이즈 끝(opts.phraseBar 0 ~ 3)의 변주 ·
+   *  컴핑이 치는 자리(opts.avoidSubs: 이 박의 16분 칸들)는 스네어 콤핑을 비운다 (band.md 3단계 '드럼의 변주와 서로 비켜 간다') */
   function beatHits(pattern, at, opts = {}) {
     const fill = opts.fill || 'none';
-    const fillBar = !!pattern.fill && isFillBar(at.bar, at.barCount, fill);
-    const grid = fillBar ? pattern.fill : pattern.grid;
-    const pbar = fillBar ? 0 : ((at.bar % pattern.bars) + pattern.bars) % pattern.bars;
+    const fillBar = !!pattern.fill && (isFillBar(at.bar, at.barCount, fill) || (!!opts.vary && !!opts.forceFill)); // forceFill: 장면이 바뀌기 앞 마디 (눈맞춤 신호, scene.js)
+    const vary = !!opts.vary;
+    const energy = Number.isFinite(opts.energy) ? opts.energy : 0;
+    let fillGrid = pattern.fill;
+    let halfFill = false;
+    if (fillBar && vary) {
+      const vs = FILL_VARIANTS[pattern.id];
+      if (vs && presetById(pattern.id) === pattern) { const k = Math.floor(barHash(at.bar, 1) * vs.length); fillGrid = vs[k] || pattern.fill; }
+      halfFill = energy < 0.2 && barHash(at.bar, 2) < 0.5; // 얌전할 때는 반 마디만 (앞 두 박은 그대로 타임)
+    }
+    const useFill = fillBar && !(halfFill && at.beat < 2);
+    const grid = useFill ? fillGrid : pattern.grid;
+    const pbar = useFill ? 0 : ((at.bar % pattern.bars) + pattern.bars) % pattern.bars;
     const hits = [];
     IDS.forEach((inst) => {
       const r = grid[inst];
@@ -125,9 +167,86 @@
       const k = hits.find((h) => h.inst === 'kick' && h.sub === 0);
       if (k) k.lvl = Math.max(k.lvl, 2); else hits.push({ inst: 'kick', sub: 0, lvl: 2 });
     }
-    if (opts.comp && pattern.comp && !fillBar) compHits(at.beat, opts.rng || Math.random).forEach((h) => { if (!hits.some((x) => x.inst === h.inst && x.sub === h.sub)) hits.push(h); });
+    const rng = opts.rng || Math.random;
+    if (opts.comp && pattern.comp && !fillBar) {
+      const avoid = opts.avoidSubs || null;
+      (vary ? compHitsVary(at.beat, rng, energy, opts.phraseBar, opts.scene) : compHits(at.beat, rng)).forEach((h) => {
+        if (avoid && h.inst === 'snare' && avoid.has(h.sub)) return; // 컴핑이 치는 자리는 비켜 준다
+        if (!hits.some((x) => x.inst === h.inst && x.sub === h.sub)) hits.push(h);
+      });
+    }
+    if (vary && !useFill) {
+      // 라이드 변주 (스윙): 1 · 3박에 가끔 '딩-아' (에너지가 높을수록), 2 · 4박 뒷박(스킵 노트)을 가끔 빼기
+      if (grid.ride && pattern.feel === 'swing') {
+        if ((at.beat === 0 || at.beat === 2) && rng() < 0.1 + 0.2 * Math.max(0, energy)) hits.push({ inst: 'ride', sub: 2, lvl: 1 });
+        if ((at.beat === 1 || at.beat === 3) && rng() < 0.08) { const k = hits.findIndex((h) => h.inst === 'ride' && h.sub === 2); if (k >= 0) hits.splice(k, 1); }
+      }
+      // 8비트 · 펑크: 프레이즈 끝 마디 4박 뒷박에 가끔 오픈 하이햇
+      if ((pattern.id === 'rock8' || pattern.id === 'funk16') && opts.phraseBar === 3 && at.beat === 3 && rng() < 0.35) {
+        const k = hits.findIndex((h) => h.inst === 'hat' && h.sub === 2);
+        if (k >= 0) hits[k] = { inst: 'open', sub: 2, lvl: 2 };
+      }
+    }
+    let out = hits;
+    if (vary && opts.scene) out = sceneHits(out, pattern, at, opts, rng, useFill, fillBar);
+    if (vary && opts.stop) out = stopHits(out, pattern, at); // 스톱 타임: 1박에 다 같이 '빵', 나머지는 하이햇만 (장면 안의 사건)
+    // 필인 크레센도: 필인으로 치는 박은 점점 세게
+    if (vary && useFill) { const m = [0.88, 0.95, 1.05, 1.15][at.beat] || 1; out.forEach((h) => { if (h.inst !== 'ride' && h.inst !== 'pedal' && h.inst !== 'hat') h.velMul = m; }); }
     const s = swingOf(pattern, opts.swing);
-    return hits.map((h) => Object.assign(h, { offset: subOffset(h.sub, s) }));
+    return out.map((h) => Object.assign(h, { offset: subOffset(h.sub, s) }));
+  }
+
+  /* 장면 (12-14 밤, scene.js): 그루브 위에 장면의 드럼 지시를 얹는다.
+   *  ride 'hat' 라이드 대신 닫힌 하이햇 · 'none' 라이드 빼기 / hatToRide 하이햇을 라이드로 / rim 스네어를 사이드 스틱으로 / only 이 악기만 /
+   *  bell 라이드 벨(스윙 2 · 4박, 스트레이트 박마다) / crash 블록 · 프레이즈 첫 박 크래시 / hatComp 하이햇 컴핑(스윙: 페달을 네 박 · 4박 뒷박에 열었다 닫기, 스트레이트: 엇박을 가끔 열기) /
+   *  hatAll 페달 네 박 / half 하프타임(스네어는 3박만) / shaker 셰이커 16분 / toms 탐 필인(드럼롤) · 그루브에 가끔 탐 / swell 블록 끝 마디 3박에 심벌 스웰 */
+  const TOM_ROLL = [
+    [['snare', 2], ['snare', 1], ['snare', 2], ['snare', 1]],
+    [['snare', 2], ['tomHi', 1], ['tomHi', 2], ['tomHi', 1]],
+    [['tomHi', 3], ['tomHi', 2], ['tomLo', 2], ['tomLo', 2]],
+    [['tomLo', 3], ['tomLo', 2], ['kick', 2], ['tomLo', 3]],
+  ];
+  function sceneHits(hits, pattern, at, opts, rng, useFill, fillBar) {
+    const sc = opts.scene;
+    const swing = pattern.feel === 'swing';
+    let h = hits.slice();
+    // 탐 필인: 필인 마디의 뒤 두 박(에너지가 높으면 네 박)을 드럼롤로
+    if (sc.toms && fillBar && at.beat >= ((opts.energy || 0) > 0.7 ? 0 : 2)) {
+      h = TOM_ROLL[at.beat].map(([inst, lvl], sub) => ({ inst, sub, lvl }));
+      if (at.beat === 3) h.push({ inst: 'kick', sub: 0, lvl: 2 });
+      return h;
+    }
+    if (sc.ride === 'hat') h = h.map((x) => (x.inst === 'ride' ? Object.assign({}, x, { inst: 'hat' }) : x));
+    if (sc.ride === 'none') h = h.filter((x) => x.inst !== 'ride');
+    if (sc.hatToRide) h = h.map((x) => (x.inst === 'hat' || x.inst === 'open' ? Object.assign({}, x, { inst: 'ride' }) : x));
+    if (sc.rim) h = h.map((x) => (x.inst === 'snare' ? Object.assign({}, x, { inst: 'rim' }) : x));
+    if (sc.half && !swing && !useFill) {
+      h = h.filter((x) => !(x.inst === 'snare' && x.sub === 0) && !(x.inst === 'kick' && at.beat === 2));
+      if (at.beat === 2) h.push({ inst: 'snare', sub: 0, lvl: 3 });
+    }
+    if (sc.hatAll || (sc.hatComp && swing)) { if (!h.some((x) => x.inst === 'pedal' && x.sub === 0)) h.push({ inst: 'pedal', sub: 0, lvl: at.beat % 2 ? 2 : 1 }); }
+    if (sc.hatComp && !useFill) {
+      if (swing) { if (at.beat === 3 && rng() < 0.3) h.push({ inst: 'open', sub: 2, lvl: 1 }); }
+      else h = h.map((x) => (x.inst === 'hat' && x.sub === 2 && rng() < 0.3 ? Object.assign({}, x, { inst: 'open', lvl: 2 }) : x));
+    }
+    if (sc.bell && !useFill) {
+      if (swing) { if (at.beat % 2 === 1) h.push({ inst: 'bell', sub: 0, lvl: 2 }); }
+      else h.push({ inst: 'bell', sub: 0, lvl: at.beat === 0 ? 2 : 1 });
+    }
+    if (sc.shaker && !useFill) [2, 1, 1, 1].forEach((lvl, sub) => h.push({ inst: 'shaker', sub, lvl }));
+    if (sc.toms && !useFill && at.beat === 3 && barHash(at.bar, 5) < 0.25) { h.push({ inst: 'tomHi', sub: 2, lvl: 1 }); h.push({ inst: 'tomLo', sub: 3, lvl: 2 }); }
+    if (sc.crash && at.beat === 0 && (opts.blockStart || (opts.phraseStart && rng() < 0.5)) && !h.some((x) => x.inst === 'crash')) {
+      h.push({ inst: 'crash', sub: 0, lvl: opts.blockStart ? 2 : 1 });
+      if (!h.some((x) => x.inst === 'kick' && x.sub === 0)) h.push({ inst: 'kick', sub: 0, lvl: 2 });
+    }
+    if (sc.swell && opts.blockLast && at.beat === 2) h.push({ inst: 'swell', sub: 0, lvl: 2 });
+    if (sc.only) h = h.filter((x) => sc.only.includes(x.inst) || x.inst === 'crash');
+    return h;
+  }
+  function stopHits(hits, pattern, at) {
+    if (at.beat === 0) return [{ inst: 'crash', sub: 0, lvl: 2 }, { inst: 'kick', sub: 0, lvl: 3 }, { inst: 'snare', sub: 0, lvl: 2 }];
+    if (pattern.feel === 'swing') return at.beat % 2 ? [{ inst: 'pedal', sub: 0, lvl: 1 }] : [];
+    return at.beat % 2 ? [{ inst: 'hat', sub: 0, lvl: 1 }] : [];
   }
 
   // ---------- 소리 (합성) ----------
@@ -225,6 +344,9 @@
     tomLo: (c, o, t, v) => { drop(c, o, t, { from: 120, to: 85, time: 0.18, peak: 0.55 * v, decay: 0.42 }); noise(c, o, t, { filters: [['bandpass', 900, 1]], peak: 0.06 * v, decay: 0.05 }); },
     brush: (c, o, t, v) => noise(c, o, t, { filters: [['bandpass', 2800, 0.5]], peak: 0.11 * v, attack: 0.085, decay: 0.22 }),
     shaker: (c, o, t, v) => noise(c, o, t, { filters: [['bandpass', 7000, 1.5]], peak: 0.14 * v, attack: 0.008, decay: 0.05 }),
+    // 장면에서만 쓰는 소리 (12-14 밤, 편집 창 줄에는 없다): 라이드 벨(높고 짧게 '땡') · 심벌 스웰(천천히 부풀어 다음 마디로)
+    bell: (c, o, t, v) => { metal(c, o, t, { peak: 0.08 * v, decay: 0.55, bp: 10500, hp: 7600, mult: 2.35 }); drop(c, o, t, { from: 3800, to: 3750, time: 0.05, peak: 0.05 * v, decay: 0.25, type: 'sine' }); },
+    swell: (c, o, t, v) => { noise(c, o, t, { filters: [['highpass', 3800]], peak: 0.11 * v, attack: 0.9, decay: 0.45 }); metal(c, o, t + 0.75, { peak: 0.05 * v, decay: 0.9, bp: 6800, hp: 3800, mult: 1.2 }); },
   };
   // 악기 하나 치기. backing: audio.js Backing (ctx, bus) 또는 같은 모양. bus를 따로 주면 거기로
   function play(backing, inst, t, vel, bus) {
@@ -241,10 +363,16 @@
     const rng = opts.rng || Math.random;
     const volume = opts.volume == null ? 0.8 : opts.volume;
     const hits = beatHits(pattern, at, Object.assign({}, opts, { rng }));
+    const energy = Number.isFinite(opts.energy) ? opts.energy : 0;
+    const touch = opts.vary ? (1 + 0.12 * energy) * (1 + (barHash(at.bar, 3) - 0.5) * 0.08) * (opts.scene && opts.scene.vol ? opts.scene.vol : 1) : 1; // 에너지 · 마디마다 손맛(±4%) · 장면 세기
     hits.forEach((h) => {
       let t = at.t + h.offset * at.spb;
-      let v = VEL[h.lvl] * volume;
-      if (opts.human) { t += (rng() - 0.5) * 0.008; v *= 1 + (rng() - 0.5) * 0.2; }
+      let v = VEL[h.lvl] * volume * touch * (h.velMul || 1);
+      if (opts.human) {
+        t += (rng() - 0.5) * 0.008;
+        v *= 1 + (rng() - 0.5) * 0.2;
+        if (opts.vary && (h.inst === 'ride' || h.inst === 'hat')) t -= 0.002; // 라이드 · 하이햇은 박을 아주 조금 앞서 (재즈 드러머의 '앞에서 끌기')
+      }
       h.time = t;
       play(backing, h.inst, t, v);
     });
@@ -284,6 +412,6 @@
 
   TT.drums = {
     INSTRUMENTS, IDS, STEPS, VEL, PRESETS, FILLS, SWING_RANGE,
-    row, normalize, clone, presetById, subOffset, swingOf, isFillBar, beatHits, scheduleBeat, countIn, play, library, LIB_KEY,
+    row, normalize, clone, presetById, subOffset, swingOf, isFillBar, beatHits, scheduleBeat, countIn, play, library, LIB_KEY, TOM_ROLL,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

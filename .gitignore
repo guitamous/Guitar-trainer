@@ -5,3 +5,6 @@ Claude outputs/
 Thumbs.db
 boxes.json
 data/*.bak.js
+
+# 들어 보고 고르는 임시 페이지 (12-14)
+tools/guitar-ab.html

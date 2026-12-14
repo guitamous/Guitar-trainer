@@ -353,7 +353,7 @@
           <legend>반주</legend>
         <div class="toggles" role="group" aria-label="반주 켜고 끄기">
           <!-- 반주 게이지: 이름을 누르면 켜고 끄기(음량은 그대로), 게이지로 음량. 0까지 내리면 꺼진다 -->
-          <div class="mix"><button type="button" class="tog" data-key="chords" aria-pressed="true">코드</button><input type="range" class="mix-vol" data-vol="chordVol" min="0" max="1" step="0.05" aria-label="코드 음량"></div>
+          <div class="mix"><button type="button" class="tog" data-key="chords" aria-pressed="true">코드</button><input type="range" class="mix-vol" data-vol="chordVol" min="0" max="1" step="0.05" aria-label="코드 음량"><select class="mix-more mix-sel" id="chordStyleTop" aria-label="코드 리듬" title="코드 리듬. 길게: 칸마다 한 번 길게 (예전 소리). 드럼 따라: 드럼 패턴의 느낌으로 끊어 치기 (스윙 찰스턴 · 앞당김, 보사, 8비트 스트로크, 펑크 칩 …). 드럼 소리를 꺼도 고른 패턴을 따라요"><option value="auto">드럼 따라</option><option value="pad">길게</option></select></div>
           <div class="mix"><button type="button" class="tog" data-key="bass" aria-pressed="true">베이스</button><input type="range" class="mix-vol" data-vol="bassVol" min="0" max="1" step="0.05" aria-label="베이스 음량"><select class="mix-more mix-sel" id="bassStyleTop" aria-label="베이스 리듬" title="베이스 리듬. 단순: 1박 근음 · 3박 5도. 드럼 따라: 드럼 패턴에 맞춰 (스윙이면 워킹, 투필 · 셔플 부기 · 발라드 · 보사 · 8비트 · 펑크). 드럼 소리를 꺼도 고른 패턴을 따라요"><option value="simple">단순</option><option value="auto">드럼 따라</option></select></div>
           <!-- 리듬: 메트로놈이나 드럼 하나 (12-09 밤). 어느 쪽인지는 드럼머신 창에서 바꾼다. 단추 · 게이지는 지금 고른 쪽의 켜기 · 음량 -->
           <div class="mix"><button type="button" class="tog" id="rhythmTog" data-key="click" aria-pressed="true">메트로놈</button><input type="range" class="mix-vol" id="rhythmVol" data-vol="clickVol" min="0" max="1" step="0.05" aria-label="메트로놈 음량"><button type="button" class="mix-more" id="openDrumsTop" title="드럼머신 열기 (메트로놈 · 드럼 바꾸기, 패턴 만들고 고치기)">드럼머신…</button></div>
@@ -379,6 +379,23 @@
                 <option value="off">친 그대로</option>
                 <option value="low">낮은 음(G3 아래)만 한 옥타브 위로</option>
                 <option value="always">늘 한 옥타브 위로</option>
+              </select>
+            </div>
+            <!-- 컴핑 소리 (12-14, 사용자: "검색해서 합성소리 기타사운드와 비슷하게 잡는방법 이런거로 기타소리랑 벨런스도 잡아볼까?") -->
+            <div class="field">
+              <label for="compTone">컴핑 소리</label>
+              <select id="compTone" title="코드 리듬이 '드럼 따라'일 때 끊어 치는 컴핑의 소리. 기타 줄: 튕긴 줄을 계산한 소리(카플러스-스트롱) — 손가락으로 치는 느낌(스윙 · 투필 · 발라드 · 보사)은 재즈 아치탑, 긁는 느낌(8비트 · 펑크 · 셔플)은 나일론 · 예전 소리: 삼각파 + 사인">
+                <option value="guitar">기타 줄 (손가락 아치탑 · 긁기 나일론)</option>
+                <option value="synth">예전 소리 (삼각파)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="jamTone">잼 파트너 소리</label>
+              <select id="jamTone" title="잼 파트너(솔로)의 소리. 기타 줄 셋을 써 보고 나중에 하나를 고르기로 (12-14)">
+                <option value="warm">기타 줄 · 따뜻하게</option>
+                <option value="archtop">기타 줄 · 재즈 아치탑</option>
+                <option value="nylon">기타 줄 · 나일론</option>
+                <option value="synth">예전 소리</option>
               </select>
             </div>
             <p class="hint">드럼 패턴 · 필인 · 베이스 리듬은 [드럼머신…]에서.</p>
@@ -738,6 +755,7 @@
             </label>
             <label class="lt-check"><input type="checkbox" id="drumComp"> 변주 (스윙에서 가끔 스네어·킥 콤핑)</label>
             <label class="lt-check"><input type="checkbox" id="drumHuman"> 사람처럼 (박과 세기를 조금씩 흔들기)</label>
+            <label class="lt-check" title="사용자: &quot;드럼과 베이스가 지금은 플레이어보다는 플레이머신이잖아 … 서로가 서로의 시너지가 되는 그런게 있음 재밌겠는데&quot; (12-14 밤)"><input type="checkbox" id="bandScenes"> 장면 바꾸기 (8마디마다 드럼 · 베이스 · 컴핑이 같이 느낌을 바꿔요: 투필 → 워킹, 하이햇 컴핑, 라이드 벨, 탐 필인, 워킹 보사, 하프타임, 스톱 타임 …)</label>
             <label class="ed-keybox"><span>베이스</span>
               <select id="bassStyle" title="드럼 소리를 꺼도 고른 패턴을 따라요">
                 <option value="simple">단순 (1박 근음 · 3박 5도)</option>
@@ -791,6 +809,8 @@
   <script src="js/lines.js"></script>
   <script src="js/harmony.js"></script>
   <script src="js/band.js"></script>
+  <script src="js/comp.js"></script> <!-- 컴핑 리듬 (12-14) -->
+  <script src="js/scene.js"></script> <!-- 밴드 머리: 장면 (12-14 밤) -->
   <script src="js/jamdata.js"></script>
   <script src="js/jam.js"></script>
   <script src="js/progmaker.js"></script>

@@ -10,6 +10,84 @@
   /* 코드 음의 높이별 세기 (12-13, 사용자: "고음만 너무 두드러진다" → "특정 고음역대부터 소리 줄이는거 더 세게적용되어야겠다"):
    *  G3(55)까지 그대로 · E4(64)까지 반음마다 2.5% · E4 위로는 반음마다 7%씩 세게 (A4면 0.43, C5부터 바닥 0.25) */
   const tiltOf = (m) => (m <= 55 ? 1 : m <= 64 ? 1 - (m - 55) * 0.025 : Math.max(0.25, 0.775 - (m - 64) * 0.07));
+  /* 기타 줄 (12-14, 사용자: "검색해서 합성소리 기타사운드와 비슷하게 잡는방법 이런거로 기타소리랑 벨런스도 잡아볼까?"):
+   *  확장 카플러스-스트롱(EKS: Jaffe & Smith 1983, JOS ccrma.stanford.edu/~jos/pasp): 잡음 한 줄(피크 세기 로우패스 · 피크 자리 빗살)을 줄 길이만큼 돌리며
+   *  두 점 평균(줄이 높은 배음부터 잃는 것) · 올패스(소수 지연으로 음높이 맞추기)를 거쳐 되먹인다.
+   *  Web Audio 지연 노드는 되먹임 고리에서 128샘플보다 짧게 못 돌아 높은 음이 안 돼서, 음마다 미리 계산한 버퍼로 친다 (처음 칠 때 한 번).
+   *  남는 시간(T60): 낮은 줄 5초쯤 ~ 높은 줄 1.5초. 앞 0.3초의 RMS를 예전 코드 소리(최대 1일 때 0.446)에 맞춰 음량 균형이 그대로다 */
+  /* 결 (12-14, 사용자: "소리가 매우 안좋은데....?!?!" → 결을 여럿 만들어 들어 보고 고르기): soft 들뜸을 얼마나 둥글게(0 ~ 0.95) · tri 잡음 대신 이상적인 튕김 모양(삼각형)을 섞는 몫 ·
+   *  pos 피크 자리(브리지에서 줄 길이의 몫) · alpha 고리 필터 [α, 1 − 2α, α](클수록 높은 배음이 빨리 죽어 따뜻하다, null이면 두 점 평균) · t60 남는 시간 배율 ·
+   *  lp 피킹 세기에 따른 로우패스 [약하게, 세게] Hz · attack 머리를 둥글게(초) · body 'eq' 울림통 이퀄라이저 · 'wood' 나무 몸통(합성 잔향) · trim 크기 맞춤 */
+  const GTR_TONES = {
+    bright: { name: '밝게 (처음 것)', soft: 0.35, tri: 0, pos: 0.18, alpha: null, t60: 1, lp: [1100, 5900], attack: 0, body: 'eq', trim: 1 },
+    warm: { name: '따뜻하게', soft: 0.72, tri: 0.5, pos: 0.2, alpha: 0.2, t60: 1.15, lp: [900, 3600], attack: 0.003, body: 'eq', trim: 1 },
+    archtop: { name: '재즈 아치탑', soft: 0.85, tri: 0.6, pos: 0.27, alpha: 0.24, t60: 0.9, lp: [700, 2600], attack: 0.004, body: 'wood', trim: 0.91 }, // trim: K-가중으로 예전 소리와 같은 크기 (12-14)
+    nylon: { name: '나일론 (보사)', soft: 0.78, tri: 0.6, pos: 0.16, alpha: 0.16, t60: 1.25, lp: [900, 3800], attack: 0.003, body: 'wood', trim: 1 },
+  };
+  /* 기타 줄 한 음 (EKS). tone = GTR_TONES의 하나 */
+  function pluckSamples(sr, midi, rand = Math.random, tone = GTR_TONES.bright) {
+    const T = Object.assign({}, GTR_TONES.bright, tone || {});
+    const f0 = mtof(midi);
+    const N = sr / f0;
+    const k = T.alpha == null ? 0.5 : 1; // 고리 필터가 줄이는 지연: 두 점 평균 0.5 · 세 점 1
+    // 고리 지연 = L − k + D(올패스). D를 0.1 ~ 1.1에 두어 올패스가 나이퀴스트 가까이에서 울지 않게
+    const L = Math.max(3, Math.floor(N + k - 0.1));
+    const D = N + k - L;
+    const eta = (1 - D) / (1 + D);
+    const t60 = Math.max(1.5, 5.2 - (midi - 40) * 0.085) * T.t60; // E2 5.2초 · C4 3.5초 · E5 2.2초
+    const rho = Math.pow(0.001, 1 / (t60 * f0));
+    const len = Math.floor(sr * Math.min(2.6, t60 * 0.7)); // 2.6초까지 (음마다 버퍼 하나: 41음 다 써도 20MB 안쪽)
+    const P = Math.max(1, Math.round(T.pos * L)); // 피크 자리 (그 자리에 마디가 오는 배음이 빠진다)
+    const ex = new Float32Array(L);
+    let lp = 0;
+    for (let i = 0; i < L; i++) {
+      lp = (1 - T.soft) * (rand() * 2 - 1) + T.soft * lp;
+      const tri = i < P ? i / P : (L - i) / (L - P); // 피크 자리에서 당겼다 놓은 줄 모양
+      ex[i] = (1 - T.tri) * lp * (1 + T.soft * 2) + T.tri * (tri * 2 - 1) * 0.6;
+    }
+    const ring = new Float32Array(L);
+    let mean = 0;
+    for (let i = 0; i < L; i++) { ring[i] = ex[i] - (i >= P ? ex[i - P] : 0); mean += ring[i]; }
+    mean /= L;
+    for (let i = 0; i < L; i++) ring[i] -= mean;
+    const out = new Float32Array(len);
+    const al = T.alpha == null ? 0 : T.alpha;
+    let idx = 0;
+    let apx = 0;
+    let apy = 0;
+    for (let n = 0; n < len; n++) {
+      const a = ring[idx];
+      const i1 = idx + 1 < L ? idx + 1 : 0;
+      const v = T.alpha == null ? rho * 0.5 * (a + ring[i1]) : rho * (al * a + (1 - 2 * al) * ring[i1] + al * ring[i1 + 1 < L ? i1 + 1 : 0]);
+      const y = eta * v + apx - eta * apy;
+      apx = v;
+      apy = y;
+      out[n] = a;
+      ring[idx] = y;
+      idx = i1;
+    }
+    const fade = Math.min(len, Math.floor(sr * 0.04));
+    for (let i = 0; i < fade; i++) out[len - 1 - i] *= i / fade;
+    const w = Math.min(len, Math.floor(sr * 0.3));
+    let s2 = 0;
+    for (let i = 0; i < w; i++) s2 += out[i] * out[i];
+    const g = 0.446 / Math.max(1e-6, Math.sqrt(s2 / w)); // 앞 0.3초 RMS를 예전 코드 소리(최대 1일 때 0.446)에
+    for (let i = 0; i < len; i++) out[i] *= g;
+    return out;
+  }
+  // 나무 몸통의 짧은 잔향(0.12초): 바로 소리 + 낮은 울림(98 · 196 · 280 Hz)부터 높은 울림까지 줄어드는 사인들
+  function bodyIR(sr) {
+    const n = Math.floor(sr * 0.12);
+    const ir = new Float32Array(n);
+    ir[0] = 1;
+    // 울림 하나의 그 주파수에서의 더함 ≈ a × sr × τ / 2 → a = 몫 × 2 / (sr × τ) (몫 1이면 그 울림이 바로 소리만큼 더해져 +6 dB)
+    [[98, 0.9, 0.07], [196, 0.7, 0.05], [280, 0.45, 0.04], [450, 0.3, 0.03], [1050, 0.18, 0.02], [2200, 0.08, 0.01]].forEach(([f, share, tau]) => {
+      const a = (share * 2) / (sr * tau);
+      for (let i = 1; i < n; i++) { const t = i / sr; ir[i] += a * Math.exp(-t / tau) * Math.sin(2 * Math.PI * f * t); }
+    });
+    return ir;
+  }
+
   /* 소프트 클리퍼 곡선: 입력을 SAFE_PRE배로 줄여 넣고 곡선에서 되돌린다 → |x| ≤ 0.85는 그대로(1배), 그 위는 tanh로 1에 다가간다.
    * 곡선이 다루는 입력은 ±1/SAFE_PRE(약 ±1.43)까지라 그보다 큰 소리도 1을 넘지 않는다 */
   const SAFE_PRE = 0.7;
@@ -251,6 +329,87 @@
         this._voice('sine', m, t, dur, { peak: p * 0.5, attack: 0.02, sustain: 0.5, decay: 0.6, release: 0.12, detune: 6 });
       });
     }
+    /* 컴핑 한 번 (12-14, comp.js): stroke = 줄마다 [{ i(낮은 음부터 번호), dt(초), g(세기 배율) }] — 오른손이 정한다 (comp.js strokeOf: 손가락 넷까지는 한 번에 · 그 넘게나 피크면 긁기).
+     *  소리는 this.compTone이 'guitar'면 기타 줄(EKS 버퍼), 아니면 예전 코드 소리(삼각파 + 사인)를 짧게. bright(0 ~ 1)는 피킹 세기 · mute는 아주 짧고 어둡게 */
+    compHit(t, dur, midis, vol = 1, weights = null, { stroke = null, strum = 0.01, up = false, mute = false, bright = 0.6, tone = null } = {}) {
+      if (!midis || !midis.length) return;
+      const ord = midis.map((m, i) => i).sort((a, b) => midis[a] - midis[b]); // 낮은 음부터
+      const plan = stroke || (up ? ord.slice().reverse() : ord).map((i, k) => ({ i: ord.indexOf(i), dt: k * strum, g: up ? 0.82 : 1 }));
+      const peak = 0.15 / Math.sqrt(midis.length) * vol * (mute ? 0.55 : 1);
+      plan.forEach(({ i, dt, g }) => {
+        const j = ord[i];
+        if (j == null) return;
+        const m = midis[j];
+        const p = peak * g * tiltOf(m) * (weights && weights[j] != null ? weights[j] : 1);
+        const d = Math.max(0.06, dur - dt);
+        if (this.compTone === 'guitar') { this.gtrNote(t + dt, d, m, p * 1.2, { bright, mute, tone }); return; } // 1.2배: 한 번 칠 때 예전 소리와 같은 크기 (K-가중으로 잼, 12-14)
+        const cutoff = Math.min(mute ? 1200 : 2200, Math.max(900, mtof(m) * (mute ? 2 : 3)));
+        this._voice('triangle', m, t + dt, d, { peak: p, attack: 0.006, sustain: mute ? 0.05 : 0.32, decay: mute ? 0.04 : 0.28, release: 0.07, cutoff });
+        if (!mute) this._voice('sine', m, t + dt, d, { peak: p * 0.48, attack: 0.012, sustain: 0.45, decay: 0.5, release: 0.09, detune: 6 });
+      });
+    }
+    // 기타 줄 버퍼 (결 · 음마다 하나, 처음 칠 때 만든다: 한 개 1ms 안쪽). 칠 때마다 ±3센트 · 밝기가 달라 같은 소리로 안 들린다
+    _pluck(midi, toneId = this.gtrTone || 'warm') {
+      if (!this._plucks) this._plucks = new Map();
+      const m = Math.round(midi);
+      const key = `${toneId}|${m}`;
+      let b = this._plucks.get(key);
+      if (!b) {
+        const d = pluckSamples(this.ctx.sampleRate, m, Math.random, GTR_TONES[toneId] || GTR_TONES.warm);
+        b = this.ctx.createBuffer(1, d.length, this.ctx.sampleRate);
+        if (b.copyToChannel) b.copyToChannel(d, 0); else b.getChannelData(0).set(d);
+        this._plucks.set(key, b);
+      }
+      return b;
+    }
+    /* 기타 몸통 (출력마다 하나): 110 Hz +3 dB · 220 Hz +2 dB(울림통) · 2.8 kHz −3 dB(피크의 거친 소리) · 6.5 kHz 로우패스(재즈 기타 넥 픽업처럼 둥글게) */
+    _gtrBody(out, kind = 'eq') {
+      if (!this._bodies) this._bodies = new WeakMap();
+      let m = this._bodies.get(out);
+      if (!m) { m = {}; this._bodies.set(out, m); }
+      if (m[kind]) return m[kind];
+      const ctx = this.ctx;
+      const mk = (type, f, q, g) => { const x = ctx.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; if (g != null) x.gain.value = g; return x; };
+      const chain = [mk('peaking', 110, 1.1, 3), mk('peaking', 220, 1.4, 2), mk('peaking', 2800, 0.7, -3), mk('lowpass', 6500, 0.4)];
+      chain.reduce((x, y) => { x.connect(y); return y; }).connect(out);
+      if (kind === 'wood') { // 나무 몸통 잔향을 앞에 (바로 소리는 그대로, 울림이 뒤따른다)
+        const cv = ctx.createConvolver();
+        cv.normalize = false;
+        const ir = bodyIR(ctx.sampleRate);
+        const b = ctx.createBuffer(1, ir.length, ctx.sampleRate);
+        if (b.copyToChannel) b.copyToChannel(ir, 0); else b.getChannelData(0).set(ir);
+        cv.buffer = b;
+        cv.connect(chain[0]);
+        m[kind] = cv;
+      } else m[kind] = chain[0];
+      return m[kind];
+    }
+    /* 기타 한 음: 버퍼를 그 시각에 · 피킹 세기만큼 밝게(로우패스) · 줄마다 ±3센트 · 끝은 손가락으로 줄을 누르듯 짧게 줄인다. 뮤트는 아주 짧고 어둡게 */
+    gtrNote(t, dur, midi, vol = 1, { bright = 0.6, mute = false, tone = null } = {}, out = this.bus) {
+      if (!out || vol <= 0) return;
+      const ctx = this.ctx;
+      const tid = tone || this.gtrTone || 'warm';
+      const T = GTR_TONES[tid] || GTR_TONES.warm;
+      vol *= T.trim;
+      const src = ctx.createBufferSource();
+      src.buffer = this._pluck(midi, tid);
+      src.playbackRate.value = Math.pow(2, ((Math.random() - 0.5) * 6) / 1200);
+      const lpf = ctx.createBiquadFilter();
+      lpf.type = 'lowpass';
+      lpf.frequency.value = mute ? 650 : T.lp[0] + Math.max(0, Math.min(1, bright)) * (T.lp[1] - T.lp[0]);
+      lpf.Q.value = 0.5;
+      const g = ctx.createGain();
+      const end = t + Math.max(0.05, mute ? Math.min(dur, 0.09) : dur);
+      if (T.attack > 0) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + T.attack); } else g.gain.setValueAtTime(vol, t); // 머리를 조금 둥글게 (손가락 살)
+      if (mute) g.gain.setTargetAtTime(vol * 0.15, t + 0.012, 0.02);
+      g.gain.setValueAtTime(mute ? vol * 0.15 : vol, end);
+      g.gain.setTargetAtTime(0, end, mute ? 0.012 : 0.035);
+      src.connect(lpf);
+      lpf.connect(g);
+      g.connect(this._gtrBody(out, T.body));
+      src.start(t);
+      src.stop(end + 0.25);
+    }
     bass(t, dur, midi, vol = 1) {
       this._voice('triangle', midi, t, dur, { peak: 0.42 * vol, attack: 0.006, sustain: 0.35, decay: 0.18, release: 0.06, cutoff: 900 });
     }
@@ -336,6 +495,7 @@
       const db = Math.max(-5, Math.min(5, ((64 - midi) / 12) * 3.5));
       const peak = 0.2 * vol * Math.pow(10, db / 20) * (soft ? 0.8 : 1);
       const end = t + Math.max(0.08, dur);
+      if (this.jamTone && GTR_TONES[this.jamTone]) { this._jamGtr(t, end, midi, peak, from, glide, soft); return; } // 기타 줄 (12-14)
       const g = ctx.createGain();
       g.gain.setValueAtTime(0, t);
       const atk = soft ? 0.012 : 0.005; // 이어 붙인 음은 조금 천천히 올라온다. 줄어들기는 다 올라온 다음부터 (먼저 시작하면 자동화 차례가 꼬여 줄지 않고 머문다)
@@ -364,6 +524,35 @@
         o.stop(end + 0.3);
       });
     }
+    /* 잼 파트너 기타 줄 (12-14, 사용자: "따듯하게 아치탑 보사 셋다 솔로연주에는 좋은것같아 … 저거 3개는 일단 써보게 해줄래???"):
+     *  그 결의 줄 버퍼를 그대로 튕기고, 벤딩 · 슬라이드는 재생 속도를 그 높이에서 제 음으로 미끄러뜨린다.
+     *  해머링 · 풀링(soft)은 튕기는 머리를 조금 건너뛰고 둥글게 올라오며 어둡게. 끝은 줄을 놓듯 (예전 잼 소리와 같은 0.05초) */
+    _jamGtr(t, end, midi, peak, from, glide, soft) {
+      const out = this.bus;
+      const ctx = this.ctx;
+      const T = GTR_TONES[this.jamTone];
+      const src = ctx.createBufferSource();
+      src.buffer = this._pluck(midi, this.jamTone);
+      const base = Math.pow(2, ((Math.random() - 0.5) * 3) / 1200);
+      if (from) { src.playbackRate.setValueAtTime(base * Math.pow(2, from / 12), t); src.playbackRate.exponentialRampToValueAtTime(base, t + glide); }
+      else src.playbackRate.value = base;
+      const lpf = ctx.createBiquadFilter();
+      lpf.type = 'lowpass';
+      lpf.Q.value = 0.5;
+      lpf.frequency.value = soft ? T.lp[0] + 0.3 * (T.lp[1] - T.lp[0]) : T.lp[0] + 0.7 * (T.lp[1] - T.lp[0]);
+      const g = ctx.createGain();
+      const v = peak * (this.jamTrim || 0.88); // 0.88: 8분 줄이 예전 잼 소리와 같은 크기 (K-가중, 결 셋 모두 ±0.3 dB, 12-14). 결의 trim은 컴핑용
+      const atk = soft ? 0.012 : Math.max(0.002, T.attack);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(v, t + atk);
+      g.gain.setValueAtTime(v, Math.max(t + atk, end - 0.04));
+      g.gain.setTargetAtTime(0, end - 0.04, 0.05);
+      src.connect(lpf);
+      lpf.connect(g);
+      g.connect(this._gtrBody(out, T.body));
+      src.start(t, soft ? 0.015 : 0); // 이어 붙인 음은 튕긴 머리를 건너뛴다
+      src.stop(end + 0.3);
+    }
     /* 멜로디 소리 (프리의 [멜로디 찍기]. 예전 학습 모드의 라인 소리): 목표음 소리보다 짧고 또렷하게 — 줄을 튕긴 것처럼 빨리 올라가서 조금 줄어든다.
      * 삼각파 몸통 + 걸러 낸 사각파 조금(소리가 패드에 묻히지 않게), 음높이별 크기는 목표음 소리와 같은 식 */
     lead(t, dur, midi, vol = 1) { this._lead(midi, t, dur, vol, this.bus); }
@@ -391,5 +580,5 @@
     return { root: first, fifth };
   }
 
-  TT.audio = { Backing, padVoicing, bassNotes, mtof, softClipCurve, SAFE_PRE };
+  TT.audio = { Backing, padVoicing, bassNotes, mtof, softClipCurve, SAFE_PRE, pluckSamples, tiltOf, GTR_TONES, bodyIR };
 })(typeof window !== 'undefined' ? window : globalThis);

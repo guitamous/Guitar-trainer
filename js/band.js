@@ -311,6 +311,20 @@
     }
     return [N(0, first, 2 * 0.95, 0.8), N(2, middleTo(chord, key, first, target, rng, true), 2 * 0.95, 0.7)];
   }
+  /* 근음만 (12-14 밤, 장면 '근음만 찍는 스윙' 등. 사용자: "스윙인데 근음만 찍을래"): 박마다 근음, 3박에 가끔 옥타브,
+   *  마지막 박은 가끔(30%) 다음 근음으로 반음 접근. 칸이 두 박 아래면 근음 하나 */
+  function lineRoot(c) {
+    const { chord, key, beats, first, target, rng, move, at } = c;
+    if (beats < 2) return [N(0, first, beats * 0.95, 0.9)];
+    const notes = [];
+    for (let b = 0; b < beats; b++) {
+      let m = first;
+      if (b === 2 && rng() < 0.3) { const o = first + 12 <= HI ? first + 12 : first - 12; if (inRange(o)) m = o; }
+      notes.push(N(b, m, 0.9, b === 0 ? 0.95 : 0.84));
+    }
+    if (target != null && target !== first && rng() < 0.3 + 0.2 * move) notes[notes.length - 1].midi = approach(chord, key, notes[notes.length - 2].midi, target, rng, move, strongBeat(at, beats));
+    return notes;
+  }
   // 보사노바: 근음–5도. 1박(점4분) 근음 · 2박 뒷박 5도 · 3박(점4분) 5도 · 4박 뒷박 근음 (다음 근음이 다르면 가끔 접근음)
   function lineBossa(c) {
     const { chord, beats, key, first, target, rng, move } = c;
@@ -554,6 +568,7 @@
     if (style === 'two') { notes = walk(fill ? 'walk' : 'two'); if (fill) used = 'walk'; }
     else if (style === 'ballad') notes = lineBallad(c);
     else if (style === 'bossa') notes = lineBossa(c);
+    else if (style === 'root') notes = lineRoot(c);
     else if (style === 'rock8') notes = lineRock8(c);
     else if (style === 'funk16') notes = lineFunk16(c);
     else if (style === 'shuffle') {
@@ -593,12 +608,30 @@
   /* 어떤 스타일로 칠지. style = 설정 'simple' | 'auto'(드럼 패턴 따라). 드럼 소리를 꺼도 패턴을 따른다
    *  내 패턴·편집한 패턴은 스윙 느낌이면 워킹, 아니면 8비트 */
   const STYLE_OF = { swing: 'walk', hat24: 'walk', two: 'two', shuffle: 'shuffle', ballad: 'ballad', bossa: 'bossa', rock8: 'rock8', funk16: 'funk16' };
-  const STYLE_NAMES = { simple: '단순 (1·5도)', walk: '워킹', two: '투필 (2분음표)', shuffle: '셔플 (부기·블루스 워킹)', ballad: '발라드 (2분음표)', bossa: '보사 (근음–5도)', rock8: '8비트 (8분 근음)', funk16: '펑크 (16분)' };
+  const STYLE_NAMES = { root: '근음만', simple: '단순 (1·5도)', walk: '워킹', two: '투필 (2분음표)', shuffle: '셔플 (부기·블루스 워킹)', ballad: '발라드 (2분음표)', bossa: '보사 (근음–5도)', rock8: '8비트 (8분 근음)', funk16: '펑크 (16분)' };
   function bassMode(style, drumPattern, feel) {
     if (style !== 'auto') return 'simple';
     if (STYLE_OF[drumPattern]) return STYLE_OF[drumPattern];
     return feel === 'swing' ? 'walk' : 'rock8';
   }
 
-  TT.band = { LO, HI, STYLE_NAMES, WALK, walkLine, walkPlan, bassLine, bassMode, fillSpots, pick };
+  /* 데드 노트 (12-14, 퀄리티 올리기): 워킹 · 투필에서 가끔 박 끝 셋잇단 자리에 짧고 약한 음(손가락으로 죽인 소리)을 끼워 다음 음으로 굴러 들어간다.
+   *  앞 음을 그만큼 짧게 하고, 끼우는 음은 다음 음과 같은 높이(실제 베이시스트의 '레이크'). 에너지가 높을수록 잦다. 칸의 마지막 음 뒤에는 안 넣는다 */
+  function ghosts(notes, style, rng = Math.random, energy = 0) {
+    if (style !== 'walk' && style !== 'two') return notes;
+    const p = 0.06 + 0.1 * Math.max(0, energy);
+    const out = [];
+    notes.forEach((q, i) => {
+      out.push(q);
+      const nx = notes[i + 1];
+      if (!nx || nx.beat - q.beat < 0.99 || rng() >= p) return;
+      const at = nx.beat - 1 / 3;
+      if (at <= q.beat + 0.3) return;
+      q.dur = Math.min(q.dur, at - q.beat - 0.02);
+      out.push({ beat: at, dur: 0.2, midi: nx.midi, vel: Math.min(0.42, (q.vel || 0.9) * 0.42), ghost: true });
+    });
+    return out;
+  }
+
+  TT.band = { LO, HI, STYLE_NAMES, WALK, walkLine, walkPlan, bassLine, bassMode, fillSpots, pick, ghosts };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,7 +1,7 @@
 /* 자동 저장 파일 (js/sync.js가 씀 · 손으로 고치지 않아요) */
 window.TT_DATA = window.TT_DATA || {};
 window.TT_DATA.db = {
- "savedAt": 1797253401588,
+ "savedAt": 1797257788293,
  "settings": {
   "autoAdvance": false,
   "boxFamily": "auto",
@@ -19,9 +19,10 @@ window.TT_DATA.db = {
   "compAuto": true,
   "compBox": false,
   "compBoxLo": 6,
-  "compFeel": "auto",
+  "compFeel": "shell",
   "compShow": false,
   "compSound": true,
+  "compToneSet": true,
   "countIn": false,
   "countStd": 1,
   "endTonic": true,
@@ -30,7 +31,7 @@ window.TT_DATA.db = {
   "harmLevel": 3,
   "harmScore": true,
   "jam": true,
-  "jamDense": 1,
+  "jamDense": 0.5,
   "jamDenseAuto": false,
   "jamHabitsOff": [],
   "jamHabitsOn": [
