@@ -187,6 +187,7 @@
   /* 지금 쓰는 손잡이: 평소에는 KNOB 그대로. 말투를 바꿔 가며 칠 때는 말 하나를 짓는 동안만 그 말투의 값을 덮어 끼운다 (planNext) */
   let KN = KNOB;
 
+  const weightedIdx = (ws, rng) => { const t = ws.reduce((x, y) => x + y, 0); let r = rng() * t; for (let i = 0; i < ws.length; i++) { r -= ws[i]; if (r < 0) return i; } return ws.length - 1; }; // 무게 목록에서 번호 하나
   function weighted(rng, items) { // items: [[값, 무게]]
     let total = 0;
     for (const x of items) total += x[1];
@@ -1817,7 +1818,7 @@
     let memo = new Map();
     const at = (b) => { let v = memo.get(b); if (!v) { v = atLive(b); memo.set(b, v); } return v; };
     // free: 앞 말이 끝나는 틱 (다음 말은 여기서 숨을 쉬고 시작한다)
-    const st = { last: null, prev: null, center: MID + Math.round((rng() - 0.5) * 6), queue: [], free: from * TPB, now: from, log: [], id: 0, swing: 0.5, style: null, pi: -1, turn: false, why: null, hand: null };
+    const st = { curL: null, lastL: null, curPos: null, barUsed: new Map(), last: null, prev: null, center: MID + Math.round((rng() - 0.5) * 6), queue: [], free: from * TPB, now: from, log: [], id: 0, swing: 0.5, style: null, pi: -1, turn: false, why: null, hand: null };
     /* 되풀이 줄이기 (12-12, KNOB.repeatBars): 윗 단위를 마지막으로 쓴 때를 적어 두고, 몇 마디 전인지로 무게를 덜어 낸다. 시간은 이 연주를 시작한 뒤로 센 틱이다.
      *  열쇠: 'id:…' 통째 릭 · 자리 습관 하나 / 'tpl:…' 문장 틀 / '틀|구실|단어' 그 틀에서 그 구실에 쓴 단어 / 'sig:…' 다 지은 문장 하나 (틀 + 구실마다의 단어)
      *  창(W)의 절반 안이면 0.05 · 창 안이면 0.35 · 그 밖이면 1. 문장 틀은 다섯뿐이라 덜 엄하게 (바로 앞이면 0.2 · 여덟 마디 안이면 0.5) */
@@ -2004,6 +2005,8 @@
       if (d.endTonic) o.endTonic = true; // 앱의 [끝은 1도음] // 주법(겹음 · 벤딩 · 슬라이드 · 해머링 · 풀링) 없이
       if (d.habits) o.habitPool = d.habits; // 켜 둔 습관들 (박물관): 말마다 이 가운데 하나로 친다
       if (d.targets) o.targets = d.targets; // 타겟음 (센 자리의 도수)
+      if (d.cap) o.cap = d.cap; // 간단 ↔ 복잡: 마디마다 최대 음 수 (12-14)
+      if (d.levels) o.levels = d.levels; // 리듬 칸 { pos 0 ~ 4, auto } (12-14)
       if (d.shapes) o.shapes = d.shapes; // 손 모양 고치기로 고친 습관의 손 모양 (지금 손 자리 모양의 것)
       if (d.sentW != null) o.sentW = d.sentW; // 게이지 단어 ↔ 문장 (−1 단어 위주 · 0 기본 · 1 문장 위주). 양수만큼 저장한 문장을 꺼내 친다 (planNext)
       /* 단어 ↔ 문장을 넓힘 (12-13, 사용자: "내가 의도한게 진짜 단어 문장이긴 했는데" → "맞아 그렇게 해보자"): 완성된 말을 얼마나 쓰나.
@@ -2107,6 +2110,20 @@
     function planNext() {
       const sty = styles ? styleNow() : null;
       KN = dialled(sty ? Object.assign({}, KNOB, sty.knob) : KNOB);
+      st.curL = null;
+      if (KN.levels) { // 리듬 칸: 이 말의 리듬 하나를 뽑고, 엔진이 그 리듬 쪽으로 짓게 손잡이를 맞춘다
+        const pos = KN.levels.auto ? autoLevelPos(Math.floor(Math.max(st.free, st.now * TPB) / BAR)) : KN.levels.pos;
+        const L = weightedIdx(levelWeights(pos, st.lastL, bpm()), rng);
+        st.curL = L; st.curPos = pos; // 앞 말 리듬(lastL)은 실제로 친 말에서만 바꾼다 (finish): 짓다 버린 말이 사슬을 건너뛰게 하지 않게
+        const g = KN.gap;
+        KN = Object.assign({}, KN, [
+          { melody: 1, riff: 0, double: 0, orn: 0, simple: 0, gap: g * 1.6 },      // 2분: 노래하듯 길게
+          { melody: 0.6, riff: 0.1, double: 0, orn: 0, simple: 0, gap: g * 1.3 },  // 4분
+          { melody: 0.1, double: 0, orn: 0, simple: 0, thin: -0.3 },              // 8분: 음 많은 마디
+          { melody: 0, riff: 0, double: 0, simple: 0, tripAll: true, thin: -0.3, gap: g * 0.7, nbMin: 2 }, // 셋잇단: 두 마디 넘게
+          { melody: 0, riff: 0, double: 99, simple: 0, gap: g * 0.45, thin: -0.3, nbMin: 4 + Math.floor(rng() * 5) }, // 16분: 우다다다 달리는 말 — 길게(16분 리듬 표 4 ~ 8칸 = 실제 2 ~ 4마디) · 숨 짧게 (12-14, 사용자: "마지막 복잡게이지로가면 우다다다 달리는걸 생각햇는데 프레이즈가 좀 부족한가")
+        ][L]);
+      }
       /* 손 자리 고정: 이 말을 짓는 동안만 음역 · 가운데를 박스에 맞춘다. 꽉은 음역이 박스 그대로 (좌우 한 프렛까지),
        * 느슨 · 기준은 박스와 기본 음역(G3~G5)을 합친 데까지 뻗을 수 있고 가운데가 박스로 (말의 높이가 박스 쪽으로 끌린다) */
       BOX = KN.box || null;
@@ -2297,8 +2314,8 @@
       const rules = (mode === 'normal' || mode === 'melody') && th !== 'mid' ? pickRules({ div, mode, tempo }) : [];
       const ruleOf = (id) => rules.find((x) => x.id === id) || null;
       const applied = []; // 실제로 얹힌 규칙 [{ id, v }] (얹을 수 없었던 것은 빠진다)
-      const ornR = ruleOf('rl_trip') && orn ? { trip: 0.55, six: orn.six * 0.4 } : orn; // 셋잇단으로 굴리기: 8분 둘이 든 박의 절반 넘게를 셋잇단으로
-      const r = mode === 'riff' || mode === 'push' ? riffRhythm(rng) : rhythm({ nb: fast || hForce ? Math.max(2, barsOf(rng)) : barsOf(rng), steps, div, orn: ornR, sparse: mode === 'melody' }, hForce ? null : P, rng);
+      const ornR = KN.tripAll ? { trip: 0.8, six: 0 } : ruleOf('rl_trip') && orn ? { trip: 0.55, six: orn.six * 0.4 } : orn; // 리듬 칸 셋잇단이면 거의 다 셋잇단으로 // 셋잇단으로 굴리기: 8분 둘이 든 박의 절반 넘게를 셋잇단으로
+      const r = mode === 'riff' || mode === 'push' ? riffRhythm(rng) : rhythm({ nb: Math.max(KN.nbMin || 0, fast || hForce ? Math.max(2, barsOf(rng)) : barsOf(rng)), steps, div, orn: ornR, sparse: mode === 'melody' }, hForce ? null : P, rng);
       if (r.motif) { const t = ruleOf('rl_trip'); rules.length = 0; if (t) rules.push(t); } // 앞 말을 받아 답하는 말은 그 자체가 변주다: 규칙을 얹지 않는다 (셋잇단은 리듬에 이미 들어갔으면 그대로)
       /* 놓을 자리: 첫 음이 숨 뒤에 오는 가장 이른 마디.
        * 앞 말을 받는 말과 리프는 마디 안의 자리가 정해져 있다. 숨을 따로 고르지 않고 그 자리가 처음 오는 마디에 놓는다 (숨이 반 박에서 네 박 반 사이가 된다. 받는 말은 앞 말과 같은 자리에서 시작해야 받는 말로 들린다) */
@@ -2754,6 +2771,62 @@
       const keep = { masks: [], events: [], div: 1, mode: 'theme', run: 0, center: st.center };
       finish(notes, { r: { masks: [], motif: false, whole: false, seq: [], pickup: false }, div: 1, mode: 'theme', shape: null, keep, sty, P, th: 'near', verbatim: true });
     }
+    /* 마디마다 최대 음 수 (12-14, 사용자: "잼 파트너 간단 복잡을 노트의 수? 이런느낌으로 가면 좋은것같은데 예를들어 간단에서는 코드마다 최대 2개 음을 칠수있어 그다음은4개? 그다음은 8개?" →
+     *  마디 기준 2 · 4 · 8 · 12 · 16으로 "좋아 승인!"). 넘치는 마디는 약한 음부터 빼고 앞 음을 그만큼 늘인다.
+     *  남기는 차례: 말의 첫 음 · 끝 음 → 센 음(타겟) → 박 머리 → 8분 머리 → 나머지 (같으면 앞 음) */
+    function capBars(notes, cap) {
+      // 가장 짧은 음표도 칸을 따라 (12-14, 사용자: "음표도 가이드를 잡아야할것같은데 8개음이지만 갑자기 뜬금없이 빠른프레이즈가 나와"):
+      //  음 사이(시작에서 시작까지)가 마디 ÷ 칸보다 짧으면 약한 쪽을 뺀다 — 2음 2분 · 4음 4분 · 8음 8분 · 12음 셋잇단 8분 · 16음 16분
+      const minGap = Math.floor(BAR / cap);
+      const pri0 = (i) => { const x = notes[i]; return (i === 0 ? 100 : 0) + (i === notes.length - 1 ? 90 : 0) + (x.strong ? 50 : 0) + (x.tick % TPB === 0 ? 20 : x.tick % (TPB / 2) === 0 ? 10 : 0); };
+      if (cap <= 8) { // 2 · 4 · 8음: 음을 그 칸의 박 자리로 옮긴다 (2음 1 · 3박 · 4음 박마다 · 8음 8분 자리). 같은 자리에 모이면 센 음 하나. 박 사이에서 시작한 말도 그 칸 수만큼 칠 수 있게
+        const slot = new Map();
+        const floor0 = Math.ceil(st.free / minGap) * minGap; // 앞 말이 끝난 뒤로
+        notes.forEach((x, i) => {
+          const q = Math.max(floor0, Math.round(x.tick / minGap) * minGap);
+          const o = slot.get(q);
+          if (o == null || pri0(i) > pri0(o)) slot.set(q, i);
+        });
+        const qs = [...slot.keys()].sort((a2, b2) => a2 - b2);
+        const end = notes[notes.length - 1].tick + notes[notes.length - 1].len;
+        const kept = qs.map((q, k) => { const x = notes[slot.get(q)]; x.dt += q - x.tick; x.tick = q; x.len = k + 1 < qs.length ? qs[k + 1] - q : Math.max(minGap, end - q); return x; });
+        notes.length = 0;
+        kept.forEach((x) => notes.push(x));
+      }
+      { const keep = [];
+        notes.forEach((x, i) => {
+          const L = keep[keep.length - 1];
+          if (L == null || x.tick - notes[L].tick >= minGap) { keep.push(i); return; }
+          if (pri0(i) > pri0(L) && L !== 0) keep[keep.length - 1] = i; // 더 센 쪽을 남긴다 (말의 첫 음은 지킨다)
+        });
+        if (keep.length < notes.length) {
+          const kept = [];
+          const K = new Set(keep);
+          notes.forEach((x, i) => { if (K.has(i)) { kept.push(x); return; } const p = kept[kept.length - 1]; if (p) p.len = Math.max(p.len, x.tick + x.len - p.tick); });
+          notes.length = 0;
+          kept.forEach((x) => notes.push(x));
+        }
+      }
+      const byBar = new Map();
+      notes.forEach((x, i) => { const b = Math.floor(x.tick / BAR); if (!byBar.has(b)) byBar.set(b, []); byBar.get(b).push(i); });
+      const drop = new Set();
+      const pri = (i) => { const x = notes[i]; return (i === 0 ? 100 : 0) + (i === notes.length - 1 ? 90 : 0) + (x.strong ? 50 : 0) + (x.tick % TPB === 0 ? 20 : x.tick % (TPB / 2) === 0 ? 10 : 0); };
+      byBar.forEach((idx, b) => {
+        const room = Math.max(0, cap - (st.barUsed.get(b) || 0)); // 앞 말이 이 마디에서 이미 친 음은 빼고
+        if (idx.length <= room) return;
+        idx.slice().sort((a, b2) => pri(b2) - pri(a) || a - b2).slice(room).forEach((i) => drop.add(i));
+      });
+      if (!drop.size) return;
+      if (drop.size >= notes.length) { const best = notes.map((x, i) => i).sort((a, b) => pri(b) - pri(a) || a - b)[0]; drop.delete(best); } // 다 빠지면 한 음은 남긴다 (말이 비지 않게)
+      const kept = [];
+      notes.forEach((x, i) => {
+        if (!drop.has(i)) { kept.push(x); return; }
+        const p = kept[kept.length - 1];
+        if (p) p.len = Math.max(p.len, x.tick + x.len - p.tick); // 뺀 음 자리만큼 앞 음을 끈다
+      });
+      notes.length = 0;
+      kept.forEach((x) => notes.push(x));
+    }
     // 지은 말을 내놓는다: 세기 · 주법 · 손 자리 · 기록
     function finish(notes, { r, div, mode, shape, keep, sty, P, th, verbatim = false }) {
       if (verbatim && !keep.rules && ['keylick', 'cliche', 'borrow', 'rel2', 'secdom', 'cell'].includes(mode)) keep.rules = ruleWhole(notes, mode); // 21차: 통째로 치는 말에도 규칙 (곡의 마무리 · 테마는 그대로)
@@ -2763,6 +2836,10 @@
         if (kept.length >= 3 && kept.length < notes.length) { notes.length = 0; kept.forEach((x) => notes.push(x)); const z = notes[notes.length - 1]; if (!['chord', 'tension'].includes(z.kind)) z.strong = false; }
       }
       st.cutAt = null;
+      if (st.curL != null && mode !== 'theme') capBars(notes, LEVEL_CAP[st.curL]); // 리듬 칸: 그 리듬의 격자 · 마디마다 음 수 (12-14)
+      else if (KN.cap && mode !== 'theme') capBars(notes, KN.cap);
+      notes.forEach((x) => { const b = Math.floor(x.tick / BAR); st.barUsed.set(b, (st.barUsed.get(b) || 0) + 1); }); // 다음 말이 같은 마디에 들어오면 남은 만큼만
+      if (st.barUsed.size > 64) [...st.barUsed.keys()].slice(0, st.barUsed.size - 32).forEach((k) => st.barUsed.delete(k));
       /* 리듬을 바꾸는 규칙이 끝까지 남았나 (길게 끌기가 사이 음을 빼거나 마무리 앞에서 잘리면 사라질 수 있다): 남은 것만 적는다 (머릿속 글이 들리는 것과 같게) */
       if (keep.rules && keep.rules.length) {
         const run16 = () => { let r = 0; return notes.some((x, i) => { r = i && x.tick - notes[i - 1].tick === 3 ? r + 1 : 0; return r >= 3; }); };
@@ -2809,7 +2886,8 @@
         sig = 'sig:' + keep.sent + ':' + (keep.words || []).filter((w, i, L) => !i || w.role !== L[i - 1].role || w.id !== L[i - 1].id).map((w) => w.role[0] + w.id).join(',');
         recent.set(sig, first.tick);
       }
-      st.log.push({ id, bar, bars: Math.floor(lastN.tick / BAR) - bar + 1, gap, sig, masks: r.masks, div, mode, rules: keep.rules || [], flip: !!keep.flip, pickups: keep.pickups || [], sent: keep.sent || null, words: keep.words || [], ctx: keep.ctx || null, sec: keep.sec || null, rel: !!keep.rel, fin: keep.fin || null, cell: keep.cell || null, push: keep.push || null, ending: keep.ending || null, theme: th || null, habit: keep.habit || null, habits: keep.habits || [], arp: !!keep.arpTalk, motif: r.motif, whole: r.whole, seq: r.seq, pickup: r.pickup, shape, trend: keep.trend, hand: first.hand, style: sty ? st.style : null, turn: !!sty && st.turn, why: sty && st.turn ? st.why : null, notes });
+      if (st.curL != null) st.lastL = st.curL;
+      st.log.push({ level: st.curL, id, bar, bars: Math.floor(lastN.tick / BAR) - bar + 1, gap, sig, masks: r.masks, div, mode, rules: keep.rules || [], flip: !!keep.flip, pickups: keep.pickups || [], sent: keep.sent || null, words: keep.words || [], ctx: keep.ctx || null, sec: keep.sec || null, rel: !!keep.rel, fin: keep.fin || null, cell: keep.cell || null, push: keep.push || null, ending: keep.ending || null, theme: th || null, habit: keep.habit || null, habits: keep.habits || [], arp: !!keep.arpTalk, motif: r.motif, whole: r.whole, seq: r.seq, pickup: r.pickup, shape, trend: keep.trend, hand: first.hand, style: sty ? st.style : null, turn: !!sty && st.turn, why: sty && st.turn ? st.why : null, notes });
       st.turn = false;
       if (st.log.length > 200) st.log.shift();
     }
@@ -2912,5 +2990,33 @@
     return best;
   }
 
-  TT.jam = { shapeKeyOf, sentKeyOf, keyFind, looseOf, octKey, baseKey, placeBy, LO, HI, TPB, BAR, KNOB, boxOf, formOf, BOX_MODES, PICKUPS, COST, STYLES, SENTENCES, ROLE_NAMES, rolesOf, wordPools, planPts, sentenceDemo, RULES, RULE_FAMS, ruleText, ruleDemo, breathe, sparsen, burst, fragment, HABITS, SECDOMS, KEYLICKS, CLICHES, BORROWS, REL2S, demoChords, demoPads, demoLens, FINALS, CHROMS, PEDALS, CELLS, cellNotes, ENDINGS, endingPath, MUSEUM, demo, seqFill, breath, barsOf, fastRate, ornRate, rhythm, riffRhythm, eventsOf, assign, assignRiff, trim, dynamics, layBackOf, songFeel, styleWeights, bluesify, articulate, positionOf, describe, create };
+  /* 리듬 칸 (12-14, 사용자: "해당 프레이즈만 나옴상태에서 중간에 칸이 가있다면 15 25 30 25 15% 이만큼의 가중치를 주는거야 … 왼쪽으로 최대한 가있다? 70 25 4 1 0% …
+   *  갑자기 빠르게 달리다가 뜬금없이 급브레이크 밟고 한마디 한음프레이즈같은거 나오는것도 약간이상해서 … 자동모드가 있다면 내부적으로 이 게이지가 점점점 오른쪽으로 갔다가 점점점 왼쪽으로가서 잔잔 고조 잔잔"):
+   *  말마다 리듬 하나(0 2분 · 1 4분 · 2 8분 · 3 셋잇단 · 4 16분)를 뽑아 그 리듬으로만 친다. 게이지 자리(0 ~ 4)마다 뽑는 확률, 앞 말과 멀수록 깎는다 (급브레이크 막기) */
+  /* 확률 (12-14 다시, 사용자: "확률이 왜 예시 그대로야 확률예시는 임시로 만든건데 이게 괜찮아?" → 실제 솔로 데이터로 "좋아 더 보완이 될것같다"):
+   *  가운데(고루)는 그 빠르기의 실제 솔로 분포(jamData.ref.subdiv: 120 ~ 140 BPM이면 음의 57%가 8분 · 16분 20% · 셋잇단 6%, 80 아래는 16분 이하가 76%, 빠를수록 8분)를 말 단위로 옮긴 것.
+   *  왼쪽 끝은 2분 · 4분(노래하듯), 오른쪽 끝은 가장 빠르게 — 빠르기가 높으면 16분 대신 셋잇단 · 8분 (손이 실제로 그렇게 간다). 칸 사이는 섞는다.
+   *  [빠르기, 2분 · 4분 · 8분 · 셋잇단 · 16분] */
+  const LEVEL_MID = [[70, [10, 20, 25, 10, 35]], [105, [10, 20, 35, 10, 25]], [140, [10, 20, 45, 10, 15]], [180, [10, 25, 50, 10, 5]], [220, [15, 30, 45, 10, 0]]];
+  const LEVEL_FAST = [[70, [0, 0, 10, 15, 75]], [140, [0, 0, 10, 20, 70]], [180, [0, 0, 30, 35, 35]], [220, [0, 5, 45, 50, 0]]];
+  const LEVEL_SLOW = [70, 25, 5, 0, 0];
+  const byTempo = (T, bpm) => {
+    if (bpm <= T[0][0]) return T[0][1];
+    for (let i = 1; i < T.length; i++) if (bpm <= T[i][0]) { const f = (bpm - T[i - 1][0]) / (T[i][0] - T[i - 1][0]); return T[i][1].map((w, k) => T[i - 1][1][k] * (1 - f) + w * f); }
+    return T[T.length - 1][1];
+  };
+  const LEVEL_NEAR = [1, 0.7, 0.3, 0, 0]; // 앞 말과 칸 차이 0 · 1 · 2 · 3 · 4: 세 칸 넘게는 안 뛴다 (자동에서 게이지를 못 따라가다 한 번에 뛰던 것)
+  const LEVEL_NAMES = ['2분', '4분', '8분', '셋잇단', '16분'];
+  const LEVEL_CAP = [2, 4, 8, 12, 16]; // 마디마다 · 격자 (마디 ÷ 이 수)
+  // 게이지 자리 pos(0 ~ 4) · 빠르기에서의 확률 (0 ~ 2: 느리게 → 고루, 2 ~ 4: 고루 → 빠르게)
+  const levelBase = (pos, bpm = 140) => {
+    const p = Math.max(0, Math.min(4, pos));
+    const mid = byTempo(LEVEL_MID, bpm);
+    const [a, b, f] = p <= 2 ? [LEVEL_SLOW, mid, p / 2] : [mid, byTempo(LEVEL_FAST, bpm), (p - 2) / 2];
+    return a.map((w, i) => w * (1 - f) + b[i] * f);
+  };
+  const levelWeights = (pos, prevL, bpm = 140) => levelBase(pos, bpm).map((w, i) => w * (prevL == null ? 1 : LEVEL_NEAR[Math.abs(i - prevL)]));
+  // 자동: 16마디에 걸쳐 0.5 → 3.5 → 0.5 (잔잔 → 고조 → 잔잔)
+  const autoLevelPos = (bar) => { const ph = (((bar % 16) + 16) % 16) / 16; return 0.5 + 3 * (ph < 0.5 ? ph * 2 : (1 - ph) * 2); };
+  TT.jam = { levelBase, LEVEL_NAMES, levelWeights, autoLevelPos, shapeKeyOf, sentKeyOf, keyFind, looseOf, octKey, baseKey, placeBy, LO, HI, TPB, BAR, KNOB, boxOf, formOf, BOX_MODES, PICKUPS, COST, STYLES, SENTENCES, ROLE_NAMES, rolesOf, wordPools, planPts, sentenceDemo, RULES, RULE_FAMS, ruleText, ruleDemo, breathe, sparsen, burst, fragment, HABITS, SECDOMS, KEYLICKS, CLICHES, BORROWS, REL2S, demoChords, demoPads, demoLens, FINALS, CHROMS, PEDALS, CELLS, cellNotes, ENDINGS, endingPath, MUSEUM, demo, seqFill, breath, barsOf, fastRate, ornRate, rhythm, riffRhythm, eventsOf, assign, assignRiff, trim, dynamics, layBackOf, songFeel, styleWeights, bluesify, articulate, positionOf, describe, create };
 })(typeof window !== 'undefined' ? window : globalThis);

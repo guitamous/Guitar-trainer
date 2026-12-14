@@ -1632,5 +1632,48 @@ test('자동 타겟음: 그 칸의 코드에 autoTgt(3 · 7 + 컴핑의 텐션)�
   ok(b > a * 2, `자동이면 Cmaj7(9) 칸의 센 9가 늘어난다 (${a} → ${b})`);
 });
 
+test('간단 ↔ 복잡 = 마디마다 최대 음 수 (cap 2 · 4 · 8): 어느 마디도 넘지 않는다 · 말이 이어져도 (12-14)', () => {
+  const TH = globalThis.TT.theory;
+  const key = { pc: 0, mode: 'major' };
+  const chart = [];
+  'Dm7 G7 Cmaj7 A7'.split(' ').map(TH.parseChord).forEach((c) => { for (let i = 0; i < 4; i++) chart.push({ chord: c, key, start: i === 0, beatInBar: i }); });
+  [[0, 2], [0.25, 4], [0.5, 8]].forEach(([v, cap]) => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const ses = JAM.create({ at: (b) => chart[((b % 16) + 16) % 16], from: 0, bpm: () => 140, rng: rngOf(seed * 101 + cap), cycle: 16, dials: () => ({ dense: v, cap, targets: ['3', '7'] }) });
+      const per = new Map();
+      for (let b = 0; b < 64; b++) ses.notesAt(b, {}); 
+      ses.log.forEach((p) => p.notes.forEach((x) => { const bar = Math.floor(x.tick / BAR); per.set(bar, (per.get(bar) || 0) + 1); }));
+      per.forEach((n, bar) => ok(n <= cap, `cap ${cap}: ${bar}마디 ${n}음`));
+    }
+  });
+});
+
+test('리듬 칸 (levels): 말마다 리듬 하나를 칸의 확률로 · 왼쪽 끝은 2분 위주 · 오른쪽 끝은 16분 위주 · 세 칸 넘게 안 뜀 · 그 리듬보다 짧은 사이 없음 (12-14)', () => {
+  const TH = globalThis.TT.theory;
+  const key = { pc: 0, mode: 'major' };
+  const chart = [];
+  'Dm7 G7 Cmaj7 A7'.split(' ').map(TH.parseChord).forEach((c) => { for (let i = 0; i < 4; i++) chart.push({ chord: c, key, start: i === 0, beatInBar: i }); });
+  [[0, 0], [4, 4]].forEach(([pos, want]) => {
+    const cnt = [0, 0, 0, 0, 0];
+    for (let seed = 1; seed <= 8; seed++) {
+      const ses = JAM.create({ at: (b) => chart[((b % 16) + 16) % 16], from: 0, bpm: () => 140, rng: rngOf(seed * 37 + pos), cycle: 16, dials: () => ({ levels: { pos }, targets: ['3', '7'] }) });
+      for (let b = 0; b < 96; b++) ses.notesAt(b, {});
+      let prev = null;
+      ses.log.forEach((p) => {
+        if (p.level == null) return;
+        cnt[p.level]++;
+        if (prev != null) ok(Math.abs(p.level - prev) <= 2, `세 칸 넘게 뜀 (${prev} → ${p.level})`);
+        prev = p.level;
+        const g = Math.floor(BAR / [2, 4, 8, 12, 16][p.level]);
+        p.notes.forEach((x, i) => { if (i) ok(x.tick - p.notes[i - 1].tick >= g, `리듬 ${p.level}보다 짧은 사이`); });
+      });
+    }
+    const sum = cnt.reduce((a, b) => a + b, 0);
+    ok(cnt[want] / sum > 0.5, `칸 ${pos}: 리듬 ${want}이 절반 넘게 (${cnt.join(' · ')})`);
+  });
+  const a = JAM.autoLevelPos(0); const b = JAM.autoLevelPos(8); const c = JAM.autoLevelPos(15);
+  ok(a < 1 && b > 3 && c < 1.5, `자동: 16마디에 잔잔 → 고조 → 잔잔 (${a} · ${b} · ${c})`);
+});
+
 console.log(`${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

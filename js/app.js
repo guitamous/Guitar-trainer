@@ -26,11 +26,14 @@
 
   /* 게이지의 칸 (12-13, 사용자: "간단 복잡에서는 단계대로 달라붙게해줘 / 단어 문장도 달라붙는게 낫지? / 유의미한 계단으로 만들어줘"): 값은 그대로 0 ~ 1, 게이지는 칸 번호 */
   const DENSE_STEPS = [
-    { v: 0, name: '가이드톤만', hint: '코드마다 타겟음 하나를 가까운 음으로 길게 (마디당 1음쯤)' },
-    { v: 0.25, name: '가이드톤 섞어', hint: '말의 절반쯤이 가이드톤 잇기, 나머지도 성기게' },
-    { v: 0.5, name: '기본', hint: '게이지가 없을 때와 같아요', rec: true },
-    { v: 0.75, name: '촘촘', hint: '숨이 짧고 음이 많게' },
-    { v: 1, name: '빽빽', hint: '가장 촘촘하게' },
+    // 리듬 칸 (12-14, 사용자: "해당 프레이즈만 나옴상태에서 중간에 칸이 가있다면 15 25 30 25 15% … 왼쪽으로 최대한 가있다? 70 25 4 1 0%"): 말마다 리듬 하나(2분 · 4분 · 8분 · 셋잇단 · 16분)를
+    //  이 칸의 확률로 뽑아 그 리듬으로만 친다 (jam.js LEVEL_W · levelWeights). v는 예전 경향(숨 · 끌기)을 가운데로 두고 리듬 칸이 정한다. (그 전: 마디마다 최대 음 수 2 · 4 · 8 · 12 · 16)
+    // 확률은 빠르기를 따라 (jam.js levelBase: 가운데 = 그 빠르기의 실제 솔로 분포). 이름 옆 숫자는 syncDials가 지금 BPM으로
+    { v: 0, name: '느리게', hint: '2분 · 4분 위주 (노래하듯)' },
+    { v: 0.25, name: '조금 느리게', hint: '느리게와 고루 사이' },
+    { v: 0.5, name: '고루', hint: '이 빠르기의 실제 재즈 솔로처럼', rec: true },
+    { v: 0.75, name: '조금 빠르게', hint: '고루와 빠르게 사이' },
+    { v: 1, name: '빠르게', hint: '가장 잘게 (느린 곡은 16분 · 빠른 곡은 셋잇단 · 8분으로 달리기)' },
   ];
   const SENT_STEPS = [
     // 넓힌 뜻 (12-13, 사용자: "내가 의도한게 진짜 단어 문장이긴 했는데" → "맞아 그렇게 해보자"): 완성된 말(문장 틀 · 통째 릭 · 저장한 문장)을 얼마나 쓰나
@@ -55,11 +58,11 @@
     jamSentRec: null, // 그 게이지의 추천 칸 값 (문장 수를 따라 옮겨 간다: 게이지가 거기 있었으면 같이)
     takeSlots: null, // 테이크 칸 수 (12-13): null이면 곡 길이로 (4 · 3 · 2), 1~4면 그 수
     shapeFix: {}, // 손 모양 고치기 (12-13): { 손 자리 모양(free · box · 1-1 · 1-2 · both(6줄 · 5줄 폼 공통)): { 습관 열쇠: [[줄, 첫 음에서 몇 프렛], …] } }
-    voicePreset: 0, // 기본 원형을 넣은 판 (12-13: 1 = 쉘 · 드롭2 · 드롭3 · 3화음 원형, voicing.js presets)
+    voicePreset: 0, // 기본 원형을 넣은 판 (12-13: 1 = 쉘 · 드롭2 · 드롭3 · 3화음 원형 · 12-14: 2 = 다섯 프렛 벌어지는 자리바꿈을 뺌, voicing.js presets)
     voicings: [], // 컴핑 (12-13, docs/comping.md): 내 보이싱 [{ id, name, notes: [[줄, 도수], …] }] (C maj7 기준으로 찍은 줄마다의 도수: voicing.js)
     voiceOff: {}, // 보이싱을 뺀 코드 종류 { 보이싱 id: { 코드 종류: true } } (사용자: "너무 이상하다 하는건 제외하기")
     voiceBan: [], // 연주 중에 뺀 손 모양 ['shape:줄@프렛차이 …'] (12-13)
-    compShow: false, compSound: false, compBox: true, compAuto: false, compBoxLo: 5, // compBox: 박스로 자리 잡기 · compBoxLo: 그 박스의 검지 프렛 (네 프렛, 12-13). 리딩은 자동 하나 (예전 compLead: 가까이 · 탑노트)
+    compShow: false, compSound: false, compBox: true, compAuto: false, compFeel: 'auto', compBoxLo: 5, // compBox: 박스로 자리 잡기 · compBoxLo: 그 박스의 검지 프렛 (네 프렛, 12-13). 리딩은 자동 하나 (예전 compLead: 가까이 · 탑노트)
     // compAuto: 자동 텐션 (12-13: 끔 ~ 많이 게이지였다가 켜기 · 끄기로. 이유가 있을 때만 넣고, 얼터드는 잼 파트너와 같은 계획) // 컴핑 줄: 지판에 보이싱 · 반주를 보이싱으로 · 리딩 방식 ('near' 가까이(손 박스) · 'top' 탑노트)
     shapeAvoid: {}, // 기피 (12-13): { 손 자리 모양: { 열쇠: true } } 잼 파트너가 그 모양에서는 이 단어 · 문장을 안 친다
     jamRecOn: true, // 잼 파트너 기록 (12-12 밤): 켜 두고 시작하면 파트너가 친 것을 쌓는다 → [기록 열기]로 곡으로. 처음부터 켬 (사용자: "기록은 항상 켜져있고")
@@ -70,7 +73,7 @@
     jamHabitsOn: [], // 습관 박물관에서 켜 둔 '처음에는 꺼 둔' 습관(4차부터: 경우의 수로 만든 것)의 id
     jamHabitsOff: [], // 습관 박물관에서 꺼 둔 시퀀스 습관의 id
     jamSeq: 0, // 습관: 스케일 시퀀스로 치는 말의 비율 (0~1. 임시 게이지, 12-10 밤)
-    jamDense: 0.5, jamOut: 0.5, jamMix: null, // 잼 파트너 게이지 (12-10 밤): 간단 ↔ 복잡 · 가이드톤 ↔ 우주 (0~1, 가운데면 예전 그대로) · 말투 비율 { bebop, melody, blues } (null이면 곡을 보고)
+    jamDense: 0.5, jamDenseAuto: false, jamOut: 0.5, jamMix: null, // 잼 파트너 게이지 (12-10 밤): 간단 ↔ 복잡 · 가이드톤 ↔ 우주 (0~1, 가운데면 예전 그대로) · 말투 비율 { bebop, melody, blues } (null이면 곡을 보고)
     jamTheme: true,      // 곡에 멜로디가 있으면 잼 파트너가 테마와 가깝게 · 멀게를 섞어 치기 (12-10 밤). 끄면 멜로디를 안 본다
     jamStyles: true,     // 잼 파트너가 말투(비밥 · 노래하듯 · 블루지)를 바꿔 가며 치기 (12-10 오후). 끄면 오전 판처럼 한 가지로
     scaleView: 'scale', targetSet: ['3', '7'], targetMode: 'guide', tensionColor: true, guideRing: true, endTonic: true, rhythmKind: 'click', labelMode: 'note', showNext: true, showLinks: true, showPrev: true, scoreRows: 'one', autoAdvance: true, panelOpen: true,
@@ -133,13 +136,19 @@
   if (!S.shapeFix || typeof S.shapeFix !== 'object' || Array.isArray(S.shapeFix)) S.shapeFix = {};
   if (!S.shapeAvoid || typeof S.shapeAvoid !== 'object' || Array.isArray(S.shapeAvoid)) S.shapeAvoid = {};
   if (!Array.isArray(S.voicings)) S.voicings = [];
-  if (!(Number(S.voicePreset) >= 1) && window.TT.voicing) { S.voicings = window.TT.voicing.presets(); S.voiceOff = {}; S.voiceBan = []; S.voicePreset = 1; } // 12-13, 사용자: "일단 자리바꿈한거 싹 지워주고 … 그냥 모양 싹 지우고 너한테 맡겨볼래" → 찍어 둔 것을 원형으로 바꾼다 (바로 전 것은 data/db.bak.js · git)
+  if (!(Number(S.voicePreset) >= 1) && window.TT.voicing) { S.voicings = window.TT.voicing.presets(); S.voiceOff = {}; S.voiceBan = []; S.voicePreset = 1; }
+  if (Number(S.voicePreset) === 1 && window.TT.voicing) { // 2판 (12-14): 손이 다섯 프렛 벌어지는 자리바꿈 넷을 뺀 원형으로. 원형만 바꾸고 직접 찍은 보이싱 · 뺀 모양 · 뺀 코드 종류는 그대로
+    const mine = S.voicings.filter((v) => !v.preset);
+    S.voicings = window.TT.voicing.presets().concat(mine);
+    S.voicePreset = 2;
+  } // 12-13, 사용자: "일단 자리바꿈한거 싹 지워주고 … 그냥 모양 싹 지우고 너한테 맡겨볼래" → 찍어 둔 것을 원형으로 바꾼다 (바로 전 것은 data/db.bak.js · git)
   S.voicings = S.voicings.filter((v) => v && typeof v.id === 'string' && ((Array.isArray(v.notes) && v.notes.length) || (v.map && typeof v.map === 'object' && Object.keys(v.map).length))); // 줄마다 도수(notes) · 음마다 자리(map) 둘 다 (12-13: 예전엔 notes만 남겨서 매핑 보이싱이 열 때마다 지워졌다. 사용자: "내 보이싱이 왜 날아갔어?")
   if (!S.voiceOff || typeof S.voiceOff !== 'object' || Array.isArray(S.voiceOff)) S.voiceOff = {};
   if (S.compLead != null) { S.compBox = true; delete S.compLead; } // 리딩을 자동 하나로 (12-13): 박스는 켜고 시작 (사용자: "어차피 같은자리에서 리딩연습을 하는게 좋겠다")
   S.compBox = S.compBox !== false;
   if (S.compTension != null) { S.compAuto = Number(S.compTension) > 0; delete S.compTension; } // 예전 텐션 게이지가 끔이 아니었으면 켬
   S.compAuto = !!S.compAuto;
+  if (!['auto', 'shell', 'full', 'triad'].includes(S.compFeel)) S.compFeel = 'auto'; // 느낌 (12-13 다음날)
   S.compBoxLo = clampNum(S.compBoxLo, 1, FB.MAX_FRET - 3, 5, true);
   S.voiceBan = Array.isArray(S.voiceBan) ? S.voiceBan.filter((k) => typeof k === 'string' && k.startsWith('shape:')) : []; // 처음 만든 '보이싱|종류|텐션' 열쇠는 너무 넓게 빼서 버림 // 패널이 닫혀 있으면 프리 (12-13: 모드 = 곡 편집 패널을 열었는가)
   S.bpm = clampNum(S.bpm, 40, 240, DEFAULTS.bpm, true);
@@ -1112,9 +1121,11 @@
     takeCache = { key, rec, notes: out };
     return out;
   }
+  let takeLook = false; // 멈춘 뒤 지판에 테이크 음(빨간 번호 점)을 보이는가: 테이크 칸을 눌렀을 때만 (12-14, 사용자: "손 모양 고치기 안켜져있는데 곡 멈추니까 얘내가 튀어나오네" → 1번). 다시 시작하면 끈다
   function takeFit(board) {
     if (!recShowable()) return null;
     if (board && playing && (recLive || recShowC == null)) return null;
+    if (board && !playing && !takeLook && !shapeOpen) return null; // 멈췄을 때 지판은 테이크를 누르거나 손 모양 고치기를 켰을 때만 (악보 칸 아래 띠는 그대로)
     const C = recShownCycle();
     if (C == null) return null;
     return { def: { id: '__take', tune: true, name: '기록', selI: -1 }, notes: takeNotes(C), oct: 0 };
@@ -2479,8 +2490,8 @@
     $('rollBars').querySelectorAll('[data-bars]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.bars === S.rollBars)));
     $('rollHint').textContent = PMK.LEVELS[S.rollLevel].hint;
   }
-  function rollSong() {
-    const r = PMK.make({ level: S.rollLevel, bars: S.rollBars || null });
+  function rollSong(level = S.rollLevel, bars = S.rollBars || null) {
+    const r = PMK.make({ level, bars });
     const g = Song.fromProgression({ text: r.text, key: r.key, name: r.name });
     if (!g) { ltStatus('진행을 짓지 못했어요.'); return; }
     const pat = DR.presetById(r.drumPattern);
@@ -2488,6 +2499,14 @@
     data.groove = { bpm: r.bpm, drums: true, click: false, drumPattern: r.drumPattern, drumSwing: pat ? Math.round(pat.swing * 100) : S.drumSwing, drumFill: S.drumFill, drumComp: !!(pat && pat.comp), drumHuman: S.drumHuman };
     if (!loadSongEntry({ name: r.name, data }, { saved: false, quiet: true })) return;
   }
+  /* 퀵 주사위 (12-14, 사용자: "퀵 주사위 모드로 복잡성 랜덤 길이 랜덤으로 해서 새곡 만드는기능 추가해줘 / 0번 키보드 두번 연타하면 랜덤새곡 퀵으로 나오는거야"):
+   *  복잡성 0 ~ 4 · 길이 8 · 16마디를 랜덤으로 진행 돌리기 (돌리기 창의 고른 값은 그대로). 곡 제목 옆 ⚄ · 키보드 0 두 번 */
+  function quickDice() {
+    if (!PMK) return;
+    rollSong(Math.floor(Math.random() * 5), Math.random() < 0.5 ? 8 : 16);
+  }
+  $('stDice').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); quickDice(); });
+  if (!PMK) $('stDice').disabled = true;
   if (PMK) {
     $('rollLevels').addEventListener('click', (e) => { const b = e.target.closest('[data-level]'); if (!b) return; S.rollLevel = +b.dataset.level; save(); renderRoll(); });
     $('rollBars').addEventListener('click', (e) => { const b = e.target.closest('[data-bars]'); if (!b) return; S.rollBars = +b.dataset.bars; save(); renderRoll(); });
@@ -2709,12 +2728,12 @@
     $('jamDials').hidden = !JAM; // 작곡 패널을 열어도 잼 줄은 그대로 (12-13)
     $('jamDials').classList.toggle('off', !S.jam);
     const gone = inTrash('jam-dials'); // 게이지는 휴지통에: [습관 박물관]만 남는다
-    $('jamDials').querySelectorAll(':scope > :not(#jdHoldWrap):not(#jdRecWrap):not(#jdTgtWrap):not(#jdRowTitle):not(#jdSentWrap):not(#jdDenseWrap)').forEach((el) => { el.hidden = gone; }); // 간단 ↔ 복잡은 휴지통에서 꺼냄 (12-13)
+    $('jamDials').querySelectorAll(':scope > :not(#jdHoldWrap):not(#jdRecWrap):not(#jdTgtWrap):not(#jdRowTitle):not(#jdSentWrap):not(#jdDenseWrap):not(#jdDenseAuto)').forEach((el) => { el.hidden = gone; }); // 간단 ↔ 복잡은 휴지통에서 꺼냄 (12-13)
     $('jdHold').querySelectorAll('[data-hand]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.hand === handNow())));
     $('jdShape').classList.toggle('off', S.jamHold === 'free'); // 자유면 흐리게 (숨기면 옆 단추가 밀린다, 12-13)
     $('jdShape').querySelectorAll('[data-shape]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.shape === S.jamHoldShape)));
     holdBand();
-    { const i = stepIdx(DENSE_STEPS, S.jamDense); const g = $('jdDense'); g.value = String(i); g.style.setProperty('--p', `${(i / (DENSE_STEPS.length - 1)) * 100}%`); g.setAttribute('aria-valuetext', DENSE_STEPS[i].name); $('jdDenseWrap').title = `간단 ↔ 복잡: ${DENSE_STEPS[i].name}${DENSE_STEPS[i].rec ? ' (추천)' : ''} — ${DENSE_STEPS[i].hint}. 더블클릭하면 추천 칸으로`; } // 두꺼운 게이지 · 칸
+    { const i = stepIdx(DENSE_STEPS, S.jamDense); const g = $('jdDense'); g.value = String(i); g.style.setProperty('--p', `${(i / (DENSE_STEPS.length - 1)) * 100}%`); g.setAttribute('aria-valuetext', DENSE_STEPS[i].name); $('jdDenseN').textContent = S.jamDenseAuto ? '자동' : DENSE_STEPS[i].name; $('jdDenseAuto').setAttribute('aria-pressed', String(!!S.jamDenseAuto)); $('jdDenseWrap').title = `간단 ↔ 복잡: ${DENSE_STEPS[i].name}${DENSE_STEPS[i].rec ? ' (추천)' : ''} — ${DENSE_STEPS[i].hint}${JAM && JAM.levelBase ? ` · 지금 ${S.bpm} BPM에서 말마다 ${JAM.levelBase(i, S.bpm).map((w, k) => `${JAM.LEVEL_NAMES[k]} ${Math.round(w)}`).join(' · ')}%` : ''}. 더블클릭하면 추천 칸으로`; } // 두꺼운 게이지 · 칸
     $('jdOut').value = String(S.jamOut);
     $('jdSeq').value = String(S.jamSeq);
     $('jdSeqT').textContent = `${Math.round(S.jamSeq * 100)}%`;
@@ -2837,7 +2856,16 @@
   $('board').addEventListener('pointercancel', holdDragEnd);
   $('board').addEventListener('pointerleave', () => { if (!holdDrag) $('board').classList.remove('hold-grab'); });
   $('jdDense').addEventListener('dblclick', () => { S.jamDense = recV(DENSE_STEPS); save(); syncDials(); }); // 추천 칸으로
-  $('jdDense').addEventListener('input', () => { S.jamDense = DENSE_STEPS[clampNum($('jdDense').value, 0, DENSE_STEPS.length - 1, 2, true)].v; save(); syncDials(); });
+  $('jdDense').addEventListener('input', () => { S.jamDense = DENSE_STEPS[clampNum($('jdDense').value, 0, DENSE_STEPS.length - 1, 2, true)].v; S.jamDenseAuto = false; save(); syncDials(); }); // 손으로 옮기면 자동은 끈다
+  $('jdDenseAuto').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.jamDenseAuto = !S.jamDenseAuto; save(); syncDials(); });
+  // 자동이면 게이지 손잡이가 지금 마디의 자리로 저절로 움직인다 (잼 파트너가 쓰는 것과 같은 곡선: jam.js autoLevelPos)
+  function denseAutoShow(bar) {
+    if (!S.jamDenseAuto || !JAM || !JAM.autoLevelPos) return;
+    const pos = JAM.autoLevelPos(bar);
+    const g = $('jdDense');
+    g.value = String(Math.round(pos));
+    g.style.setProperty('--p', `${(pos / (DENSE_STEPS.length - 1)) * 100}%`);
+  }
   $('jdOut').addEventListener('input', () => { S.jamOut = clampNum($('jdOut').value, 0, 1, 0.5); save(); syncDials(); });
   $('jdSeq').addEventListener('input', () => { S.jamSeq = clampNum($('jdSeq').value, 0, 1, 0); save(); syncDials(); });
   $('jdReset').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.jamDense = 0.5; S.jamOut = 0.5; save(); syncDials(); });
@@ -3819,7 +3847,7 @@
   $('voiceNew').addEventListener('click', () => { voiceMap = {}; voiceSkip = []; voiceSelId = null; voiceStep = '1'; voiceViewSym = null; syncVoice(); voiceRender(); });
   $('voicePresets').addEventListener('click', () => { // 원형 다시 넣기: 지금 목록을 기본 원형으로 바꾼다
     if (S.voicings.length && !window.confirm('내 보이싱을 지우고 기본 원형(쉘 · 드롭2 · 드롭3 · 3화음)으로 바꿀까요?')) return;
-    S.voicings = VO.presets(); S.voiceOff = {}; S.voiceBan = []; S.voicePreset = 1;
+    S.voicings = VO.presets(); S.voiceOff = {}; S.voiceBan = []; S.voicePreset = 2;
     voiceSelId = null; save(); syncComp(); voiceLoad(S.voicings[0].id);
   });
   $('voiceView').addEventListener('click', (e) => { // 보기: 그 코드로 놓은 모양 + 소리
@@ -3898,35 +3926,42 @@
    *  ③ 크게 옮기는 건 바퀴가 시작하는 자리에서만: 앞 바퀴 끝의 맨 위 음이 D4 ~ F♯5 밖으로 흘러갔으면 이으지 않고 새로 잡는다.
    *  바퀴는 16바퀴마다 처음으로 (그때도 새로 잡는다: 코러스 경계). 지금 바퀴를 계산하면 다음 바퀴도 미리 (재생 중 끊기지 않게) */
   const COMP_LOOP = 16;
+  // 느낌 (12-13 다음날, 사용자: "간간히 쉘보이싱 느낌 풀코드느낌 이런 여러가지 느낌을 원할때가 있잖아 그건 구분해서 쓰는게 나을까" → "둘다 해보자"):
+  //  자동 = 다 섞되 한 느낌을 오래 (voicing.js kindMove) · 쉘 · 풀코드(드롭2 · 드롭3) · 3화음(7도 코드에도). 그 느낌의 보이싱이 없으면 다 쓴다
+  const feelHas = (f) => S.voicings.some((v) => VO.FEEL_OF[v.kind] === f);
+  function feelTpls() {
+    if (S.compFeel === 'auto' || !feelHas(S.compFeel)) return S.voicings;
+    return S.voicings.filter((v) => VO.FEEL_OF[v.kind] === S.compFeel);
+  }
   function compPath(cycle = 0) {
     if (!VO || !S.voicings.length || !song || !song.length) return null;
     const c = mod(Math.floor(cycle), COMP_LOOP);
     const chords = compChords();
-    const base = JSON.stringify([compSeed, chords.map((x) => (x ? x.symbol : '')), S.voicings, S.voiceOff, S.compAuto, S.voiceBan, S.compBox ? S.compBoxLo : null]);
+    const base = JSON.stringify([compSeed, chords.map((x) => (x ? x.symbol : '')), S.voicings, S.voiceOff, S.compAuto, S.compFeel, S.voiceBan, S.compBox ? S.compBoxLo : null]);
     if (compCache.base !== base) compCache = { base, map: new Map(), dir: new Map() }; // 곡 · 보이싱 · 설정이 바뀌면 다 버린다
     if (compCache.map.has(c)) return compCache.map.get(c);
     let prev = null;
     let pp = null;
     let dir = compSeed % 2 ? 1 : -1; // 탑노트 라인이 가는 쪽: 첫 바퀴는 씨앗대로
     let startTop = null; // 첫 바퀴의 출발 음역 (맨 위 음 E4 ~ E5 가운데 씨앗대로)
-    if (c === 0) startTop = 64 + (Math.floor(compSeed / 2) % 13);
+    if (c === 0) startTop = 60 + (Math.floor(compSeed / 2) % 13); // C4 ~ C5
     if (c > 0) {
       pp = compPath(c - 1);
       const last = pp ? [...pp].reverse().find(Boolean) : null;
       const top = last ? Math.max(...last.cand.cells.map((x) => x.midi)) : null;
-      if (last && top >= 62 && top <= 78) prev = last; // 너무 낮거나 높게 흘렀으면 바퀴 경계에서 새로 잡는다
+      if (last && top >= 57 && top <= 75) prev = last; // 너무 낮거나 높게 흘렀으면 바퀴 경계에서 새로 잡는다
       // 방향 (12-13, 사용자: "누군가 상행하고있으면 나도 상행 한바퀴 돌아도 계속 상행 … 하행 눈치주면 하행하고"): 낮게 끝났으면 올라가고 높게 끝났으면 내려가고, 가운데면 반쯤은 하던 쪽 그대로
       const pd = compCache.dir.get(c - 1) || -1;
-      dir = top == null ? -1 : top < 65 ? 1 : top > 74 ? -1 : ((Math.imul(c, 2654435761) >>> 0) % 100 < 50 ? pd : -pd);
+      dir = top == null ? -1 : top < 61 ? 1 : top > 70 ? -1 : ((Math.imul(c, 2654435761) >>> 0) % 100 < 50 ? pd : -pd);
     }
     compCache.dir.set(c, dir);
     // 박스를 끈 채면: 첫 바퀴가 시작한 손 자리를 기준점으로 (거기서 멀어질수록 조금씩 비싸게). 첫 바퀴는 한 번 풀어 시작 자리를 얻고, 그 기준점으로 다시 푼다
-    const lopt = { mode: 'top', off: S.voiceOff, center: 5, prev, jitter: compSeed + c, dir, avoid: pp, startTop, tension: S.compAuto, plan: altPlan(c), ban: new Set(S.voiceBan), box: S.compBox ? S.compBoxLo : null };
+    const lopt = { triad7: S.compFeel === 'triad', mode: 'top', off: S.voiceOff, center: 5, prev, jitter: compSeed + c, dir, avoid: pp, startTop, tension: S.compAuto, plan: altPlan(c), ban: new Set(S.voiceBan), box: S.compBox ? S.compBoxLo : null };
     if (!S.compBox) {
-      if (compCache.anchor == null) { const first = VO.lead(chords, S.voicings, lopt).find(Boolean); compCache.anchor = first ? (first.cand.lo + first.cand.hi) / 2 : null; }
+      if (compCache.anchor == null) { const first = VO.lead(chords, feelTpls(), lopt).find(Boolean); compCache.anchor = first ? (first.cand.lo + first.cand.hi) / 2 : null; }
       lopt.anchor = compCache.anchor;
     }
-    const path = VO.lead(chords, S.voicings, lopt); // 리딩은 자동(맨 위 라인 + 손 덜 움직이기), 박스를 켜면 그 안에서 · avoid: 앞 바퀴와 같은 맨 위 음은 조금 비싸게
+    const path = VO.lead(chords, feelTpls(), lopt); // 리딩은 자동(맨 위 라인 + 손 덜 움직이기), 박스를 켜면 그 안에서 · avoid: 앞 바퀴와 같은 맨 위 음은 조금 비싸게
     compCache.map.set(c, path);
     if (playing && !compCache.map.has(mod(c + 1, COMP_LOOP))) setTimeout(() => { if (playing) compPath(c + 1); }, 30); // 다음 바퀴를 미리
     return path;
@@ -3936,6 +3971,7 @@
     $('compRow').classList.toggle('off', !has);
     ['compShow', 'compSound'].forEach((id) => { $(id).disabled = !has; $(id).setAttribute('aria-pressed', String(has && !!S[id])); });
     $('compBoxTog').disabled = !has;
+    $('compFeel').querySelectorAll('[data-feel]').forEach((b) => { b.disabled = !has || (b.dataset.feel !== 'auto' && !feelHas(b.dataset.feel)); b.setAttribute('aria-pressed', String(b.dataset.feel === S.compFeel)); }); // 그 느낌의 보이싱이 없으면 흐리게
     $('compBoxTog').setAttribute('aria-pressed', String(!!S.compBox));
     const vp = has ? compPath(viewCycle()) : null;
     const miss = vp ? vp.filter((x) => !x).length : 0;
@@ -3962,6 +3998,7 @@
   $('compBanUndo').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); if (!S.voiceBan.length) return; S.voiceBan = S.voiceBan.slice(0, -1); save(); syncComp(); renderBoard(viewK); });
   $('compShow').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.compShow = !S.compShow; save(); syncComp(); renderBoard(viewK); });
   $('compSound').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.compSound = !S.compSound; save(); syncComp(); });
+  $('compFeel').addEventListener('click', (e) => { const b = e.target.closest('[data-feel]'); if (!b || b.disabled) return; if (e.detail) b.blur(); S.compFeel = b.dataset.feel; save(); syncComp(); renderBoard(viewK); });
   $('compBoxTog').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.compBox = !S.compBox; save(); syncComp(); renderBoard(viewK); });
   syncComp();
   syncVoice();
@@ -4168,7 +4205,7 @@
   const habitOn = (h) => (h.auto ? S.jamHabitsOn.includes(h.id) : !S.jamHabitsOff.includes(h.id));
   // 주법(해머링 · 풀링 · 슬라이드 · 벤딩 · 겹음)은 안 쓴다: 휴지통이 아니라 참고 목록으로 옮겼다 (12-11, docs/jam.md '주법 참고 목록'). 아무 음에나 붙이던 예전 방식(jam.js articulate)은 꺼 둔다
   const jamDials = () => Object.assign({ noTech: true, shapes: shapesFor(shapeForm()), sents: sentPool(shapeForm()), avoid: avoidFor(shapeForm()), sentW: S.jamSentW || 0, endTonic: S.endTonic, hand: S.jamHold !== 'free' ? { mode: S.jamHold, shape: S.jamHoldShape, lo: S.jamHoldLo } : null }, inTrash('jam-dials') // 주법도 휴지통에 있으면 뺀다. hand: 손 자리 고정 (12-12)
-    ? { habits: [].concat(...JAM.MUSEUM.filter(habitOn).map((h) => h.family || [h.id])), targets: S.targetSet, dense: S.jamDense } // 가족(4차의 변형들)은 한 줄로 켜고 끈다 · 간단 ↔ 복잡은 휴지통에서 꺼냄 (12-13)
+    ? { habits: [].concat(...JAM.MUSEUM.filter(habitOn).map((h) => h.family || [h.id])), targets: S.targetSet, levels: { pos: stepIdx(DENSE_STEPS, S.jamDense), auto: !!S.jamDenseAuto } } // 리듬 칸 (12-14): 말마다 리듬 하나를 칸의 확률로 · 자동이면 16마디에 걸쳐 잔잔 → 고조 → 잔잔 // 가족(4차의 변형들)은 한 줄로 켜고 끈다 · 간단 ↔ 복잡은 휴지통에서 꺼냄 (12-13)
     : { dense: S.jamDense, out: S.jamOut, mix: S.jamMix, seq: S.jamSeq, habitsOff: [].concat(...JAM.MUSEUM.filter((h) => h.seq && !habitOn(h)).map((h) => h.family || [h.id])) });
   /* 기록 (12-12 밤, 사용자: "잼 파트너 기록모드를 키면 ( 시작 전에 애초에 켜야해 중간에 키려면 멈추고 켜야함 ) 잼 파트너가 친 플레이가 기록이 되면서 쌓이는거야
    *  … 4마디 8마디 12마디 16마디 20마디 늘어나면서 쌓이는거야 / 거기에서 나는 특정부분 반복재생이라던지 속도를 조절해본다던지 하면서 따라쳐보고"
@@ -4482,6 +4519,7 @@
       return;
     }
     rec.pick = n === tk.now ? null : n;
+    takeLook = true; // 눌렀으니 지판에도 그 테이크의 음
     lickNotesChanged();
     renderTimeline();
     renderStep(viewK);
@@ -4553,6 +4591,7 @@
   // 보던 칸(작곡은 고른 칸, from을 주면 그 칸)이 든 마디의 처음부터. countIn: false면 바로 (재생 중에 바꿔서 이어 칠 때)
   async function play({ countIn = S.countIn, from = null } = {}) {
     if (playing || starting || isEmpty()) return;
+    takeLook = false; // 다시 멈추면 지판엔 테이크를 안 띄운다 (테이크를 누르면 다시)
     backing.stopPreview(); // 잇기 듣기 · 후보 듣기가 곡 위에 겹치지 않게
     starting = true;
     const pgen = ++playGen;
@@ -4835,6 +4874,7 @@
       if (recOn()) recBeat(sched.rel0 + b + rec.off);
       if (fillP != null && S.jamRecOn) rec.cov[fillP] = true; // 이 박을 채웠다
       jamKeep.at = sched.rel0 + b;
+      if (S.jamDenseAuto && mod(sched.rel0 + b, JAM.BAR / JAM.TPB) === 0) denseAutoShow(Math.floor((sched.rel0 + b) / (JAM.BAR / JAM.TPB))); // 자동 리듬 칸: 게이지 손잡이를 지금 마디의 자리로
       jamSes.notesAt(sched.rel0 + b, { swing: drumPat ? DR.swingOf(drumPat, S.drumSwing / 100) : 0.5 })
         .forEach((q) => {
           if (jamVolNow() > 0) backing.jam(t + q.beat * spb, q.dur * spb, q.midi, jamVolNow() * q.vel, q); // q에 주법(겹음 · 벤딩 · 슬라이드 · 해머링)이 붙어 온다
@@ -4955,6 +4995,7 @@
   $('timeline').addEventListener('wheel', onScoreWheel, { passive: false });
   document.querySelector('.score-tools').addEventListener('wheel', onScoreWheel, { passive: false });
   // ---------- 키보드 ----------
+  let lastZero = 0; // 퀵 주사위: 0을 마지막으로 누른 때
   document.addEventListener('keydown', (e) => {
     if ((PE && PE.isOpen) || (PK && PK.isOpen) || (DE && DE.isOpen) || $('settingsDlg').open || $('museumDlg').open) return; // 창이 열려 있으면 창이 처리한다
     const t = e.target;
@@ -5047,6 +5088,12 @@
     if (e.code === 'KeyB' && !e.shiftKey && !inTrash('shape-box')) {
       e.preventDefault();
       setBox('boxShape', BOX_CYCLE[(BOX_CYCLE.indexOf(S.boxShape) + 1) % BOX_CYCLE.length], { tell: true });
+      return;
+    }
+    if ((e.code === 'Digit0' || e.code === 'Numpad0') && !e.shiftKey && !e.repeat) { // 0 두 번 (0.45초 안): 퀵 주사위
+      e.preventDefault();
+      const now = performance.now();
+      if (now - lastZero < 450) { lastZero = 0; quickDice(); } else lastZero = now;
       return;
     }
     const digit = /^(Digit|Numpad)([3-6])$/.exec(e.code);

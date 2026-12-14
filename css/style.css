@@ -144,6 +144,9 @@ body.is-playing .play-ico::before { content: "■"; }
 .score-title { display: flex; flex-direction: column; justify-content: center; min-width: 0; margin: 0 auto 0 0; align-self: center; padding-right: 12px; } /* 악보 위 곡 제목 · 키: 왼쪽 정렬, 제목은 크게 · 키 · 마디는 작게 (12-13, 사용자: "딱 왼쪽정렬해서 제목은 제목답게, 키나 이런거는 부수적으로(?) 잘 보이게") */
 .score-title .st-name { max-width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font-size: clamp(20px, 2.2vw, 28px); font-weight: 900; letter-spacing: -.01em; -webkit-text-stroke: .35px currentColor; line-height: 1.15; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .score-title .st-name:hover { color: var(--brass); }
+.score-title { flex-direction: row; align-items: center; gap: 10px; }
+.score-title .st-dice { flex: 0 0 auto; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; } /* 퀵 주사위 (12-14) */
+.score-title .st-dice:hover { color: var(--brass); border-color: var(--brass); }
 .score-title .st-meta { display: flex; gap: 10px; margin-top: 3px; color: #b9c9c7; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
 .score-title .st-key { color: var(--brass); }
 .take-blocks { display: inline-flex; gap: 0; margin-right: 8px; border: 1.5px solid var(--line); border-radius: 8px; overflow: hidden; }

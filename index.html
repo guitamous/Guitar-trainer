@@ -135,6 +135,8 @@
         </div>
         <div class="score-title" id="scoreTitle">
           <button type="button" class="st-name" id="stName" aria-haspopup="dialog" title="곡 고르기 · 불러오기 · 돌리기"></button>
+          <!-- 퀵 주사위 (12-14, 사용자: "퀵 주사위 모드로 복잡성 랜덤 길이 랜덤으로 해서 새곡 만드는기능 추가해줘 / 0번 키보드 두번 연타하면 랜덤새곡 퀵으로 나오는거야") -->
+          <button type="button" class="st-dice" id="stDice" title="퀵 주사위: 복잡성(0 ~ 4) · 길이(8 · 16마디)를 랜덤으로 새 곡 (키보드 0을 두 번)" aria-label="퀵 주사위: 랜덤 새 곡">⚄</button>
         </div>
         <!-- 기록 켜고 끄기도 테이크 옆 좁은 칸으로 (12-13, 사용자: "테이크 옆에다가 좁은 네모 한칸 더 넣어서 기록 빨간색 on off 할 수 있게해줘 / 기록버튼의 이동!") -->
         <div class="take-wrap" id="takeWrap">
@@ -212,7 +214,7 @@
                문장 쪽이면 손 모양 고치기로 저장한 문장을 꺼내 친다 (쌓인 문장 수만큼만 세진다) -->
           <!-- 두꺼운 게이지 · 양 끝 글은 게이지 안에 (12-13, 사용자: "맨오른쪽으로가야지 그리고 게이지를 두껍게한다음에 간단 복잡 단어 문장을 안에 넣으면 너비도 확보할 수 있어") -->
           <label class="jd jd-fat jd-sent" id="jdSentWrap" title="단어 쪽: 늘 새 조합으로 · 문장 쪽: 손 모양 고치기로 저장한 문장(아는 프레이즈)을 꺼내 쳐요. 문장이 적으면 게이지만큼 세지지 않아요 (열둘쯤 쌓이면 그대로)"><input type="range" id="jdSentW" min="0" max="3" step="1" aria-label="단어 ↔ 문장"><span class="jf-ticks" style="--n:3" aria-hidden="true"></span><span class="jf-rec" style="--r:0" aria-hidden="true"></span><span class="jf-l">단어</span><span class="jf-r">문장 <output id="jdSentN"></output></span></label>
-          <label class="jd jd-fat" id="jdDenseWrap" title="잼 파트너가 얼마나 빽빽하게 치는지 (가운데면 예전 그대로). 움직이면 다음 말부터"><input type="range" id="jdDense" min="0" max="4" step="1" aria-label="멜로디 간단 ↔ 복잡"><span class="jf-ticks" style="--n:4" aria-hidden="true"></span><span class="jf-rec" style="--r:0.5" aria-hidden="true"></span><span class="jf-l">간단</span><span class="jf-r">복잡</span></label> <!-- 휴지통에서 이것만 꺼냄 (12-13, 사용자: "잼파트너 복잡 단순 게이지 휴지통에서 살려내자!!") · 맨 오른쪽 -->
+          <label class="jd jd-fat" id="jdDenseWrap" title="잼 파트너가 말마다 어떤 리듬(2분 · 4분 · 8분 · 셋잇단 · 16분)으로 칠지의 확률. 움직이면 다음 말부터"><input type="range" id="jdDense" min="0" max="4" step="1" aria-label="멜로디 간단 ↔ 복잡"><span class="jf-ticks" style="--n:4" aria-hidden="true"></span><span class="jf-rec" style="--r:0.5" aria-hidden="true"></span><span class="jf-l">간단</span><span class="jf-r">복잡 <output id="jdDenseN"></output></span></label><button type="button" class="btn small jd-auto" id="jdDenseAuto" aria-pressed="false" title="자동: 16마디에 걸쳐 잔잔 → 고조 → 잔잔 (게이지가 저절로 움직여요). 게이지를 손으로 옮기면 꺼져요">자동</button> <!-- jdDenseN: 마디마다 최대 음 수 (12-14) · 휴지통에서 이것만 꺼냄 (12-13, 사용자: "잼파트너 복잡 단순 게이지 휴지통에서 살려내자!!") · 맨 오른쪽 -->
           <span class="jd-rec" id="jdRecWrap">
             <button type="button" class="btn small" id="jdRecOpen" disabled title="쌓인 기록을 곡으로 열어요: 진행을 돈 만큼 이어 붙이고 파트너가 친 음은 멜로디로. 구간 반복 · 템포로 따라 쳐요 (되돌리기로 앞 곡에)">기록 열기</button>
           </span>
@@ -237,7 +239,13 @@
           <button type="button" class="btn small" id="compShow" aria-pressed="false" title="지판에 지금 코드의 보이싱(진하게)과 다음 코드의 보이싱(점선)을 보여 줘요">지판에 보이싱</button>
           <button type="button" class="btn small" id="compSound" aria-pressed="false" title="반주의 코드 소리를 내 보이싱의 실제 기타 음으로 (반주 코드가 켜져 있을 때)">반주를 보이싱으로</button>
           <!-- 리딩 = 자동 하나 + 박스로 자리 잡기 (12-13, 사용자: "탑노트라는 말보다는 또 자동이라는 말이 맞는것같애" · "어차피 같은자리에서 리딩연습을 하는게 좋겠다") -->
-          <span class="jd-hold-lab" id="compLeadLab" title="리딩은 자동: 맨 위 음은 3 · 7도로 반음 · 온음씩 잇고(가이드톤 라인), 손은 덜 움직이게, 텐션은 라인이 원할 때만">리딩 자동</span>
+          <!-- 느낌 (12-13 다음날, 사용자: "간간히 쉘보이싱 느낌 풀코드느낌 이런 여러가지 느낌을 원할때가 있잖아") -->
+          <span class="seg-btns" id="compFeel" role="group" aria-label="컴핑 느낌" title="리딩은 늘 자동: 맨 위 음은 3 · 7도로 반음 · 온음씩 잇고(가이드톤 라인), 손은 덜 움직이게, 바퀴마다 다른 라인. 여기서는 어떤 느낌의 보이싱으로 칠지">
+            <button type="button" data-feel="auto" aria-pressed="true" title="자동: 쉘 · 풀코드 · 3화음을 섞되 한 느낌을 오래 끌어요">자동</button>
+            <button type="button" data-feel="shell" aria-pressed="false" title="쉘: 세 음(1 · 3 · 7)으로 가볍게 (6 · 5번줄 근음)">쉘</button>
+            <button type="button" data-feel="full" aria-pressed="false" title="풀코드: 네 음(드롭2 · 드롭3)으로 꽉">풀코드</button>
+            <button type="button" data-feel="triad" aria-pressed="false" title="3화음: 높은 줄의 세 음으로 짧고 밝게 (7도 코드에도 3화음)">3화음</button>
+          </span>
           <button type="button" class="btn small" id="compBoxTog" aria-pressed="true" title="켜면 지판의 금색 점선 박스(네 프렛 · 좌우 한 프렛) 안에서만 잡아요. 박스를 끌어 자리를 옮겨요. 끄면 자리가 자유롭게 흘러가요">박스로 자리 잡기</button>
           <!-- 자동 텐션 (12-13, 사용자: "텐션 단계 이렇게 나누지말고 자동텐션 그저 on off 로 해서 잼파트너랑 타협봐서 쓰고싶다 하면 쓰고 말고 하면될것같은데?") -->
           <button type="button" class="btn small" id="compAuto" aria-pressed="false" title="자동 텐션: 이유가 있을 때만 텐션을 넣어요 (라인이 매끄러워지는 자리 · 잼 파트너와 정한 얼터드). 끄면 악보에 적힌 텐션만. 잼 파트너를 켜면 같이 켜져요">자동 텐션</button>

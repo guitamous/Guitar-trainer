@@ -1,7 +1,7 @@
 /* 자동 저장 파일 (js/sync.js가 씀 · 손으로 고치지 않아요) */
 window.TT_DATA = window.TT_DATA || {};
 window.TT_DATA.db = {
- "savedAt": 1797172010363,
+ "savedAt": 1797253401588,
  "settings": {
   "autoAdvance": false,
   "boxFamily": "auto",
@@ -16,10 +16,11 @@ window.TT_DATA.db = {
   "boxTones": "chord",
   "cellTarget": "degree",
   "chordView": "chord",
-  "compAuto": false,
+  "compAuto": true,
   "compBox": false,
-  "compBoxLo": 2,
-  "compShow": true,
+  "compBoxLo": 6,
+  "compFeel": "auto",
+  "compShow": false,
   "compSound": true,
   "countIn": false,
   "countStd": 1,
@@ -29,13 +30,14 @@ window.TT_DATA.db = {
   "harmLevel": 3,
   "harmScore": true,
   "jam": true,
-  "jamDense": 0.5,
+  "jamDense": 1,
+  "jamDenseAuto": false,
   "jamHabitsOff": [],
   "jamHabitsOn": [
    "auto4"
   ],
   "jamHand": true,
-  "jamHold": "loose",
+  "jamHold": "free",
   "jamHoldLo": 5,
   "jamHoldShape": "1-2",
   "jamMind": true,
@@ -53,7 +55,7 @@ window.TT_DATA.db = {
   "pearlAll": true,
   "repeat": "all",
   "rhythmKind": "drums",
-  "rollBars": 16,
+  "rollBars": 0,
   "rollLevel": 3,
   "scaleView": "scale",
   "scoreRows": "one",
@@ -337,7 +339,7 @@ window.TT_DATA.db = {
   "trashOut": [],
   "voiceBan": [],
   "voiceOff": {},
-  "voicePreset": 1,
+  "voicePreset": 2,
   "voicings": [
    {
     "id": "p00",
@@ -474,74 +476,6 @@ window.TT_DATA.db = {
     ]
    },
    {
-    "family": "p10",
-    "id": "p11",
-    "kind": "shell",
-    "map": {
-     "1": [
-      4,
-      10
-     ],
-     "3": [
-      6,
-      12
-     ],
-     "4": [
-      6,
-      13
-     ],
-     "6": [
-      5,
-      12
-     ],
-     "7": [
-      5,
-      14
-     ],
-     "9": [
-      1,
-      10
-     ],
-     "11": [
-      1,
-      13
-     ],
-     "13": [
-      2,
-      10
-     ],
-     "♭13": [
-      3,
-      13
-     ],
-     "♭3": [
-      6,
-      11
-     ],
-     "♭7": [
-      5,
-      13
-     ],
-     "♭9": [
-      2,
-      14
-     ],
-     "♯11": [
-      3,
-      11
-     ],
-     "♯9": [
-      1,
-      11
-     ]
-    },
-    "name": "쉘 · 654줄 · 3 7 1 (5도 안 씀)",
-    "preset": true,
-    "skip": [
-     "5"
-    ]
-   },
-   {
     "id": "p20",
     "kind": "shell",
     "map": {
@@ -603,74 +537,6 @@ window.TT_DATA.db = {
      ]
     },
     "name": "쉘 · 543줄 · 1 3 7 (5도 안 씀)",
-    "preset": true,
-    "skip": [
-     "5"
-    ]
-   },
-   {
-    "family": "p20",
-    "id": "p21",
-    "kind": "shell",
-    "map": {
-     "1": [
-      3,
-      5
-     ],
-     "3": [
-      5,
-      7
-     ],
-     "4": [
-      5,
-      8
-     ],
-     "6": [
-      4,
-      7
-     ],
-     "7": [
-      4,
-      9
-     ],
-     "9": [
-      3,
-      7
-     ],
-     "11": [
-      2,
-      6
-     ],
-     "13": [
-      1,
-      5
-     ],
-     "♭13": [
-      2,
-      9
-     ],
-     "♭3": [
-      5,
-      6
-     ],
-     "♭7": [
-      4,
-      8
-     ],
-     "♭9": [
-      1,
-      9
-     ],
-     "♯11": [
-      2,
-      7
-     ],
-     "♯9": [
-      3,
-      8
-     ]
-    },
-    "name": "쉘 · 543줄 · 3 7 1 (5도 안 씀)",
     "preset": true,
     "skip": [
      "5"
@@ -826,84 +692,6 @@ window.TT_DATA.db = {
     "kind": "drop2",
     "map": {
      "1": [
-      3,
-      5
-     ],
-     "3": [
-      5,
-      7
-     ],
-     "4": [
-      5,
-      8
-     ],
-     "5": [
-      2,
-      8
-     ],
-     "6": [
-      4,
-      7
-     ],
-     "7": [
-      4,
-      9
-     ],
-     "9": [
-      3,
-      7
-     ],
-     "11": [
-      2,
-      6
-     ],
-     "13": [
-      2,
-      10
-     ],
-     "♭13": [
-      2,
-      9
-     ],
-     "♭3": [
-      5,
-      6
-     ],
-     "♭5": [
-      2,
-      7
-     ],
-     "♭7": [
-      4,
-      8
-     ],
-     "♭9": [
-      3,
-      6
-     ],
-     "♯11": [
-      2,
-      7
-     ],
-     "♯5": [
-      2,
-      9
-     ],
-     "♯9": [
-      3,
-      8
-     ]
-    },
-    "name": "드롭2 · 5432줄 · 3 7 1 5",
-    "preset": true,
-    "skip": []
-   },
-   {
-    "family": "p40",
-    "id": "p42",
-    "kind": "drop2",
-    "map": {
-     "1": [
       4,
       10
      ],
@@ -978,7 +766,7 @@ window.TT_DATA.db = {
    },
    {
     "family": "p40",
-    "id": "p43",
+    "id": "p42",
     "kind": "drop2",
     "map": {
      "1": [
@@ -1834,84 +1622,6 @@ window.TT_DATA.db = {
    {
     "family": "p70",
     "id": "p72",
-    "kind": "drop3",
-    "map": {
-     "1": [
-      1,
-      8
-     ],
-     "3": [
-      3,
-      9
-     ],
-     "4": [
-      3,
-      10
-     ],
-     "5": [
-      5,
-      10
-     ],
-     "6": [
-      2,
-      10
-     ],
-     "7": [
-      2,
-      12
-     ],
-     "9": [
-      1,
-      10
-     ],
-     "11": [
-      5,
-      8
-     ],
-     "13": [
-      5,
-      12
-     ],
-     "♭13": [
-      5,
-      11
-     ],
-     "♭3": [
-      3,
-      8
-     ],
-     "♭5": [
-      5,
-      9
-     ],
-     "♭7": [
-      2,
-      11
-     ],
-     "♭9": [
-      1,
-      9
-     ],
-     "♯11": [
-      5,
-      9
-     ],
-     "♯5": [
-      5,
-      11
-     ],
-     "♯9": [
-      1,
-      11
-     ]
-    },
-    "name": "드롭3 · 5321줄 · 5 3 7 1",
-    "preset": true,
-    "skip": []
-   },
-   {
-    "family": "p70",
-    "id": "p73",
     "kind": "drop3",
     "map": {
      "1": [

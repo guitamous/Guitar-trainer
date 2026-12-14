@@ -313,7 +313,7 @@ test('바퀴마다 이어 가기: 앞 바퀴 마지막 모양에서 출발(prev)
     let prev = null; let last = null; let dir = -1;
     const lines = [];
     for (let c = 0; c < 6; c++) {
-      if (prev) { const t = prev.cand.top; dir = t < 65 ? 1 : t > 74 ? -1 : dir; }
+      if (prev) { const t = prev.cand.top; dir = t < 61 ? 1 : t > 70 ? -1 : dir; }
       const path = V.lead(prog, P, { mode: 'top', center: 5, prev, jitter: c, dir, avoid: last });
       ok(path.every(Boolean), `${s}: ${c}바퀴 다 잡는다`);
       if (prev) ok(Math.abs(path[0].cand.top - prev.cand.top) <= 2, `${s}: ${c}바퀴 경계에서 맨 위 음이 두 반음 안 (${prev.cand.top} → ${path[0].cand.top})`);
@@ -323,6 +323,14 @@ test('바퀴마다 이어 가기: 앞 바퀴 마지막 모양에서 출발(prev)
     }
     ok(new Set(lines).size >= 3, `${s}: 여섯 바퀴에 라인이 셋 넘게 (${new Set(lines).size})`);
   });
+});
+
+test('낮은 음역 간격(lowMud): 표대로 — 5번줄 쉘 x324(C3 · E3)는 괜찮고, 낮은 자리 6 · 5번줄 쉘 G7 323(G2 · B2)은 탁하다', () => {
+  const c = (s, f) => ({ string: s, fret: f, midi: FB.midiAt(s, f) });
+  eq(V.lowMud([c(5, 3), c(4, 2), c(3, 4)]), 0, 'x 3 2 4');
+  eq(V.lowMud([c(6, 8), c(4, 9), c(3, 9)]), 0, '8 x 9 9');
+  eq(V.lowMud([c(6, 8), c(5, 7), c(4, 9)]), 0, '8 7 9 (C3 · E3는 장3도 한계 B♭2 위)');
+  ok(V.lowMud([c(6, 3), c(5, 2), c(4, 3)]) > 2, '3 2 3 (G2 · B2)');
 });
 
 console.log(`\n${pass}개 통과, ${fail}개 실패`);

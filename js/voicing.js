@@ -327,6 +327,10 @@
    *  mode 'near' 가까이: 음마다 앞 보이싱의 가장 가까운 음까지 움직인 거리의 합 (+ 손이 옮겨 간 칸 조금)
    *       'top' 탑노트: 가장 높은 음이 한 줄로 (그 움직임을 무겁게) + 가까이
    *  center: 첫 코드를 잡을 자리(프렛). 곡 전체를 한 번에 고른다 (앞에서 싸 보여도 뒤에서 크게 뛰면 다른 길로) */
+  // 느낌 (12-13 다음날, 사용자: "간간히 쉘보이싱 느낌 풀코드느낌 이런 여러가지 느낌을 원할때가 있잖아"): 쉘 · 풀코드(드롭2 · 드롭3) · 3화음
+  const FEEL_OF = { shell: 'shell', drop2: 'full', drop3: 'full', triad: 'triad' };
+  // 원형이 바뀌는 값: 느낌이 바뀌면 크게 (코드마다 소리 두께가 들쭉날쭉하지 않게 한 느낌을 오래), 드롭2 ↔ 드롭3은 조금
+  const kindMove = (a, b) => (a.tpl && b.tpl && a.tpl.kind && b.tpl.kind && a.tpl.kind !== b.tpl.kind ? (FEEL_OF[a.tpl.kind] !== FEEL_OF[b.tpl.kind] ? 5 : 1) : 0);
   function moveCost(a, b, mode, dir = -1) { // dir: 탑노트 라인이 가는 쪽 (−1 내려가기 · 1 올라가기)
     const am = a.cand.cells.map((c) => c.midi);
     const bm = b.cand.cells.map((c) => c.midi);
@@ -335,24 +339,35 @@
     if (mode === 'top') { // 탑노트 라인: 맨 위 음은 반음 · 온음으로 내려가거나 붙잡고(가이드톤 라인의 클리셰), 손은 덜 움직이게 (탑노트를 지키려고 펄쩍 뛰지 않게)
       const d = b.cand.top - a.cand.top;
       const ad = Math.abs(d);
-      const tm = d === 0 ? 0.7 : Math.sign(d) === Math.sign(dir) && ad <= 2 ? 0 : ad <= 2 ? 0.9 : ad <= 4 ? 3 : 3 + (ad - 4) * 2.5; // 가는 쪽으로 반음 · 온음이 가장 싸다 (바퀴마다 방향: 12-13, 사용자 "누군가 상행하고있으면 나도 상행 한바퀴 돌아도 계속 상행")
+      const tm = d === 0 ? 0.7 : Math.sign(d) === Math.sign(dir) && ad <= 2 ? 0 : ad <= 2 ? 0.9 : ad <= 4 ? 4.5 : 4.5 + (ad - 4) * 2.5; // 가는 쪽으로 반음 · 온음이 가장 싸다 (바퀴마다 방향: 12-13, 사용자 "누군가 상행하고있으면 나도 상행 한바퀴 돌아도 계속 상행")
       const handMove = Math.abs((a.cand.lo + a.cand.hi) / 2 - (b.cand.lo + b.cand.hi) / 2);
-      return tm * 2 + handMove * 1.2 + near * 0.15 + (a.tpl && b.tpl && a.tpl.kind && b.tpl.kind && a.tpl.kind !== b.tpl.kind ? 3 : 0);
+      return tm * 2 + handMove * 1.2 + near * 0.15 + kindMove(a, b);
     }
-    return near + hand + (a.tpl && b.tpl && a.tpl.kind && b.tpl.kind && a.tpl.kind !== b.tpl.kind ? 3 : 0); // 원형 종류(쉘 · 드롭2 · 드롭3 · 3화음)가 바뀌면 조금 비싸게: 손 모양이 덜 튄다
+    return near + hand + kindMove(a, b); // 원형 종류가 바뀌면 비싸게: 손 모양 · 소리 두께가 덜 튄다
   }
   /* 탑노트 라인에서 맨 위 음 (12-13, 사용자: "탑노트의 클리셰라고해야하나? 진행들을 가져와서 그렇게 수행해줘... 단 근데 음을 맞추기위해 모든걸 희생하지말고
    *  그 코드톤 손모양 움직임이 같은탑노트음 내려고 펄쩍 뛰지 않게 했으면 좋겠어 최대한 또 위치도 오밀조밀하면서 탑노트 지키는 그런 라인...!!"):
-   *  3 · 7도(가이드톤)나 텐션이 위에 오면 싸게, 근음은 비싸게. 맨 위 음이 E4 ~ E5 밖이면 조금씩 비싸게 (내려가기만 하다 바닥에 닿지 않게) */
+   *  3 · 7도(가이드톤)나 텐션이 위에 오면 싸게, 근음은 비싸게. 맨 위 음이 C4 ~ C5 밖이면 조금씩 비싸게 (내려가기만 하다 바닥에 닿지 않게) */
   const topNode = (o) => {
     const cs = o.cand.cells;
     const t = cs.reduce((x, y) => (x.midi > y.midi ? x : y));
     const lab = String(t.label || t.key || t.deg || '');
     const deg = lab.replace(/[♭♯]/g, '');
     const w = ['3', '7', '6'].includes(deg) ? -1.2 : ['9', '11', '13'].includes(deg) ? -0.6 : deg === '1' ? 1 : deg === '4' ? -0.6 : 0.3;
-    return w + (t.midi < 64 ? (64 - t.midi) * 0.4 : t.midi > 76 ? (t.midi - 76) * 0.4 : 0);
+    return w + (t.midi < 60 ? (60 - t.midi) * 0.4 : t.midi > 72 ? (t.midi - 72) * 0.4 : 0); // C4 ~ C5 (12-13 다음날: E4 ~ E5였더니 1 ~ 4번줄로만 쏠렸다. 실제 컴핑은 가운데 줄이 많다)
   };
-  const nodeCost = (o, center) => o.cand.cells.filter((c) => c.fret === 0).length * 1.5 + Math.abs(o.cand.w - center) * 0.12 + (o.cand.cells.length < 3 ? 3 : 0); // 두 음뿐인 모양(3화음 코드 위의 쉘)은 덜
+  /* 낮은 음역 간격 (12-14, 사용자: "보통 6 + 5 번줄 조합을 잘 안잡지않나???" → "그래 좋아"): 편곡의 '낮은 음역 간격 제한' 표.
+   *  이웃한 두 음의 간격마다, 아래 음이 이보다 낮으면 탁하다: 반음 E3 · 온음 E♭3 · 단3도 C3 · 장3도 · 4도 · 트라이톤 B♭2 · 5도 D2.
+   *  줄 조합을 막지 않고 그런 모양을 비싸게: 낮은 자리의 6 · 5번줄 쉘(G7 3 2 3의 G2 · B2)은 거의 안 나오고, 5번줄 쉘 x 3 2 4(C3 · E3)는 그대로.
+   *  (처음엔 'E3 밑에서 4도보다 좁으면'으로 했다가 흔한 5번줄 쉘까지 걸려서 표로 바꿈) */
+  const LIL = { 1: 52, 2: 51, 3: 48, 4: 46, 5: 46, 6: 46, 7: 38 };
+  const lowMud = (cells) => {
+    const ms = cells.map((c) => c.midi).sort((x, y) => x - y);
+    let t = 0;
+    for (let i = 1; i < ms.length; i++) { const lo = ms[i - 1]; const lim = LIL[ms[i] - lo]; if (lim && lo < lim) t += 1.5 + (lim - lo) * 0.6; }
+    return t;
+  };
+  const nodeCost = (o, center) => lowMud(o.cand.cells) + o.cand.cells.filter((c) => c.fret === 0).length * 1.5 + Math.abs(o.cand.w - center) * 0.12 + (o.cand.cells.length < 3 ? 3 : 0); // 두 음뿐인 모양(3화음 코드 위의 쉘)은 덜
   // 뺀 모양의 열쇠 = 손 모양 그대로: 잡는 줄들과 줄마다 프렛 차이 (연주 중에 [이 모양 빼기], 12-13).
   // 사용자: "정확히 같은모양일때는 어째든 잡거나 어째든 못잡는거야 … 같이빠지고 같이사는건 딱 같은줄에 같은모양 자리이동만 하는경우지"
   // → 같은 줄 · 같은 모양을 자리만 옮긴 것은 같이 빠지고, 줄이나 모양이 하나라도 다르면 산다 (개방현은 'o', 옮기면 다른 모양)
@@ -371,7 +386,7 @@
     return t + out * 30 + (!out && (f < lo || f > lo + 3) ? 2 : 0);
   }, 0);
   const spanOk = (cells) => { const fr = cells.filter((c) => c.fret > 0).map((c) => c.fret); return !fr.length || Math.max(...fr) - Math.min(...fr) <= SPAN; }; // 사용자: "5개 프렛을 넘어가는 모양이 있으면 자동으로 제외해줘 6개프렛부터는 절대절대 못쳐"
-  function lead(chords, tpls, { mode = 'near', off = null, center = 5, prev = null, tension = false, plan = null, ban = null, box = null, jitter = null, keep = 40, dir = -1, avoid = null, startTop = null, anchor = null } = {}) { // anchor: 시작한 손 자리(프렛 가운데). 박스는 아니지만 거기서 멀어질수록 조금씩 비싸게 // startTop: 앞 바퀴 없이 시작할 때 맨 위 음을 이 둘레에서 (시작마다 다른 출발점) // avoid: 앞 바퀴의 길 (같은 칸에서 맨 위 음이 같으면 조금 비싸게: 바퀴마다 다른 라인) // jitter: 바퀴마다 다른 작은 흔들림의 씨앗 (비슷하게 좋은 길 가운데 바퀴마다 다른 쪽) · keep: 칸마다 남길 후보 수 // tension: 자동 텐션 켜기 (이유가 있을 때만: 라인이 매끄러워지는 자리 · plan의 얼터드) · plan: colorPlan // box: 손 박스의 검지 프렛 (가까이에서, 없으면 center 둘레) // tension: 0 끔(적힌 것만) · 1 가끔 · 2 자주 · 3 늘 · 4 많이 (12-13, 사용자: "끔이랑 적힌것만이랑은 같은거지 … auto 텐션이 끔인거지")
+  function lead(chords, tpls, { mode = 'near', off = null, center = 5, prev = null, tension = false, plan = null, ban = null, box = null, jitter = null, keep = 40, dir = -1, avoid = null, startTop = null, anchor = null, triad7 = false } = {}) { // triad7: 3화음 원형을 7도 코드에도 (느낌 '3화음') // anchor: 시작한 손 자리(프렛 가운데). 박스는 아니지만 거기서 멀어질수록 조금씩 비싸게 // startTop: 앞 바퀴 없이 시작할 때 맨 위 음을 이 둘레에서 (시작마다 다른 출발점) // avoid: 앞 바퀴의 길 (같은 칸에서 맨 위 음이 같으면 조금 비싸게: 바퀴마다 다른 라인) // jitter: 바퀴마다 다른 작은 흔들림의 씨앗 (비슷하게 좋은 길 가운데 바퀴마다 다른 쪽) · keep: 칸마다 남길 후보 수 // tension: 자동 텐션 켜기 (이유가 있을 때만: 라인이 매끄러워지는 자리 · plan의 얼터드) · plan: colorPlan // box: 손 박스의 검지 프렛 (가까이에서, 없으면 center 둘레) // tension: 0 끔(적힌 것만) · 1 가끔 · 2 자주 · 3 늘 · 4 많이 (12-13, 사용자: "끔이랑 적힌것만이랑은 같은거지 … auto 텐션이 끔인거지")
     if (!chords.length || !tpls || !tpls.length) return chords.map(() => null);
     const opts = chords.map((ch, ci) => {
       if (!ch) return [];
@@ -382,7 +397,7 @@
       const auto = !tension ? [] : alt || tensionsFor(ch, nx); // 얼터드 칸에서는 9 · 13 대신 그 얼터드만 (잼 파트너와 부딪히지 않게)
       tpls.forEach((tpl) => {
         if (off && off[tpl.id] && off[tpl.id][ch.quality]) return;
-        if (tpl.kind === 'triad' && keysFor(ch).some((k) => ['7', '♭7', '6'].includes(k))) return; // 3화음 원형은 7도 · 6도가 없는 코드에만 (7도 코드에서 7도를 빼면 다른 코드가 된다)
+        if (tpl.kind === 'triad' && !triad7 && keysFor(ch).some((k) => ['7', '♭7', '6'].includes(k))) return; // 3화음 원형은 7도 · 6도가 없는 코드에만 (7도 코드에서 7도를 빼면 다른 코드가 된다)
         if (tpl.map) {
           const ts = [...new Set(written.concat(auto))];
           const ten = ts.length ? tensionShapes(tpl, ch, ts, !!tension) : [];
@@ -595,6 +610,8 @@
           m = invertMap(m, a.skip, dir);
           if (!m) break;
           m = coreOf(m, a.skip);
+          const fr = Object.values(m).map((x) => x[1]).filter((f) => f > 0);
+          if (Math.max(...fr) - Math.min(...fr) > 3) continue; // 돌린 모양은 네 프렛 안만 (12-14, 사용자: "원형 28개는 맞는건데 돌리기가 문제인것같은데?": 다섯 프렛에 걸친 자리바꿈 넷 — 쉘 돌림 둘 · 드롭2 5432 '3 7 1 5' · 드롭3 5321 '5 3 7 1' — 은 이론으론 맞아도 손이 너무 벌어진다). 다음 자리바꿈은 계속 본다
           add(m, ++n);
         }
       });
@@ -602,5 +619,5 @@
     return out;
   }
 
-  TT.voicing = { colorPlan, presets, fillMap, ARCH, boxCost, spanOk, banKey, invertMap, fingers, tensionShapes, tensionsFor, writtenTensions, MAP_STEPS, MAP_KEYS, KEY_SEMIS, keysFor, mapCell, mapName, optsFromCells, variants, isTension, GRID, gridChord, gridCells, GRID_CM7, GRID_EMPTY, gridKey, notesFor, notesFromCellsFor, rotate, SPAN, REF_DEG, TENSION, degOfRef, pcFor, labelFor, placements, autoName, notesFromCells, usable, lead, moveCost };
+  TT.voicing = { lowMud, FEEL_OF, colorPlan, presets, fillMap, ARCH, boxCost, spanOk, banKey, invertMap, fingers, tensionShapes, tensionsFor, writtenTensions, MAP_STEPS, MAP_KEYS, KEY_SEMIS, keysFor, mapCell, mapName, optsFromCells, variants, isTension, GRID, gridChord, gridCells, GRID_CM7, GRID_EMPTY, gridKey, notesFor, notesFromCellsFor, rotate, SPAN, REF_DEG, TENSION, degOfRef, pcFor, labelFor, placements, autoName, notesFromCells, usable, lead, moveCost };
 })(typeof window !== 'undefined' ? window : globalThis);
