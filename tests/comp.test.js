@@ -1,6 +1,6 @@
 /* comp.js 테스트 (컴핑 리듬, 12-14): node tests/comp.test.js — docs/band.md 3단계 '완성 기준'을 따른다 */
 const path = require('path');
-['theory', 'lines', 'comp', 'drums', 'band', 'audio', 'scene'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
+['theory', 'lines', 'comp', 'drumfeel', 'drums', 'band', 'audio', 'scene'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
 const { comp: C, drums: DR, band: BAND, audio: AU, scene: SC, theory: TH } = globalThis.TT;
 
 let pass = 0;
@@ -242,6 +242,47 @@ test('근음만 베이스 (root): 박마다 근음(가끔 옥타브) · 마지�
     ok(r.notes.length === 4, '네 박');
     r.notes.slice(0, 3).forEach((q) => ok(q.midi % 12 === 2, `근음 D (${q.midi})`));
   }
+});
+
+test('지휘 (conductStep): 세기는 마디마다 0.2까지만 올라간다 (내려갈 때는 드럼이 바퀴 머리에서 틀을 내린 만큼 한 번에) · 기타가 나서면 기타가 한 마디 앞서고 밴드가 따라와 몇 마디에 걸쳐 같이 쌓고 꼭대기에서 같이 터진다 · 기타가 없으면 드럼의 틀(바퀴 묶음 곡선)을 따라간다', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const rng = rngOf(seed);
+    let st = null; let shows = 0; let built = 0; let peaks = 0;
+    for (let bar = 0; bar < 200; bar++) {
+      const formE = C.energyAt({ bar, cycleBars: 8 });
+      const nx = SC.conductStep(st, { bar, formE, soloOn: true }, rng);
+      if (st) { ok(nx.I - st.I <= SC.STEP + 1e-9, `${bar}: 한 번에 올라감 ${(nx.I - st.I).toFixed(2)}`); ok(st.I - nx.I <= Math.max(SC.STEP, st.formE - formE) + 1e-9, `${bar}: 한 번에 내려감 ${(nx.I - st.I).toFixed(2)}`); }
+      if (nx.kind === 'show' && (!st || st.kind !== 'show')) { shows++; const I0 = nx.I; let s2 = nx; let b2 = bar; let k = 0; while (k < 3 && s2.kind === 'show') { b2++; s2 = SC.conductStep(s2, { bar: b2, formE: C.energyAt({ bar: b2, cycleBars: 8 }), soloOn: true }, rngOf(seed * 100 + b2)); k++; } if (s2.I > I0 + 0.15) built++; }
+      if (nx.peak) peaks++;
+      if (nx.kind) ok(Math.abs(nx.G - nx.I) <= SC.STEP + 1e-9 && (nx.T - nx.I) * (nx.G - nx.I) >= 0, `${bar}: 기타는 목표 쪽으로 한 마디만 앞선다`); else ok(nx.G === nx.I, `${bar}: 뜻이 없으면 기타도 밴드와 같이`);
+      st = nx;
+    }
+    ok(shows >= 3, `${seed}: 나서기 ${shows}번 (200마디)`);
+    ok(built >= shows * 0.6, `${seed}: 나서면 세 마디 안에 쌓인다 ${built}/${shows}`);
+    ok(peaks >= 1, `${seed}: 꼭대기(0.6 넘는 마디) ${peaks}번`);
+  }
+  let st = null;
+  for (let bar = 0; bar < 64; bar++) { st = SC.conductStep(st, { bar, formE: C.energyAt({ bar, cycleBars: 8 }), soloOn: false }, rngOf(bar)); ok(!st.kind, '기타가 없으면 뜻도 없다'); if (bar > 4) ok(Math.abs(st.I - st.formE) < 0.25, `${bar}: 틀을 따라간다 ${st.I.toFixed(2)} / ${st.formE.toFixed(2)}`); }
+});
+
+test('실제 드러머의 박자감 (drumfeel.js · feelOf · scheduleBeat): 하이햇 · 라이드는 박 위, 펑크 하이햇은 4분 자리를 세게 · 16분 사이 칸을 약하게, 스윙 페달은 라이드보다 앞, 자료가 없는 악기는 예전처럼', () => {
+  const F = globalThis.TT.drumFeel;
+  ok(F && F.styles && ['swing', 'shuffle', 'rock', 'funk', 'bossa'].every((k) => F.styles[k]), '묶음 다섯');
+  const funk = DR.presetById('funk16'); const sw = DR.presetById('swing'); const bos = DR.presetById('bossa');
+  const q = DR.feelOf(funk, 'hat', 1, 0); const e = DR.feelOf(funk, 'hat', 1, 1);
+  ok(q && e && q.vel > 1.05 && e.vel < 0.9, `펑크 하이햇 4분 ${q && q.vel.toFixed(2)} · 16분 사이 ${e && e.vel.toFixed(2)}`);
+  const ride = DR.feelOf(sw, 'ride', 0, 0); const ped = DR.feelOf(sw, 'pedal', 1, 0);
+  ok(ride && Math.abs(ride.ms) < 6, `스윙 라이드는 박 위 (${ride && ride.ms}ms)`);
+  ok(ped && ped.ms < ride.ms - 3, `스윙 페달(2박)은 라이드보다 앞 (${ped && ped.ms}ms)`);
+  const a = DR.feelOf(bos, 'hat', 0, 3); const o = DR.feelOf(bos, 'hat', 0, 2);
+  ok(a && o && a.ms < o.ms - 4, `보사 하이햇 넷째 16분은 이르게 (${a && a.ms} · ${o && o.ms})`);
+  ok(DR.feelOf(DR.presetById('ballad'), 'brush', 0, 0) === null, '브러시는 자료 없음 → 예전처럼');
+  ['swing', 'shuffle', 'rock', 'funk', 'bossa'].forEach((k) => { const inst = F.styles[k].inst; Object.values(inst).forEach((C) => C.forEach((c) => { if (c) ok(Math.abs(c[1]) < 30 && c[3] > 0 && c[3] <= 1, `${k} 칸 값`); })); });
+  // scheduleBeat: 같은 박을 여러 번 — 시간은 자리의 평균 언저리 · 퍼짐 5ms 안쪽
+  const times = [];
+  for (let i = 0; i < 300; i++) { const at = { t: 10, spb: 0.5, beat: 1, bar: 1, barCount: 8 }; const o = { human: true, vary: true, rng: rngOf(i + 1), energy: 0 }; const hs = DR.place(funk, at, o, DR.beatHits(funk, at, o)); const h = hs.find((x) => x.inst === 'hat' && x.sub === 0); if (h) times.push((h.time - 10 - h.offset * 0.5) * 1000); }
+  const m = times.reduce((x, y) => x + y, 0) / times.length; const sdv = Math.sqrt(times.reduce((x, y) => x + (y - m) ** 2, 0) / times.length);
+  ok(times.length > 200 && Math.abs(m - q.ms) < 1.5 && sdv < 6, `펑크 하이햇 2박: 평균 ${m.toFixed(1)}ms (표 ${q.ms}) · 퍼짐 ${sdv.toFixed(1)}ms`);
 });
 
 console.log(`\n${pass}개 통과, ${fail}개 실패`);

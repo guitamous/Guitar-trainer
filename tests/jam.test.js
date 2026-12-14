@@ -1675,5 +1675,33 @@ test('리듬 칸 (levels): 말마다 리듬 하나를 칸의 확률로 · 왼쪽
   ok(a < 1 && b > 3 && c < 1.5, `자동: 16마디에 잔잔 → 고조 → 잔잔 (${a} · ${b} · ${c})`);
 });
 
+test('밴드와 같이 (12-15): 스톱 타임이면 브레이크(스톱 마디를 잘게 채우고 밴드가 돌아오는 1박에 코드톤으로 착지) · 장면이 바뀌는 1박에 말을 시작 · 장면 기울기로 리듬 칸이 기운다', () => {
+  const TH = globalThis.TT.theory;
+  const key = { pc: 0, mode: 'major' };
+  const chords = 'Dm7 G7 Cmaj7 A7'.split(' ').map(TH.parseChord);
+  const chartOf = (flags) => (b) => { const bar = Math.floor(b / 4); const c = chords[bar % 4]; return Object.assign({ chord: c, key, start: b % 4 === 0, beatInBar: b % 4 }, flags(bar, b)); };
+  // 스톱: 6 · 7마디 (밴드가 8마디 1박에 돌아온다)
+  let broke = 0; let landed = 0; let dense = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const ses = JAM.create({ at: chartOf((bar) => ({ stop: bar === 6 || bar === 7 })), from: 0, bpm: () => 140, rng: rngOf(seed * 13), cycle: 1000, dials: () => ({ levels: { pos: 2 }, targets: ['3', '7'] }) });
+    for (let b = 0; b < 48; b++) ses.notesAt(b, {});
+    const inStop = ses.log.flatMap((p) => p.notes).filter((x) => x.tick >= 6 * BAR + 6 && x.tick < 8 * BAR);
+    if (inStop.length >= 8) broke++;
+    const ph = ses.log.find((p) => p.notes.some((x) => x.tick >= 6 * BAR && x.tick < 8 * BAR));
+    if (ph && ph.level >= 3) dense++;
+    if (ses.log.some((p) => p.notes.some((x) => x.tick === 8 * BAR && x.strong && ['chord', 'tension'].includes(x.kind)))) landed++;
+  }
+  ok(broke >= 9, `브레이크로 스톱 마디를 채운다 ${broke}/12`);
+  ok(dense >= 9, `브레이크는 잘게 (셋잇단 · 16분) ${dense}/12`);
+  ok(landed >= 9, `밴드가 돌아오는 1박에 착지 ${landed}/12`);
+  // 장면이 바뀌는 1박 (8 · 16 · 24마디): 그 자리에서 시작하는 말이 없을 때보다 많다
+  const starts = (withLand) => { let n = 0; for (let seed = 1; seed <= 16; seed++) { const ses = JAM.create({ at: chartOf((bar, b) => ({ land: withLand && bar % 8 === 0 && bar > 0 && b % 4 === 0 })), from: 0, bpm: () => 140, rng: rngOf(seed * 31), cycle: 1000, dials: () => ({ levels: { pos: 1.5 }, targets: ['3', '7'] }) }); for (let b = 0; b < 112; b++) ses.notesAt(b, {}); n += ses.log.filter((p) => p.notes[0].tick % (8 * BAR) === 0 && p.notes[0].tick > 0).length; } return n; };
+  const a = starts(false); const b2 = starts(true);
+  ok(b2 > a + 5, `장면이 바뀌는 1박에서 시작하는 말 ${a} → ${b2}`);
+  // 기울기
+  const avgL = (shift) => { let s2 = 0; let n = 0; for (let seed = 1; seed <= 10; seed++) { const ses = JAM.create({ at: chartOf(() => ({ shift })), from: 0, bpm: () => 140, rng: rngOf(seed * 7), cycle: 1000, dials: () => ({ levels: { pos: 2 }, targets: ['3', '7'] }) }); for (let b = 0; b < 64; b++) ses.notesAt(b, {}); ses.log.forEach((p) => { if (p.level != null) { s2 += p.level; n++; } }); } return s2 / n; };
+  ok(avgL(1.5) > avgL(-1.5) + 0.8, `기울기 +1.5 → ${avgL(1.5).toFixed(2)} · −1.5 → ${avgL(-1.5).toFixed(2)}`);
+});
+
 console.log(`${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

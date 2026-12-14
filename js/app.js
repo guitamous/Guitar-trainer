@@ -2882,7 +2882,8 @@
   // 자동이면 게이지 손잡이가 지금 마디의 자리로 저절로 움직인다 (잼 파트너가 쓰는 것과 같은 곡선: jam.js autoLevelPos)
   function denseAutoShow(bar) {
     if (!S.jamDenseAuto || !JAM || !JAM.autoLevelPos) return;
-    const pos = JAM.autoLevelPos(bar);
+    const c = condAt(bar);
+    const pos = c ? 2 + 1.5 * c.G : JAM.autoLevelPos(bar); // 지휘가 정한 기타의 세기 (12-15: 기타가 나설 때는 밴드보다 한 마디 앞)
     const g = $('jdDense');
     g.value = String(Math.round(pos));
     g.style.setProperty('--p', `${(pos / (DENSE_STEPS.length - 1)) * 100}%`);
@@ -4201,6 +4202,7 @@
   const SCN = TT.scene || null; // 밴드 머리 (12-14 밤, scene.js)
   let sceneMap = new Map(); // 블록 번호 → { scene, stopBars, family } (재생할 때마다 새로)
   let sceneNow = null; // 지금 울리는 장면 (컴핑 줄 끝 글)
+  let condShown = null; // 지금 마디의 지휘 (컴핑 줄 끝 글: 기타가 나서는 중 · 숨 고르는 중)
   let bandSt = null;   // 반주 베이스: 앞 칸이 남긴 것 (셔플 부기의 오름·내림)
   /* 잼 파트너 (12-10, jam.js · docs/jam.md): 재생하는 동안 말(짧은 멜로디)을 지어 소리로 들려준다. 지판에는 설정에서 켰을 때만 보인다 (아래 jamShow)
    *  박은 재생 구간의 처음부터 이어서 센다 (sched.rel0 + b). 라인 · 연습 줄을 들려주는 중에는 쉰다 */
@@ -4572,7 +4574,8 @@
     if (!el) return;
     const c = s ? sc || compChordFor(s) : null;
     let txt = el.dataset.def || '';
-    const band = playing && sceneNow ? ` · 밴드: ${sceneNow.scene.name}${sceneNow.stop ? ' (스톱 타임)' : ''}` : ''; // 장면 (12-14 밤)
+    const lead = playing && condShown ? (condShown.kind === 'show' ? ' · 기타가 나서는 중 ↑' : condShown.kind === 'lay' ? ' · 기타 숨 고르는 중' : '') : ''; // 지휘 (12-15)
+    const band = playing && sceneNow ? ` · 밴드: ${sceneNow.scene.name}${sceneNow.stop ? ' (스톱 타임)' : ''}${lead}` : ''; // 장면 (12-14 밤)
     if (band && !(c && c.compTen)) txt = (el.dataset.def || '') + band;
     if (c && c.compTen) {
       const sc2 = TH.keyChordScale(c, s.key);
@@ -4599,7 +4602,13 @@
       const wl = sched.win.wl;
       const info = timeline.beats[sched.win.ws + mod(abs, wl)] || timeline.beats[0];
       const s = slotAt(Math.floor(abs / wl) * cycleLen() + info.slot);
-      return { chord: compChordFor(s), key: s.key, start: info.beatInSlot === 0, beatInBar: info.beatInBar };
+      // 밴드 소식 (12-15): 스톱 타임 · 장면이 바뀌어 같이 들어오는 1박 · 장면의 기울기 · 그 마디 컴핑이 빽빽한지 (jam.js planNext)
+      const bar = Math.floor(abs / 4);
+      const sc = bandScene(bar);
+      const cb = compBar && compBar.bar === bar ? compBar.plan.hits.length : null;
+      return { chord: compChordFor(s), key: s.key, start: info.beatInSlot === 0, beatInBar: info.beatInBar,
+        stop: !!sc && sc.stop, land: !!sc && sc.inBlock === 0 && sc.change && info.beatInBar === 0, shift: sc ? sc.scene.jam || 0 : 0, compShift: cb == null ? 0 : cb >= 4 ? -0.4 : cb === 0 ? 0.4 : 0,
+        autoPos: (() => { const c = condAt(bar); return c ? 2 + 1.5 * c.G : null; })() }; // 자동이면 리듬 칸 자리 = 지휘가 정한 기타의 세기 (12-15)
     };
     /* 곡의 멜로디(테마)를 잼 파트너에게 (12-10 밤, 사용자: "이제 메인 멜로디랑 연관을 지어 볼까!"): [a, b) 틱에서 시작하는 테마 음.
      * 잼의 틱은 재생을 시작한 창(곡 전체나 구간)을 되풀이해 센다: 창의 첫 박이 곡의 ws번째 박. 멜로디는 16분 칸 = 3틱 */
@@ -4703,6 +4712,8 @@
     bandSt = null;
     compBar = null; compPrev = { anticipated: false, empty: false, name: null };
     sceneMap = new Map(); sceneNow = null;
+    cond = { bars: new Map(), last: null }; condShown = null;
+    barLog = new Map();
     jamSes = null;
     jamQueue = [];
     mindQueue = [];
@@ -4834,36 +4845,88 @@
     if (b < 0) return b === -4;
     return timeline.beats[beatAt(b).g].beatInSlot === 0;
   }
+  /* 어색 표시 (12-15, 사용자: "아직 기능구현되어있고 다 너무 어색한상태네 ㅋㅋㅋㅋ 어쩔수없는거잖아? 계속 자연스러움을 위해 개선해나가면 되는거지?"
+   *  → Claude: 어색한 순간에 키 하나로 표시해 두면 그때 다들 무엇을 했는지 보고 원인을 찾겠다 → 사용자: "일단 할만큼하고 푸시해").
+   *  재생 중 M: 지금 울리는 마디와 앞 두 마디에 밴드가 한 것(코드 · 장면 · 필인 · 스톱 · 세기 · 지휘 · 컴핑 · 베이스 · 박마다 드럼 · 잼 파트너의 말)을
+   *  S.awkMarks에 남긴다 (최근 50개). 기본 설정과 같이 자동 저장 DB(data/db.js)로 가서, 올리면 다른 컴퓨터의 Claude도 읽는다. 화면에는 짧은 확인 하나 */
+  let barLog = new Map(); // 이번 재생의 마디 → 그 마디에 밴드가 한 것 (최근 것만)
+  const AWK_MAX = 50;
+  function barNote(absBar, patch) {
+    let e = barLog.get(absBar);
+    if (!e) { e = { bar: absBar, drums: ['', '', '', ''], jamN: 0, jamP: [] }; barLog.set(absBar, e); if (barLog.size > 24) barLog.delete(barLog.keys().next().value); }
+    return Object.assign(e, patch || {});
+  }
+  const r2n = (x) => Math.round(x * 100) / 100;
+  function markAwkward() {
+    const now = backing.now;
+    let cur = null;
+    barLog.forEach((e, b) => { if (e.t != null && e.t <= now && (cur == null || b > cur)) cur = b; });
+    if (cur == null) return;
+    const bars = [cur - 2, cur - 1, cur].map((b) => barLog.get(b)).filter(Boolean).map((e) => {
+      const jam = e.jamP.map((id) => { const p = jamSes && jamSes.phrase(id); if (!p) return null; const d = JAM.describe(p); return `${JAM.LEVEL_NAMES[p.level] || ''}${d && d.style ? ' · ' + d.style : ''}${d ? ' · ' + d.parts.join(' · ') : ''}`; }).filter(Boolean);
+      return { songBar: e.songBar, chords: e.chords, scene: e.scene, ev: e.ev, energy: e.energy, cond: e.cond, comp: e.comp, bass: e.bass, drums: e.drums, jam: S.jam ? { notes: e.jamN, phrases: jam } : null };
+    });
+    const d = new Date(); const p2 = (x) => String(x).padStart(2, '0');
+    const m = { at: `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`, song: song.name || '내 곡', key: keyLabel(song.key), bpm: S.bpm, drum: S.drumPattern, set: { jam: !!S.jam, auto: !!S.jamDenseAuto, scenes: !!S.bandScenes, bass: S.bassStyle, chords: S.chordStyle, human: !!S.drumHuman }, bars };
+    S.awkMarks = (Array.isArray(S.awkMarks) ? S.awkMarks : []).concat([m]).slice(-AWK_MAX);
+    save();
+    notice(`어색한 곳 표시 ✓ (${bars.length ? bars[bars.length - 1].songBar : ''}마디 언저리)`, 1600);
+  }
+  /* 지휘 (12-15, scene.js conductStep): 모두가 자동(잼 파트너 켬 · 리듬 칸 [자동])일 때 같이 보는 세기 I(−1 ~ 1).
+   *  곡의 틀은 드럼(바퀴 묶음 곡선), 짧은 호흡은 기타의 '나서기 · 숨 고르기', 둘을 합친 목표를 향해 마디마다 0.2까지만 — 같이 쌓아 올린다.
+   *  마디 차례로 한 번씩 정해 두고(앞을 미리 물어도 같은 값) 드럼 · 컴핑 · 베이스 · 장면 · 잼 파트너가 같이 읽는다 */
+  let cond = { bars: new Map(), last: null };
+  function condAt(absBar) {
+    if (!SCN || !SCN.conductStep || !sched || !jamOn() || !S.jamDenseAuto) return null;
+    if (cond.last == null) { cond.last = absBar - 1; cond.bars.set(absBar - 1, null); }
+    if (absBar <= cond.last) return cond.bars.get(absBar) || cond.bars.get(cond.last) || null;
+    while (cond.last < absBar) {
+      const bar = cond.last + 1;
+      const st = SCN.conductStep(cond.bars.get(cond.last), { bar, formE: COMP ? COMP.energyAt({ bar, cycleBars: sched.win.bars }) : 0, soloOn: true }, Math.random);
+      cond.bars.set(bar, st);
+      cond.last = bar;
+      if (cond.bars.size > 400) cond.bars.delete(cond.bars.keys().next().value);
+    }
+    return cond.bars.get(absBar);
+  }
   /* 밴드 머리 (12-14 밤, scene.js): 이 마디의 장면. 블록(8마디 · 짧은 곡은 바퀴)마다 한 번 고르고, 블록 끝 마디에서 다음 블록을 미리 골라
-   *  장면이 바뀌면 그 마디에 필인(눈맞춤) · 다음 블록 첫 박에 같이 착지. 드럼 패턴을 바꾸면(장면 묶음이 바뀌면) 다시 고른다 */
+   *  장면이 바뀌면 그 마디에 필인(눈맞춤) · 다음 블록 첫 박에 같이 착지. 드럼 패턴을 바꾸면(장면 묶음이 바뀌면) 다시 고른다.
+   *  (12-15) 8마디 블록은 반(4마디)으로 나눠, 지휘의 세기가 블록 처음보다 0.45 넘게 움직였고 지금 장면이 새 세기에 안 맞으면 뒤 절반에서 장면을 바꾼다
+   *  (기타가 나서면 밴드도 장면째 따라간다: 투필 → 4비트 워킹처럼) */
   function bandScene(absBar) {
     if (!SCN || !S.bandScenes || !sched) return null;
     const fam = SCN.familyOf(drumPat);
     const len = SCN.blockBars(sched.win.bars);
-    const blk = Math.floor(absBar / len);
-    const get = (b) => {
-      let e = sceneMap.get(b);
+    const unit = len === 8 ? 4 : len; // 장면을 다시 볼 수 있는 마디 묶음
+    const u = Math.floor(absBar / unit);
+    const get = (k) => {
+      let e = sceneMap.get(k);
       if (!e || e.family !== fam) {
-        const pv = sceneMap.get(b - 1);
-        const r = SCN.pick({ family: fam, energy: bandEnergy(b * len), prev: pv && pv.family === fam ? pv.scene.id : null, first: !sceneMap.size }, Math.random);
-        e = { scene: r.scene, stopBars: r.stopBars, family: fam };
-        sceneMap.set(b, e);
+        const pv = sceneMap.get(k - 1);
+        const en = bandEnergy(k * unit);
+        if (len === 8 && k % 2 === 1 && pv && pv.family === fam && (Math.abs(en - pv.energy) < 0.45 || SCN.fit(pv.scene, en) > 0.9)) e = { scene: pv.scene, stopBars: 0, family: fam, energy: pv.energy }; // 블록 뒤 절반: 세기가 그대로거나 지금 장면이 새 세기에도 맞으면 그대로 (장면이 너무 자주 바뀌지 않게)
+        else {
+          const r = SCN.pick({ family: fam, energy: en, prev: pv && pv.family === fam ? pv.scene.id : null, first: !sceneMap.size }, Math.random);
+          e = { scene: r.scene, stopBars: r.stopBars, family: fam, energy: en };
+        }
+        sceneMap.set(k, e);
         if (sceneMap.size > 64) sceneMap.delete(sceneMap.keys().next().value);
       }
       return e;
     };
-    const e = get(blk);
-    const pv = sceneMap.get(blk - 1);
-    const inBlock = absBar - blk * len;
-    const last = inBlock === len - 1;
-    const nx = last ? get(blk + 1) : null;
-    return { scene: e.scene, len, inBlock, stop: inBlock < e.stopBars, change: !!pv && pv.scene.id !== e.scene.id, nextChange: !!nx && nx.scene.id !== e.scene.id, last };
+    const e = get(u);
+    const pv = sceneMap.get(u - 1);
+    const inBlock = absBar - u * unit;
+    const last = inBlock === unit - 1;
+    const nx = last ? get(u + 1) : null;
+    return { scene: e.scene, len: unit, inBlock, stop: inBlock < e.stopBars, change: !!pv && pv.scene.id !== e.scene.id, nextChange: !!nx && nx.scene.id !== e.scene.id, last };
   }
-  /* 밴드 에너지 (−1 ~ 1, 12-14): 잼 파트너가 켜져 있고 리듬 칸이 자동이면 그 곡선(잔잔 → 고조 → 잔잔)을 같이, 아니면 네 바퀴 묶음 곡선 (comp.js energyAt) */
+  /* 밴드 에너지 (−1 ~ 1, 12-14): 모두 자동이면 지휘의 세기(12-15), 아니면 네 바퀴 묶음 곡선 (comp.js energyAt) */
   function bandEnergy(absBar) {
     if (!COMP) return 0;
-    const autoPos = jamOn() && S.jamDenseAuto && JAM && JAM.autoLevelPos ? JAM.autoLevelPos(absBar) : null;
-    return COMP.energyAt({ bar: absBar, cycleBars: sched.win.bars, autoPos });
+    const c = condAt(absBar);
+    if (c) return c.I;
+    return COMP.energyAt({ bar: absBar, cycleBars: sched.win.bars });
   }
   /* 컴핑 마디 짓기 (12-14, comp.js planBar): 이 마디에 걸친 칸들 · 다음 마디 첫 칸 · 필인 · 착지 · 목표음 칸 · 밀도(느낌 · 빠르기 · 에너지 · 잼 파트너) */
   function planCompBar(b, info, absBar, drumBar, energy, scn = null) {
@@ -4957,6 +5020,8 @@
     const absBar = Math.floor((sched.rel0 + b) / 4);
     const drumBar = cyc * sched.win.bars + s.bar - sched.win.bar0;
     const energy = bandEnergy(absBar);
+    const condNow = condAt(absBar); // 지휘 (모두 자동일 때)
+    if (info.beatInBar === 0) condShown = condNow; // 재생 중에 잼 파트너 · [자동]을 끄면 끝 글도 같이 지운다
     const scn = bandScene(absBar);
     if (scn && info.beatInBar === 0) sceneNow = scn;
     const sceneFill = !!scn && scn.last && scn.nextChange; // 장면이 바뀌기 앞 마디: 필인으로 신호
@@ -4967,10 +5032,23 @@
       compSubs = new Set(here.map((h) => Math.round((h.at - info.beatInBar) * 4)));
       here.forEach((h) => playCompHit(h, t, spb, info.beatInBar, energy));
     }
+    if (info.beatInBar === 0) { // 어색 표시가 읽을 마디 기록 (12-15)
+      const ev = [];
+      if (scn && scn.inBlock === 0 && scn.change) ev.push('장면 바뀜');
+      if (scn && scn.stop) ev.push('스톱 타임');
+      if (DR.isFillBar(drumBar, sched.win.bars, S.drumFill) || sceneFill) ev.push('필인 마디');
+      if (condNow && condNow.peak) ev.push('꼭대기');
+      barNote(absBar, { t, songBar: s.bar + 1, chords: [], scene: scn ? scn.scene.name : null, ev, energy: r2n(energy),
+        cond: condNow ? `${condNow.kind === 'show' ? '기타가 나섬' : condNow.kind === 'lay' ? '기타 숨 고름' : '틀대로'} · 밴드 ${r2n(condNow.I)} · 기타 ${r2n(condNow.G)}` : null,
+        comp: compBar && compBar.bar === absBar ? `${compBar.plan.name || ''} · ${compBar.plan.hits.length}번` : null });
+    }
+    if (info.beatInSlot === 0) { const e = barNote(absBar); if (s.chord && s.chord.symbol && e.chords[e.chords.length - 1] !== s.chord.symbol) e.chords.push(s.chord.symbol); }
     if (S.drums && drumPat) { // 마디 번호는 처음부터 이어서 세고, '진행 끝마다' 필인은 구간(곡·진행) 한 바퀴마다
-      DR.scheduleBeat(backing, drumPat, { t, spb, beat: info.beatInBar, bar: drumBar, barCount: sched.win.bars },
+      const dh = DR.scheduleBeat(backing, drumPat, { t, spb, beat: info.beatInBar, bar: drumBar, barCount: sched.win.bars },
         { swing: S.drumSwing / 100, fill: S.drumFill, comp: S.drumComp, human: S.drumHuman, volume: S.drumVolume, vary: true, energy, phraseBar: mod(drumBar, 4), avoidSubs: compSubs,
-          scene: scn ? scn.scene.drum : null, stop: !!scn && scn.stop, forceFill: sceneFill, blockStart: !!scn && scn.inBlock === 0 && (scn.change || absBar === 0), blockLast: !!scn && scn.last, phraseStart: mod(drumBar, 4) === 0 });
+          scene: scn ? scn.scene.drum : null, stop: !!scn && scn.stop, forceFill: sceneFill, blockStart: !!scn && scn.inBlock === 0 && (scn.change || absBar === 0), blockLast: !!scn && scn.last, phraseStart: mod(drumBar, 4) === 0,
+          peak: !!condNow && condNow.peak });
+      barNote(absBar).drums[info.beatInBar] = dh.map((h) => `${h.inst}${h.sub ? '.' + h.sub : ''}`).join(' ');
     }
     if (info.beatInSlot === 0) {
       const dur = s.beats * spb;
@@ -4980,6 +5058,7 @@
       if (S.chords && (S.chordStyle === 'pad' || !COMP)) backing.chord(t, dur, vm || AU.padVoicing(s.chord), S.chordVol, vc ? vc.map((c) => (c.ten ? 0.7 : 1)) : null); // 텐션은 조금 작게 (12-13) · 코드 리듬이 '길게'일 때만 (12-14)
       let bm = S.bass && BAND ? BAND.bassMode(S.bassStyle, S.drumPattern, drumPat && drumPat.feel) : 'simple';
       if (bm !== 'simple' && scn && scn.scene.bass) bm = scn.scene.bass; // 장면이 정한 베이스 (워킹 보사 · 근음만 · 투필 …, 12-14 밤)
+      if (S.bass) barNote(absBar, { bass: bm });
       if (S.bass && bm !== 'simple' && scn && scn.stop) { // 스톱 타임: 마디 첫 박에 근음 하나 짧게, 나머지는 쉰다
         if (info.beatInBar === 0) { const r0 = AU.bassNotes(s.chord).root; backing.bassPluck(t, 0.45 * spb, r0, S.bassVol * 0.95); bandLast = r0; }
       } else if (S.bass && bm !== 'simple') { // 드럼 따라: 칸마다 그때그때 (다음 칸을 보고 접근음). 바퀴마다 다르다. docs/band.md
@@ -5041,10 +5120,14 @@
       if (S.jamDenseAuto && mod(sched.rel0 + b, JAM.BAR / JAM.TPB) === 0) denseAutoShow(Math.floor((sched.rel0 + b) / (JAM.BAR / JAM.TPB))); // 자동 리듬 칸: 게이지 손잡이를 지금 마디의 자리로
       jamSes.notesAt(sched.rel0 + b, { swing: drumPat ? DR.swingOf(drumPat, S.drumSwing / 100) : 0.5 })
         .forEach((q) => {
-          if (jamVolNow() > 0) backing.jam(t + q.beat * spb, q.dur * spb, q.midi, jamVolNow() * q.vel, q); // q에 주법(겹음 · 벤딩 · 슬라이드 · 해머링)이 붙어 온다
+          // 컴핑을 듣는다 (12-15): 컴핑과 같은 자리에 오는 음은 조금 작게(비켜 말하기), 컴핑이 쉬는 마디는 조금 또렷하게
+          const ch = compBar && compBar.bar === absBar ? compBar.plan.hits : null;
+          const yieldV = !ch ? 1 : ch.some((h) => Math.abs(h.at - (info.beatInBar + q.beat)) < 0.13) ? 0.88 : ch.length === 0 ? 1.04 : 1;
+          if (jamVolNow() > 0) backing.jam(t + q.beat * spb, q.dur * spb, q.midi, jamVolNow() * q.vel * yieldV, q); // q에 주법(겹음 · 벤딩 · 슬라이드 · 해머링)이 붙어 온다
           if (S.jamShow || recOn()) { let place = q.place || jamPlace(q.midi); if (holdOn() && !q.shaped) place = holdPlace(q.midi, place); // 저장한 손 모양으로 친 음은 그 자리 그대로 (12-13)
             if (S.jamShow && place) jamQueue.push({ t: t + q.beat * spb, dur: q.dur * spb, place, midi: q.midi }); if (recOn()) recNote(q, place); } // 자리는 잼 파트너가 말 단위로 정한 줄 · 프렛. 손 자리를 고정했으면 박스 안에서 나는 음은 박스 안 자리로 (12-12)
           if (q.phrase && (S.jamMind || S.jamHand)) mindQueue.push({ t: t + q.beat * spb, end: t + (q.beat + q.span) * spb, id: q.phrase, hand: q.hand, ses: jamSes }); // 말의 첫 음: 생각 줄 · 손 자리
+          { const e = barNote(absBar); e.jamN++; if (q.phrase && !e.jamP.includes(q.phrase)) e.jamP.push(q.phrase); } // 어색 표시가 읽을 것
           if (q.unit != null) pieceQueue.push({ t: t + q.beat * spb, unit: q.unit }); // 1번 폼: 이 음을 치는 조각
         });
       if (holdOn() && !holdBox()) { const b0 = sched.rel0 + b; pieceAhead = jamSes.ahead(b0 + 1, 3).filter((x) => x.unit != null).map((x) => ({ t: t + (x.tick / 12 - b0) * spb, unit: x.unit })); } // 앞으로 두세 박 (지어 둔 음)
@@ -5258,6 +5341,12 @@
       e.preventDefault();
       const now = performance.now();
       if (now - lastZero < 450) { lastZero = 0; quickDice(); } else lastZero = now;
+      return;
+    }
+    if (e.code === 'KeyM' && !e.shiftKey && !e.repeat) { // 어색 표시 (재생 중, 12-15). 한글 자판이어도 되게 e.code로
+      if (!playing) return;
+      e.preventDefault();
+      markAwkward();
       return;
     }
     const digit = /^(Digit|Numpad)([3-6])$/.exec(e.code);

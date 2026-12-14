@@ -23,7 +23,11 @@
    *        swell 블록 끝에 심벌 스웰 / snare · kick 콤핑 잦기 배율 / vol 세기 배율
    *  bass: 'walk' 워킹 · 'two' 2분 · 'root' 근음만 · 'bossa' · 'rock8' · 'funk16' · 'ballad' · 'shuffle' · null(드럼 패턴 그대로) — 베이스가 '드럼 따라'일 때만
    *  comp: dens 밀도 더하기 */
-  const S = (id, name, e, w, o = {}) => Object.freeze({ id, name, e, w, first: !!o.first, stops: o.stops || 0, drum: Object.freeze(o.drum || {}), bass: o.bass || null, comp: Object.freeze(o.comp || {}) });
+  const S = (id, name, e, w, o = {}) => Object.freeze({ id, name, e, w, first: !!o.first, stops: o.stops || 0, jam: JAM_LEAN[id] || 0, drum: Object.freeze(o.drum || {}), bass: o.bass || null, comp: Object.freeze(o.comp || {}) });
+  /* 잼 파트너 기울기 (12-15, 사용자: "다 좋아 4까지도 다 좋은데?"): 장면 id → 잼 파트너 리듬 칸을 몇 칸 옮길지 (잔잔한 장면은 느리게, 고조 장면은 잘게).
+   *  같은 id면 묶음이 달라도 같은 기울기 (two · ride · toms · open · walk …) */
+  const JAM_LEAN = { two: -0.8, cross: -1, four: 0, hatcomp: 0.2, root: -0.2, peak: 1, toms: 1.3, breath: -1.2, shuffle: 0, ride: 0.8, walk: 0.3, bossa: 0, rim: -0.8, shaker: 0,
+    beat: 0, half: -0.8, kickhat: -1, open: 0.5, funk: 0, break: -0.6, rock: -0.3, brush: 0, sparse: -0.8, swell: 0.4 };
   const SCENES = Object.freeze({
     jazz: [
       S('two', '투필로', [-1, 0.15], 1.2, { first: true, drum: { kick: 0.6, snare: 0.6, vol: 0.9 }, bass: 'two', comp: { dens: -0.08 } }),
@@ -94,5 +98,28 @@
   const blockBars = (cycleBars) => (cycleBars >= 8 ? 8 : Math.max(4, cycleBars || 4));
   const byId = (family, id) => (SCENES[family] || []).find((s) => s.id === id) || null;
 
-  TT.scene = { FAMILY_OF, SCENES, familyOf, pick, fit, blockBars, byId };
+  /* 지휘 (12-15, 사용자: "아직 잼파트너 자동이 그냥 오르내리는거지? 모두들 자동모드일때 서로의 연주를 바라보게끔 해줘 잼 마스터가 필요한데 드럼이 되어야겠나
+   *  전체적인 곡구성으로 보면 드럼이 곡의 틀이 되어야하는데 짧은 프레이즈 호흡으로 보면 기타가 갑자기 나대고싶으면 너무 갑자기가 아니고 서로 빌드업이 있어야할것같은데"):
+   *  - 곡의 틀은 드럼이: form = 바퀴 묶음 곡선(comp.js energyAt)이 목표의 바탕
+   *  - 짧은 호흡은 기타(잼 파트너)가: 가끔 '나서기'(+0.7, 4 ~ 8마디) · '숨 고르기'(−0.6, 4마디)를 원한다. 한 번 끝나면 네 마디는 쉰다
+   *  - 같이 가는 세기 I는 목표(form + 기타의 뜻)를 향해 마디마다 0.2까지만 움직인다: 갑자기 터지지 않고 두세 마디에 걸쳐 같이 쌓는다
+   *    내려갈 때만 하나 예외: 드럼이 바퀴 머리에서 틀을 확 내리면(꼭대기 바퀴 다음) 다 같이 그만큼 내려놓는다. 기타가 나서는 중이면 그 뜻만큼은 남는다
+   *  - 기타가 뜻을 낸 동안 기타의 세기 G는 밴드보다 한 마디 앞선다: 기타가 먼저 시작하고 밴드가 듣고 따라온다 (밴드는 I, 기타는 G)
+   *  state = { I, want, kind('show' | 'lay' | null), until(이 마디부터 뜻이 끝), rest(이 마디까지는 새 뜻 없음) } → 다음 마디의 state (soloOn: 잼 파트너가 치는가) */
+  const STEP = 0.2;
+  function conductStep(prev, { bar = 0, formE = 0, soloOn = true } = {}, rng = Math.random) {
+    const p = prev || { I: formE, want: 0, kind: null, until: -1, rest: bar + 2 };
+    let { want, kind, until, rest } = p;
+    if (kind && bar >= until) { want = 0; kind = null; rest = bar + 4; }
+    if (!kind && soloOn && bar >= rest && rng() < 0.08) { // 기타가 나서고 싶어진다 (마디마다 8%: 대략 열두 마디에 한 번)
+      if (rng() < 0.65) { kind = 'show'; want = 0.7; until = bar + 4 + Math.floor(rng() * 5); } else { kind = 'lay'; want = -0.6; until = bar + 4; }
+    }
+    const T = Math.max(-1, Math.min(1, formE + want));
+    const drop = p.formE != null ? Math.max(0, p.formE - formE) : 0; // 드럼이 틀을 내린 만큼은 한 번에 같이 내려간다
+    const I = p.I + Math.max(-Math.max(STEP, drop), Math.min(STEP, T - p.I));
+    const G = Math.max(-1, Math.min(1, I + (kind ? Math.max(-STEP, Math.min(STEP, T - I)) : 0))); // 기타는 한 마디 앞서 (뜻을 낸 동안만)
+    return { I, G, want, kind, until, rest, T, formE, peak: p.I < 0.6 && I >= 0.6 };
+  }
+
+  TT.scene = { FAMILY_OF, SCENES, familyOf, pick, fit, blockBars, byId, conductStep, STEP };
 })(typeof window !== 'undefined' ? window : globalThis);

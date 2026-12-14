@@ -190,6 +190,10 @@
     let out = hits;
     if (vary && opts.scene) out = sceneHits(out, pattern, at, opts, rng, useFill, fillBar);
     if (vary && opts.stop) out = stopHits(out, pattern, at); // 스톱 타임: 1박에 다 같이 '빵', 나머지는 하이햇만 (장면 안의 사건)
+    if (vary && opts.peak && at.beat === 0 && !opts.stop && !out.some((h) => h.inst === 'crash')) { // 같이 쌓아 올린 세기가 꼭대기에 닿는 마디: 크래시 + 킥 (지휘, 12-15)
+      out = out.concat([{ inst: 'crash', sub: 0, lvl: 2 }]);
+      if (!out.some((h) => h.inst === 'kick' && h.sub === 0)) out.push({ inst: 'kick', sub: 0, lvl: 2 });
+    }
     // 필인 크레센도: 필인으로 치는 박은 점점 세게
     if (vary && useFill) { const m = [0.88, 0.95, 1.05, 1.15][at.beat] || 1; out.forEach((h) => { if (h.inst !== 'ride' && h.inst !== 'pedal' && h.inst !== 'hat') h.velMul = m; }); }
     const s = swingOf(pattern, opts.swing);
@@ -358,23 +362,61 @@
   }
   /* 한 박 예약: at = { t(박 시각), spb(박 길이 초), beat, bar, barCount }
    * opts = { swing, fill, comp, human, volume, rng }. 친 것들을 돌려준다 (확인용) */
+  /* 실제 드러머의 박자감 (12-15, js/drumfeel.js ← tools/gmd-drums.js, Groove MIDI Dataset CC BY 4.0).
+   *  사용자: "드럼과 베이스가 기능들은 준비됐는데 레퍼런스가 부족한거야? 아직도 나는 기계적 루프 틀어놓은것처럼 들렸는데" · "아직 기능구현되어있고 다 너무 어색한상태네"
+   *  악기 · 마디 안 자리(16칸)마다 실제 드러머가 친 앞 · 뒤(평균) · 손맛 퍼짐 · 세기 모양을 쓴다. 무작위로 흔들던 것(±4ms · ±10%)을 대신한다.
+   *  ms는 묶음 평균을 0으로 맞춘 값이라 박을 지키는 하이햇 · 라이드는 대략 박 위, 다른 악기가 그에 견줘 앞 · 뒤 (베이스 · 컴핑과 어긋나지 않게)
+   *  → { ms 앞뒤(±15 안) · jit 손맛 퍼짐(2 ~ 5ms) · vel 세기 배율(0.75 ~ 1.25, 자리의 세기 모양을 반쯤) · vj 세기 퍼짐 } | null (자료 없음: 예전처럼) */
+  const FEEL_STYLE = { swing: 'swing', two: 'swing', hat24: 'swing', ballad: 'swing', shuffle: 'shuffle', bossa: 'bossa', rock8: 'rock', funk16: 'funk' };
+  const FEEL_ALIAS = { rim: 'snare', bell: 'ride' }; // 그 자리에 자료가 없으면 비슷한 악기로
+  function feelOf(pattern, inst, beat, sub) {
+    const F = TT.drumFeel;
+    if (!F || !F.styles || !pattern) return null;
+    const key = FEEL_STYLE[pattern.id] || (pattern.feel === 'swing' ? 'swing' : 'rock');
+    const tries = [F.styles[key], key === 'shuffle' ? F.styles.swing : null].filter(Boolean); // 셔플은 자료가 얇아 없는 칸은 스윙에서
+    for (const st of tries) {
+      for (const k of [inst, FEEL_ALIAS[inst]]) {
+        const C = k && st.inst[k];
+        if (!C) continue;
+        let c = C[beat * 4 + sub];
+        for (let d = 1; !c && d < 4; d++) c = C[((beat + d) % 4) * 4 + sub]; // 그 박에 없으면 다른 박의 같은 칸
+        if (!c) continue;
+        const mv = st.mv[k] || c[3];
+        return { ms: Math.max(-15, Math.min(15, c[1])), jit: Math.max(2, Math.min(5, 0.3 * c[2])), vel: Math.max(0.75, Math.min(1.25, Math.sqrt(c[3] / mv))), vj: Math.max(0.04, Math.min(0.12, (0.5 * c[4]) / Math.max(0.1, c[3]))) };
+      }
+    }
+    return null;
+  }
+  const gauss = (rng) => { let s = 0; for (let i = 0; i < 4; i++) s += rng(); return (s - 2) * Math.sqrt(3); }; // 평균 0 · 퍼짐 1쯤 (네 개 더하기)
+
   function scheduleBeat(backing, pattern, at, opts = {}) {
     if (!pattern || !backing || !backing.bus) return [];
     const rng = opts.rng || Math.random;
+    const hits = place(pattern, at, opts, beatHits(pattern, at, Object.assign({}, opts, { rng })), rng);
+    hits.forEach((h) => play(backing, h.inst, h.time, h.vel));
+    return hits;
+  }
+  // 박 안 칠 것들의 시간 · 세기 (h.time · h.vel): 스윙 자리 · 에너지 · 장면 세기 · 사람처럼(실제 드러머의 자리마다 앞 · 뒤 · 세기 모양)
+  function place(pattern, at, opts, hits, rng = opts.rng || Math.random) {
     const volume = opts.volume == null ? 0.8 : opts.volume;
-    const hits = beatHits(pattern, at, Object.assign({}, opts, { rng }));
     const energy = Number.isFinite(opts.energy) ? opts.energy : 0;
     const touch = opts.vary ? (1 + 0.12 * energy) * (1 + (barHash(at.bar, 3) - 0.5) * 0.08) * (opts.scene && opts.scene.vol ? opts.scene.vol : 1) : 1; // 에너지 · 마디마다 손맛(±4%) · 장면 세기
     hits.forEach((h) => {
       let t = at.t + h.offset * at.spb;
       let v = VEL[h.lvl] * volume * touch * (h.velMul || 1);
       if (opts.human) {
-        t += (rng() - 0.5) * 0.008;
-        v *= 1 + (rng() - 0.5) * 0.2;
-        if (opts.vary && (h.inst === 'ride' || h.inst === 'hat')) t -= 0.002; // 라이드 · 하이햇은 박을 아주 조금 앞서 (재즈 드러머의 '앞에서 끌기')
+        const fe = opts.vary ? feelOf(pattern, h.inst, at.beat, h.sub) : null;
+        if (fe) { // 실제 드러머의 자리마다 앞 · 뒤 · 세기 모양 (12-15)
+          t += (fe.ms + gauss(rng) * fe.jit) / 1000;
+          v *= fe.vel * (1 + gauss(rng) * fe.vj);
+        } else {
+          t += (rng() - 0.5) * 0.008;
+          v *= 1 + (rng() - 0.5) * 0.2;
+          if (opts.vary && (h.inst === 'ride' || h.inst === 'hat')) t -= 0.002; // 라이드 · 하이햇은 박을 아주 조금 앞서 (재즈 드러머의 '앞에서 끌기')
+        }
       }
       h.time = t;
-      play(backing, h.inst, t, v);
+      h.vel = v;
     });
     return hits;
   }
@@ -412,6 +454,6 @@
 
   TT.drums = {
     INSTRUMENTS, IDS, STEPS, VEL, PRESETS, FILLS, SWING_RANGE,
-    row, normalize, clone, presetById, subOffset, swingOf, isFillBar, beatHits, scheduleBeat, countIn, play, library, LIB_KEY, TOM_ROLL,
+    row, normalize, clone, presetById, subOffset, swingOf, isFillBar, beatHits, scheduleBeat, countIn, play, library, LIB_KEY, TOM_ROLL, feelOf, place,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

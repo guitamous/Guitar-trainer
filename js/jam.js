@@ -2111,9 +2111,31 @@
       const sty = styles ? styleNow() : null;
       KN = dialled(sty ? Object.assign({}, KNOB, sty.knob) : KNOB);
       st.curL = null;
+      /* 밴드와 같이 (12-15, 사용자: "잼파트너가 지금 바뀐 반주에 관련한 연주도 해??" → "다 좋아 4까지도 다 좋은데?"): at()이 실어 오는 밴드 소식
+       *  stop 스톱 타임 마디 · land 장면이 바뀌어 밴드가 같이 들어오는 1박 · shift 장면의 기울기(리듬 칸) · compShift 컴핑이 빽빽하면 −, 쉬면 + */
+      memo = new Map();
+      const here = Math.max(st.free, st.now * TPB);
+      const hereBar = Math.floor(here / BAR);
+      const bandOf = (bar) => at(bar * (BAR / TPB)) || {};
+      const B0 = bandOf(hereBar);
+      const B1 = bandOf(hereBar + 1);
+      let brk = null; // 스톱 타임 브레이크 { from 첫 스톱 마디, n 스톱 마디 수 }
+      if (KN.levels && (B0.stop || B1.stop)) {
+        const sb = B0.stop ? hereBar : hereBar + 1;
+        let n = 0;
+        while (n < 4 && bandOf(sb + n).stop) n++;
+        brk = { from: sb, n };
+      }
+      let startAt = null;
+      let landAt = null;
+      if (brk) { startAt = Math.max(here, brk.from * BAR + 6); landAt = (brk.from + brk.n) * BAR; } // 밴드가 '빵' 친 바로 뒤 엇박부터 몰아치고, 밴드가 돌아오는 1박에 착지
+      else if (B1.land && (hereBar + 1) * BAR - here <= BAR) startAt = (hereBar + 1) * BAR; // 장면이 바뀌는 1박에 같이 들어간다
+      else if (B0.land && here === hereBar * BAR) startAt = here;
       if (KN.levels) { // 리듬 칸: 이 말의 리듬 하나를 뽑고, 엔진이 그 리듬 쪽으로 짓게 손잡이를 맞춘다
-        const pos = KN.levels.auto ? autoLevelPos(Math.floor(Math.max(st.free, st.now * TPB) / BAR)) : KN.levels.pos;
-        const L = weightedIdx(levelWeights(pos, st.lastL, bpm()), rng);
+        const pos0 = KN.levels.auto ? (B0.autoPos != null ? B0.autoPos : autoLevelPos(Math.floor(Math.max(st.free, st.now * TPB) / BAR))) : KN.levels.pos; // 자동: 앱의 지휘(모두가 같이 보는 세기)가 있으면 그것, 없으면 16마디 곡선
+        const pos = Math.max(0, Math.min(4, pos0 + (B0.shift || 0) + (B0.compShift || 0))); // 장면 · 컴핑을 따라 기운다
+        let L = weightedIdx(levelWeights(pos, st.lastL, bpm()), rng);
+        if (brk) { const fw = levelBase(4, bpm()); L = fw[4] >= fw[3] ? 4 : 3; } // 브레이크: 이 빠르기에서 가장 잘게
         st.curL = L; st.curPos = pos; // 앞 말 리듬(lastL)은 실제로 친 말에서만 바꾼다 (finish): 짓다 버린 말이 사슬을 건너뛰게 하지 않게
         const g = KN.gap;
         KN = Object.assign({}, KN, [
@@ -2124,6 +2146,8 @@
           { melody: 0, riff: 0, double: 99, simple: 0, gap: g * 0.45, thin: -0.3, nbMin: 4 + Math.floor(rng() * 5) }, // 16분: 우다다다 달리는 말 — 길게(16분 리듬 표 4 ~ 8칸 = 실제 2 ~ 4마디) · 숨 짧게 (12-14, 사용자: "마지막 복잡게이지로가면 우다다다 달리는걸 생각햇는데 프레이즈가 좀 부족한가")
         ][L]);
       }
+      if (KN.levels && brk) KN = Object.assign({}, KN, { nbMin: st.curL === 4 ? 2 * brk.n : brk.n, push: 0, pushLong: 0 }); // 브레이크는 스톱 마디를 다 덮게
+      if (startAt != null || landAt != null) KN = Object.assign({}, KN, { startAt, landAt, riff: 0, push: 0, pushLong: 0, simple: 0 }); // 정한 자리에서 시작하려면 보통 말로
       /* 손 자리 고정: 이 말을 짓는 동안만 음역 · 가운데를 박스에 맞춘다. 꽉은 음역이 박스 그대로 (좌우 한 프렛까지),
        * 느슨 · 기준은 박스와 기본 음역(G3~G5)을 합친 데까지 뻗을 수 있고 가운데가 박스로 (말의 높이가 박스 쪽으로 끌린다) */
       BOX = KN.box || null;
@@ -2305,8 +2329,9 @@
       const orn = fast ? null : mode === 'melody' ? { trip: O.trip * 0.3, six: O.six * 0.3 } : O;
       // 첫 음이 와도 되는 칸들: 그 칸에서 시작하는 말을 가장 이른 마디에 놓았을 때 첫 음이 숨의 범위 안에 오는 칸 (16분으로 달리는 말은 반 마디가 한 마디)
       const startOf = (t, a) => unit * Math.ceil((a - t) / unit) + t; // 마디 안 t틱에서 시작하는 말의 첫 음이, a 틱 뒤로 처음 올 수 있는 자리
-      const a0 = Math.max(st.free + br[0], st.now * TPB);
-      const b0 = Math.max(a0 + stepT, st.free + br[1]);
+      let a0 = Math.max(st.free + br[0], st.now * TPB);
+      let b0 = Math.max(a0 + stepT, st.free + br[1]);
+      if (KN.startAt != null && KN.startAt >= Math.max(st.free, st.now * TPB)) { a0 = KN.startAt; b0 = KN.startAt + stepT; } // 밴드와 같이: 정한 자리에서 시작 (12-15)
       const steps = new Set();
       for (let k = 0; k < 8; k++) if (startOf(k * stepT, a0) < b0) steps.add(k);
       /* 21차 플레이 규칙: 지어서 치는 말(보통 말 · 노래하는 말)에 얹을 규칙을 먼저 뽑는다 (셋잇단은 리듬을 지을 때 들어가서). 테마를 따라가는 말은 테마가 모양을 정해서 뺀다.
@@ -2836,6 +2861,17 @@
         if (kept.length >= 3 && kept.length < notes.length) { notes.length = 0; kept.forEach((x) => notes.push(x)); const z = notes[notes.length - 1]; if (!['chord', 'tension'].includes(z.kind)) z.strong = false; }
       }
       st.cutAt = null;
+      if (KN.landAt != null && mode !== 'final' && mode !== 'theme' && notes.length && notes[0].tick < KN.landAt) { // 브레이크 착지 (12-15): 밴드가 돌아오는 1박에 코드톤으로 앉고 거기서 끝
+        const kept = notes.filter((x) => x.tick < KN.landAt - 2);
+        const z = kept[kept.length - 1];
+        if (z) {
+          z.len = Math.min(z.len, KN.landAt - z.tick);
+          const ln = landNote(z.midi, KN.landAt, z.dt + (KN.landAt - z.tick), rng);
+          notes.length = 0;
+          kept.forEach((x) => notes.push(x));
+          if (ln) notes.push(ln);
+        }
+      }
       if (st.curL != null && mode !== 'theme') capBars(notes, LEVEL_CAP[st.curL]); // 리듬 칸: 그 리듬의 격자 · 마디마다 음 수 (12-14)
       else if (KN.cap && mode !== 'theme') capBars(notes, KN.cap);
       notes.forEach((x) => { const b = Math.floor(x.tick / BAR); st.barUsed.set(b, (st.barUsed.get(b) || 0) + 1); }); // 다음 말이 같은 마디에 들어오면 남은 만큼만
