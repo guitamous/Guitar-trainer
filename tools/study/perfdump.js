@@ -1,5 +1,5 @@
 /* 연주자 모드 그대로 (공부 3차, docs/study.md): 판(arrange) → at()에 판 정보(리듬 칸 · 스톱 · 같이 들어가는 1박 · 음역) → 잼 파트너의 말을 JSON으로.
- * OUT=파일 STUDY=none(배운 것 끔) | STUDYJSON='{…}'(잼 규칙을 직접) | 기본은 배운 것 다 · JS=js 폴더(계수기를 단 사본을 쓸 때) · SEEDS=씨앗 수
+ * SWON=1(스윙 단어 켬) OUT=파일 STUDY=none(배운 것 끔) | STUDYJSON='{…}'(잼 규칙을 직접) | 기본은 배운 것 다 · JS=js 폴더(계수기를 단 사본을 쓸 때) · SEEDS=씨앗 수
  *   node tools/study/perfdump.js → python3 -I tools/study/endcmp.py "<MIDI 폴더>" <json>… */
 const path=require('path'); const JS=process.env.JS||path.join(__dirname,'..','..','js');
 ['theory','fretboard','presets','lines','draft','song','licks','jamdata','jam','scene','comp','arrange','study'].forEach(f=>require(path.join(JS,f+'.js')));
@@ -17,14 +17,14 @@ for(const [name,text,key,bpm] of SONGS){
     const prng=rngOf(seed*131+7); const plans=[]; let prev=null,s=0;
     while(s<total/4+40){const p=A.planStory({start:s,C,bpm,family:'jazz',soloOn:true,prev,first:!prev},prng);plans.push(p);prev=p;s=p.end;}
     const pbar=(bar)=>{for(const p of plans) if(bar>=p.start&&bar<p.end) return A.barAt(p,bar); return null;};
-    const habits=[].concat(...JAM.MUSEUM.filter(h=>!h.auto).map(h=>h.family||[h.id]));
+    const habits=[].concat(...JAM.MUSEUM.filter(h=>!h.auto || (process.env.SWON && h.swing)).map(h=>h.family||[h.id])); // SWON=1: 23차 스윙 단어도 켠다
     const at=(abs)=>{const x=chart[mod(abs,W)]; const bar=Math.floor(abs/4); const pb=pbar(bar);
       return {chord:Object.assign({},x.chord,{autoTgt:['3','7']}),key:x.key,start:x.start,beatInBar:x.beatInBar,stop:!!pb&&!!pb.stop,land:x.beatInBar===0&&!!pb&&!!pb.land,shift:0,compShift:0,lift:pb?pb.lift:0,rhythm:pb?pb.rhythm:null,autoPos:null};};
     const ses=JAM.create({at,from:0,bpm:()=>bpm,rng:rngOf(seed*7919),styles:true,cycle:W,dials:()=>({study:rules,noTech:true,endTonic:true,habits,targets:['3','7'],levels:{pos:2,auto:true}})});
     for(let b=0;b<total;b++) ses.notesAt(b,{swing:0.64});
     const chordAt=(beat)=>{const c=chart[mod(beat,W)].chord; return {r:c.rootPc,iv:c.tones.map(t=>t.semis)};};
     ses.log.filter(p=>p.notes[0].tick<total*JAM.TPB).forEach(p=>{
-      out.push({song:name,seed,bpm,mode:p.mode||null,level:p.level,why:p.why||null,fin:!!p.fin,notes:p.notes.map(x=>({t:x.tick/JAM.TPB,d:x.len/JAM.TPB,p:x.midi,strong:!!x.strong,kind:x.kind,ch:chordAt(Math.floor(x.tick/JAM.TPB))}))});
+      out.push({song:name,seed,bpm,mode:p.mode||null,level:p.level,why:p.why||null,fin:!!p.fin,notes:p.notes.map(x=>({t:x.tick/JAM.TPB,d:x.len/JAM.TPB,p:x.midi,strong:!!x.strong,kind:x.kind,wd:x.wd?x.wd.id:null,ch:chordAt(Math.floor(x.tick/JAM.TPB))}))});
     });
   }
 }

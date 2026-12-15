@@ -789,6 +789,7 @@
         nk = tkk && C <= tkk.cB ? { def: { id: '__take', tune: true, name: '기록', selI: -1 }, notes: takeNotes(C), oct: 0 } : EMPTY_MELODY;
         ncl = ` tk tk${mod(takeNo(C) - 1, REC_COLORS)}`;
       }
+      if (liveShowable()) nk = { def: { id: '__live', tune: true, name: '잼 파트너', selI: -1 }, notes: liveNotes(liveC + 1), oct: 0 }; // 녹화본처럼 (12-15 밤): 아랫줄은 미리 지어 둔 다음 바퀴
       const nC = shownC != null ? shownC + 1 : null;
       cells += list.slice(0, 4).map((slots, wi) => `<div class="tl-bar tl-wrap${wi === 0 ? ' wrap-first' : ''} off-row${ncl}${nC != null ? tkEnds(slots[0].bar) : tk(slots[0].bar)}" aria-hidden="true"><span class="tl-num">${slots[0].bar + 1}${tkLab(nC, slots[0].bar)}</span><div class="tl-slots">`
         + slots.map((x) => cellHTML(x, nk).replace(/ data-i="\d+"/g, '').replace(/ data-ln="/g, ' data-wln="').replace('<button ', '<button tabindex="-1" ')).join('') + '</div></div>').join('');
@@ -1150,8 +1151,58 @@
     if (C == null) return null;
     return { def: { id: '__take', tune: true, name: '기록', selI: -1 }, notes: takeNotes(C), oct: 0 };
   }
-  // 보이는 멜로디: 멜로디 찍기 · 없으면 기록의 테이크 (소리 · 잼 파트너가 쉬는지는 melodyNow = 멜로디 찍기만)
-  const melodyShow = (board) => tuneFit() || takeFit(board);
+  /* 연주자 모드의 잼 파트너를 녹화본처럼 (12-15 밤, 사용자: "어차피 잼파트너가 시작과 동시에 이미 기타를 다 쳐놓잖아? 그거 녹화하듯지금 마디 지나가면서 쳐주는데
+   *  이미 완성된 상태로 녹화본 재생되듯이 그런식으로 나오면좋겠어 (이러면 지판 애니메이션도 약간 미래에 칠거 점으로 예상줘서 연주자랑 동기화 되기가 쉬워 ㅋㅋㅋ 완전히 따라칠건 아니고!)").
+   *  연주자 모드는 판을 통째로 미리 지어 두니(prepStep) 지금 바퀴의 음을 다 안다: 악보 칸 아래 띠에 그 바퀴를 처음부터 다 적고, 지판은 테이크를 다시 틀 때와 같은
+   *  미리 보기 (올 음이 두 박 전에 청록 점 → 칠 때 주황으로 커지며 진주). 머신 · 멜로디 찍기 · 기록 그대로 칠 때는 예전 그대로. 지판은 '잼 파트너 음 보이기'를 켰을 때만 */
+  let liveC = null; // 보이는 잼 파트너의 바퀴 (재생 창의 몇째 바퀴: 잼의 박 ÷ 창 길이)
+  let liveCache = new Map(); // 바퀴 → { key, notes }
+  let liveDrawn = ''; // 그려 둔 지금 바퀴 음의 표 (미리 짓기가 지금 바퀴를 바꿨을 때만 다시 그린다)
+  const liveShowable = () => playing && perfOn() && jamOn() && !!jamSes && !tuneOn() && (recShowC == null || recLive) && liveC != null;
+  function liveNotes(C) {
+    const log = jamSes.log;
+    const last = log[log.length - 1];
+    const key = `${log.length}|${last ? last.id : ''}|${last && last.notes.length ? last.notes[last.notes.length - 1].tick : ''}|${holdOn() ? `${S.jamHold}${S.jamHoldLo}` : ''}`;
+    const hit = liveCache.get(C);
+    if (hit && hit.key === key && hit.ses === jamSes) return hit.notes;
+    const wl = sched.win.wl;
+    const a = C * wl * 12;
+    const b = a + wl * 12;
+    const all = [];
+    for (let k = log.length - 1; k >= 0; k--) { // 말은 시간 차례라 뒤에서부터: 바퀴 앞으로 넘어가면 그만
+      const ns = log[k].notes;
+      if (!ns || !ns.length) continue;
+      if (ns[ns.length - 1].tick < a - 48 * 8) break;
+      ns.forEach((x) => { if (x.tick >= a && x.tick < b) all.push(x); });
+    }
+    all.sort((p, q) => p.tick - q.tick);
+    const notes = all.map((x, i) => {
+      const nx = all[i + 1];
+      const rel = x.tick - a;
+      let place = x.place || jamPlace(x.midi);
+      if (holdOn() && !x.shaped) place = holdPlace(x.midi, place); // 손 자리를 고정했으면 칠 때와 같은 자리로
+      return { i, tick: x.tick, bar: sched.win.bar0 + Math.floor(rel / 48), at: (rel % 48) / 3, len: Math.max(1, nx ? Math.min(x.len, nx.tick - x.tick) : x.len) / 3, midi: x.midi, place: place || null, wd: x.wd || null };
+    });
+    liveCache.set(C, { key, ses: jamSes, notes });
+    if (liveCache.size > 3) liveCache.delete(liveCache.keys().next().value);
+    return notes;
+  }
+  const liveSig = (ns) => `${ns.length}|${ns.length ? `${ns[0].tick}:${ns[ns.length - 1].tick}` : ''}|${ns.reduce((a, x) => a + x.midi, 0)}`;
+  function liveFit(board) {
+    if (!liveShowable() || (board && !S.jamShow)) return null;
+    return { def: { id: '__live', tune: true, name: '잼 파트너', selI: -1 }, notes: liveNotes(liveC), oct: 0 };
+  }
+  // 미리 짓기가 지금 바퀴의 음을 바꿨으면 (재생을 막 시작해 채우는 중 · 설정을 바꿔 되감았을 때) 악보 띠 · 지판을 다시
+  function liveRefresh() {
+    if (!liveShowable()) return;
+    const sig = liveSig(liveNotes(liveC));
+    if (sig === liveDrawn) return;
+    liveDrawn = sig;
+    renderTimeline();
+    renderBoard(viewK);
+  }
+  // 보이는 멜로디: 멜로디 찍기 · 연주자 모드의 잼 파트너(녹화본처럼) · 기록의 테이크 (소리 · 잼 파트너가 쉬는지는 melodyNow = 멜로디 찍기만)
+  const melodyShow = (board) => tuneFit() || liveFit(board) || takeFit(board);
   const EMPTY_MELODY = { def: { id: '__empty', tune: true, name: '', selI: -1 }, notes: [], oct: 0 }; // 칸 아래 빈 띠
   let shapeOpen = false;  // 손 모양 고치기 판 (아래 shape…)
   let shapeSel = null;    // 고른 습관 덩어리 번호 (wd.n). 음수면 습관 없는 낱음 하나 (-(rec.notes 번호 + 1))
@@ -2856,7 +2907,8 @@
   /* 손 자리 고정 (12-12, 사용자: "파트너의 손자리가 대충어디가있는지 보여주는거 고정할수가 있으려나? 지금은 자유모드, 고정모드하면 내가 드래그해서 자리를 옮길 수있어"):
    *  [자유 · 기준 · 느슨 · 꽉] (사용자가 낸 다섯 단계에서 1 · 2번을 합쳤다: 네 프렛만으로는 줄 사이마다 반음이 비어서). 박스는 네 프렛 네모 (대각선 아님).
    *  자유가 아니면 지판의 손 자리 띠가 늘 박스 자리에 있고 (치는 중이 아니면 흐리게), 띠를 좌우로 끌면 한 프렛씩 옮겨진다. 잼 파트너는 다음 말부터 그 자리로 (jam.js boxOf) */
-  const holdOn = () => !!JAM && S.jam && S.jamHold !== 'free' && !isLine();
+  // 잼 파트너를 꺼도 (12-15 밤, 사용자: "잼파트너 아닐때도 손 자리 활성화해줘 잼 파트너 꺼놓고 혼자 할떄도 내 박스위치 보면서 하려고!"): 지판의 박스 띠 · 폼 테두리 · 끌어 옮기기가 그대로
+  const holdOn = () => !!JAM && S.jamHold !== 'free' && !isLine();
   const holdBox = () => S.jamHoldShape === 'box'; // 네 프렛 박스 (아니면 1번 폼)
   const holdZone = () => ({ lo: S.jamHoldLo, hi: S.jamHoldLo + 3 });
   // 1번 폼 (12-12 밤): 곡의 키를 따라 정해지는 칸들 (jam.js formOf: cells 음높이 → 자리 · wide ♭까지의 음높이 · rows 테두리)
@@ -2881,7 +2933,7 @@
   }
   let holdShown = null; // 지판 점을 박스 · 폼에 맞춰 마지막으로 그린 상태 (바뀌면 다시 그린다)
   function holdBand() {
-    if (holdOn()) board.hand(holdBox() ? holdZone() : null, playing && phraseNow && !phraseNow.rest ? 'on' : 'rest'); // 1번 폼이면 띠 대신 폼 테두리 (renderBoard)
+    if (holdOn()) board.hand(holdBox() ? holdZone() : null, !S.jam || (playing && phraseNow && !phraseNow.rest) ? 'on' : 'rest'); // 1번 폼이면 띠 대신 폼 테두리 (renderBoard). 잼 파트너를 껐으면 내 박스라 늘 또렷하게
     else if (playing && S.jamHand && phraseNow && phraseNow.hand) board.hand(phraseNow.hand, phraseNow.rest ? 'rest' : 'on'); // 자유로 돌리면 파트너의 손을 다시 따라간다
     else board.hand(null);
     if (!holdOn() || holdBox()) { board.piece(null); board.pieceNext(null); } // 1번 폼이 아니게 되면 조각을 지운다 (1번 폼이면 frame이 음마다 고친다)
@@ -4587,9 +4639,7 @@
     const g0 = recLower(C * rec.wl * 12);
     // 박 안 자리는 잼 파트너가 칠 때와 같은 셈으로 (jam.js notesAt의 pos): 스윙 8분은 박 머리를 살짝 늦게 · 엇박을 드럼보다 조금 앞에, 곧게 달린 음은 고르게.
     //  지금 드럼의 스윙 · 빠르기로 세니, 드럼머신에서 스윙을 바꾸면 기록도 따라간다 (12-13: 처음엔 엇박을 드럼 스윙 그대로 둬서 파트너가 친 것보다 더 튀었다)
-    const sw = Math.max(0, Math.min(0.25, (drumPat ? DR.swingOf(drumPat, S.drumSwing / 100) : 0.5) - 0.5));
-    const off = 0.5 + sw * 0.65;
-    const lay = sw > 0 ? JAM.layBackOf(S.bpm) * Math.min(1, sw / 0.14) : 0;
+    const { off, lay } = JAM.feelOf(S.bpm, drumPat ? DR.swingOf(drumPat, S.drumSwing / 100) : 0.5); // 잼 파트너가 칠 때와 같은 셈 (공부 7차: 엇박은 빠르기따라)
     const pos = (k, st) => (st ? k / 12 + lay * 0.5 : k === 0 ? lay : k === 6 ? off : k / 12);
     for (let g = recLower(a); g < ns.length && ns[g].tick < a + 12; g++) {
       const x = ns[g];
@@ -4981,6 +5031,7 @@
     };
     recLoop = null;
     recShowC = null;
+    liveC = null; liveCache = new Map(); liveDrawn = ''; // 녹화본처럼: 잼 파트너의 바퀴를 비운다
     recLive = false;
     if (rec) rec.fill = null;
     /* 구간과 기록 (12-13, 사용자: "시프트로 선택을 하면 무조건 재생모드인거야 / 단! 처음부터 끝까지 다 범위지정을 한다면 그것만 한번 기록모드로 가는거야!"):
@@ -5067,6 +5118,7 @@
     pieceNow = null;
     phraseNow = null;
     recShowC = null; // 멈추면 고른 테이크를 보인다
+    liveC = null; liveCache = new Map(); liveDrawn = ''; // 녹화본처럼: 잼 파트너의 바퀴를 비운다
     recLive = false;
     recLoop = null;
     perfAt = null;
@@ -5207,7 +5259,7 @@
     const L = perf.plans;
     const C = Math.max(1, Math.round(sched.win.wl / 4));
     const fam = SCN ? SCN.familyOf(drumPat) : 'jazz';
-    const make = (pv) => { const p = panRegister(ARR.planStory({ start: pv ? pv.end : Math.max(0, absBar), C, bpm: S.bpm, family: fam, soloOn: jamOn(), prev: pv, first: !pv, once: !!sched.once })); p.seq = ++perf.seq; return p; }; // 기록 중이면 기록에도 적는다 (판 묶음 테이크)
+    const make = (pv) => { const p = panRegister(ARR.planStory({ start: pv ? pv.end : Math.max(0, absBar), C, bpm: S.bpm, family: fam, soloOn: jamOn(), prev: pv, first: !pv, once: !!sched.once, storyMul: ((studyNow() || { rules: {} }).rules.arrange || {}).storyMul || null })); p.seq = ++perf.seq; return p; }; // 기록 중이면 기록에도 적는다 (판 묶음 테이크)
     if (!L.length) L.push(make(null));
     if (absBar < L[0].start) return null;
     while (L[L.length - 1].end <= absBar) L.push(make(L[L.length - 1]));
@@ -5254,6 +5306,7 @@
     const target = Math.max((Math.floor(nowBeat / C) + 2) * C, pp ? (pp.next || pp.plan).end * 4 : 0); // 지금 판 · 다음 판 끝까지 (적어도 다음 바퀴 끝까지)
     let until = nowBeat;
     try { until = jamSes.prepare(target, 6); } catch (e) { console.error(e); prepTimer = setTimeout(prepStep, 1000); return; }
+    liveRefresh(); // 녹화본처럼 (12-15 밤): 지금 바퀴가 바뀌었으면 악보 띠 · 지판을 다시
     prepTimer = setTimeout(prepStep, until < target ? 15 : 250);
   }
   // 판의 이 마디 (arrange.js barAt + 판 경계의 앞 · 뒤 판)
@@ -5577,6 +5630,13 @@
           if (jamVolNow() > 0) backing.jam(t + q.beat * spb, q.dur * spb, q.midi, jamVolNow() * q.vel * yieldV, q); // q에 주법(겹음 · 벤딩 · 슬라이드 · 해머링)이 붙어 온다
           if (S.jamShow || recOn()) { let place = q.place || jamPlace(q.midi); if (holdOn() && !q.shaped) place = holdPlace(q.midi, place); // 저장한 손 모양으로 친 음은 그 자리 그대로 (12-13)
             if (S.jamShow && place) jamQueue.push({ t: t + q.beat * spb, dur: q.dur * spb, place, midi: q.midi }); if (recOn()) recNote(q, place); } // 자리는 잼 파트너가 말 단위로 정한 줄 · 프렛. 손 자리를 고정했으면 박스 안에서 나는 음은 박스 안 자리로 (12-12)
+          if (perfOn() && !tuneOn() && q.tick != null) { // 녹화본처럼 (12-15 밤): 이 음이 그 바퀴의 몇째 음인지 지판 미리 보기에 알린다
+            const C = Math.floor(q.tick / (sched.win.wl * 12));
+            const ln = liveNotes(C);
+            let lo = 0; let hi = ln.length;
+            while (lo < hi) { const m = (lo + hi) >> 1; if (ln[m].tick < q.tick) lo = m + 1; else hi = m; }
+            if (ln[lo] && ln[lo].tick === q.tick && ln[lo].midi === q.midi) lickQueue.push({ t: t + q.beat * spb, i: lo, c: C }, { t: t + (q.beat + q.dur) * spb - 0.005, i: lo, off: true, c: C });
+          }
           if (q.phrase && (S.jamMind || S.jamHand)) mindQueue.push({ t: t + q.beat * spb, end: t + (q.beat + q.span) * spb, id: q.phrase, hand: q.hand, ses: jamSes }); // 말의 첫 음: 생각 줄 · 손 자리
           if (q.phrase && perfOn()) { const ph = jamSes.phrase(q.phrase); if (ph && ph.level != null) lvQueue.push({ t: t + q.beat * spb, L: ph.level }); } // 연주자: 게이지 손잡이 = 울리는 말의 리듬 (12-15 저녁)
           { const e = barNote(absBar); e.jamN++; if (q.phrase && !e.jamP.includes(q.phrase)) e.jamP.push(q.phrase); } // 어색 표시가 읽을 것
@@ -5586,7 +5646,7 @@
     } else if (jamSes) jamSes = null;
     const lk = melodyNow();
     if (lk) scheduleLick(lk, s, info, t, spb); // 멜로디 찍기: 이 박에서 시작하는 음
-    queue.push({ t, k, info, tc, live, ab: absBar }); // ab: 재생 마디 (테이크 칸의 판, 12-15)
+    queue.push({ t, k, info, tc, live, ab: absBar, jc: jamOn() && perfOn() && jamSes ? Math.floor((sched.rel0 + b) / sched.win.wl) : null }); // ab: 재생 마디 (테이크 칸의 판, 12-15) · jc: 잼 파트너의 바퀴 (녹화본처럼)
   }
   /* 화면 그리기 (재생 중 한 프레임마다). 한 프레임에서 오류가 나도 다음 프레임은 그린다 (12-13, 사용자: "갑자기 재생하다가 소리는 잘나고 뷰가 멈추는경우가있어": 예전엔 오류 한 번에 그리기가 멈췄다) */
   function frame(gen) {
@@ -5605,6 +5665,7 @@
     let lickMoved = false;
     while (lickQueue.length && lickQueue[0].t <= now) {
       const e = lickQueue.shift();
+      if (e.c != null && (e.c !== liveC || !liveShowable())) continue; // 잼 파트너의 다른 바퀴 음 (녹화본처럼)
       if (!e.off) { lickShown = e.i; lickShownT = e.t; lickMoved = true; }
       else if (lickShown === e.i) { lickShown = -1; lickNext = e.i + 1; lickMoved = true; }
     }
@@ -5665,6 +5726,13 @@
     const barTurn = ev.ab != null && ev.ab !== perfAt;
     if (ev.ab != null) perfAt = ev.ab;
     if (barTurn && perfOn()) renderTakes(); // 판 칸 (12-15): 마디마다 판이 어디까지 갔는지 · 다음 판 (기록 중이 아니어도)
+    if ((ev.jc != null ? ev.jc : null) !== liveC) { // 잼 파트너의 바퀴가 바뀌었다 (녹화본처럼): 악보 띠를 그 바퀴로
+      liveC = ev.jc != null ? ev.jc : null;
+      lickShown = -1; lickNext = 0;
+      liveDrawn = liveShowable() ? liveSig(liveNotes(liveC)) : '';
+      renderTimeline();
+      renderBoard(viewK);
+    }
     if (ev.tc !== recShowC || (ev.tc != null && ev.live !== recLive)) { // 울리는 테이크가 바뀌었다 · 기록대로 치다가 새로 짓기 시작했다
       const moved = ev.tc !== recShowC;
       recShowC = ev.tc;

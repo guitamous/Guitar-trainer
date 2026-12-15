@@ -762,6 +762,7 @@
             if (e.on && kind !== 'chord') node += COST.onBeat * G; // 박 머리의 약한 음도 코드톤 쪽으로
             if (st.arpTalk && kind !== 'chord' && !(lastOne && out)) node += kind === 'tension' ? COST.arpTension : COST.arpNon; // 아르페지오로 치는 말
             if (want != null) node += COST.follow * tight * Math.min(5, Math.abs(m - want));
+            if (STUDY && STUDY.vocab && j === k - 1 && m === T) node += STUDY.vocab.preT; // 공부 5차: 목표음 두 음 앞에서 목표음을 치고 옆 음으로 돌아 앉는 맴돌기 (실제의 3배)는 덜
             node += COST.jitter * rng();
             for (const p of layer) {
               const d = m - p.m;
@@ -770,6 +771,7 @@
               if (out && ad > 2) continue;     // 스케일 밖 음으로는 한 칸으로 들어간다
               const dir = Math.sign(d) || p.dir;
               let c = p.c + node + stepCost(ad, Math.sign(d), p, false, st, kind === 'chord');
+              if (STUDY && STUDY.vocab && p.out && d === -1) c -= STUDY.vocab.passDown; // 공부 5차: 스케일 밖 음이 반음 아래로 풀리는 길 (비밥 음계의 지나가는 반음: 도 시 → 시♭)은 싸게
               if (ad === 0 && p.back && p.back.m === m) c += COST.rep3;
               if (lastOne && m === T && p.m === m) c += COST.rep3;
               if (lastOne) {
@@ -823,12 +825,14 @@
     for (let S = Math.max(1, min); S <= 8; S++) {
       let w = row[S - 1] || 0;
       if (calmL === 0 && S === 1) w *= 0.25; // 잔잔: 짧게 말하고 쉬려면 자리가 두 마디는 돼야 (한 마디 자리는 드물게)
+      if (calmL != null && SL.calmMaxS && S > SL.calmMaxS) w *= 0.15; // 6차: 잔잔 · 조금은 짧은 자리 (실제는 성긴 말도 뒤에 2.6박만 쉰다. 두 마디 넘게 쉬는 것 1.3%)
       if (w > 0) pairs.push([S, w]);
     }
     return pairs.length ? weighted(rng, pairs) : Math.max(1, min);
   }
   function pickSpan(SL, S, rng, calmL) {
-    if (calmL === 0) return Math.max(1, Math.round(S / 2)); // 잔잔: 자리의 절반만 말하고 쉰다
+    if (SL.calmFill && calmL != null) return S >= 3 ? S - 1 : S; // 6차: 잔잔 · 조금도 자리를 거의 채운다 (짧은 자리라 말이 짧다)
+    if (calmL === 0) return Math.max(1, Math.round(S / 2)); // 4차: 잔잔: 자리의 절반만 말하고 쉰다 (두 마디 넘게 쉬는 게 실제의 15배라 6차에서 바꿈)
     if (calmL === 1) return Math.max(1, S - 1);             // 조금: 한 마디 덜 말한다
     const t = SL.span[S] || SL.span[8];
     return weighted(rng, Object.keys(t).map((k) => [Number(k), t[k]]));
@@ -865,6 +869,8 @@
         prev.forEach((p) => {
           const d = Math.abs(q.m - p.m);
           let t = d === 0 ? P.rep : d <= 2 ? 0 : d <= 4 ? P.third : d <= 7 ? P.leap : P.wide + 0.2 * (d - 7);
+          if (p.back && d && q.m === p.back.m) t += P.ret || 0; // 5차: 한 음 건너 같은 음으로 돌아오기 (도 레 도: 목표음 둘레 맴돌기)는 비싸게 (다시 잇기가 실제의 3배로 만들었다)
+          if (p.back && d && p.m !== p.back.m && Math.sign(q.m - p.m) !== Math.sign(p.m - p.back.m)) t += P.turn || 0; // 방향을 자꾸 바꾸지 않게 (실제는 같은 방향으로 두세 음)
           if (gap) t *= 0.5;
           const c = p.c + q.c + t;
           if (!best || c < best.c) best = { m: q.m, c, back: p };
@@ -1234,6 +1240,60 @@
     { id: 'sn_hold_rise_close', since: '20차 · 12-12', w: 18, roles: ['hold', 'rise', 'close'], name: '문장: 유지 → 고조 → 맺음' },
     { id: 'sn_full', since: '20차 · 12-12', w: 18, roles: ['enter', 'rise', 'hold', 'close'], name: '문장: 들어가기 → 고조 → 유지 → 맺음', src: '캡처 2 (E7 릭: ♭5 슬라이드 → 곧게 달리기 → 페달 톤 → 반음으로 내려와 ♭7)' },
   ];
+  /* 23차 · 스윙 ① 어휘 (12-15 밤, docs/study.md '스윙 마스터 ① 어휘'): Weimar 스윙 솔로 347개에서 '박 위의 코드톤(목표음)으로 들어가는 길'을 모아
+   *  잼 파트너(연주자 모드)와 견줬다 (1000번 앉을 때 몇 번). 실제 연주자는 자주 쓰는데 잼 파트너는 거의 안 쓰는 길만 단어로 (tools/study/wjwords.py).
+   *  여러 연주자(40 ~ 63명)가 같이 쓰는 공용어라 곡의 음이 아니라 길의 모양만 적는다: toks(k) = 목표음 T 앞 k음, 'uN' 목표 코드의 음계 사다리에서 N칸 위 ·
+   *  'dN' 아래 · 'u0' 같은 음 · 'h+1' · 'h-1' 다음 음의 반음 위 · 아래 (지나가는 반음: 다음 음으로 반음 풀린다).
+   *  사용자: "사실 미디를 넣으면서 바란 이유가 그거야 여러 연주 공부하면서(?) 계속 디벨롭하는거" · "애초에 안녕하세요를 알면 대화가 되는데 ㅇ 이랑 ㅏ 랑 ㄴ 이랑 이런걸 넣은것같기도 하고"
+   *  auto: 처음에는 꺼 둔다 (박물관에서 들어 보고 [쓰기]로 고른다) */
+  const stepsTo = (k, ch) => [...Array(Math.max(0, k))].map((_, j) => ch + (k - j)); // 'u3','u2','u1' 처럼 목표음 쪽으로
+  const SWINGW = [
+    { id: 'sw_pass', since: '23차 · 12-15', w: 30, roles: ['close', 'enter'], src: '연주자 63명 · 실제 46번 ↔ 잼 7번 (목표음 1000번에)',
+      name: '비밥 내려앉기: 걸어 내려오다 마지막에 반음 끼우기 (레 도 시 → 시♭)', toks: (k) => (k >= 2 && k <= 6 ? stepsTo(k - 1, 'u').concat(['h+1']) : null) },
+    { id: 'sw_top', since: '23차 · 12-15', w: 22, roles: ['close'], src: '연주자 53명 · 실제 19번 ↔ 잼 4번',
+      name: '반음 위에서 시작해 걸어 내려앉기 (라♭ · 솔 파 → 미)', toks: (k) => (k >= 3 && k <= 6 ? ['h+1'].concat(stepsTo(k - 1, 'u')) : null) },
+    { id: 'sw_chrom', since: '23차 · 12-15', w: 18, roles: ['close', 'enter'], src: '연주자 50명 · 실제 12번 ↔ 잼 0.7번',
+      name: '반음으로 흘러내려 앉기 (레 도♯ 도 시 → 시♭)', toks: (k) => ({ 3: ['h+1', 'u1', 'h+1'], 4: ['u2', 'h+1', 'u1', 'h+1'], 5: ['h+1', 'u2', 'h+1', 'u1', 'h+1'] })[k] || null },
+    { id: 'sw_low', since: '23차 · 12-15', w: 20, roles: ['rise', 'enter'], src: '연주자 44 ~ 48명 · 실제 11번 ↔ 잼 4번',
+      name: '반음 아래에서 걸어 올라 앉기 (시 · 도 레 → 미)', toks: (k) => (k >= 2 && k <= 5 ? ['h-1'].concat(stepsTo(k - 1, 'd')) : null) },
+    { id: 'sw_rep', since: '23차 · 12-15', w: 12, roles: ['hold'], src: '연주자 50명 · 실제 12번 ↔ 잼 0.2번',
+      name: '같은 음으로 말하기 (시♭ 시♭ → 시♭)', toks: (k) => (k >= 2 && k <= 4 ? Array(k).fill('u0') : null) },
+  ];
+  // 길 → 음 (끝 음 T에서 거꾸로). 지나가는 반음이 끼울 자리가 없으면(반음 사이) · 음역 밖 · 손 자리 밖 · 풀리지 않는 스케일 밖 음이면 null
+  function tokPath(toks, T, chord, key) {
+    if (!toks) return null;
+    const lad = [];
+    for (let m = T - 24; m <= T + 24; m++) if (kindOf(chord, key, m) !== 'out') lad.push(m);
+    const ti = lad.indexOf(T);
+    if (ti < 0) return null;
+    const out = [];
+    let nx = T;
+    for (let j = toks.length - 1; j >= 0; j--) {
+      const t = toks[j];
+      const m = t[0] === 'h' ? nx + (t[1] === '+' ? 1 : -1) : lad[ti + (t[0] === 'u' ? 1 : -1) * Number(t.slice(1))];
+      if (m == null || m < LO || m > HI || tightOut(m)) return null;
+      out.unshift(m);
+      nx = m;
+    }
+    for (let j = 0; j < out.length; j++) {
+      const nxt = j + 1 < out.length ? out[j + 1] : T;
+      if (out[j] === nxt && toks[j] !== 'u0') return null; // 반음 끼울 자리가 없다 (사다리가 이미 반음)
+      if (j > 0 && out[j] === out[j - 1] && toks[j] !== 'u0') return null;
+      if (kindOf(chord, key, out[j]) === 'out' && Math.abs(nxt - out[j]) !== 1) return null;
+    }
+    return out;
+  }
+  // 스윙 단어로 끝 음에: k음짜리 길이 없으면 짧은 길 앞을 스케일로 곧게 채운다
+  function swFill(W, S, T, k, chord, key, rng) {
+    for (let kk = Math.min(k, 6); kk >= 2; kk--) {
+      const P = tokPath(W.toks(kk), T, chord, key);
+      if (!P || Math.abs(P[0] - S) > 9) continue;
+      if (kk === k) return P;
+      const pre = seqFill(S, P[0], k - kk, chord, key, HABITS.find((h) => h.id === 'run_scale'), rng);
+      if (pre) return pre.concat(P);
+    }
+    return null;
+  }
   // 단어의 구실 (여럿일 수 있다). 여기 없는 시퀀스 습관(4차의 변형들 포함)은 고조. 감싸기 · 반음 접근 · 블루노트는 곁들임이라 구실이 없다
   const WORD_ROLES = {
     free: ['enter', 'rise', 'hold', 'close'], arp: ['rise'], hold_long: ['hold'],
@@ -1241,6 +1301,7 @@
     run_scale: ['rise', 'close'], chr_appr: ['rise'], chr_encl: ['enter', 'close'], chr_run: ['enter', 'close'],
     end_dn: ['close'], end_up: ['enter', 'close'], end_encl: ['enter', 'close'], end_encl3: ['close'], end_chrom: ['enter', 'close'], end_arp: ['close'],
   };
+  SWINGW.forEach((h) => { WORD_ROLES[h.id] = h.roles; });
   const rolesOf = (id) => WORD_ROLES[id] || (HABITS.some((h) => h.id === id) ? ['rise'] : []);
   // 아르페지오로 끝 음에: 끝 음 T에서 거꾸로 코드톤을 짚는다 (S에서 T 쪽으로)
   function arpFill(S, T, k, chord) {
@@ -1269,6 +1330,7 @@
     PEDALS.forEach((h) => { if (pool.includes(h.id)) add(h.id, h.w, h.g, h.fill); });
     if (pool.includes('appr')) CHROMS.forEach((h) => { if (pool.includes(h.id)) add(h.id, h.w, h.g, h.fill); });
     ENDINGS.forEach((h) => { if (pool.includes(h.id)) add(h.id, h.w, 2, (S, T, k, c, key, rng) => endFill(h, S, T, k, c, key, rng)); });
+    SWINGW.forEach((h) => { if (pool.includes(h.id)) add(h.id, h.w, 2, (S, T, k, c, key, rng) => swFill(h, S, T, k, c, key, rng)); }); // 23차 스윙 단어
     return out;
   }
   // 문장 틀 → 뼈대의 높낮이 점들 [[때, 높이(−1~1)]]과 구실의 자리 [{ role, p0, p1 }]
@@ -1430,6 +1492,7 @@
       CHROMS.map((h) => ({ id: h.id, name: h.name, since: h.since, chrom: true })),
       PEDALS.map((h) => ({ id: h.id, name: h.name, since: h.since, pedal: true })),
       [{ id: 'hold_long', name: '길게 끌기 (앉은 음을 다음 센 음까지)', since: '20차 · 12-12' }],
+      SWINGW.map((h) => ({ id: h.id, name: h.name, since: h.since, swing: true, auto: true, where: `실제 스윙 솔로에서 (Weimar): ${h.src}` })), // 23차: 처음에는 꺼 둔다
       SENTENCES.map((h) => ({ id: h.id, name: h.name, since: h.since, sent: true, where: h.src ? `캡처에서: ${h.src}` : '말 하나의 짜임' })),
       RULES.map((h) => ({ id: h.id, name: h.name, since: h.since, rule: true, famText: RULE_FAMS[h.fam] })), // 21차 플레이 규칙 (박물관의 [규칙] 탭)
       FINALS.map((h) => ({ id: h.id, name: h.name, since: h.since, fin: true, where: WHERE.fin })),
@@ -1498,6 +1561,16 @@
       const T = CH.id === 'chr_appr' ? tones[0] + 12 : tones[2];
       const k = CH.id === 'chr_run' ? Math.min(5, Math.max(2, T - tones[0] - 1)) : CH.id === 'chr_encl' ? 5 : 7;
       return [tones[0]].concat(CH.fill(tones[0], T, k, chord, key) || [], [T]);
+    }
+    const SW = SWINGW.find((x) => x.id === id);
+    if (SW) { // 23차 스윙 단어: 코드톤(7 · 3 · 5 · 근음) 가운데 길이 가장 길게 들어가는 것에 앉는다. 앞에는 코드톤 하나
+      for (const k of [5, 4, 3, 2]) for (const T of [tones[3], tones[1], tones[2], tones[0] + 12, tones[0]].filter((m) => m != null)) {
+        const P = tokPath(SW.toks(k), T, chord, key);
+        if (!P) continue;
+        const lead = SW.id === 'sw_low' ? ctBelow(chord, P[0]) : SW.id === 'sw_rep' ? null : ctAbove(chord, P[0]);
+        return (lead != null && lead >= LO - 2 && lead <= HI + 2 ? [lead] : []).concat(P, [T]);
+      }
+      return [];
     }
     const CL = CELLS.find((x) => x.id === id);
     if (CL) { const ms = cellNotes(CL, chord, key, root) || []; return ms.concat(ms.length ? [ms[0] > ms[3] ? tones[0] : tones[0] + 12] : []); } // 셀 하나를 치고 근음에
@@ -1600,6 +1673,21 @@
   /* 박 머리 음을 박보다 얼마나 늦게 치나 (박의 몇 분의 몇). 실제 스윙 솔로의 평균: ♩160까지 0.098 · ♩180쯤 0.092 · ♩230쯤 0.061 · ♩260 넘으면 0.041.
    *  엇박 음은 박의 0.57~0.60 자리였다 (드럼의 스윙보다 덜 민다). 그래서 솔로의 8분음표는 드럼보다 고르게 들린다 */
   const layBackOf = (bpm) => KNOB.layBack * Math.max(0.04, Math.min(0.098, 0.095 - (bpm - 170) * 0.00046));
+  /* 스윙 8분의 박 안 자리 (잼 파트너가 칠 때 · 앱이 기록을 다시 칠 때 같은 셈): off 엇박 음의 자리(박의 몇) · lay 박 머리를 늦게 치는 만큼.
+   *  공부 7차 (12-15 밤, 스윙 마스터 ② 박자감): 실제 스윙 솔로의 엇박은 빠르기에 따라 곧아진다 (Weimar: ♩140 0.589 · ♩180 0.602 · ♩230 0.573 · ♩290 0.529).
+   *  예전 셈(드럼 스윙의 0.65배)은 빠르기와 상관없이 0.59라 빠른 곡에서 너무 출렁였다. STUDY.feel.off = [[빠르기, 자리] …] (그 사이는 이어서). 드럼이 덜 스윙하면 그만큼 덜 */
+  function feelOf(bpmV, swing) {
+    const sw = Math.max(0, Math.min(0.25, swing - 0.5));
+    let off = 0.5 + sw * 0.65;
+    const T = STUDY && STUDY.feel && STUDY.feel.off;
+    if (T && sw > 0) {
+      let v = bpmV <= T[0][0] ? T[0][1] : T[T.length - 1][1];
+      for (let i = 0; i + 1 < T.length; i++) if (bpmV >= T[i][0] && bpmV < T[i + 1][0]) v = T[i][1] + ((T[i + 1][1] - T[i][1]) * (bpmV - T[i][0])) / (T[i + 1][0] - T[i][0]);
+      off = 0.5 + (v - 0.5) * Math.min(1, sw / 0.14);
+    }
+    const lay = sw > 0 ? layBackOf(bpmV) * Math.min(1, sw / 0.14) : 0;
+    return { off, lay };
+  }
 
   // ---------- 말투 (12-10 오후) ----------
   /* 사용자: "스타일이 곡에 무조건 따라가는 게 아니고 어느 정도 생각하고 반영되었으면 하는 거야. 뭐 우연을 가장해도 괜찮아.
@@ -2194,6 +2282,7 @@
       pendingSnap = { free: st.free, last: st.last, prev: st.prev, center: st.center, hand: st.hand, lastL: st.lastL, style: st.style, pi: st.pi, turn: st.turn, why: st.why, slotH: st.slotH, slotS: st.slotS };
       const sty = styles ? styleNow() : null;
       KN = dialled(sty ? Object.assign({}, KNOB, sty.knob) : KNOB);
+      if (STUDY && STUDY.knobMul) { const o = Object.assign({}, KN); Object.keys(STUDY.knobMul).forEach((k) => { if (typeof o[k] === 'number') o[k] *= STUDY.knobMul[k]; }); KN = o; } // 공부 5차: 손잡이에 곱하기 (코드 셀로 달리는 말 덜)
       st.curL = null;
       st.capL = null;
       st.rp = null;
@@ -3082,6 +3171,14 @@
         if (S != null && Hn > curSlot.H) S = Math.max(1, S - (Hn - curSlot.H)); // 머리가 밀린 만큼 자리를 줄여 다음 머리는 짜 둔 격자로 돌아온다
         if (S != null && S < Smin) S = Smin; // 짠 자리를 말이 넘어갔다: 가장 작게 늘린다 (자리를 다시 뽑으면 짝이 깨진다)
         if (S == null) S = pickSlot(STUDY.slots, st.slotS, Smin, rng, null);
+        if (STUDY.slots.rest) { // 6차: 말이 끝난 뒤 다음 말까지의 쉼을 실제 쉼 분포에서 뽑아, 짠 자리가 그보다 길면 줄인다 (말이 자리보다 짧게 끝나면 남은 만큼 다 쉬던 것: 두 마디 넘게 쉬기 20%, 실제 1.3%)
+          const R = STUDY.slots.rest;
+          const bin = weighted(rng, R.map((x, i) => [i, x[2]]));
+          const restB = R[bin][0] + (R[bin][1] - R[bin][0]) * rng(); // 박
+          const Hr = headOf(z.tick + z.len + Math.round(restB * TPB));
+          const Smax = Math.max(Smin, Hr - Hn);
+          if (S > Smax) S = st.slotS && st.slotS >= Smin && st.slotS <= Smax ? st.slotS : Smax; // 줄일 때는 앞 말과 같은 자리 길이를 먼저 (같은 길이로 받기)
+        }
         st.slotH = Hn;
         st.slotS = S;
       }
@@ -3153,9 +3250,7 @@
       const out = [];
       while (st.queue.length && st.queue[0].tick < beat * TPB) st.queue.shift(); // 지나간 음
       if (!st.queue.length || st.queue[0].tick >= (beat + 1) * TPB) return out;
-      const sw = Math.max(0, Math.min(0.25, swing - 0.5));
-      const off = 0.5 + sw * 0.65;
-      const lay = sw > 0 ? layBackOf(bpm()) * Math.min(1, sw / 0.14) : 0;
+      const { off, lay } = feelOf(bpm(), swing); // 공부 7차: 엇박 자리는 빠르기따라
       // 틱 → 박: 스윙 8분은 박 머리를 늦게 · 엇박을 드럼보다 조금 앞에. 꾸민 박과 16분으로 달리는 말(straight)은 고르게, 살짝만 늦게
       const pos = (tick, straight) => { const b = Math.floor(tick / TPB); const k = mod(tick, TPB); return b + (straight ? k / TPB + lay * 0.5 : k === 0 ? lay : k === 6 ? off : k / TPB); };
       while (st.queue.length && st.queue[0].tick < (beat + 1) * TPB) {
@@ -3318,5 +3413,5 @@
   }
   // 자동: 16마디에 걸쳐 0.5 → 3.5 → 0.5 (잔잔 → 고조 → 잔잔)
   const autoLevelPos = (bar) => { const ph = (((bar % 16) + 16) % 16) / 16; return 0.5 + 3 * (ph < 0.5 ? ph * 2 : (1 - ph) * 2); };
-  TT.jam = { setStudy, levelBase, LEVEL_NAMES, levelWeights, autoLevelPos, plannedLevel, shapeKeyOf, sentKeyOf, keyFind, looseOf, octKey, baseKey, placeBy, LO, HI, TPB, BAR, KNOB, boxOf, formOf, BOX_MODES, PICKUPS, COST: COST_BASE, STYLES, SENTENCES, ROLE_NAMES, rolesOf, wordPools, planPts, sentenceDemo, RULES, RULE_FAMS, ruleText, ruleDemo, breathe, sparsen, burst, fragment, HABITS, SECDOMS, KEYLICKS, CLICHES, BORROWS, REL2S, demoChords, demoPads, demoLens, FINALS, CHROMS, PEDALS, CELLS, cellNotes, ENDINGS, endingPath, MUSEUM, demo, seqFill, breath, barsOf, fastRate, ornRate, rhythm, riffRhythm, eventsOf, assign, assignRiff, trim, dynamics, layBackOf, songFeel, styleWeights, bluesify, articulate, positionOf, describe, create };
+  TT.jam = { setStudy, feelOf, SWINGW, tokPath, levelBase, LEVEL_NAMES, levelWeights, autoLevelPos, plannedLevel, shapeKeyOf, sentKeyOf, keyFind, looseOf, octKey, baseKey, placeBy, LO, HI, TPB, BAR, KNOB, boxOf, formOf, BOX_MODES, PICKUPS, COST: COST_BASE, STYLES, SENTENCES, ROLE_NAMES, rolesOf, wordPools, planPts, sentenceDemo, RULES, RULE_FAMS, ruleText, ruleDemo, breathe, sparsen, burst, fragment, HABITS, SECDOMS, KEYLICKS, CLICHES, BORROWS, REL2S, demoChords, demoPads, demoLens, FINALS, CHROMS, PEDALS, CELLS, cellNotes, ENDINGS, endingPath, MUSEUM, demo, seqFill, breath, barsOf, fastRate, ornRate, rhythm, riffRhythm, eventsOf, assign, assignRiff, trim, dynamics, layBackOf, songFeel, styleWeights, bluesify, articulate, positionOf, describe, create };
 })(typeof window !== 'undefined' ? window : globalThis);

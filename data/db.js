@@ -1,7 +1,7 @@
 /* 자동 저장 파일 (js/sync.js가 씀 · 손으로 고치지 않아요) */
 window.TT_DATA = window.TT_DATA || {};
 window.TT_DATA.db = {
- "savedAt": 1797334233737,
+ "savedAt": 1797342722447,
  "settings": {
   "autoAdvance": false,
   "bandScenes": true,
@@ -18,11 +18,11 @@ window.TT_DATA.db = {
   "boxTones": "chord",
   "cellTarget": "degree",
   "chordView": "chord",
-  "compAuto": true,
+  "compAuto": false,
   "compBox": false,
-  "compBoxLo": 6,
+  "compBoxLo": 3,
   "compFeel": "shell",
-  "compShow": false,
+  "compShow": true,
   "compSound": true,
   "compToneSet": true,
   "countIn": false,
@@ -32,7 +32,7 @@ window.TT_DATA.db = {
   "guideRing": false,
   "harmLevel": 3,
   "harmScore": true,
-  "jam": true,
+  "jam": false,
   "jamDense": 0.5,
   "jamDenseAuto": true,
   "jamHabitsOff": [],
@@ -42,7 +42,7 @@ window.TT_DATA.db = {
   "jamHand": true,
   "jamHold": "free",
   "jamHoldLo": 5,
-  "jamHoldShape": "1-2",
+  "jamHoldShape": "1-1",
   "jamMind": true,
   "jamMix": null,
   "jamOut": 0,
@@ -61,7 +61,7 @@ window.TT_DATA.db = {
   "rhythmKind": "drums",
   "rollBars": 0,
   "rollLevel": 3,
-  "scaleView": "scale",
+  "scaleView": "off",
   "scoreRows": "one",
   "shapeAvoid": {
    "1-1": {

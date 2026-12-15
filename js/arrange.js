@@ -45,14 +45,15 @@
 
   /* 다음 줄거리 (큰 단위의 다양성): 높게 끝났으면 대개 다 같이 내려놓고 새로(잔잔 · 조금으로 시작), 가끔 뜨거운 채로 이어 간다.
    *  낮게 끝났으면 쌓아 가는 줄거리, 가끔 확 뛰어올라 뜨겁게 시작(끝 마디 필인 → 첫 박 크래시). 같은 줄거리는 연달아 덜 */
-  function chooseNext(prevId, lastI, rng, first = false) {
+  // mul: 공부 8차 (스윙 마스터 ③ 코러스에 걸친 이야기, study.js): 줄거리마다 무게에 곱하기 (실제 솔로의 이야기 모양 비율로)
+  function chooseNext(prevId, lastI, rng, first = false, mul = null) {
     const hi = lastI >= 0.4;
     const lo = lastI <= -0.3;
     const W = {
       arch: hi ? 1.2 : 1, build: hi ? 0.8 : 1, hot: hi ? 0.55 : lo ? 0.95 : 0.7, waves: 0.75, rebuild: hi ? 0.5 : 0.75,
       calm: first ? 0.25 : hi ? 0.9 : lo ? 0.25 : 0.5, terrace: 0.75, plateau: hi ? 0.35 : 0.7,
     };
-    return weighted(rng, STORIES.map((s) => [s.id, (W[s.id] != null ? W[s.id] : s.w) * s.w * (s.id === prevId ? 0.3 : 1)]));
+    return weighted(rng, STORIES.map((s) => [s.id, (W[s.id] != null ? W[s.id] : s.w) * s.w * (s.id === prevId ? 0.3 : 1) * (mul && mul[s.id] != null ? mul[s.id] : 1)]));
   }
 
   /* 판 하나 짜기.
@@ -66,7 +67,7 @@
     const prev = o.prev || null;
     const soloOn = o.soloOn !== false;
     const first = !!o.first || !prev;
-    const story = storyOf(o.story) || storyOf(prev && prev.next) || storyOf(chooseNext(prev && prev.story, prev ? prev.lastI : -0.5, rng, first));
+    const story = storyOf(o.story) || storyOf(prev && prev.next) || storyOf(chooseNext(prev && prev.story, prev ? prev.lastI : -0.5, rng, first, o.storyMul));
     const P = C >= 4 ? 4 : C; // 프레이즈 칸 (구간 경계는 바퀴 안에서 이 칸마다)
     const MIN = P * Math.ceil(4 / P); // 구간은 적어도 네 마디 (프레이즈 칸의 배수: 세 마디 바퀴면 여섯 마디)
     const barSec = 240 / bpm;
@@ -198,7 +199,7 @@
       }
     });
     // 8) 다음 판: 줄거리를 지금 고른다 (이 판의 끝이 다음 판의 첫머리를 알게)
-    const nextId = chooseNext(story.id, bars[len - 1].I, rng);
+    const nextId = chooseNext(story.id, bars[len - 1].I, rng, false, o.storyMul);
     const nextEntry = entryOf(storyOf(nextId));
     const exitJump = Math.abs(nextEntry - bars[len - 1].I) >= 0.3;
     if (exitJump && nextEntry > bars[len - 1].I) bars[len - 1].G = (bars[len - 1].I + nextEntry) / 2; // 뛰어오를 판이면 기타가 반쯤 먼저
