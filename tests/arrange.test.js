@@ -224,5 +224,44 @@ test('판 묶음 테이크 (12-15): 칸에 쓰는 짧은 이름 · 판 옮기기
   ok(A.cyclesOf(s1).n >= 16, `1마디 루프의 판: ${A.cyclesOf(s1).n}바퀴`);
 });
 
+test('리듬 줄거리 (12-15 저녁): 구간마다 폭 · 잔잔에 셋잇단·16분 없음 · 16분은 꼭대기만 · 쌓기는 오르기만 · 내려놓기는 내리기만 · 이웃 칸은 한 칸(정한 경계는 두 칸) · 판 경계도 · 빠르기', () => {
+  let slots = 0; let tops = 0; let peaks = 0;
+  SHAPES.forEach(([C, bpm, fam], si) => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const plans = chain({ C, bpm, family: fam, n: 5, seed: seed * 31 + si });
+      const top = A.RHY_TOP(bpm);
+      let prevR = null;
+      plans.forEach((p, k) => {
+        const tag = `${C}마디 ${bpm} ${fam} 판${k} ${A.describe(p)} | ${A.rhythmLine(p)}`;
+        ok(p.rhythm && p.rhythm.length && p.lastR === p.rhythm[p.rhythm.length - 1].R, '리듬 줄거리 ' + tag);
+        p.bars.forEach((B, i) => ok(B.R != null && B.R >= B.Rlo && B.R <= B.Rhi && B.Rhi <= top && B.Rlo >= 0, `${i}마디 폭 ${B.Rlo}~${B.Rhi} 칸 ${B.R} · ${tag}`));
+        p.rhythm.forEach((s, j) => {
+          slots++;
+          if (['calm', 'breath'].includes(s.role)) ok(s.R <= (bpm <= 92 ? 2 : 1) + (s.kind === 'show' ? 1 : 0), `잔잔에 ${A.RHY_NAMES[s.R]} · ${tag}`);
+          if (s.R === 4) ok(s.role === 'peak', `꼭대기 밖 16분 (${s.role}) · ${tag}`);
+          const pv = j ? p.rhythm[j - 1].R : prevR;
+          if (pv != null) ok(Math.abs(s.R - pv) <= (s.jump ? 2 : 1), `이웃 칸 ${pv} → ${s.R} (jump ${s.jump}) · ${tag}`);
+          const inPart = j > 0 && p.rhythm[j - 1].part === s.part; // 오르기만 · 내리기만은 그 구간 안에서
+          if (s.dir === 'up' && inPart) ok(s.R >= pv, `쌓다가 내려감 ${pv} → ${s.R} · ${tag}`);
+          if (s.dir === 'down' && inPart) ok(s.R <= pv, `내려놓다가 오름 ${pv} → ${s.R} · ${tag}`);
+          if (s.dir) ok(s.lo === s.R && s.hi === s.R, '쌓기 · 내려놓기는 칸 하나로 못박음');
+        });
+        // 꼭대기는 가장 잘게까지 (꼭대기 마지막 칸이 다음 구간으로 두 칸 넘게 떨어져야 하면 한 칸 아래)
+        p.parts.filter((pt) => pt.role === 'peak').forEach((pt) => { peaks++; const rs = p.rhythm.filter((s) => s.a >= pt.a && s.a < pt.b).map((s) => s.R); if (Math.max(...rs) >= top - 1) tops++; });
+        prevR = p.lastR;
+      });
+    }
+  });
+  ok(tops >= peaks * 0.97, `꼭대기가 가장 잘게(또는 한 칸 아래)까지 ${tops}/${peaks}`);
+  // 빠르기: 느린 곡은 한 칸 위 · 빠른 곡은 가장 잘게가 셋잇단(166~215) · 8분(216~)
+  ok(A.rhythmBand('calm', 66).lo === 1 && A.rhythmBand('calm', 140).lo === 0, '느린 곡의 잔잔은 4분부터');
+  ok(A.RHY_TOP(140) === 4 && A.RHY_TOP(200) === 3 && A.RHY_TOP(230) === 2, '빠른 곡의 가장 잘게');
+  // 판을 옮겨도 같은 줄거리 (기록한 판을 다시 칠 때)
+  const p = A.planStory({ start: 0, C: 8, bpm: 140, story: 'arch', first: true }, rngOf(5));
+  const q = A.shift(p, 16);
+  for (let b = p.start; b < p.end; b++) ok(JSON.stringify(A.barAt(q, b + 16).rhythm) === JSON.stringify(A.barAt(p, b).rhythm), '옮긴 판의 리듬');
+  ok(slots > 500, `칸 ${slots}`);
+});
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 if (fail) process.exit(1);

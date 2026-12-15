@@ -206,6 +206,7 @@
     const plan = { story: { id: story.id, name: story.name, short: story.short || story.name }, start, end, len, C, P, MIN, cycles: len / C, parts, bars, next: nextId, nextEntry, exitJump, family: null, first };
     assignScenes(plan, o.family || 'jazz', 0, rng, prev && prev.lastScene ? prev.lastScene : null);
     marks(plan, rng, prev);
+    rhythmPath(plan, { bpm, prev }, rng); // 10) 리듬 줄거리 (12-15 저녁): 기타가 칸마다 칠 리듬
     plan.lastI = bars[len - 1].I;
     plan.lastG = bars[len - 1].G;
     // 앞 판의 끝 마디: 이 판의 첫 마디에서 장면이 바뀌거나 한 번에 바뀌면 그 마디가 필인 (앞 판은 이 판보다 먼저 짜여서 몰랐다. 앱은 판이 시작될 때 다음 판을 짜 두니 울리기 전에 고쳐진다)
@@ -213,6 +214,157 @@
     return plan;
   }
   const lvOf = (role) => { const R = ROLES[role]; return R.ramp === 'up' ? R.lv : R.lv; };
+
+  /* 리듬 줄거리 (12-15 저녁, 사용자: "1판 다 짜놓고 검증도 해봐 갑자기 잼 파트너가 급발진하는지 빌드업해서 빠른연주 느린연주 설정이 자연스러운지"
+   *  · "배경음악은 자리를 잡고있는것같은데 아직 잼 파트너는 갈피를 못잡고있어"): 판을 짤 때 기타의 리듬(0 2분 · 1 4분 · 2 8분 · 3 셋잇단 · 4 16분)도 칸(프레이즈)마다 정해 둔다.
+   *  예전엔 잼 파트너가 말마다 확률로 뽑아서, 판 150개를 지어 세어 보니 잔잔한데 셋잇단 · 16분이 말 100개에 5~9개 · 내려놓는데 16분이 19~34개 · 쌓다가 내려가기도 했다.
+   *  - 구간마다 쓸 수 있는 폭: 숨 고르기 2분 · 잔잔 2분~4분 · 조금 4분~8분 · 꼭대기 8분~가장 잘게 (마지막 칸이 가장 잘게). 16분은 꼭대기에서만
+   *    쌓기는 오르기만(4분 → 8분 → 셋잇단), 내려놓기는 내리기만. 나서기는 한 칸 위 · 숨 고르기(기타만)는 한 칸 아래
+   *  - 이웃 칸끼리 한 칸까지 (한 번에 바뀌는 경계 · 판 경계에서 크게 바뀌면 두 칸). 다음 판의 첫 구간도 미리 알고 끝 칸을 맞춘다
+   *  - 빠르기: 느린 곡(92 이하)은 다 한 칸 위 (느린 곡의 실제 솔로는 16분이 많다: jam.js LEVEL_MID), 빠른 곡은 가장 잘게가 셋잇단(166~215) · 8분(216~)
+   *  - 장면의 기울기(투필 −0.8 · 탐 +1.3 …)는 폭 안에서만 고른다 (예전엔 칠 때 더해서 게이지와 들리는 것이 달랐다)
+   *  - 평평한 구간은 칸마다 조금씩 다르게: 넷에 하나쯤 폭 안의 이웃 칸 */
+  const RHY_TOP = (bpm) => (bpm <= 165 ? 4 : bpm <= 215 ? 3 : 2);
+  const RHY_SHIFT = (bpm) => (bpm <= 92 ? 1 : 0);
+  const RHY_ROLE = { breath: [0, 0, 0], calm: [0, 1, 1], mid: [1, 2, 2], peak: [2, 4, 4] }; // [폭 아래, 위, 바라는 칸] (4는 빠르기의 가장 잘게로 줄인다)
+  function rhythmBand(role, bpm = 120) {
+    const top = RHY_TOP(bpm);
+    const sh = RHY_SHIFT(bpm);
+    const r = RHY_ROLE[role];
+    if (!r) return { lo: 0, hi: top, R: null, top }; // 쌓기 · 내려놓기: 앞뒤 구간을 잇는 길 (rhythmPath가 정한다)
+    const hi = Math.min(top, r[1] + sh);
+    const lo = Math.min(hi, r[0] + sh);
+    return { lo, hi, R: Math.min(hi, r[2] + sh), top };
+  }
+  function rhythmPath(plan, { bpm = 120, prev = null } = {}, rng = Math.random) {
+    const { bars, parts, P } = plan;
+    const MIN = plan.MIN || 4;
+    const top = RHY_TOP(bpm);
+    const SL = P >= 3 ? P : MIN; // 칸: 프레이즈 칸 (바퀴가 한두 마디면 네 마디)
+    // 1) 칸 나누기: 구간마다 처음부터 SL마디씩 (짧은 꼬리는 앞 칸에 붙인다)
+    const slots = [];
+    parts.forEach((pt, pi) => {
+      for (let a = pt.a; a < pt.b; a += SL) {
+        const b = Math.min(pt.b, a + SL);
+        const last = slots[slots.length - 1];
+        if (b - a < Math.min(2, SL) && last && last.part === pi) { last.b = b; continue; }
+        const kinds = {};
+        for (let i = a; i < b; i++) if (bars[i].kind) kinds[bars[i].kind] = (kinds[bars[i].kind] || 0) + 1;
+        const kind = Object.keys(kinds).find((k) => kinds[k] * 2 >= b - a) || null; // 칸의 절반 넘게가 나서기 · 숨 고르기면
+        slots.push({ a, b, part: pi, role: pt.role, kind, lean: bars[a].scene ? bars[a].scene.jam || 0 : 0, jump: !!bars[a].jump });
+      }
+    });
+    // 2) 칸마다 폭 · 바라는 칸 (구간 차례로: 쌓기 · 내려놓기는 앞 구간 끝에서 다음 구간으로 잇는 길)
+    const nextStory = storyOf(plan.next);
+    const after = (pi) => (parts[pi + 1] && !ROLES[parts[pi + 1].role].ramp && parts[pi + 1].role !== 'peak' ? parts[pi + 1].role : 'calm'); // 내려놓기가 닿을 곳: 판 안의 다음 구간 (판 끝이면 잔잔: 다음 판이 뜨겁게 시작해도 한 번 내려놓고 다시 뛰어오른다)
+    let cur = prev && prev.lastR != null ? prev.lastR : null;
+    for (let k = 0; k < slots.length;) {
+      const pi = slots[k].part;
+      const run = [];
+      while (k < slots.length && slots[k].part === pi) run.push(slots[k++]);
+      const role = run[0].role;
+      const ramp = ROLES[role].ramp;
+      if (ramp) {
+        const up = ramp === 'up';
+        const nb = rhythmBand(after(pi), bpm);
+        const s = up ? Math.min(cur != null ? cur : rhythmBand('calm', bpm).R, rhythmBand('mid', bpm).R) : cur != null ? cur : top - 1; // 쌓기는 높아야 8분에서 시작한다 (꼭대기로 끝난 판 다음에 쌓기로 시작하는 판: 밴드도 내려왔다가 쌓는다)
+        const e = up ? Math.max(s, top - 1) : Math.min(s, nb.R != null ? nb.R : rhythmBand('calm', bpm).R);
+        run.forEach((sl, j) => {
+          const f = (j + 1) / run.length;
+          const g = up ? Math.pow(f, 1.5) : 1 - Math.pow(1 - f, 1.5); // 쌓기는 뒤로 갈수록 가파르게 (세기 I와 같은 곡선)
+          Object.assign(sl, { lo: 0, hi: top, R: Math.round(s + (e - s) * g), dir: up ? 'up' : 'down' });
+        });
+      } else {
+        const bd = rhythmBand(role, bpm);
+        // 꼭대기: 한 칸 아래에서 들어가 가장 잘게로 한 번 오르고, 오르면 그대로 (꼭대기 안에서 셋잇단 ↔ 16분을 오가지 않게). 앞 구간도 꼭대기면(버티기) 처음부터 가장 잘게
+        const n = run.length;
+        const k0 = role !== 'peak' ? 0 : pi > 0 && parts[pi - 1].role === 'peak' ? 0 : n === 1 ? 0 : rng() < 0.5 ? n - 1 : 1 + Math.floor(rng() * (n - 1));
+        run.forEach((sl, j) => {
+          let lo = bd.lo;
+          let hi = bd.hi;
+          let want = role === 'peak' ? (j >= k0 ? hi : hi - 1) : bd.R;
+          const lean = role === 'peak' ? 0 : sl.lean <= -0.75 ? -1 : sl.lean >= 0.75 ? 1 : 0; // 꼭대기는 제 모양: 꼭대기 장면은 다 + 쪽이라 더하면 내내 16분
+          if (lean && rng() < 0.65) want += lean; // 장면의 기울기: 폭 안에서만, 셋에 둘쯤 (투필이 길게 깔려도 잔잔이 내내 2분이 되지 않게)
+          else if (role !== 'breath' && role !== 'peak' && rng() < 0.25) want += rng() < 0.5 ? -1 : 1; // 칸마다 조금씩 (꼭대기는 빼고)
+          if (sl.kind === 'show') { hi = Math.min(role === 'peak' ? top : top - 1, hi + 1); want = Math.max(want, bd.R) + 1; } // 나서기 (가장 잘게는 꼭대기에서만)
+          if (sl.kind === 'lay') { lo = Math.max(0, lo - 1); want = Math.min(want, bd.R) - 1; } // 숨 고르기 (기타만)
+          Object.assign(sl, { lo, hi, R: clamp(want, lo, hi), dir: null });
+        });
+      }
+      cur = run[run.length - 1].R;
+    }
+    if (plan.first && slots.length && !slots[0].dir) slots[0].R = Math.min(slots[0].R, Math.max(slots[0].lo, top - 1)); // 재생 첫 칸은 가장 잘게로 시작하지 않는다
+    // 3) 잇기: 이웃 칸끼리 한 칸까지(한 번에 바뀌는 경계는 두 칸) · 쌓기는 내려가지 않고 내려놓기는 오르지 않게. 앞에서 뒤로, 뒤에서 앞으로 몇 번
+    //    끝에는 다음 판의 첫 구간을 가짜 칸으로 붙여, 이 판의 끝 칸이 다음 판으로 무리 없이 넘어가게 한다 (다음 판은 이 판의 끝 칸에서 잇는다)
+    const firstRoles = nextStory ? [nextStory.parts[0]].concat((nextStory.opt || []).includes(0) && nextStory.parts[1] ? [nextStory.parts[1]] : []) : []; // 다음 판이 짧으면 첫 구간을 뺄 수 있다: 둘째 구간도 본다
+    const vb = firstRoles.map((r) => rhythmBand(r, bpm)).filter((b) => b.R != null);
+    const all = vb.length ? slots.concat([{ lo: Math.min(...vb.map((b) => b.lo)), hi: Math.min(...vb.map((b) => b.hi)), R: Math.min(...vb.map((b) => b.R)), jump: !!plan.exitJump, dir: null, virtual: true }]) : slots;
+    const prevR = prev && prev.lastR != null ? prev.lastR : null;
+    const dOf = (i) => (all[i].jump ? 2 : 1);
+    for (let it = 0; it < 8; it++) {
+      let moved = false;
+      for (let i = 0; i < all.length; i++) {
+        const pv = i ? all[i - 1].R : prevR;
+        if (pv == null) continue;
+        const sl = all[i];
+        let lo = Math.max(sl.lo, pv - dOf(i));
+        let hi = Math.min(sl.hi, pv + dOf(i));
+        const same = i > 0 && !sl.virtual && all[i - 1].part === sl.part; // 오르기만 · 내리기만은 그 구간 안에서 (구간에 들어설 때는 이웃 칸 규칙만)
+        if (same && sl.dir === 'up') lo = Math.max(lo, Math.min(pv, sl.hi));
+        if (same && sl.dir === 'down') hi = Math.min(hi, Math.max(pv, sl.lo));
+        if (lo > hi) { const v = pv > sl.hi ? sl.hi : sl.lo; if (v !== sl.R) { sl.R = v; moved = true; } continue; } // 폭과 앞 칸이 안 맞는다: 폭 안에서 앞 칸 쪽 끝으로 (나머지는 뒤에서 앞으로 고칠 때 앞 칸이 맞춘다)
+        const v = clamp(sl.R, lo, hi);
+        if (v !== sl.R) { sl.R = v; moved = true; }
+      }
+      for (let i = all.length - 1; i >= 1; i--) {
+        const nx = all[i];
+        const sl = all[i - 1];
+        let lo = Math.max(sl.lo, nx.R - dOf(i));
+        let hi = Math.min(sl.hi, nx.R + dOf(i));
+        const same = !nx.virtual && nx.part === sl.part;
+        if (same && nx.dir === 'up') hi = Math.min(hi, Math.max(nx.R, sl.lo));
+        if (same && nx.dir === 'down') lo = Math.max(lo, Math.min(nx.R, sl.hi));
+        if (lo > hi) { const v = nx.R > sl.hi ? sl.hi : sl.lo; if (v !== sl.R) { sl.R = v; moved = true; } continue; }
+        const v = clamp(sl.R, lo, hi);
+        if (v !== sl.R) { sl.R = v; moved = true; }
+      }
+      if (!moved) break;
+    }
+    // 꼭대기는 꼭 한 번은 가장 잘게: 끝 칸이 다음 구간으로 떨어지느라 내려와 한 칸도 없으면 그 앞 칸을 올린다 (오르고 → 떨어지기 앞에서 한 칸 숨)
+    parts.forEach((pt, pi) => {
+      if (pt.role !== 'peak') return;
+      const idx = slots.map((sl, i) => (sl.part === pi ? i : -1)).filter((i) => i >= 0);
+      if (idx.length < 2 || idx.some((i) => slots[i].R >= slots[i].hi)) return;
+      for (let k = idx.length - 2; k >= 0; k--) {
+        const i = idx[k];
+        const sl = slots[i];
+        const pv = i ? slots[i - 1].R : prevR;
+        const nx = slots[i + 1];
+        if ((pv == null || Math.abs(sl.hi - pv) <= (sl.jump ? 2 : 1)) && (!nx || Math.abs(nx.R - sl.hi) <= (nx.jump ? 2 : 1))) { sl.R = sl.hi; break; }
+      }
+    });
+    // 안전망: 그래도 이웃 칸이 멀면(앞 판은 이미 울리고 있어 못 고친다) 이 칸의 폭을 넓혀 한 칸(정한 경계는 두 칸)으로 잇는다
+    for (let i = 0; i < slots.length; i++) {
+      const pv = i ? slots[i - 1].R : prevR;
+      const sl = slots[i];
+      const d = sl.jump ? 2 : 1;
+      if (pv == null || Math.abs(sl.R - pv) <= d) continue;
+      sl.R = sl.R > pv ? pv + d : pv - d;
+      sl.lo = Math.min(sl.lo, sl.R);
+      sl.hi = Math.max(sl.hi, sl.R);
+    }
+    // 4) 마디마다 적는다 (쌓기 · 내려놓기 칸은 그 칸 하나로 못박는다: 빌드업은 정한 길 그대로)
+    slots.forEach((sl) => {
+      if (sl.dir) { sl.lo = sl.R; sl.hi = sl.R; }
+      for (let i = sl.a; i < sl.b; i++) Object.assign(bars[i], { R: sl.R, Rlo: sl.lo, Rhi: sl.hi, Rdir: sl.dir, Rjump: sl.jump, Rslot: sl.a });
+    });
+    plan.lastR = slots.length ? slots[slots.length - 1].R : null;
+    plan.rhythm = slots.map((sl) => ({ a: sl.a, b: sl.b, R: sl.R, lo: sl.lo, hi: sl.hi, dir: sl.dir, jump: sl.jump, role: sl.role, kind: sl.kind, part: sl.part }));
+    return plan;
+  }
+  const RHY_NAMES = ['2분', '4분', '8분', '셋잇단', '16분'];
+  // 리듬 줄거리 한 줄 (어색 표시 · 디버그): '4분 4분 · 4분 8분 셋잇단 · 16분'처럼 칸마다, 구간 사이는 점
+  const rhythmLine = (plan) => (plan && plan.rhythm ? plan.rhythm.map((s, i) => `${i && s.role !== plan.rhythm[i - 1].role ? '· ' : ''}${RHY_NAMES[s.R]}`).join(' ') : '');
 
   /* 장면 (scene.js의 목록): 구간 경계마다 다시 고르고(세기가 많이 바뀌면 꼭 바꾸고), 긴 구간은 8마디(쌓기 · 내려놓기)나 8 · 16마디(평평한 구간)마다.
    *  장면의 세기 = 그 동안의 평균 I. fromRel부터 다시 고른다 (재생 중에 드럼 패턴을 바꿔 묶음이 바뀌었을 때) */
@@ -358,6 +510,7 @@
       I: B.I, G: B.G, kind: B.kind, peak: B.crash, role: B.role, roleName: ROLES[B.role].name, part: pt, story: plan.story,
       scene: B.scene || null, stop: B.stop, change: B.change, inBlock: B.inBlock, len: B.blockLen, last: B.spanEnd != null && i === B.spanEnd - 1,
       nextChange: nx ? nx.change : false, fill: B.fill, landing: i > 0 ? plan.bars[i - 1].fill && !B.stop : false, land: B.land, lift: B.lift,
+      rhythm: B.R != null ? { R: B.R, lo: B.Rlo, hi: B.Rhi, dir: B.Rdir, jump: !!B.Rjump, slot: B.Rslot } : null, // 리듬 줄거리 (12-15 저녁): 잼 파트너가 이 마디에서 시작하는 말의 리듬
       cycle: Math.floor(i / plan.C), cycles: plan.cycles, i, planLen: plan.len,
     };
   }
@@ -381,5 +534,5 @@
   // 세기 줄 (테스트 · 디버그): 마디마다 I를 −1 ~ 1 → 0 ~ 8 글자로
   const curve = (plan) => plan.bars.map((B) => ' ▁▂▃▄▅▆▇█'[clamp(Math.round((B.I + 1) * 4), 0, 8)]).join('');
 
-  TT.arrange = { ROLES, STORIES, storyOf, entryOf, chooseNext, planStory, assignScenes, pickScene, marks, links, rescene, barAt, shift, cyclesOf, describe, curve, r2 };
+  TT.arrange = { ROLES, STORIES, storyOf, entryOf, chooseNext, planStory, assignScenes, pickScene, marks, links, rescene, barAt, shift, cyclesOf, describe, curve, r2, rhythmBand, rhythmPath, rhythmLine, RHY_NAMES, RHY_TOP };
 })(typeof window !== 'undefined' ? window : globalThis);

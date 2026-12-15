@@ -1742,5 +1742,56 @@ test('미리 짓기 · 되감기 (12-15, 연주자 모드): prepare가 정한 �
   ok(hi > lo + 2, `음역 올림 +4 → ${hi.toFixed(1)} · −3 → ${lo.toFixed(1)}`);
 });
 
+test('리듬 줄거리를 따르기 (12-15 저녁, 연주자): 판을 통째로 지어도 잔잔에 셋잇단·16분 없음 · 16분은 꼭대기만 · 쌓다가 안 내려감 · 폭에서 한 칸 넘게 안 벗어남 · 16분 칸은 정말 16분으로', () => {
+  ['scene', 'arrange'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
+  const ARR = globalThis.TT.arrange;
+  const TH = globalThis.TT.theory;
+  const habits = [].concat(...JAM.MUSEUM.filter((h) => !h.auto).map((h) => h.family || [h.id]));
+  const c = { phr: 0, calmFast: 0, non16: 0, far: 0, up: 0, sag: 0, l4: 0, ran: 0, l3: 0, trip: 0 };
+  [['Dm7 G7 Cmaj7 Cmaj7', 140], ['F7 Bb7 F7 F7 Bb7 Bb7 F7 D7 Gm7 C7 F7 C7', 120]].forEach(([text, bpm], si) => {
+    const chords = text.split(' ').map(TH.parseChord);
+    const C = chords.length;
+    const key = { pc: si ? 5 : 0, mode: 'major' };
+    for (let seed = 1; seed <= 10; seed++) {
+      const rng = rngOf(seed * 19 + si);
+      const p1 = ARR.planStory({ start: 0, C, bpm, family: 'jazz', soloOn: true, first: true }, rng);
+      const p2 = ARR.planStory({ start: p1.end, C, bpm, family: 'jazz', soloOn: true, prev: p1 }, rng);
+      const pbOf = (bar) => { const p = [p1, p2].find((q) => bar >= q.start && bar < q.end); return p ? ARR.barAt(p, bar) : null; };
+      const at = (b) => { const bar = Math.floor(b / 4); const pb = pbOf(bar); return { chord: chords[mod(bar, C)], key, start: mod(b, 4) === 0, beatInBar: mod(b, 4), stop: !!(pb && pb.stop), land: mod(b, 4) === 0 && !!(pb && pb.land), lift: pb ? pb.lift : 0, rhythm: pb ? pb.rhythm : null }; };
+      const ses = JAM.create({ at, from: 0, bpm: () => bpm, styles: true, cycle: C * 4, rng: rngOf(seed * 7 + si), dials: () => ({ noTech: true, habits, levels: { pos: 2, auto: true }, targets: ['3', '7'] }) });
+      ses.prepare(p2.end * 4, 1e9); // 판 둘을 통째로
+      const L = ses.log.filter((p) => p.notes.length && p.level != null && p.notes[0].tick < p1.end * BAR);
+      L.forEach((p, i) => {
+        const pb = pbOf(Math.floor(p.notes[0].tick / BAR));
+        if (pb.stop) return;
+        const r = pb.rhythm;
+        const q = L[i - 1];
+        c.phr++;
+        if (['calm', 'breath'].includes(pb.role) && p.level >= 3) c.calmFast++;
+        if (pb.role !== 'peak' && p.level === 4) c.non16++;
+        if (p.level < r.lo - 1 || p.level > r.hi + 1) c.far++;
+        if (r.dir === 'up' && q && pbOf(Math.floor(q.notes[0].tick / BAR)).part === pb.part) { c.up++; if (p.level < q.level) c.sag++; }
+        if (p.level === 4) { c.l4++; if (p.div === 2) c.ran++; }
+        if (p.level === 3) { c.l3++; if (p.notes.some((x) => [4, 8].includes(mod(x.tick, TPB)))) c.trip++; }
+      });
+    }
+  });
+  ok(c.phr > 300, `말 ${c.phr}`);
+  ok(c.calmFast === 0, `잔잔에 셋잇단·16분 ${c.calmFast}`);
+  ok(c.non16 === 0, `꼭대기 밖 16분 ${c.non16}`);
+  ok(c.far === 0, `폭에서 한 칸 넘게 벗어난 말 ${c.far}`);
+  ok(c.sag <= Math.max(2, c.up * 0.04), `쌓다가 내려간 말 ${c.sag}/${c.up}`);
+  ok(c.ran >= c.l4 * 0.8, `16분 칸의 말이 정말 16분으로 달린다 ${c.ran}/${c.l4}`);
+  ok(c.trip >= c.l3 * 0.45, `셋잇단 칸의 말에 셋잇단이 든다 ${c.trip}/${c.l3}`);
+  // 따르는 법: 판이 정한 칸 · 폭 · 앞 말과 한 칸 · 쌓기는 안 내려감 · 곧 내려가면 위로 안 바꿈
+  const r = { R: 2, lo: 1, hi: 3, dir: null, jump: false };
+  const seen = new Set();
+  for (let s = 1; s <= 200; s++) seen.add(JAM.plannedLevel(r, 2, rngOf(s)));
+  ok(seen.has(2) && [...seen].every((x) => x >= 1 && x <= 3), `폭 안에서 ${[...seen]}`);
+  ok([...Array(200)].every((_, s) => JAM.plannedLevel(r, 2, rngOf(s + 1), true) <= 2), '곧 내려가면 위로 안 바꿈');
+  ok(JAM.plannedLevel({ R: 3, lo: 3, hi: 3, dir: 'up', jump: false }, 1, rngOf(3)) === 2, '앞 말에서 한 칸까지 (판이 앞서 있으면 따라간다)');
+  ok(JAM.plannedLevel({ R: 1, lo: 0, hi: 1, dir: null, jump: true }, 3, rngOf(3)) === 1, '정한 경계는 두 칸');
+});
+
 console.log(`${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

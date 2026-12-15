@@ -2134,29 +2134,97 @@
       if (brk) { startAt = Math.max(here, brk.from * BAR + 6); landAt = (brk.from + brk.n) * BAR; } // 밴드가 '빵' 친 바로 뒤 엇박부터 몰아치고, 밴드가 돌아오는 1박에 착지
       else if (B1.land && (hereBar + 1) * BAR - here <= BAR) startAt = (hereBar + 1) * BAR; // 장면이 바뀌는 1박에 같이 들어간다
       else if (B0.land && here === hereBar * BAR) startAt = here;
-      if (KN.levels) { // 리듬 칸: 이 말의 리듬 하나를 뽑고, 엔진이 그 리듬 쪽으로 짓게 손잡이를 맞춘다
-        const pos0 = KN.levels.auto ? (B0.autoPos != null ? B0.autoPos : autoLevelPos(Math.floor(Math.max(st.free, st.now * TPB) / BAR))) : KN.levels.pos; // 자동: 앱의 지휘(모두가 같이 보는 세기)가 있으면 그것, 없으면 16마디 곡선
-        const pos = Math.max(0, Math.min(4, pos0 + (B0.shift || 0) + (B0.compShift || 0))); // 장면 · 컴핑을 따라 기운다
-        let L = weightedIdx(levelWeights(pos, st.lastL, bpm()), rng);
-        if (brk) { const fw = levelBase(4, bpm()); L = fw[4] >= fw[3] ? 4 : 3; } // 브레이크: 이 빠르기에서 가장 잘게
-        st.curL = L; st.curPos = pos; // 앞 말 리듬(lastL)은 실제로 친 말에서만 바꾼다 (finish): 짓다 버린 말이 사슬을 건너뛰게 하지 않게
-        const g = KN.gap;
-        KN = Object.assign({}, KN, [
-          { melody: 1, riff: 0, double: 0, orn: 0, simple: 0, gap: g * 1.6 },      // 2분: 노래하듯 길게
-          { melody: 0.6, riff: 0.1, double: 0, orn: 0, simple: 0, gap: g * 1.3 },  // 4분
-          { melody: 0.1, double: 0, orn: 0, simple: 0, thin: -0.3 },              // 8분: 음 많은 마디
-          { melody: 0, riff: 0, double: 0, simple: 0, tripAll: true, thin: -0.3, gap: g * 0.7, nbMin: 2 }, // 셋잇단: 두 마디 넘게
-          { melody: 0, riff: 0, double: 99, simple: 0, gap: g * 0.45, thin: -0.3, nbMin: 4 + Math.floor(rng() * 5) }, // 16분: 우다다다 달리는 말 — 길게(16분 리듬 표 4 ~ 8칸 = 실제 2 ~ 4마디) · 숨 짧게 (12-14, 사용자: "마지막 복잡게이지로가면 우다다다 달리는걸 생각햇는데 프레이즈가 좀 부족한가")
-        ][L]);
-      }
-      if (KN.levels && brk) KN = Object.assign({}, KN, { nbMin: st.curL === 4 ? 2 * brk.n : brk.n, push: 0, pushLong: 0 }); // 브레이크는 스톱 마디를 다 덮게
-      if (startAt != null || landAt != null) KN = Object.assign({}, KN, { startAt, landAt, riff: 0, push: 0, pushLong: 0, simple: 0 }); // 정한 자리에서 시작하려면 보통 말로
+      let rp = null; // 연주자의 판이 정한 리듬 줄거리 (12-15 저녁, arrange.js rhythmPath): 있으면 주사위 대신 그것
+      const KN0 = KN;
+      // 리듬 칸과 그 리듬에 맞춘 손잡이 (forceBar: 말이 실제로 시작한 마디의 줄거리로 다시 정할 때)
+      const setup = (forceBar = null) => {
+        KN = KN0;
+        rp = null;
+        let landIf = null;
+        if (KN.levels) { // 리듬 칸: 이 말의 리듬 하나를 뽑고, 엔진이 그 리듬 쪽으로 짓게 손잡이를 맞춘다
+          // 말이 시작할 마디: 정한 자리(같이 들어가는 1박)가 다음 마디거나 지금 마디가 두 박 안 남았으면 다음 마디의 줄거리를 본다
+          const sBar = forceBar != null ? forceBar : (startAt != null && startAt >= (hereBar + 1) * BAR) || here - hereBar * BAR >= 2 * TPB ? hereBar + 1 : hereBar;
+          rp = bandOf(sBar).rhythm || null;
+          let L;
+          let pos;
+          if (rp) {
+            let dropSoon = false; // 곧 리듬이 내려가는 칸이 온다: 폭 안에서 한 칸 위로 바꿔 치지 않는다 (내려가는 경계를 넘지 않게)
+            for (let k = 1; k <= 4; k++) { const r2 = bandOf(sBar + k).rhythm; if (r2 && r2.R < rp.R) { dropSoon = true; break; } }
+            L = plannedLevel(rp, st.lastL, rng, dropSoon);
+            if (brk) L = Math.max(L, rp.hi); // 브레이크: 이 칸에서 가장 잘게 (스톱은 꼭대기에만 있다)
+            pos = L;
+            if (!brk) for (let k = 1; k <= 4; k++) { const r2 = bandOf(sBar + k).rhythm; if (r2 && L > r2.hi) { landIf = (sBar + k) * BAR; break; } } // 이 리듬이 안 되는 칸이 오면 그 첫 박에 앉고 끝낸다 (16분이 잔잔으로 넘쳐 들어가지 않게)
+          } else {
+            const pos0 = KN.levels.auto ? (B0.autoPos != null ? B0.autoPos : autoLevelPos(Math.floor(Math.max(st.free, st.now * TPB) / BAR))) : KN.levels.pos; // 자동: 앱의 지휘(모두가 같이 보는 세기)가 있으면 그것, 없으면 16마디 곡선
+            pos = Math.max(0, Math.min(4, pos0 + (B0.shift || 0) + (B0.compShift || 0))); // 장면 · 컴핑을 따라 기운다
+            L = weightedIdx(levelWeights(pos, st.lastL, bpm()), rng);
+            if (brk) { const fw = levelBase(4, bpm()); L = fw[4] >= fw[3] ? 4 : 3; } // 브레이크: 이 빠르기에서 가장 잘게
+          }
+          st.curL = L; st.curPos = pos; // 앞 말 리듬(lastL)은 실제로 친 말에서만 바꾼다 (finish): 짓다 버린 말이 사슬을 건너뛰게 하지 않게
+          const g = KN.gap;
+          /* 연주자: 셋잇단 · 16분 칸에서는 통째로 치는 릭(키의 펜타 · 클리셰 · 세컨더리 · 코드 셀 · 밀고 가기: 제 리듬이 대개 8분)을 덜 (12-15 저녁).
+           *  판 60개를 세어 보니 셋잇단 칸의 말 셋에 둘, 16분 칸의 말 절반이 그런 릭이라 판이 정한 리듬이 안 들렸다 (16분 칸인데 음/마디 3~4) */
+          const lk = rp && L >= 3 ? (L === 3 ? 0.3 : 0.15) : 1;
+          if (lk < 1) KN = Object.assign({}, KN, { keylick: KN.keylick * lk, context: KN.context * lk, secdom: KN.secdom * lk, cellRun: KN.cellRun * lk, push: KN.push * lk, pushLong: KN.pushLong * lk });
+          KN = Object.assign({}, KN, [
+            { melody: 1, riff: 0, double: 0, orn: 0, simple: 0, gap: g * 1.6 },      // 2분: 노래하듯 길게
+            { melody: 0.6, riff: 0.1, double: 0, orn: 0, simple: 0, gap: g * 1.3 },  // 4분
+            { melody: 0.1, double: 0, orn: 0, simple: 0, thin: -0.3 },              // 8분: 음 많은 마디
+            { melody: 0, riff: 0, double: 0, simple: 0, tripAll: true, thin: -0.3, gap: g * 0.7, nbMin: 2 }, // 셋잇단: 두 마디 넘게
+            { melody: 0, riff: 0, double: 99, simple: 0, gap: g * 0.45, thin: -0.3, nbMin: 4 + Math.floor(rng() * 5) }, // 16분: 우다다다 달리는 말 — 길게(16분 리듬 표 4 ~ 8칸 = 실제 2 ~ 4마디) · 숨 짧게 (12-14, 사용자: "마지막 복잡게이지로가면 우다다다 달리는걸 생각햇는데 프레이즈가 좀 부족한가")
+          ][L]);
+        }
+        if (KN.levels && brk) KN = Object.assign({}, KN, { nbMin: st.curL === 4 ? 2 * brk.n : brk.n, push: 0, pushLong: 0 }); // 브레이크는 스톱 마디를 다 덮게
+        if (startAt != null || landAt != null) KN = Object.assign({}, KN, { startAt, landAt, riff: 0, push: 0, pushLong: 0, simple: 0 }); // 정한 자리에서 시작하려면 보통 말로
+        if (landIf != null && landAt == null) KN = Object.assign({}, KN, { landIf });
+      };
+      setup();
       /* 손 자리 고정: 이 말을 짓는 동안만 음역 · 가운데를 박스에 맞춘다. 꽉은 음역이 박스 그대로 (좌우 한 프렛까지),
        * 느슨 · 기준은 박스와 기본 음역(G3~G5)을 합친 데까지 뻗을 수 있고 가운데가 박스로 (말의 높이가 박스 쪽으로 끌린다) */
       BOX = KN.box || null;
       if (BOX) { LO = BOX.mode === 'tight' ? BOX.min : Math.min(BOX.min, LO0); HI = BOX.mode === 'tight' ? BOX.max : Math.max(BOX.max, HI0); MID = BOX.mid + ((BOX.mode === 'loose' && BOX.shape && KN.formLean && KN.formLean[BOX.shape]) || 0); } // 폼마다 높이 무게 (KNOB.formLean): 앱의 6줄 · 5줄 폼(느슨)에서만
       else if (B0.lift) MID = MID0 + Math.max(-3, Math.min(4, B0.lift)); // 연주자의 판 (12-15, arrange.js): 꼭대기로 갈수록 가운데를 올린다 (말마다 그쪽으로 조금씩 끌린다). 손 자리를 묶었으면 그대로
-      try { planPhrase(sty); } finally { KN = KNOB; BOX = null; LO = LO0; HI = HI0; MID = MID0; }
+      try {
+        const before = st.log[st.log.length - 1] || null;
+        const snap0 = pendingSnap;
+        planPhrase(sty);
+        const newest = () => { const p = st.log[st.log.length - 1]; return p && p !== before && p.notes && p.notes.length ? p : null; };
+        const redo = (forceBar) => { // 이번에 지은 말을 버리고 다시 짓는다
+          const first = st.log[st.log.indexOf(before) + 1];
+          if (!first || !first.snap || !first.notes || !first.notes.length) return false;
+          rewind(first.notes[0].tick);
+          pendingSnap = snap0;
+          if (forceBar != null) setup(forceBar);
+          planPhrase(sty);
+          return true;
+        };
+        // 숨이 길어 말이 다음 칸에서 시작했는데 그 칸의 줄거리에서 이 리듬이 안 되면, 그 칸의 줄거리로 한 번 다시 짓는다
+        if (rp) {
+          const p = newest();
+          const sb = p ? Math.floor(p.notes[0].tick / BAR) : null;
+          const r2 = p ? bandOf(sb).rhythm : null;
+          if (r2 && (st.curL > r2.hi || st.curL < r2.lo) && redo(sb)) st.relevels = (st.relevels || 0) + 1;
+        }
+        /* 검수 (12-15 저녁, 사용자: "1판 다 짜놓고 검증도 해봐 갑자기 잼 파트너가 급발진하는지"): 판의 리듬 줄거리를 따랐는데도 튀는 말
+         *  (리듬은 그대로인데 앞 말보다 확 빽빽 · 쌓는데 확 성김 · 내려놓는데 확 빽빽)이면 그 말을 버리고 두 번까지 다시 짓는다 */
+        for (let tries = 0; rp && tries < 2; tries++) {
+          const p = newest();
+          if (!p || !rhythmOff(p, before, rp)) break;
+          if (!redo(null)) break;
+          st.rechecks = (st.rechecks || 0) + 1;
+        }
+      } finally { KN = KNOB; BOX = null; LO = LO0; HI = HI0; MID = MID0; }
+    }
+    // 검수 기준: 말의 빽빽함 = 말이 걸친 길이에서 마디마다 음 수
+    function rhythmOff(p, q, rp) {
+      if (!q || !q.notes || !q.notes.length) return false;
+      const dens = (x) => { const z = x.notes[x.notes.length - 1]; return x.notes.length / Math.max(0.5, (z.tick + z.len - x.notes[0].tick) / BAR); };
+      const dp = dens(p);
+      const dq = dens(q);
+      if (p.level != null && q.level != null && p.level <= q.level && dp > 1.8 * dq + 1) return true; // 리듬은 그대로(또는 내려갔는데) 확 빽빽
+      if (rp.dir === 'up' && dp < 0.55 * dq) return true; // 쌓는데 확 성김
+      if (rp.dir === 'down' && dp > 1.4 * dq + 0.5) return true; // 내려놓는데 확 빽빽
+      return false;
     }
     function planPhrase(sty) {
       memo = new Map();
@@ -2865,12 +2933,15 @@
         if (kept.length >= 3 && kept.length < notes.length) { notes.length = 0; kept.forEach((x) => notes.push(x)); const z = notes[notes.length - 1]; if (!['chord', 'tension'].includes(z.kind)) z.strong = false; }
       }
       st.cutAt = null;
-      if (KN.landAt != null && mode !== 'final' && mode !== 'theme' && notes.length && notes[0].tick < KN.landAt) { // 브레이크 착지 (12-15): 밴드가 돌아오는 1박에 코드톤으로 앉고 거기서 끝
-        const kept = notes.filter((x) => x.tick < KN.landAt - 2);
+      // 리듬 줄거리 (12-15 저녁): 이 리듬이 안 되는 칸으로 넘어가는 말만 그 칸의 첫 박에 앉고 끝낸다 (그 앞에서 끝나는 말은 그대로)
+      const crossAt = KN.landAt == null && KN.landIf != null && notes.length && notes[0].tick < KN.landIf - 2 && notes.some((x) => x.tick >= KN.landIf - 2) ? KN.landIf : null;
+      const LA = KN.landAt != null ? KN.landAt : crossAt;
+      if (LA != null && mode !== 'final' && mode !== 'theme' && notes.length && notes[0].tick < LA) { // 브레이크 착지 (12-15): 밴드가 돌아오는 1박에 코드톤으로 앉고 거기서 끝
+        const kept = notes.filter((x) => x.tick < LA - 2);
         const z = kept[kept.length - 1];
         if (z) {
-          z.len = Math.min(z.len, KN.landAt - z.tick);
-          const ln = landNote(z.midi, KN.landAt, z.dt + (KN.landAt - z.tick), rng);
+          z.len = Math.min(z.len, LA - z.tick);
+          const ln = landNote(z.midi, LA, z.dt + (LA - z.tick), rng);
           notes.length = 0;
           kept.forEach((x) => notes.push(x));
           if (ln) notes.push(ln);
@@ -3004,7 +3075,8 @@
       st.log.length = k;
       return drop.length;
     }
-    return { notesAt, ahead, prepare, rewind, get until() { return st.free / TPB; }, get log() { return st.log; }, phrase: (id) => st.log.find((p) => p.id === id) || null };
+    return { notesAt, ahead, prepare, rewind, get until() { return st.free / TPB; }, get log() { return st.log; }, phrase: (id) => st.log.find((p) => p.id === id) || null,
+      get checks() { return { rechecks: st.rechecks || 0, relevels: st.relevels || 0 }; } }; // 리듬 줄거리 검수로 다시 지은 횟수 (테스트 · 디버그)
   }
 
   /* 박물관에서 문장 틀을 들려줄 때: 그 코드 하나로 된 네 마디에서 그 틀로만 지은 말 하나 → { ms 음들, lens 다음 음까지의 길이(8분음표 수), words, desc }.
@@ -3088,7 +3160,26 @@
     return a.map((w, i) => w * (1 - f) + b[i] * f);
   };
   const levelWeights = (pos, prevL, bpm = 140) => levelBase(pos, bpm).map((w, i) => w * (prevL == null ? 1 : LEVEL_NEAR[Math.abs(i - prevL)]));
+  /* 판의 리듬 줄거리를 따르기 (12-15 저녁, arrange.js rhythmPath): rp = { R 판이 정한 칸, lo · hi 폭, dir 'up' 쌓기 · 'down' 내려놓기, jump 한 번에 바뀌는 칸 }.
+   *  거의 R, 가끔(일곱에 하나쯤) 폭 안의 이웃 칸. 앞 말과는 한 칸까지 (한 번에 바뀌는 칸은 두 칸) · 쌓기는 내려가지 않고 내려놓기는 오르지 않는다.
+   *  곧 내려가는 칸이 오면(dropSoon) 위로 바꿔 치지 않는다 */
+  function plannedLevel(rp, prevL, rng = Math.random, dropSoon = false) {
+    const d = rp.jump ? 2 : 1;
+    let lo = rp.lo;
+    let hi = rp.hi;
+    if (prevL != null) {
+      lo = Math.max(lo, prevL - d);
+      hi = Math.min(hi, prevL + d);
+      if (rp.dir === 'up') lo = Math.max(lo, Math.min(prevL, rp.R));
+      if (rp.dir === 'down') hi = Math.min(hi, Math.max(prevL, rp.R));
+    }
+    if (lo > hi) return Math.max(prevL - d, Math.min(prevL + d, rp.R)); // 폭이 앞 말에서 멀다 (드물다): 앞 말에서 폭 쪽으로
+    const want = Math.max(lo, Math.min(hi, rp.R));
+    if (lo === hi || rng() >= 0.15) return want;
+    const alt = [want - 1].concat(dropSoon ? [] : [want + 1]).filter((x) => x >= lo && x <= hi);
+    return alt.length ? alt[Math.floor(rng() * alt.length)] : want;
+  }
   // 자동: 16마디에 걸쳐 0.5 → 3.5 → 0.5 (잔잔 → 고조 → 잔잔)
   const autoLevelPos = (bar) => { const ph = (((bar % 16) + 16) % 16) / 16; return 0.5 + 3 * (ph < 0.5 ? ph * 2 : (1 - ph) * 2); };
-  TT.jam = { levelBase, LEVEL_NAMES, levelWeights, autoLevelPos, shapeKeyOf, sentKeyOf, keyFind, looseOf, octKey, baseKey, placeBy, LO, HI, TPB, BAR, KNOB, boxOf, formOf, BOX_MODES, PICKUPS, COST, STYLES, SENTENCES, ROLE_NAMES, rolesOf, wordPools, planPts, sentenceDemo, RULES, RULE_FAMS, ruleText, ruleDemo, breathe, sparsen, burst, fragment, HABITS, SECDOMS, KEYLICKS, CLICHES, BORROWS, REL2S, demoChords, demoPads, demoLens, FINALS, CHROMS, PEDALS, CELLS, cellNotes, ENDINGS, endingPath, MUSEUM, demo, seqFill, breath, barsOf, fastRate, ornRate, rhythm, riffRhythm, eventsOf, assign, assignRiff, trim, dynamics, layBackOf, songFeel, styleWeights, bluesify, articulate, positionOf, describe, create };
+  TT.jam = { levelBase, LEVEL_NAMES, levelWeights, autoLevelPos, plannedLevel, shapeKeyOf, sentKeyOf, keyFind, looseOf, octKey, baseKey, placeBy, LO, HI, TPB, BAR, KNOB, boxOf, formOf, BOX_MODES, PICKUPS, COST, STYLES, SENTENCES, ROLE_NAMES, rolesOf, wordPools, planPts, sentenceDemo, RULES, RULE_FAMS, ruleText, ruleDemo, breathe, sparsen, burst, fragment, HABITS, SECDOMS, KEYLICKS, CLICHES, BORROWS, REL2S, demoChords, demoPads, demoLens, FINALS, CHROMS, PEDALS, CELLS, cellNotes, ENDINGS, endingPath, MUSEUM, demo, seqFill, breath, barsOf, fastRate, ornRate, rhythm, riffRhythm, eventsOf, assign, assignRiff, trim, dynamics, layBackOf, songFeel, styleWeights, bluesify, articulate, positionOf, describe, create };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -15,6 +15,9 @@
         <button id="playBtn" class="btn primary play" type="button"><span class="play-ico" aria-hidden="true"></span><span id="playText">시작</span></button>
         <button type="button" class="tog jam-tog" id="jamTog" data-key="jam" aria-pressed="false" title="잼 파트너: 곡의 진행 위에서 혼자 솔로를 지어 쭉 들려줘요. 곡이 되풀이돼도 계속 새로 지어요. 내 연주는 듣지 않아요. 켜면 치고 끄면 끝이에요">잼 파트너</button>
         <!-- 연주자 · 머신 (12-15, 사용자: "머신이냐 연주자냐 두개가 공존해야겠다. 연주자 = 자동 이야 사용자가 의도하고싶다면 사전설정 ( 돌리기 처럼 ) 주문서를 내야지만 그런게 가능한거고 머신 = 사용자의 세팅") -->
+        <!-- 연주자 모드 한 번에 (12-15 저녁, 사용자: "연주자모드 버튼을 따로 놔줘 다 원클릭으로. 내가 잘 세팅되어있는 상태에서 테스트하는지도 모르겠네"):
+             누르면 연주자에 맞게 다 켜고(밴드 · 잼 파트너 · 장면 · 전체 반복 · 편집 닫기) 시작. 다 맞게 켜져 있으면 금색, 그 차림으로 치는 중이면 ■ (누르면 멈춤) -->
+        <button type="button" class="perf-go" id="perfGo" title="누르면 연주자 모드에 맞게 다 켜고 시작해요"><span class="pg-ico" aria-hidden="true"></span>연주자 모드</button>
         <div class="seg-btns perf-seg" id="perfSeg" role="group" aria-label="연주 방식">
           <button type="button" data-perf="player" aria-pressed="true" title="연주자: [시작]을 누르면 밴드와 잼 파트너가 판(줄거리: 산 · 쌓아 올리기 · 처음부터 뜨겁게 · 파도 …)을 미리 짜고 그대로 쳐요. 판은 쌓는 데 드는 만큼 바퀴 몇 개에 걸치고, 끝나면 다음 판을 이어 짜요. 잼 파트너는 다음 바퀴까지 미리 지어 둬요. 리듬 칸은 연주자가 정해요">연주자</button>
           <button type="button" data-perf="machine" aria-pressed="false" title="머신: 내 설정 그대로 쳐요 (리듬 칸 · 장면 · 필인). 음악적인 흐름보다 '16분 프레이즈 위주로' 같은 걸 골라 들을 때">머신</button>
