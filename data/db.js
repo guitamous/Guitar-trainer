@@ -1,7 +1,7 @@
 /* 자동 저장 파일 (js/sync.js가 씀 · 손으로 고치지 않아요) */
 window.TT_DATA = window.TT_DATA || {};
 window.TT_DATA.db = {
- "savedAt": 1797346342115,
+ "savedAt": 1797346483454,
  "settings": {
   "autoAdvance": false,
   "bandScenes": true,
@@ -18,7 +18,7 @@ window.TT_DATA.db = {
   "boxTones": "chord",
   "cellTarget": "degree",
   "chordView": "chord",
-  "compAuto": false,
+  "compAuto": true,
   "compBox": false,
   "compBoxLo": 3,
   "compFeel": "shell",
@@ -32,7 +32,7 @@ window.TT_DATA.db = {
   "guideRing": false,
   "harmLevel": 3,
   "harmScore": true,
-  "jam": false,
+  "jam": true,
   "jamDense": 0.5,
   "jamDenseAuto": true,
   "jamHabitsOff": [],
@@ -57,7 +57,7 @@ window.TT_DATA.db = {
   "labelStd": 1,
   "pearlAll": true,
   "perf": "player",
-  "recoAt": 0,
+  "recoAt": 2,
   "repeat": "all",
   "rhythmKind": "drums",
   "rollBars": 0,

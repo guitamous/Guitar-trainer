@@ -73,53 +73,53 @@
   const bars = (...rows) => rows.join(' ');
   // drum: 어울리는 드럼 패턴 id (drums.js)
   /* 스탠더드 (group 'standards'): 실제 곡. 연습용 진행과 달리 곡 그대로의 형식 · 키 · 빠르기(bpm)이고, 고르는 창 · 추천 카드에 곡 소개가 붙는다.
-   *  talk: 코드 진행 이야기 (사용자: "곡소개에 어째든 코드진행에 관한얘기를 꼭 넣고") · story: 곡의 배경 ("나머지 사사로운 배경지식 … 호감쌓고 하기좋겠다")
+   *  talk: 코드 진행 이야기, 도수로만 (사용자: "곡소개에 어째든 코드진행에 관한얘기를 꼭 넣고" → 12-15 밤 "곡 소개 도수버전으로 설명하는걸로만 바꿔주고") · story: 곡의 배경 ("나머지 사사로운 배경지식 … 호감쌓고 하기좋겠다")
    *  차트는 리얼북식으로 적고 00 INPUT의 MIDI(베이스 근음 · 멜로디)로 마디마다 맞춰 봤다 (docs/study.md '스탠더드'). Weimar(전문가가 적은 코드)에 있는 곡은 그것도 */
   const LIST = Object.freeze([
     // ---------- 스탠더드 ----------
     { id: 'autumn-leaves', group: 'standards', name: 'Autumn Leaves', key: K(7, 'minor'), drum: 'swing', bpm: 120, form: 'AABC 32마디',
       text: bars('| Cm7 | F7 | Bbmaj7 | Ebmaj7 | Am7b5 | D7 | Gm6 | Gm6 |', 'Cm7 | F7 | Bbmaj7 | Ebmaj7 | Am7b5 | D7 | Gm6 | Gm6 |',
         'Am7b5 | D7 | Gm6 | Gm6 | Cm7 | F7 | Bbmaj7 | Ebmaj7 |', 'Am7b5 | D7 | Gm7 Gb7 | Fm7 E7 | Ebmaj7 | Am7b5 D7 | Gm6 | Gm6 |'),
-      desc: '장조 ii–V–I과 단조 ii–V–i이 번갈아 나오는 스윙 스탠더드 (고엽).',
-      talk: 'A는 Cm7 → F7 → B♭maj7 → E♭maj7 → Am7♭5 → D7 → Gm으로 근음이 4도씩 올라가는 한 줄이에요. 앞의 Cm7 F7 B♭maj7은 B♭ 장조의 ii–V–I, 뒤의 Am7♭5 D7 Gm은 G 단조의 ii–V–i이라, 한 손 자리에서 장조 ii–V와 단조 ii–V를 번갈아 쳐 볼 수 있어요. 근음이 4도씩 가니까 가이드톤도 규칙대로 이어져요: 한 코드의 3도는 그대로 남아 다음 코드의 7도가 되고, 7도는 한 걸음 내려가 다음 코드의 3도가 돼요. 마지막 8마디의 Gm7 G♭7 | Fm7 E7은 반음씩 미끄러져 E♭maj7에 내려앉는 대리 코드예요.',
+      desc: '단조 ii–V–i과 장조 ii–V–I이 번갈아 나오는 스윙 스탠더드 (고엽).',
+      talk: 'A는 iv7 → ♭VII7 → ♭IIImaj7 → ♭VImaj7 → iiø7 → V7 → i으로 근음이 4도씩 올라가는 한 줄이에요. 앞의 iv7 ♭VII7 ♭IIImaj7은 나란한조(♭III)의 ii–V–I, 뒤의 iiø7 V7 i은 단조의 ii–V–i이라, 한 손 자리에서 장조 ii–V와 단조 ii–V를 번갈아 쳐 볼 수 있어요. 근음이 4도씩 가니까 가이드톤도 규칙대로 이어져요: 한 코드의 3도는 그대로 남아 다음 코드의 7도가 되고, 7도는 한 걸음 내려가 다음 코드의 3도가 돼요. 마지막 8마디의 v7 ♭V7 | iv7 ♭IV7은 반음씩 미끄러져 ♭VImaj7에 내려앉는 대리 코드예요.',
       story: '1945년 프랑스 노래 〈Les feuilles mortes(고엽)〉이에요. 조제프 코스마가 곡을, 시인 자크 프레베르가 가사를 썼고, 1947년 조니 머서가 영어 가사를 붙였어요. 캐넌볼 애덜리가 마일스 데이비스와 함께 낸 〈Somethin’ Else〉(1958)의 연주가 유명하고, 잼 세션에서 가장 먼저 꺼내는 곡 가운데 하나예요.' },
     // 시나트라 · 베이시 판(1964)의 4/4. 사용자가 저장해 둔 16마디 곡은 9마디부터 앞 8마디를 되풀이하고 있었다 (12-15 밤, MIDI 셋으로 맞춤)
     { id: 'fly-me', group: 'standards', name: 'Fly Me to the Moon', key: K(0), drum: 'swing', bpm: 120, form: 'ABAB 32마디',
       text: bars('| Am7 | Dm7 | G7 | Cmaj7 | Fmaj7 | Bm7b5 | E7 | Am7 A7 |', 'Dm7 | G7 | Em7 | A7 | Dm7 | G7 | Cmaj7 | Bm7b5 E7 |',
         'Am7 | Dm7 | G7 | Cmaj7 | Fmaj7 | Bm7b5 | E7 | Am7 A7 |', 'Dm7 | G7 | Em7 | A7 | Dm7 | G7 | Cmaj7 | Bm7b5 E7 |'),
-      desc: 'C 장조 코드 일곱 개를 4도씩 한 바퀴 도는 스윙 스탠더드 (시나트라 판).',
-      talk: 'Am7에서 시작해 Dm7 → G7 → Cmaj7 → Fmaj7 → Bm7♭5 → E7 → Am7까지, C 장조의 코드 일곱 개를 근음 4도씩 한 바퀴 다 돌아요 (Autumn Leaves와 같은 뼈대예요). 둘째 8마디는 Dm7 G7 다음에 Em7 A7이 붙어 다시 Dm7로 돌아가요: A7은 Dm7을 부르는 세컨더리 도미넌트라 C♯이 한 번 들려요. 8마디 끝의 A7, 16마디의 Bm7♭5 E7도 다음 코드를 부르는 자리라, 가이드톤이 반음씩 이어지는 게 잘 들려요.',
+      desc: '장조의 다이아토닉 코드 일곱 개를 4도씩 한 바퀴 도는 스윙 스탠더드 (시나트라 판).',
+      talk: 'vi7에서 시작해 ii7 → V7 → Imaj7 → IVmaj7 → viiø7 → III7 → vi7까지, 키 안 코드 일곱 개를 근음 4도씩 한 바퀴 다 돌아요 (Autumn Leaves와 같은 뼈대예요). 둘째 8마디는 ii7 V7 다음에 iii7 VI7이 붙어 다시 ii7로 돌아가요: VI7은 ii7을 부르는 세컨더리 도미넌트(V7/ii)라 키 밖의 ♯1이 한 번 들려요. 8마디 끝의 VI7, 16마디의 viiø7 III7(단조 ii–V로 vi에)도 다음 코드를 부르는 자리라, 가이드톤이 반음씩 이어지는 게 잘 들려요.',
       story: '1954년 바트 하워드가 〈In Other Words〉라는 제목의 3/4박자 왈츠로 썼어요. 1964년 프랭크 시나트라가 카운트 베이시 악단과 퀸시 존스의 편곡으로 부른 4/4 스윙 판이 지금 우리가 아는 모습이에요. 애니메이션 〈신세기 에반게리온〉의 엔딩 곡으로도 유명해요.' },
     // Weimar(Konitz · Milt Jackson · Zoot Sims 솔로의 코드)에 맞춤: 30마디 D♭m7 한 마디 · 끝 마디 G7 C7 · 21마디 F♯m7
     { id: 'all-the-things', group: 'standards', name: 'All the Things You Are', key: K(8), drum: 'swing', bpm: 132, form: 'AABA 36마디',
       text: bars('| Fm7 | Bbm7 | Eb7 | Abmaj7 | Dbmaj7 | G7 | Cmaj7 | Cmaj7 |', 'Cm7 | Fm7 | Bb7 | Ebmaj7 | Abmaj7 | D7 | Gmaj7 | Gmaj7 |',
         'Am7 | D7 | Gmaj7 | Gmaj7 | F#m7 | B7 | Emaj7 | C7#5 |', 'Fm7 | Bbm7 | Eb7 | Abmaj7 | Dbmaj7 | Dbm7 | Cm7 | Bdim7 | Bbm7 | Eb7 | Abmaj7 | G7 C7 |'),
-      desc: '키가 A♭ → C → E♭ → G → E로 옮겨 다니는 36마디. 비밥 연주자들이 아낀 곡이에요.',
-      talk: 'A♭ → C → E♭ → G → E → 다시 A♭으로, 곡 안에서 키가 여러 번 바뀌어요. 그래도 하는 일은 늘 같아요: 근음이 4도씩 올라가다(Fm7 B♭m7 E♭7 A♭maj7 D♭maj7) ii–V나 V7로 새 키에 앉아요. 키가 바뀌는 자리마다 앞 코드의 음 하나가 그대로 남아 새 키의 가이드톤이 되는 게 이 곡의 맛이에요. 브리지 끝에서 Emaj7의 3도 G♯이 C7♯5의 ♯5, 다시 Fm7의 ♭3(A♭)으로 이름만 바꿔 이어지는 곳이 유명해요. 마지막 A는 D♭maj7 → D♭m7 → Cm7 → B°7 → B♭m7로 근음이 반음씩 내려와요.',
+      desc: '키가 장3도 · 5도씩 옮겨 다니는 36마디. 비밥 연주자들이 아낀 곡이에요.',
+      talk: '곡 안에서 키가 여러 번 바뀌어요: 처음 키 → 장3도 위 → 5도 위(처음 키의 V) → 그 장3도 위 → 다시 장3도 아래 → 처음 키. 그래도 하는 일은 늘 같아요: vi7 → ii7 → V7 → Imaj7 → IVmaj7로 근음이 4도씩 올라가다, V7–I로 장3도 위 새 키에 앉아요. 키가 바뀌는 자리마다 앞 코드의 음 하나가 그대로 남아 새 키의 가이드톤이 되는 게 이 곡의 맛이에요. 브리지는 새 키의 ii–V–I, 그 장3도 아래 키의 ii–V–I이고, 끝에서 그 키 Imaj7의 3도가 V7♯5의 ♯5, 다시 처음 키 vi7의 ♭3으로 이름만 바꿔 이어지는 곳이 유명해요. 마지막 A는 IVmaj7 → iv7(단조에서 빌려 옴) → iii7 → ♭iii°7 → ii7로 근음이 반음씩 내려와 V7 → I에 앉아요.',
       story: '제롬 컨이 곡을, 오스카 해머스타인 2세가 가사를 쓴 1939년 뮤지컬 〈Very Warm for May〉의 노래예요. 뮤지컬은 금방 막을 내렸지만 노래는 살아남아, 찰리 파커 · 디지 길레스피 같은 비밥 연주자들이 아끼는 잼 세션 곡이 됐어요.' },
     { id: 'a-train', group: 'standards', name: 'Take the A Train', key: K(0), drum: 'swing', bpm: 144, form: 'AABA 32마디',
       text: bars('| C6 | C6 | D7b5 | D7b5 | Dm7 | G7 | C6 | Dm7 G7 |', 'C6 | C6 | D7b5 | D7b5 | Dm7 | G7 | C6 | C6 |',
         'Fmaj7 | Fmaj7 | Fmaj7 | Fmaj7 | D7 | D7 | Dm7 | G7 |', 'C6 | C6 | D7b5 | D7b5 | Dm7 | G7 | C6 | Dm7 G7 |'),
-      desc: '셋째 마디의 D7♭5(II7)가 표정인 32마디 스윙. 듀크 엘링턴 악단의 대표곡이에요.',
-      talk: '셋째 마디의 D7♭5가 이 곡의 표정이에요: Dm7 자리에 장3도 F♯을 올린 II7(V7의 V7)이라 곡 첫머리부터 밝게 들뜬 소리가 나고, 멜로디가 바로 그 ♭5(G♯)를 짚어요. 그다음 Dm7 G7 → C6의 ii–V–I로 풀려요. 브리지는 IV(Fmaj7)에서 네 마디를 머문 뒤 D7 → Dm7 G7로 돌아와요. 코드가 두 마디씩 머무는 곳이 많아 한 코드에서 길게 말해 보기 좋아요.',
+      desc: '셋째 마디의 II7♭5(V7의 V7)가 표정인 32마디 스윙. 듀크 엘링턴 악단의 대표곡이에요.',
+      talk: '셋째 마디의 II7♭5가 이 곡의 표정이에요: ii7 자리에 3도를 반음 올린 II7(V7의 V7)이라 곡 첫머리부터 밝게 들뜬 소리가 나고, 멜로디가 바로 그 코드의 ♭5(키의 ♯5)를 짚어요. 그다음 ii7 V7 → I6의 ii–V–I로 풀려요. 브리지는 IVmaj7에서 네 마디를 머문 뒤 II7 → ii7 V7로 돌아와요. 코드가 두 마디씩 머무는 곳이 많아 한 코드에서 길게 말해 보기 좋아요.',
       story: '빌리 스트레이혼이 1939년에 썼고, 1941년부터 듀크 엘링턴 악단의 시그니처 곡이 됐어요. A 트레인은 뉴욕 지하철 A선이에요: 엘링턴이 할렘의 자기 집에 오는 길을 “A 트레인을 타라”로 시작해 적어 준 데서 곡이 나왔다고 해요.' },
     { id: 'misty', group: 'standards', name: 'Misty', key: K(3), drum: 'ballad', bpm: 62, form: 'AABA 32마디',
       text: bars('| Ebmaj7 | Bbm7 Eb7 | Abmaj7 | Abm7 Db7 | Ebmaj7 Cm7 | Fm7 Bb7 | Gm7 C7 | Fm7 Bb7 |', 'Ebmaj7 | Bbm7 Eb7 | Abmaj7 | Abm7 Db7 | Ebmaj7 Cm7 | Fm7 Bb7 | Eb6 | Eb6 |',
         'Bbm7 | Eb7 | Abmaj7 | Abmaj7 | Am7 | D7 | Gm7 C7 | Fm7 Bb7 |', 'Ebmaj7 | Bbm7 Eb7 | Abmaj7 | Abm7 Db7 | Ebmaj7 Cm7 | Fm7 Bb7 | Eb6 | Fm7 Bb7 |'),
-      desc: '백도어 진행(A♭m7 D♭7 → E♭)이 따뜻한 발라드. 2박마다 코드가 바뀌어요.',
-      talk: '둘째 마디의 B♭m7 E♭7은 IV(A♭maj7)로 가는 ii–V예요. 넷째 마디의 A♭m7 D♭7은 E♭ 단조에서 빌려 온 iv7–♭VII7이라, V7(B♭7) 대신 뒤쪽에서 E♭maj7로 돌아오는 ‘백도어’ 길이에요. 5~8마디는 I–vi | ii–V | iii–VI | ii–V를 2박씩 돌며 턴어라운드해요. 브리지는 B♭m7 E♭7 → A♭maj7에 이어 Am7 D7로 반음 위에 들렀다가 Gm7 C7 · Fm7 B♭7로 돌아와요. 느린 곡이라 3연음으로 흐르는 멜로디가 많아요.',
+      desc: '백도어 진행(iv7 ♭VII7 → I)이 따뜻한 발라드. 2박마다 코드가 바뀌어요.',
+      talk: '둘째 마디의 v7 I7은 IVmaj7로 가는 ii–V예요. 넷째 마디의 iv7 ♭VII7은 같은 으뜸음의 단조에서 빌려 온 코드라, V7 대신 뒤쪽에서 Imaj7로 돌아오는 ‘백도어’ 길이에요. 5~8마디는 I–vi | ii–V | iii–VI | ii–V를 2박씩 돌며 턴어라운드해요. 브리지는 v7 I7 → IVmaj7에 이어 ♯iv7 VII7(iii로 가는 ii–V)로 반음 위에 들렀다가 iii7 VI7 · ii7 V7로 돌아와요. 느린 곡이라 3연음으로 흐르는 멜로디가 많아요.',
       story: '피아니스트 에롤 가너가 1954년에 만든 곡이에요. 비행기 창밖으로 안개 속 무지개를 보다가 떠올렸다는 이야기가 있고, 가너는 악보를 읽지 못해 귀로만 쳤다고 해요. 조니 버크가 가사를 붙였고 사라 본 · 조니 마티스의 노래로 널리 알려졌어요.' },
     { id: 'blue-bossa', group: 'standards', name: 'Blue Bossa', key: K(0, 'minor'), drum: 'bossa', bpm: 140, form: '16마디',
       text: bars('| Cm7 | Cm7 | Fm7 | Fm7 | Dm7b5 | G7 | Cm7 | Cm7 |', 'Ebm7 | Ab7 | Dbmaj7 | Dbmaj7 | Dm7b5 | G7 | Cm7 | Dm7b5 G7 |'),
-      desc: 'C 단조에서 반음 위 D♭ 장조로 잠깐 다녀오는 16마디 보사노바.',
-      talk: '처음 8마디는 Cm7 → Fm7(i–iv), 그다음 Dm7♭5 G7 → Cm7의 단조 ii–V–i이에요. 9마디에서 E♭m7 A♭7 → D♭maj7로 반음 위 D♭ 장조에 잠깐 옮겨 갔다가(장조 ii–V–I), Dm7♭5 G7로 C 단조에 돌아와요. 같은 ii–V를 단조 한 번 · 장조 한 번, 키를 바꿔 가며 쳐 볼 수 있어요. 리듬은 스윙이 아니라 고른 8분이에요.',
+      desc: '단조에서 반음 위 장조(♭II)로 잠깐 다녀오는 16마디 보사노바.',
+      talk: '처음 8마디는 i7 → iv7, 그다음 iiø7 V7 → i7의 단조 ii–V–i이에요. 9마디에서 ♭iii7 ♭VI7 → ♭IImaj7로 반음 위 장조에 잠깐 옮겨 갔다가(그 키의 ii–V–I), 다시 iiø7 V7로 처음 단조에 돌아와요. 같은 ii–V를 단조 한 번 · 장조 한 번, 키를 바꿔 가며 쳐 볼 수 있어요. 리듬은 스윙이 아니라 고른 8분이에요.',
       story: '트럼펫 연주자 케니 도럼이 만들었고, 1963년 테너 색소폰 연주자 조 헨더슨의 첫 앨범 〈Page One〉에서 처음 녹음됐어요(도럼도 같이 불었어요). 보사노바 리듬에 하드밥 선율을 얹은 곡이라 잼 세션에서 아주 자주 불려요.' },
     { id: 'ipanema', group: 'standards', name: 'The Girl from Ipanema', key: K(5), drum: 'bossa', bpm: 130, form: 'AABA 40마디',
       text: bars('| Fmaj7 | Fmaj7 | G7 | G7 | Gm7 | Gb7 | Fmaj7 | Gb7 |', 'Fmaj7 | Fmaj7 | G7 | G7 | Gm7 | Gb7 | Fmaj7 | Fmaj7 |',
         'Gbmaj7 | Gbmaj7 | B7 | B7 | F#m7 | F#m7 | D7 | D7 |', 'Gm7 | Gm7 | Eb7 | Eb7 | Am7 | D7 | Gm7 | C7 |',
         'Fmaj7 | Fmaj7 | G7 | G7 | Gm7 | Gb7 | Fmaj7 | Gb7 |'),
-      desc: '트라이톤 대리(G♭7 → F)와 먼 키로 떠나는 16마디 브리지의 보사노바.',
-      talk: 'A는 Fmaj7 → G7 → Gm7 → G♭7 → Fmaj7이에요. G7은 V7의 V7(II7)이라 B 음 하나로 밝게 들뜨고, G♭7은 C7 대신 쓰는 트라이톤 대리라 베이스가 G → G♭ → F로 반음씩 미끄러져 내려앉아요. 브리지는 반음 위 G♭maj7로 훌쩍 옮겨 간 뒤 B7 → F♯m7 → D7 → Gm7 → E♭7 → Am7 D7 → Gm7 C7로 먼 키들을 돌아 F로 돌아와요. 브리지에서 길게 끄는 멜로디 음이 대개 그 코드의 3도나 7도라(G♭maj7의 F, B7의 D♯, D7의 F♯, E♭7의 G) 가이드톤으로 따라가기 좋아요.',
+      desc: '트라이톤 대리(♭II7 → I)와 먼 키로 떠나는 16마디 브리지의 보사노바.',
+      talk: 'A는 Imaj7 → II7 → ii7 → ♭II7 → Imaj7이에요. II7은 V7의 V7이라 키 밖의 ♯4 하나로 밝게 들뜨고, ♭II7은 V7 대신 쓰는 트라이톤 대리라 베이스가 2도 → ♭2도 → 1도로 반음씩 미끄러져 내려앉아요. 브리지는 반음 위 ♭IImaj7로 훌쩍 옮겨 간 뒤 ♯IV7 → ♯i7 → VI7 → ii7 → ♭VII7 → iii7 VI7 → ii7 V7로 먼 키들을 두 마디씩 돌아 I로 돌아와요. 브리지에서 길게 끄는 멜로디 음이 대개 그 코드의 3도나 7도라 가이드톤으로 따라가기 좋아요.',
       story: '안토니우 카를루스 조빙이 곡을, 시인 비니시우스 지 모라이스가 포르투갈어 가사를 썼어요(1962). 1964년 스탄 게츠와 주앙 질베르투의 앨범 〈Getz/Gilberto〉에서 아스트루드 질베르투가 영어로 부른 판이 세계적으로 히트했어요. 리우데자네이루 이파네마 해변을 지나다니던 실제 소녀(엘로 피녜이루)에게서 나온 노래예요.' },
 
     // ---------- ii–V 연습 (C) ----------
