@@ -1,7 +1,7 @@
 /* study.js 테스트 (공부 차수, 12-15 밤): node tests/study.test.js — docs/study.md */
 const path = require('path');
 ['theory', 'fretboard', 'presets', 'lines', 'draft', 'song', 'licks', 'jamdata', 'jam', 'drumfeel', 'drums', 'scene', 'comp', 'arrange', 'study'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
-const { study: ST, drums: DR, arrange: A, jam: JAM, Song } = globalThis.TT;
+const { study: ST, drums: DR, arrange: A, jam: JAM, Song, presets: PR } = globalThis.TT;
 
 let pass = 0;
 let fail = 0;
@@ -172,6 +172,49 @@ test('3차: 잔잔한 칸(2분 · 4분)에서 음을 줄이고 남은 음을 다
   ok(s3.calm.step >= s2.calm.step + 20, `걸음 ${s2.calm.step.toFixed(1)} → ${s3.calm.step.toFixed(1)}`);
   ok(s3.calm.leap <= s2.calm.leap - 15 && s3.calm.leap <= 15, `뜀 ${s2.calm.leap.toFixed(1)} → ${s3.calm.leap.toFixed(1)}`);
   ok(s3.calm.endUp < s2.calm.endUp, `끝으로 뛰어 올라감 ${s2.calm.endUp.toFixed(1)} → ${s3.calm.endUp.toFixed(1)}`);
+});
+
+// 연주자 모드처럼 판(리듬 칸)을 짜서 잼 파트너를 돌리고: 말 자리(머리 → 다음 머리)가 같은 길이로 이어지는 몫 · 아무렇게나 뽑을 때의 몫 · 2분음표 쪽(박당 0.6음 이하) 말
+function perfStats(rules){
+  const habits=[].concat(...JAM.MUSEUM.filter(h=>!h.auto).map(h=>h.family||[h.id]));
+  let same=0,pairs=0; const sl={}; let sparse=0,ph=0;
+  [['| Dm7 | G7 | Cmaj7 | Cmaj7 |',140],[PR.byId('aaba-standard').text,160,PR.byId('aaba-standard').key]].forEach(([text,bpm,key])=>{
+    const song=Song.fromProgression({text,key:key||{pc:0,mode:'major'}}); const n=song.barSlots(song.barsTotal-1)[1]+1; const chart=[];
+    for(let i=0;i<n;i++){const v=song.view(i);for(let b=0;b<v.beats;b++)chart.push({chord:Object.assign({},v.chord,{autoTgt:['3','7']}),key:v.key,start:b===0,beatInBar:chart.length%4});}
+    const W=chart.length,C=W/4,total=320;
+    for(let seed=1;seed<=4;seed++){
+      const prng=rngOf(seed*131+7); const plans=[]; let prev=null,s=0;
+      while(s<total/4+40){const p=A.planStory({start:s,C,bpm,family:'jazz',soloOn:true,prev,first:!prev},prng);plans.push(p);prev=p;s=p.end;}
+      const pbar=(bar)=>{for(const p of plans) if(bar>=p.start&&bar<p.end) return A.barAt(p,bar); return null;};
+      const at=(abs)=>{const x=chart[mod(abs,W)];const pb=pbar(Math.floor(abs/4));return Object.assign({},x,{stop:!!pb&&!!pb.stop,land:x.beatInBar===0&&!!pb&&!!pb.land,lift:pb?pb.lift:0,rhythm:pb?pb.rhythm:null});};
+      const ses=JAM.create({at,from:0,bpm:()=>bpm,rng:rngOf(seed*7919),styles:true,cycle:W,dials:()=>({study:rules,noTech:true,endTonic:true,habits,targets:['3','7'],levels:{pos:2,auto:true}})});
+      for(let b=0;b<total;b++) ses.notesAt(b,{swing:0.64});
+      const heads=ses.log.map(p=>{const t=p.notes[0].tick/JAM.TPB;const b=Math.floor(t/4);return t-4*b>=2.5?b+1:b;});
+      const L=heads.slice(1).map((h,i)=>h-heads[i]);
+      L.forEach(x=>{sl[x]=(sl[x]||0)+1;});
+      for(let i=1;i<L.length;i++) if(L[i]>=1&&L[i]<=8&&L[i-1]>=1&&L[i-1]<=8){pairs++; if(L[i]===L[i-1]) same++;}
+      ses.log.forEach(p=>{const z=p.notes[p.notes.length-1]; const dur=(z.tick+z.len-p.notes[0].tick)/JAM.TPB; if(dur>=2){ph++; if(p.notes.length/dur<=0.6) sparse++;}});
+    }
+  });
+  JAM.setStudy(null);
+  const tot=Object.entries(sl).filter(([k])=>k>=1&&k<=8).reduce((a,[,v])=>a+v,0);
+  const chance=Object.entries(sl).filter(([k])=>k>=1&&k<=8).reduce((a,[,v])=>a+(v/tot)**2,0);
+  return {same:100*same/pairs, chance:100*chance, sparse:100*sparse/ph, n:pairs};
+}
+
+test('4차: 연주자 모드에서 말 자리가 같은 길이로 받는다 (실제 솔로 27% · 아무렇게나 17%) · 잔잔한 칸도 2분음표로 늘이지 않는다 (실제 2분 쪽 1%)', () => {
+  const s3 = perfStats(ST.upTo('s3').rules.jam);
+  const s4 = perfStats(ST.all().rules.jam);
+  ok(s4.n >= 120, `짝 수 ${s4.n}`);
+  ok(s4.same >= s4.chance + 3, `4차 같은 길이 ${s4.same.toFixed(1)}% · 아무렇게나 ${s4.chance.toFixed(1)}%`);
+  ok(s4.same - s4.chance > s3.same - s3.chance + 2, `짝 ${(s3.same - s3.chance).toFixed(1)} → ${(s4.same - s4.chance).toFixed(1)}`);
+  ok(s4.sparse <= 15 && s3.sparse - s4.sparse >= 10, `2분 쪽 말 ${s3.sparse.toFixed(1)} → ${s4.sparse.toFixed(1)}%`);
+});
+
+test('말 자리 표 (Weimar): 1 · 2마디 자리 다음엔 같은 길이가 가장 흔하다 · 2마디 자리는 대개 2마디에 걸친 말 · 당겨 시작은 열에 셋쯤', () => {
+  const SL = ST.all().rules.jam.slots;
+  ['1', '2'].forEach((k) => { const row = SL.trans[k]; ok(row.indexOf(Math.max(...row)) === Number(k) - 1, `${k}마디 다음`); });
+  ok(SL.span[2][2] > 70 && SL.pickup > 0.2 && SL.pickup < 0.4, '자리 2의 말 · 당겨 시작');
 });
 
 console.log(`\n${pass}개 통과, ${fail}개 실패`);

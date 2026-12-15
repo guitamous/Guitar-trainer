@@ -5185,7 +5185,7 @@
     barLog.forEach((e, b) => { if (e.t != null && e.t <= now && (cur == null || b > cur)) cur = b; });
     if (cur == null) return;
     const bars = [cur - 2, cur - 1, cur].map((b) => barLog.get(b)).filter(Boolean).map((e) => {
-      const jam = e.jamP.map((id) => { const p = jamSes && jamSes.phrase(id); if (!p) return null; const d = JAM.describe(p); return `${JAM.LEVEL_NAMES[p.level] || ''}${d && d.style ? ' · ' + d.style : ''}${d ? ' · ' + d.parts.join(' · ') : ''}`; }).filter(Boolean);
+      const jam = e.jamP.map((id) => { const p = jamSes && jamSes.phrase(id); if (!p) return null; const d = JAM.describe(p); return `${p.rhythmName || JAM.LEVEL_NAMES[p.level] || ''}${d && d.style ? ' · ' + d.style : ''}${d ? ' · ' + d.parts.join(' · ') : ''}`; }).filter(Boolean);
       return { songBar: e.songBar, chords: e.chords, plan: e.plan || null, scene: e.scene, ev: e.ev, energy: e.energy, cond: e.cond, comp: e.comp, bass: e.bass, drums: e.drums, jam: S.jam ? { notes: e.jamN, phrases: jam } : null };
     });
     const d = new Date(); const p2 = (x) => String(x).padStart(2, '0');

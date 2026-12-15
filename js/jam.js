@@ -812,6 +812,27 @@
     }
     return ev.filter((e) => !e.drop).map((e) => ({ tick: e.tick, len: e.len, dt: e.dt, midi: e.midi, strong: e.strong, kind: kindOf(e.chord, e.key, e.midi), chord: e.chord.symbol, straight: e.straight, ch: e.chord, key: e.key, wd: e.wd })); // drop: 길게 끌기로 빠진 음 · wd: 어느 습관에서 온 음
   }
+  /* 공부 4차 (12-15 밤, docs/study.md '4차'): 말 자리 = 말 머리(말이 시작하는 마디. 3박 반 넘어 시작하면 당겨 시작한 것이라 다음 마디)에서 다음 말 머리까지 몇 마디.
+   *  실제 재즈 솔로(Weimar 스윙 347개, 프레이즈 7,955개)는 같은 길이로 받는다: 이어진 두 자리가 같은 길이 27% (따로 뽑으면 17%), 1마디 다음 1마디 41% · 2마디 다음 2마디 36%.
+   *  말은 자기 자리를 거의 다 쓰고 끝에서 1.6 ~ 2박 쉰다 (2마디 자리의 80%가 2마디에 걸친 말). 잼 파트너는 말 길이와 숨을 따로 뽑아 이 짝이 없었다 (같은 길이 20%).
+   *  SL = STUDY.slots { first 처음 자리 무게, trans 앞 자리(1~8) → 다음 자리 무게 [1~8], span 자리마다 말이 걸치는 마디 무게, pickup 당겨 시작하는 몫 } */
+  const headOf = (t) => Math.floor(t / BAR) + (mod(t, BAR) >= 30 ? 1 : 0);
+  function pickSlot(SL, prevS, min, rng, calmL) {
+    const row = (prevS && SL.trans[prevS]) || SL.first;
+    const pairs = [];
+    for (let S = Math.max(1, min); S <= 8; S++) {
+      let w = row[S - 1] || 0;
+      if (calmL === 0 && S === 1) w *= 0.25; // 잔잔: 짧게 말하고 쉬려면 자리가 두 마디는 돼야 (한 마디 자리는 드물게)
+      if (w > 0) pairs.push([S, w]);
+    }
+    return pairs.length ? weighted(rng, pairs) : Math.max(1, min);
+  }
+  function pickSpan(SL, S, rng, calmL) {
+    if (calmL === 0) return Math.max(1, Math.round(S / 2)); // 잔잔: 자리의 절반만 말하고 쉰다
+    if (calmL === 1) return Math.max(1, S - 1);             // 조금: 한 마디 덜 말한다
+    const t = SL.span[S] || SL.span[8];
+    return weighted(rng, Object.keys(t).map((k) => [Number(k), t[k]]));
+  }
   /* 공부 3차 (12-15 밤, docs/study.md '3차'): 리듬 칸이 2분 · 4분 · 8분이면 말을 잘게 지은 뒤 박 자리마다 센 음 하나만 남긴다 (capBars).
    *  그러면 센 음 사이를 걸음으로 잇던 음이 빠져 남은 음끼리 뛴다 (2분 칸: 걸음 17% · 5반음 넘게 뜀 52% · 끝 음으로 뜀 52%, 실제 솔로는 걸음 58% · 끝으로 뜀 7%).
    *  남은 음의 자리(박)와 대강의 높이는 그대로 두고, 음만 다시 골라 노래처럼 잇는다: 걸음은 싸게 · 뜀은 비싸게 · 1 · 3박은 코드톤 쪽 · 끝 음은 근음 · 3 · 5도 쪽.
@@ -1874,9 +1895,10 @@
     // home(): 곡의 키 (세컨더리 도미넌트의 도수는 곡의 키에서 센다. at()의 key는 그 자리의 키라서 A7 밑에서는 풀릴 코드의 키(D 마이너)가 온다)
     // 박 → 코드 읽기는 말 하나를 짓는 동안만 기억해 둔다 (같은 박을 여러 번 묻는다. 곡은 치는 중에도 바뀔 수 있어서 말마다 새로 읽는다)
     let memo = new Map();
+    let curSlot = null; // 공부 4차: 지금 짓는 말의 자리 { H 머리 마디, S 다음 머리까지 마디 }
     const at = (b) => { let v = memo.get(b); if (!v) { v = atLive(b); memo.set(b, v); } return v; };
     // free: 앞 말이 끝나는 틱 (다음 말은 여기서 숨을 쉬고 시작한다)
-    const st = { curL: null, lastL: null, curPos: null, barUsed: new Map(), last: null, prev: null, center: MID + Math.round((rng() - 0.5) * 6), queue: [], free: from * TPB, now: from, log: [], id: 0, swing: 0.5, style: null, pi: -1, turn: false, why: null, hand: null };
+    const st = { curL: null, lastL: null, curPos: null, barUsed: new Map(), last: null, prev: null, center: MID + Math.round((rng() - 0.5) * 6), queue: [], free: from * TPB, now: from, log: [], id: 0, swing: 0.5, style: null, pi: -1, turn: false, why: null, hand: null, slotH: null, slotS: null, capL: null }; // slotH · slotS: 앞 말의 머리 마디 · 자리 (공부 4차)
     let pendingSnap = null; // 지금 짓는 말의 되감기 자리 (planNext가 적고 finish가 그 말의 기록에 붙인다)
     /* 되풀이 줄이기 (12-12, KNOB.repeatBars): 윗 단위를 마지막으로 쓴 때를 적어 두고, 몇 마디 전인지로 무게를 덜어 낸다. 시간은 이 연주를 시작한 뒤로 센 틱이다.
      *  열쇠: 'id:…' 통째 릭 · 자리 습관 하나 / 'tpl:…' 문장 틀 / '틀|구실|단어' 그 틀에서 그 구실에 쓴 단어 / 'sig:…' 다 지은 문장 하나 (틀 + 구실마다의 단어)
@@ -2169,10 +2191,13 @@
     }
     function planNext() {
       // 되감기(rewind)가 돌아올 자리: 이 말을 짓기 전의 이어 가는 값들 (12-15, 미리 짓기)
-      pendingSnap = { free: st.free, last: st.last, prev: st.prev, center: st.center, hand: st.hand, lastL: st.lastL, style: st.style, pi: st.pi, turn: st.turn, why: st.why };
+      pendingSnap = { free: st.free, last: st.last, prev: st.prev, center: st.center, hand: st.hand, lastL: st.lastL, style: st.style, pi: st.pi, turn: st.turn, why: st.why, slotH: st.slotH, slotS: st.slotS };
       const sty = styles ? styleNow() : null;
       KN = dialled(sty ? Object.assign({}, KNOB, sty.knob) : KNOB);
       st.curL = null;
+      st.capL = null;
+      st.rp = null;
+      curSlot = null;
       /* 밴드와 같이 (12-15, 사용자: "잼파트너가 지금 바뀐 반주에 관련한 연주도 해??" → "다 좋아 4까지도 다 좋은데?"): at()이 실어 오는 밴드 소식
        *  stop 스톱 타임 마디 · land 장면이 바뀌어 밴드가 같이 들어오는 1박 · shift 장면의 기울기(리듬 칸) · compShift 컴핑이 빽빽하면 −, 쉬면 + */
       memo = new Map();
@@ -2204,6 +2229,7 @@
           // 말이 시작할 마디: 정한 자리(같이 들어가는 1박)가 다음 마디거나 지금 마디가 두 박 안 남았으면 다음 마디의 줄거리를 본다
           const sBar = forceBar != null ? forceBar : (startAt != null && startAt >= (hereBar + 1) * BAR) || here - hereBar * BAR >= 2 * TPB ? hereBar + 1 : hereBar;
           rp = bandOf(sBar).rhythm || null;
+          st.rp = rp; // 말을 짓는 쪽(planPhrase)도 판의 칸을 안다 (공부 4차: 말 자리)
           let L;
           let pos;
           if (rp) {
@@ -2225,7 +2251,10 @@
            *  판 60개를 세어 보니 셋잇단 칸의 말 셋에 둘, 16분 칸의 말 절반이 그런 릭이라 판이 정한 리듬이 안 들렸다 (16분 칸인데 음/마디 3~4) */
           const lk = rp && L >= 3 ? (L === 3 ? 0.3 : 0.15) : 1;
           if (lk < 1) KN = Object.assign({}, KN, { keylick: KN.keylick * lk, context: KN.context * lk, secdom: KN.secdom * lk, cellRun: KN.cellRun * lk, push: KN.push * lk, pushLong: KN.pushLong * lk });
-          KN = Object.assign({}, KN, [
+          const calmStudy = !!(STUDY && STUDY.calm && rp && L <= 1); // 공부 4차: 잔잔한 칸도 실제 솔로처럼 8분으로 짧게 말하고 쉰다 (2분 · 4분으로 치는 말은 실제 1% · 7%)
+          st.capL = calmStudy ? 2 : L;
+          if (calmStudy) KN = Object.assign({}, KN, STUDY.calm[L]);
+          else KN = Object.assign({}, KN, [
             { melody: 1, riff: 0, double: 0, orn: 0, simple: 0, gap: g * 1.6 },      // 2분: 노래하듯 길게
             { melody: 0.6, riff: 0.1, double: 0, orn: 0, simple: 0, gap: g * 1.3 },  // 4분
             { melody: 0.1, double: 0, orn: 0, simple: 0, thin: -0.3 },              // 8분: 음 많은 마디
@@ -2285,6 +2314,25 @@
       if (rp.dir === 'down' && dp > 1.4 * dq + 0.5) return true; // 내려놓는데 확 빽빽
       return false;
     }
+    /* 공부 4차: 이 말의 자리 (연주자의 판이 있고 밴드와 맞춘 자리(같이 들어가는 1박 · 브레이크 착지)가 아닐 때).
+     *  머리 = 앞 말 머리 + 앞 말 자리 (앞 말이 넘어갔으면 그다음 머리). 자리 · 말 길이를 실제 표에서 뽑고, 31%는 앞 마디 3박 반부터 당겨 시작 */
+    function planSlot() {
+      curSlot = null;
+      const SL = STUDY && STUDY.slots && st.rp && KN.startAt == null && KN.landAt == null ? STUDY.slots : null;
+      if (!SL) return;
+      const early = Math.max(st.free + 6, st.now * TPB);
+      let H = st.slotH != null && st.slotS ? st.slotH + st.slotS : headOf(early);
+      if (early >= H * BAR + 30) H = headOf(early);
+      const calmL = STUDY.calm && st.curL != null && st.curL <= 1 ? st.curL : null;
+      const minSpan = KN.nbMin ? (KN.double >= 99 ? Math.ceil(KN.nbMin / 2) : KN.nbMin) : 1; // 셋잇단 · 16분 칸은 길게 달린다 (16분은 반 마디 칸으로 센다)
+      let S = pickSlot(SL, st.slotS, 1, rng, calmL);
+      let span = Math.max(minSpan, pickSpan(SL, S, rng, calmL));
+      if (S === 1 && minSpan <= 1) span = 1; // 한 마디 자리는 한 마디로 (다음 말이 바로 그다음 마디에서 받는다)
+      if (S < span - 1) S = span;
+      const pickup = rng() < SL.pickup && Math.max(early, H * BAR - 18) < H * BAR - 3;
+      curSlot = { H, S, span, pickup, floor: pickup ? Math.max(early, H * BAR - 18) : Math.max(early, H * BAR) };
+    }
+    const A0 = (x) => (curSlot ? Math.max(x, curSlot.floor) : x); // 가장 이른 시작을 자리 머리 창으로
     function planPhrase(sty) {
       memo = new Map();
       if (BOX) { const R = BOX.mode === 'guide' ? 7 : 5; st.center = Math.max(MID - R, Math.min(MID + R, st.center)); } // 박스를 처음 정하거나 옮긴 뒤에도 바로 그 둘레에서 (가운데로 천천히 끌리기를 기다리지 않는다). 기준은 조금 더 멀리까지
@@ -2292,6 +2340,7 @@
       const P = st.prev;
       // 숨: 앞 말의 끝에서 다음 말의 첫 음까지. 첫 말은 켠 자리에서 한 마디 안에 시작한다
       const br = P ? breath(rng) : [0, BAR];
+      planSlot(); // 공부 4차: 이 말의 머리 · 자리를 먼저 (통째 릭 · 받는 말도 머리 창 앞에서는 시작하지 않는다: A0)
       // 테마가 있으면: 가깝게 · 따라가기 · 멀게
       let th = null;
       if (theme) { const x = rng(); th = x < KN.themeNear ? 'near' : x < KN.themeNear + KN.themeMid ? 'mid' : 'far'; }
@@ -2304,7 +2353,7 @@
       // 곡의 마무리: 마지막 코드(토닉)의 첫 박에 1도음으로 앉는다 (꼬리표 'fin'. 그 자리가 곧 올 때)
       if (KN.habitPool && KN.endTonic && cycle > 0 && th !== 'mid') {
         const fins = FINALS.filter((h) => KN.habitPool.includes(h.id));
-        const a = Math.max(st.free + (P ? 6 : 0), st.now * TPB);
+        const a = A0(Math.max(st.free + (P ? 6 : 0), st.now * TPB));
         const fs = fins.length ? finalSpot(a) : null;
         /* 끝낼지 더 갈지는 확률로 (사용자: "이것도 확률로 해야 할까? 믹솔리디안 록으로 돌려 보면 진짜 마디마다 정직하게 끝내 줘서 ㅋㅋ … 더 가는 걸 할 때도 있어야 하는데 또 끝내고 싶은 경우도 많고").
          * 마지막으로 끝낸 뒤(처음이면 치기 시작한 뒤) 몇 마디가 지났나로 정한다: 여덟 마디 안에는 또 끝내지 않고, 길게 왔을수록 끝낼 마음이 커진다.
@@ -2343,7 +2392,7 @@
       }
       // 15 · 16 · 17차: 라인 클리셰 · 릴레이티드 투 · 빌려 온 코드 (그 자리가 곧 올 때)
       if (KN.habitPool && th !== 'mid') {
-        const a = Math.max(st.free + (P ? 6 : 0), st.now * TPB);
+        const a = A0(Math.max(st.free + (P ? 6 : 0), st.now * TPB));
         const on = (L) => L.filter((h) => KN.habitPool.includes(h.id));
         const spec = (on(CLICHES).length && clicheSpot(a, on(CLICHES))) || (on(REL2S).length && rel2Spot(a, on(REL2S))) || (on(BORROWS).length && borrowSpot(a, on(BORROWS))) || null;
         if (spec && rng() < KN.context && emit(spec, sty, P, th)) return;
@@ -2351,14 +2400,19 @@
       // 세컨더리 도미넌트: 그 코드의 끝에 맞춰 티 내기 · 넘기기 (꼬리표 II7 …. 그 자리가 곧 올 때)
       if (KN.habitPool && th !== 'mid') {
         const secs = SECDOMS.filter((h) => KN.habitPool.includes(h.id));
-        const a = Math.max(st.free + (P ? 6 : 0), st.now * TPB);
+        const a = A0(Math.max(st.free + (P ? 6 : 0), st.now * TPB));
         const sp = secs.length ? secSpot(a, secs) : null;
         if (sp && rng() < KN.secdom && planSec(sp, a, sty, P, th)) return;
       }
       // 코드가 빨리 바뀌는 자리: 코드 셀로 달린다 (꼬리표 'short'인 습관. 켜 둔 것이 있을 때)
       if (KN.habitPool && th !== 'mid') {
         const cells = CELLS.filter((h) => KN.habitPool.includes(h.id));
-        const run = cells.length ? shortRun(Math.max(st.free + (P ? 6 : 0), st.now * TPB)) : null;
+        let run = cells.length ? shortRun(A0(Math.max(st.free + (P ? 6 : 0), st.now * TPB))) : null;
+        if (run && curSlot) { // 공부 4차: 셀로 달리는 말도 자리 안에서 (자리 끝 다음 마디 1박 언저리까지. 두 칸은 남기고, 그래도 넘치면 이번엔 셀을 안 쓴다)
+          const limB = (curSlot.H + curSlot.S) * 4 + 1;
+          while (run.segs.length > 2 && run.end > limB) { const g = run.segs.pop(); run.end = g.beat; }
+          if (run.end > limB) run = null;
+        }
         if (run && rng() < KN.cellRun && planCells(run, weighted(rng, cells.map((h) => [h, coolW(h)])), sty, P, th)) return;
       }
       /* 배운 문장 꺼내 치기 (12-13, 사용자: "문장위주 <----> 낱말위주 … 문장이 많이 쌓였을때는 아는 프레이즈들로 빛이 발휘되는순간이야" · "딱 단어 <-> 문장"):
@@ -2376,7 +2430,7 @@
             const parts = k.split('|');
             const deg = Number(parts[1]);
             const rel = parts[2].split(',').map(Number);
-            const a = Math.max(st.free + (P ? 6 : 0), st.now * TPB);
+            const a = A0(Math.max(st.free + (P ? 6 : 0), st.now * TPB));
             const bar = Math.ceil((a - sv[0][2]) / BAR) * BAR;
             if (rel.length === sv.length && bar + sv[0][2] - a <= BAR) {
               const c0 = at(Math.floor((bar + sv[0][2]) / TPB));
@@ -2421,7 +2475,7 @@
         const fresh = kls.some((h) => coolF('id:' + h.id) === 1); // 되풀이 줄이기: 통째 릭을 다 최근에 썼으면 이번에는 건너뛰고 문장으로 짓는다
         if (kls.length && fresh && rng() < KN.keylick) {
           const H = weighted(rng, kls.map((h) => [h, coolW(h)]));
-          const a = Math.max(st.free + (P ? 6 : 0), st.now * TPB);
+          const a = A0(Math.max(st.free + (P ? 6 : 0), st.now * TPB));
           const ref = st.last != null ? st.last : st.center;
           const fitT = (list) => { const semis = list.filter((x) => x[0] != null).map((x) => x[0]); const t0 = nearTo(HK.pc, ref - semis[0]); return [t0, t0 - 12, t0 + 12].find((t) => semis.every((x) => t + x >= LO && t + x <= HI && !tightOut(t + x))); };
           // 음역(G3~G5)에 안 들어가면 앞의 음을 덜어 낸다 (두 옥타브 가까이 달리는 줄은 키에 따라 안 들어간다. 끝 음 앞에 셋은 남긴다)
@@ -2463,6 +2517,14 @@
       let a0 = Math.max(st.free + br[0], st.now * TPB);
       let b0 = Math.max(a0 + stepT, st.free + br[1]);
       if (KN.startAt != null && KN.startAt >= Math.max(st.free, st.now * TPB)) { a0 = KN.startAt; b0 = KN.startAt + stepT; } // 밴드와 같이: 정한 자리에서 시작 (12-15)
+      /* 공부 4차: 말 자리 (연주자의 판이 있을 때. 정한 자리 · 브레이크 착지 · 테마를 따라가는 말 · 리프는 제 자리대로).
+       *  머리는 앞 말의 머리 + 앞 말의 자리. 이 말의 자리를 실제 이어짐 표에서 뽑고, 그 자리를 거의 다 쓰는 길이로 짓는다. 31%는 앞 마디 끝(3박 반부터)에서 당겨 시작 */
+      let slotNb = null;
+      if (curSlot && th !== 'mid' && mode !== 'riff' && mode !== 'push') { // 첫 음은 머리 창 안 (당겨 시작이면 앞 마디 3박 반부터 머리 마디 앞까지, 아니면 머리 마디 3박까지)
+        a0 = curSlot.floor;
+        b0 = curSlot.pickup ? curSlot.H * BAR : Math.max(a0 + stepT, curSlot.H * BAR + 30);
+        slotNb = (curSlot.span + (curSlot.pickup ? 1 : 0)) * div;
+      }
       const steps = new Set();
       for (let k = 0; k < 8; k++) if (startOf(k * stepT, a0) < b0) steps.add(k);
       /* 21차 플레이 규칙: 지어서 치는 말(보통 말 · 노래하는 말)에 얹을 규칙을 먼저 뽑는다 (셋잇단은 리듬을 지을 때 들어가서). 테마를 따라가는 말은 테마가 모양을 정해서 뺀다.
@@ -2471,12 +2533,13 @@
       const ruleOf = (id) => rules.find((x) => x.id === id) || null;
       const applied = []; // 실제로 얹힌 규칙 [{ id, v }] (얹을 수 없었던 것은 빠진다)
       const ornR = KN.tripAll ? { trip: 0.8, six: 0 } : ruleOf('rl_trip') && orn ? { trip: 0.55, six: orn.six * 0.4 } : orn; // 리듬 칸 셋잇단이면 거의 다 셋잇단으로 // 셋잇단으로 굴리기: 8분 둘이 든 박의 절반 넘게를 셋잇단으로
-      const r = mode === 'riff' || mode === 'push' ? riffRhythm(rng) : rhythm({ nb: Math.max(KN.nbMin || 0, fast || hForce ? Math.max(2, barsOf(rng)) : barsOf(rng)), steps, div, orn: ornR, sparse: mode === 'melody' }, hForce ? null : P, rng);
+      const r = mode === 'riff' || mode === 'push' ? riffRhythm(rng) : rhythm({ nb: slotNb != null ? slotNb : Math.max(KN.nbMin || 0, fast || hForce ? Math.max(2, barsOf(rng)) : barsOf(rng)), steps, div, orn: ornR, sparse: mode === 'melody' }, hForce ? null : P, rng);
+      if (curSlot && r.motif && r.whole && st.slotS) curSlot.S = st.slotS; // 앞 말을 통째로 받아 답하는 말: 자리도 앞 말과 같게 (같은 길이로 받기)
       if (r.motif) { const t = ruleOf('rl_trip'); rules.length = 0; if (t) rules.push(t); } // 앞 말을 받아 답하는 말은 그 자체가 변주다: 규칙을 얹지 않는다 (셋잇단은 리듬에 이미 들어갔으면 그대로)
       /* 놓을 자리: 첫 음이 숨 뒤에 오는 가장 이른 마디.
        * 앞 말을 받는 말과 리프는 마디 안의 자리가 정해져 있다. 숨을 따로 고르지 않고 그 자리가 처음 오는 마디에 놓는다 (숨이 반 박에서 네 박 반 사이가 된다. 받는 말은 앞 말과 같은 자리에서 시작해야 받는 말로 들린다) */
       const fixed = r.motif || mode === 'riff' || mode === 'push';
-      const o = startOf(r.events[0].t / div, fixed ? Math.max(st.free + (P ? 6 : 0), st.now * TPB) : a0) - r.events[0].t / div;
+      const o = startOf(r.events[0].t / div, fixed ? A0(Math.max(st.free + (P ? 6 : 0), st.now * TPB)) : a0) - r.events[0].t / div;
       const seqBars = new Set(r.seq);
       let events = r.events.map((e) => ({ tick: o + e.t / div, len: Math.max(1, Math.round(e.len / div)), dt: e.t, lenD: e.len, straight: e.straight || fast, seq: seqBars.has(Math.floor(e.t / BAR)) }));
       // 21차: 리듬을 바꾸는 규칙 (쉬기 · 성기게 · 촘촘히 · 조각). 얹을 수 없는 리듬이면 그 규칙은 빠진다
@@ -3006,9 +3069,23 @@
           if (ln) notes.push(ln);
         }
       }
-      if (st.curL != null && mode !== 'theme') capBars(notes, LEVEL_CAP[st.curL]); // 리듬 칸: 그 리듬의 격자 · 마디마다 음 수 (12-14)
-      if (STUDY && STUDY.smooth && st.curL != null && st.curL <= STUDY.smooth.maxL && mode !== 'theme' && mode !== 'final') smoothLine(notes, STUDY.smooth, st.curL); // 공부 3차: 줄이고 남은 음을 노래처럼 다시 잇는다
+      const capL = st.capL != null ? st.capL : st.curL; // 공부 4차: 잔잔한 칸도 8분 격자로 (st.capL)
+      if (st.curL != null && mode !== 'theme') capBars(notes, LEVEL_CAP[capL]); // 리듬 칸: 그 리듬의 격자 · 마디마다 음 수 (12-14)
       else if (KN.cap && mode !== 'theme') capBars(notes, KN.cap);
+      if (STUDY && STUDY.smooth && st.curL != null && capL <= STUDY.smooth.maxL && mode !== 'theme' && mode !== 'final') smoothLine(notes, STUDY.smooth, capL); // 공부 3차: 줄이고 남은 음을 노래처럼 다시 잇는다
+      if (STUDY && STUDY.slots && notes.length) { // 공부 4차: 이 말의 머리와 자리를 적어 둔다 (다음 말의 머리 = 머리 + 자리). 자리가 말보다 짧으면 말이 끝난 뒤로 다시 뽑는다
+        const Hn = headOf(notes[0].tick);
+        const z = notes[notes.length - 1];
+        if (curSlot) { const lim = (Hn + curSlot.S) * BAR + 18; if (z.tick < lim - 3 && z.tick + z.len > lim) z.len = lim - z.tick; } // 끝 음을 길게 끌어 다음 머리 마디 2박 반을 넘기면 끝 음만 덜 끈다 (음은 빼지 않는다)
+        const Smin = Math.max(1, Math.floor((z.tick + z.len - 24) / BAR) - Hn + 1);
+        let S = curSlot ? curSlot.S : null; // 릭이 화성 자리를 찾느라 머리가 밀렸어도 짠 자리 길이는 지킨다 (같은 길이로 받기)
+        if (S != null && Hn > curSlot.H) S = Math.max(1, S - (Hn - curSlot.H)); // 머리가 밀린 만큼 자리를 줄여 다음 머리는 짜 둔 격자로 돌아온다
+        if (S != null && S < Smin) S = Smin; // 짠 자리를 말이 넘어갔다: 가장 작게 늘린다 (자리를 다시 뽑으면 짝이 깨진다)
+        if (S == null) S = pickSlot(STUDY.slots, st.slotS, Smin, rng, null);
+        st.slotH = Hn;
+        st.slotS = S;
+      }
+      curSlot = null;
       notes.forEach((x) => { const b = Math.floor(x.tick / BAR); st.barUsed.set(b, (st.barUsed.get(b) || 0) + 1); }); // 다음 말이 같은 마디에 들어오면 남은 만큼만
       if (st.barUsed.size > 64) [...st.barUsed.keys()].slice(0, st.barUsed.size - 32).forEach((k) => st.barUsed.delete(k));
       /* 리듬을 바꾸는 규칙이 끝까지 남았나 (길게 끌기가 사이 음을 빼거나 마무리 앞에서 잘리면 사라질 수 있다): 남은 것만 적는다 (머릿속 글이 들리는 것과 같게) */
@@ -3059,7 +3136,7 @@
         recent.set(sig, first.tick);
       }
       if (st.curL != null) st.lastL = st.curL;
-      st.log.push({ snap: pendingSnap, level: st.curL, id, bar, bars: Math.floor(lastN.tick / BAR) - bar + 1, gap, sig, masks: r.masks, div, mode, rules: keep.rules || [], flip: !!keep.flip, pickups: keep.pickups || [], sent: keep.sent || null, words: keep.words || [], ctx: keep.ctx || null, sec: keep.sec || null, rel: !!keep.rel, fin: keep.fin || null, cell: keep.cell || null, push: keep.push || null, ending: keep.ending || null, theme: th || null, habit: keep.habit || null, habits: keep.habits || [], arp: !!keep.arpTalk, motif: r.motif, whole: r.whole, seq: r.seq, pickup: r.pickup, shape, trend: keep.trend, hand: first.hand, style: sty ? st.style : null, turn: !!sty && st.turn, why: sty && st.turn ? st.why : null, notes });
+      st.log.push({ snap: pendingSnap, level: st.curL, rhythmName: st.capL != null && st.curL != null && st.capL !== st.curL ? ['잔잔 (8분 · 짧게)', '조금 (8분 · 짧게)'][st.curL] || null : null, id, bar, bars: Math.floor(lastN.tick / BAR) - bar + 1, gap, sig, masks: r.masks, div, mode, rules: keep.rules || [], flip: !!keep.flip, pickups: keep.pickups || [], sent: keep.sent || null, words: keep.words || [], ctx: keep.ctx || null, sec: keep.sec || null, rel: !!keep.rel, fin: keep.fin || null, cell: keep.cell || null, push: keep.push || null, ending: keep.ending || null, theme: th || null, habit: keep.habit || null, habits: keep.habits || [], arp: !!keep.arpTalk, motif: r.motif, whole: r.whole, seq: r.seq, pickup: r.pickup, shape, trend: keep.trend, hand: first.hand, style: sty ? st.style : null, turn: !!sty && st.turn, why: sty && st.turn ? st.why : null, notes });
       pendingSnap = null; // 한 번 짓기에서 말이 둘 나오면 둘째 말은 되감기 자리가 없다 (첫 말로 함께 되감는다)
       st.turn = false;
       if (st.log.length > 200) st.log.shift();
