@@ -27,16 +27,17 @@
     down: { name: '내려놓기', lv: -0.45, sec: [8, 20], ramp: 'down' },
     breath: { name: '숨 고르기', lv: -0.85, sec: [5, 10] },
   });
-  /* 줄거리: parts 구간 차례 · w 무게 · scale 시간 배율 · steps 계단(구간마다 한 번에 오른다: 경계에 필인 · 크래시) · opt 판이 짧으면 뺄 수 있는 구간 번호 */
+  /* 줄거리: parts 구간 차례 · w 무게 · scale 시간 배율 · steps 계단(구간마다 한 번에 오른다: 경계에 필인 · 크래시) · opt 판이 짧으면 뺄 수 있는 구간 번호
+   *  short: 테이크 칸에 쓰는 짧은 이름 (12-15: 칸 하나 = 판 하나, 폰에서 칸이 좁다) */
   const STORIES = Object.freeze([
-    { id: 'arch', name: '산', w: 1.3, parts: ['calm', 'build', 'peak', 'down'], opt: [3] },
-    { id: 'build', name: '쌓아 올리기', w: 1, parts: ['calm', 'build', 'peak'], opt: [] },
-    { id: 'hot', name: '처음부터 뜨겁게', w: 0.9, parts: ['peak', 'mid', 'down', 'calm'], opt: [1, 3] },
-    { id: 'waves', name: '파도', w: 0.8, scale: 0.7, parts: ['mid', 'peak', 'calm', 'build', 'peak', 'down'], opt: [5, 2, 3] },
-    { id: 'rebuild', name: '숨 고르고 다시', w: 0.8, parts: ['mid', 'breath', 'build', 'peak'], opt: [0] },
-    { id: 'calm', name: '잔잔하게', w: 0.55, scale: 0.85, parts: ['calm', 'mid', 'calm'], opt: [2] },
-    { id: 'terrace', name: '계단', w: 0.7, steps: true, parts: ['calm', 'mid', 'peak'], opt: [] },
-    { id: 'plateau', name: '꼭대기에서 버티기', w: 0.6, parts: ['build', 'peak', 'peak', 'down'], opt: [3, 2] },
+    { id: 'arch', name: '산', short: '산', w: 1.3, parts: ['calm', 'build', 'peak', 'down'], opt: [3] },
+    { id: 'build', name: '쌓아 올리기', short: '올리기', w: 1, parts: ['calm', 'build', 'peak'], opt: [] },
+    { id: 'hot', name: '처음부터 뜨겁게', short: '뜨겁게', w: 0.9, parts: ['peak', 'mid', 'down', 'calm'], opt: [1, 3] },
+    { id: 'waves', name: '파도', short: '파도', w: 0.8, scale: 0.7, parts: ['mid', 'peak', 'calm', 'build', 'peak', 'down'], opt: [5, 2, 3] },
+    { id: 'rebuild', name: '숨 고르고 다시', short: '다시', w: 0.8, parts: ['mid', 'breath', 'build', 'peak'], opt: [0] },
+    { id: 'calm', name: '잔잔하게', short: '잔잔', w: 0.55, scale: 0.85, parts: ['calm', 'mid', 'calm'], opt: [2] },
+    { id: 'terrace', name: '계단', short: '계단', w: 0.7, steps: true, parts: ['calm', 'mid', 'peak'], opt: [] },
+    { id: 'plateau', name: '꼭대기에서 버티기', short: '버티기', w: 0.6, parts: ['build', 'peak', 'peak', 'down'], opt: [3, 2] },
   ]);
   const storyOf = (id) => STORIES.find((s) => s.id === id) || null;
   // 줄거리 첫 구간의 세기 (다음 판의 첫머리: 이번 판의 끝이 미리 안다)
@@ -202,7 +203,7 @@
     const exitJump = Math.abs(nextEntry - bars[len - 1].I) >= 0.3;
     if (exitJump && nextEntry > bars[len - 1].I) bars[len - 1].G = (bars[len - 1].I + nextEntry) / 2; // 뛰어오를 판이면 기타가 반쯤 먼저
     // 9) 장면 · 스톱 · 필인 · 크래시 · 같이 들어가는 1박 · 음역
-    const plan = { story: { id: story.id, name: story.name }, start, end, len, C, P, MIN, cycles: len / C, parts, bars, next: nextId, nextEntry, exitJump, family: null, first };
+    const plan = { story: { id: story.id, name: story.name, short: story.short || story.name }, start, end, len, C, P, MIN, cycles: len / C, parts, bars, next: nextId, nextEntry, exitJump, family: null, first };
     assignScenes(plan, o.family || 'jazz', 0, rng, prev && prev.lastScene ? prev.lastScene : null);
     marks(plan, rng, prev);
     plan.lastI = bars[len - 1].I;
@@ -361,6 +362,16 @@
     };
   }
 
+  /* 판을 마디 d만큼 옮긴 것 (12-15: 기록한 판을 다시 칠 때 — 재생 창의 처음이 달라도 같은 판). 마디 · 구간 · 장면은 판 안 자리라 그대로 함께 쓴다
+   *  (재생 중에 고친 장면 · 이음도 기록한 판에 남는다). d는 바퀴의 배수로 (프레이즈 칸이 바퀴 안 자리로 맞춰져 있다) */
+  function shift(plan, d) { return plan && d ? Object.assign({}, plan, { start: plan.start + d, end: plan.end + d }) : plan; }
+  // 판이 걸친 바퀴 [c0, c1) · 바퀴 수 (바퀴 중간에서 시작했으면 그 바퀴도 센다) · 마디 absBar가 판의 몇째 바퀴인지 (1부터)
+  function cyclesOf(plan, absBar = null) {
+    const c0 = Math.floor(plan.start / plan.C);
+    const c1 = Math.max(c0 + 1, Math.ceil(plan.end / plan.C));
+    return { c0, c1, n: c1 - c0, at: absBar == null ? null : Math.max(1, Math.min(c1 - c0, Math.floor(absBar / plan.C) - c0 + 1)) };
+  }
+
   // 사람이 읽는 판 한 줄 (어색 표시 · 디버그): '산 (2바퀴): 잔잔 8 · 쌓기 16 · 꼭대기 8 · 내려놓기 8 → 다음: 계단'
   function describe(plan) {
     if (!plan) return '';
@@ -370,5 +381,5 @@
   // 세기 줄 (테스트 · 디버그): 마디마다 I를 −1 ~ 1 → 0 ~ 8 글자로
   const curve = (plan) => plan.bars.map((B) => ' ▁▂▃▄▅▆▇█'[clamp(Math.round((B.I + 1) * 4), 0, 8)]).join('');
 
-  TT.arrange = { ROLES, STORIES, storyOf, entryOf, chooseNext, planStory, assignScenes, pickScene, marks, links, rescene, barAt, describe, curve, r2 };
+  TT.arrange = { ROLES, STORIES, storyOf, entryOf, chooseNext, planStory, assignScenes, pickScene, marks, links, rescene, barAt, shift, cyclesOf, describe, curve, r2 };
 })(typeof window !== 'undefined' ? window : globalThis);

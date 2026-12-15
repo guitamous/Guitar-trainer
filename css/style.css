@@ -171,6 +171,18 @@ body.is-playing .play-ico::before { content: "■"; }
 .take-blocks .tb.tb-new { animation: tb-pop .26s cubic-bezier(.2, .9, .3, 1.3); } /* 새 테이크: 톡 */
 @keyframes tb-pop { from { transform: scale(.55); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .take-blocks .tb.tb-new { animation: none; } }
+/* 판 칸 (12-15, 사용자: "1개 칸만 먹어서 1/5사이클 이런식으로 해서 5/5사이클을 채우는거야 그동안에 다음 판을 준비해서 다음테이크 묶음"):
+ *  연주자로 기록하면 칸 하나 = 판 하나. 위는 판 이름, 아래는 몇째 바퀴/바퀴 수 (폰에서 칸이 좁아 두 줄). 기록하지 않는 판(tb-live)은 누를 것 없음 */
+.take-blocks .tb-pan, .take-blocks .tb-next { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 2px 3px; line-height: 1.05; }
+.take-blocks .tb-pan b, .take-blocks .tb-next b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 700; }
+.take-blocks .tb-pan i, .take-blocks .tb-next i { font-size: 10px; font-style: normal; font-weight: 600; opacity: .8; }
+.take-blocks .tb-live { cursor: default; }
+/* '다음' 칸: 지금 판을 치는 동안 짜 둔 다음 판 (흐리게). 머신 모드면 더 흐리게 · 비었으면 빈 채로 — 틀은 늘 그 자리 (사용자 12-13: "UI가 없다가 갑자기 나타나는거는 말자") */
+.take-blocks .tb-next { width: 58px; cursor: default; color: var(--muted); background: repeating-linear-gradient(135deg, transparent 0 5px, rgba(232, 239, 238, .035) 5px 10px); }
+.take-blocks .tb-next::after { display: none; }
+.take-blocks .tb-next i { opacity: .75; }
+.take-blocks .tb-next.is-off { opacity: .45; }
+.timeline .tl-take i { font-style: normal; font-weight: 600; opacity: .75; } /* 악보의 'N테이크 2/5' (판의 몇째 바퀴) */
 .take-wrap .tb-count { width: 28px; margin-left: 4px; padding: 0; border: 1.5px solid var(--line); border-radius: 8px; background: none; color: var(--muted); font-size: 11px; cursor: pointer; } /* 테이크 칸 ▼ ▲ (12-13): 블럭 옆에 나란히 */
 .take-wrap .tb-count:hover:not(:disabled) { color: var(--ink); border-color: var(--muted); }
 .take-wrap .tb-count:disabled { opacity: .35; cursor: default; }
@@ -882,7 +894,10 @@ tr.used .dm-inst { color: var(--ink); font-weight: 600; }
   .st-keybox, .kb-item { width: 52px; height: 52px; }
   .kb-list { flex-wrap: wrap; width: min(340px, calc(100vw - 24px)); gap: 4px; } /* 폰: 두 줄로 */
   .take-wrap { margin-right: auto; }
-  .take-blocks .tb, .take-blocks .tb-empty { min-width: 0; width: 60px; padding: 5px 2px; font-size: 11px; letter-spacing: -.02em; }
+  .take-blocks .tb, .take-blocks .tb-empty { min-width: 0; width: clamp(46px, 13.2vw, 60px); padding: 5px 2px; font-size: 10.5px; letter-spacing: -.02em; } /* 끝에 '다음' 칸이 붙어서 (12-15) 좁은 폰에서도 한 줄에 */
+  .take-blocks .tb-pan, .take-blocks .tb-next { padding: 2px 1px; }
+  .take-blocks .tb-pan b, .take-blocks .tb-next b { font-size: 11px; }
+  .take-blocks .tb-next { width: clamp(40px, 11vw, 52px); }
   .pk-chart { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pk-bar:nth-child(4n) { border-right: 0; }
   .pk-bar:nth-child(2n) { border-right: 1px solid rgba(232, 239, 238, .35); }

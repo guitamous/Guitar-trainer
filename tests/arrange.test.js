@@ -203,5 +203,26 @@ test('describe · curve: 사람이 읽는 판 한 줄', () => {
   ok(A.curve(p).length === p.len, 'curve 길이');
 });
 
+test('판 묶음 테이크 (12-15): 칸에 쓰는 짧은 이름 · 판 옮기기(shift) · 판이 걸친 바퀴(cyclesOf)', () => {
+  A.STORIES.forEach((s) => ok(s.short && [...s.short].length <= 3, `${s.name}: 짧은 이름 ${s.short}`));
+  const p = A.planStory({ start: 0, C: 8, bpm: 140, story: 'build', first: true }, rngOf(9));
+  ok(p.story.short === '올리기', p.story.short);
+  // 옮겨도 같은 판: 마디 · 구간을 함께 쓰고, 옮긴 자리에서 읽으면 같은 마디
+  const q = A.shift(p, 24);
+  ok(q.start === p.start + 24 && q.end === p.end + 24 && q.bars === p.bars && q.parts === p.parts, '옮긴 판');
+  for (let b = p.start; b < p.end; b++) ok(JSON.stringify(A.barAt(q, b + 24)) === JSON.stringify(A.barAt(p, b)), `옮긴 판의 ${b}마디`);
+  ok(A.shift(p, 0) === p, '0이면 그대로');
+  // 바퀴: 바퀴 머리에서 시작한 판 · 바퀴 중간에서 시작한 판(그 바퀴도 센다)
+  const c = A.cyclesOf(p, p.start + 9);
+  ok(c.c0 === 0 && c.n === Math.round(p.len / 8) && c.at === 2, JSON.stringify(c));
+  const m = A.planStory({ start: 5, C: 8, bpm: 140, story: 'arch', first: true }, rngOf(3));
+  const cm = A.cyclesOf(m, 5);
+  ok(m.end % 8 === 0 && cm.c0 === 0 && cm.n === m.end / 8 && cm.at === 1, `중간 시작 ${JSON.stringify(cm)} (${m.start}~${m.end})`);
+  ok(A.cyclesOf(m, m.end - 1).at === cm.n, '마지막 마디는 마지막 바퀴');
+  // 1마디 2-5처럼 짧은 루프: 판 하나가 수십 바퀴 (칸이 바퀴마다면 넘친다 — 사용자: "32칸 생길까봐")
+  const s1 = A.planStory({ start: 0, C: 1, bpm: 140, first: true }, rngOf(4));
+  ok(A.cyclesOf(s1).n >= 16, `1마디 루프의 판: ${A.cyclesOf(s1).n}바퀴`);
+});
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 if (fail) process.exit(1);

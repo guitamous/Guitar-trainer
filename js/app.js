@@ -769,8 +769,8 @@
     const list = bars.filter(Boolean);
     const shownC = !recViewing() && takeFit() ? recShownCycle() : null; // 악보에 보이는 테이크: 띠를 그 테이크 색으로
     // 테이크의 첫 마디는 왼쪽 세로줄을 굵게 그 테이크 색으로 + 번호 옆에 'N테이크' (끝 마디는 원래의 겹세로줄). 12-13, 사용자: "테이크 시작과 마지막마디에 표시가 좀 되어있으면 좋겠는데"
-    const takeNo = (C) => C - Math.floor(Math.floor(rec.from / 4) / rec.bars) + 1;
-    const tkLab = (C, bar) => (C != null && bar === rec.bar0 ? `<span class="tl-take">${takeNo(C)}테이크</span>` : '');
+    const takeNo = (C) => takeOf(C).n; // 연주자로 기록했으면 판 번호 (판 하나 = 테이크 하나, 12-15)
+    const tkLab = (C, bar) => { if (C == null || bar !== rec.bar0) return ''; const t = takeOf(C); return `<span class="tl-take">${t.n}테이크${t.p && t.p.plan ? ` <i>${t.cur}/${t.tot}</i>` : ''}</span>`; }; // 판이면 그 판의 몇째 바퀴
     const tkEnds = (bar) => `${bar === rec.bar0 ? ' tk-first' : ''}${bar === rec.bar0 + rec.bars - 1 ? ' tk-last' : ''}`; // 첫 · 끝 마디 세로줄 (12-13, 사용자: "마지막에도 세로줄 넣어줘")
     const tk = shownC != null ? (bar) => ` tk tk${mod(takeNo(shownC) - 1, REC_COLORS)}${tkEnds(bar)}` : !isLine() && !recViewing() ? (bar) => `${bar === 0 ? ' sg-first' : ''}${bar === list.length - 1 ? ' sg-last' : ''}` // 테이크가 없을 때도 곡의 처음 · 끝 세로줄을 굵게 흰색으로 (12-13, 사용자: "테이크가 없을때도 흰색으로 한 시작과 끝은 표시해주고")
       : recViewing() ? (bar) => { const A = recView.A0 + bar; return ` tk tk${mod(Math.floor(A / recView.take) - recView.cBase, recView.K)}${bar === 0 || mod(A, recView.take) === 0 ? ' tk-first' : ''}`; } : () => ''; // 색 = 테이크 칸 // 기록 곡: 테이크(바퀴)마다 멜로디 색 (12-12 밤, 사용자: "몇마디부터 첫째테이크인지 둘째테이크인지 모르니까 밑에 멜로디를 색으로 구분할까?")
@@ -1102,7 +1102,11 @@
    *   - 켜 둔 동안만 멜로디가 지판에 보이고 소리로 들린다 (melodyNow: 재생 중 지금 음 · 다음 음, 멈추면 이 칸의 음과 차례). 잼 파트너는 쉰다
    *  tuneEdit: 켜 둔 동안 { events: [{ midi(쉼표 null), len(16분 칸), place }] (셋잇단은 { tri, len, tp }), arm(모두 지우기를 한 번 눌렀다), sig(맞춰 둔 곡의 멜로디) }.
    *  events는 끝의 쉼표까지 든 '적는 차례'다 (곡에는 쉼표로 채워 적힌다). 곡의 멜로디가 밖에서 바뀌면(조옮김 · 되돌리기 · 다른 곡) 곡에서 다시 읽는다 */
-  let rec = null; // { play(재생 번호), ws, wl, bars(진행 한 바퀴 마디), keep(남길 바퀴), win: [박마다 { chord, start }], notes: [{ tick, len, midi, place }], at(마지막 박), name, key }
+  let rec = null; // { play(재생 번호), ws, wl, bars(진행 한 바퀴 마디), keep(남길 바퀴), win: [박마다 { chord, start }], notes: [{ tick, len, midi, place }], at(마지막 박), name, key, mode('perf' · 'machine'), pans(판 묶음) }
+  // 연주자 모드의 판 (아래 '연주자 모드'). 테이크 칸이 판을 읽어서 기록 옆으로 올렸다 (12-15: 칸 하나 = 판 하나)
+  const ARR = window.TT.arrange || null;
+  let perf = null; // 이번 재생의 판들 { plans: [], seq } (재생할 때마다 새로)
+  let perfAt = null; // 화면에 그린 박의 재생 마디 (테이크 칸: 판이 어디까지 갔는지 · 다음 판)
   const REC_RGB = ['#e8b04a', '#6fc3b2', '#c98bd9', '#e57a6b', '#7aa5e8', '#b6d36a', '#e88fb4', '#d9d0b8', '#5fd38a', '#b98a6a']; // css .rc0~9와 같은 색
   const REC_COLORS = 10; // 기록 게이지의 색 수 (아래 markRec). 4마디 진행이면 32마디 안에 테이크가 아홉까지 (앞 조각 하나) 걸쳐서 열 색
   /* 테이크를 악보에 바로 (12-13, 사용자: "기록열기가 필요없어진것같기도 한데 … 그냥 줄나오는거 말고 바로 기록열기안에 멜로디 나오게끔 해버릴까??" → 합치기로.
@@ -2752,6 +2756,7 @@
     S.perf = b.dataset.perf;
     save();
     syncPerf();
+    renderTakes(); // '다음' 칸: 연주자면 다음 판, 머신이면 흐리게 (쌓인 테이크는 기록한 모드의 모양 그대로, 이어 기록할 때 바뀐다)
     if (playing) { const at = viewK; stop(); play({ countIn: false, from: at }); }
   });
 
@@ -4281,7 +4286,8 @@
       if (!info) break;
       win.push({ chord: slotAt(info.slot).chord, start: info.beatInSlot === 0 || info.beatInBar === 0 });
     }
-    rec = { fill: null, cov: null, covC: null, play: playGen, ws: w.ws, wl: w.wl, bars: w.bars, bar0: w.bar0, songBars: song.bars, sig: recSig(), from: null, off: 0, end: -1, rp: 0, pick: null, K: recSlots(w.bars), keep: recSlots(w.bars) * w.bars, win, notes: [], at: -1, name: song.name || '내 곡', key: Object.assign({}, song.key) };
+    rec = { fill: null, cov: null, covC: null, play: playGen, ws: w.ws, wl: w.wl, bars: w.bars, bar0: w.bar0, songBars: song.bars, sig: recSig(), from: null, off: 0, end: -1, rp: 0, pick: null, K: recSlots(w.bars), keep: recSlots(w.bars) * w.bars, win, notes: [], at: -1, name: song.name || '내 곡', key: Object.assign({}, song.key),
+      mode: perfOn() ? 'perf' : 'machine', pans: [], panN: 0, solo: null, resumed: false }; // 연주자로 기록하면 테이크 = 판 (아래 '판 묶음 테이크')
   }
   /* 이어 하기 (12-12 밤, 사용자: "만약 맨처음이라고 새로만들지말고 그 만들어진만큼이 만약 10마디만 만들어져있으면 10마디까지는 그대로 치고 11마디부터 생성되면좋겠다"):
    *  같은 곡 · 같은 구간에 기록이 있으면 다시 [시작]해도 지우지 않는다. 시작한 자리를 기록 안에서 가장 앞에 있는 같은 자리에 맞추고(off),
@@ -4292,7 +4298,7 @@
   function recResume({ fresh = false } = {}) {
     const w = sched.win;
     if (!rec || !rec.notes.length || !recSame() || rec.ws !== w.ws || rec.wl !== w.wl) return false;
-    const p0 = sched.rel0; // 이번 재생의 첫 박 (창 안 자리)
+    if (S.jamRecOn && jamOn()) recConvert(); // 다른 모드(연주자 · 머신)로 이어 기록하면 테이크를 그 모드의 모양으로 (지우지 않는다)
     // 고른 테이크(바퀴)의 같은 자리부터 (12-12 밤: 처음엔 늘 남은 기록의 맨 앞이었다 → 사용자가 테이크를 고른다. 처음은 마지막 테이크)
     const tk = recTakes();
     rec.off = (fresh ? Math.floor(rec.at / rec.wl) + 1 : tk.cycleOf(tk.pick)) * rec.wl; // fresh: 기록대로 치지 않고 바로 새 테이크로
@@ -4300,6 +4306,9 @@
     rec.end = rec.at;
     rec.play = playGen;
     rec.rp = 0;
+    rec.solo = null;
+    rec.resumed = !fresh; // 이어 하기: 적어 둔 판을 다시 쓴다 (새 테이크면 새 판)
+    if (fresh && panRec()) panStopAt(rec.at); // 새 테이크: 짜 두고 못 친 다음 판은 버리고, 치던 판은 거기서 그만
     return true;
   }
   /* 기록의 테이크 (12-13 고침, 사용자: "마지막테이크를 넘어서 다시 1테이크로 넘어왔을때 … 지금처럼 한 도막을 통째로 없애는게 맞는것같기도 하다 …
@@ -4310,13 +4319,190 @@
     if (!rec || rec.from == null || !rec.notes.length) return null;
     const cBase = Math.floor(Math.floor(rec.from / 4) / rec.bars);
     const cB = Math.floor(Math.floor(rec.at / 4) / rec.bars);
-    const cA = Math.max(cBase, cB - rec.K + 1);
+    const kept = panRec() ? panKept() : null; // 연주자: 최근 K판이 걸친 바퀴 (판 묶음 테이크)
+    const cA = kept && kept.length ? Math.max(cBase, Math.min(cB, panCyc(kept[0]).c0)) : Math.max(cBase, cB - rec.K + 1);
     const slotOf = (c) => c - cBase + 1;
     const cycleOf = (k) => k + cBase - 1;
     const ok = (c) => c >= cA && c <= cB;
     const pick = rec.pick != null && ok(cycleOf(rec.pick)) ? rec.pick : slotOf(cB);
     const step = (d) => { const c = cycleOf(pick) + d; return ok(c) ? slotOf(c) : null; };
     return { K: rec.K, cBase, cA, cB, slotOf, cycleOf, pick, now: slotOf(cB), step };
+  }
+  /* 판 묶음 테이크 (12-15 회사, 사용자: "1개 칸만 먹어서 1/5사이클 이런식으로 해서 5/5사이클을 채우는거야 그동안에 다음 판을 준비해서 다음테이크 묶음"
+   *  · "1사이클당 1칸 기준그대로 5칸으로 늘려도 나쁘지는 않을것같은데 만약 1마디짜리 2-5 반복되는거 32마디 하면 32칸 생길까봐"):
+   *  연주자 모드로 기록하면 테이크 하나 = 판 하나 (판은 대개 1분 남짓: 32마디 곡이면 1 ~ 2바퀴, 1마디 2-5는 수십 바퀴라 바퀴마다 칸이면 넘친다).
+   *  음은 그대로 바퀴 차례로 쌓고 (보기 · 이어 하기 · , . 는 바퀴 단위 그대로), 판을 기록의 박에 적어 둔다: rec.pans = [{ n 테이크 번호, ob 재생 마디 → 기록 마디, plan }].
+   *  남기는 것은 최근 K판 (▼ ▲가 판 수). 이어 하면 적어 둔 판을 다시 써서 밴드도 같은 줄거리 · 같은 꼭대기 자리로 (녹음된 걸 다시 트는 것처럼).
+   *  머신으로 쌓은 바퀴 테이크는 연주자로 이어 기록할 때 한 바퀴짜리 칸(plan 없음, b0 · b1)이 된다 */
+  const panRec = () => !!rec && rec.mode === 'perf' && Array.isArray(rec.pans);
+  const panB0 = (p) => (p.plan ? (p.plan.start + p.ob) * 4 : p.b0); // 기록의 박 [b0, b1)
+  const panB1 = (p) => (p.plan ? (p.plan.end + p.ob) * 4 : p.b1);
+  function panCyc(p) { const c0 = Math.floor(panB0(p) / rec.wl); return { c0, c1: Math.max(c0 + 1, Math.ceil(panB1(p) / rec.wl)) }; } // 판이 걸친 바퀴 [c0, c1) (바퀴 중간에서 시작했으면 그 바퀴도)
+  const panKept = () => rec.pans.filter((p) => panB0(p) <= rec.at).slice(-Math.max(1, rec.K)); // 기록이 닿은 판 가운데 최근 K개 (칸에 보이고 남는 것)
+  const panLast = (p) => Math.min(rec.at, p.stop != null ? p.stop - 1 : Infinity, panB1(p) - 1); // 그 판에 기록이 닿은 마지막 박 (stop: 그 판을 그만둔 자리 — 새 테이크 · 머신으로 이어 기록)
+  // 바퀴 C가 든 판: 그만둔 판은 기록이 닿은 바퀴까지만. 겹치면 나중 판 (새 테이크가 앞 판의 남은 자리를 덮는다)
+  function panC1(p) { const c = panCyc(p); return p.stop != null ? Math.min(c.c1, Math.max(c.c0 + 1, Math.ceil(p.stop / rec.wl))) : c.c1; } // 그 판이 제 것으로 갖는 바퀴의 끝
+  function panOfCycle(C) {
+    let hit = null;
+    for (const p of rec.pans) { if (C >= panCyc(p).c0 && C < panC1(p)) hit = p; }
+    return hit;
+  }
+  // 판을 거기서 그만둔다 (새 테이크 · 머신으로 이어 기록): 아직 안 친 판은 버리고, 치던 판은 기록이 닿은 데까지만 제 바퀴로 (판의 바퀴 수는 짠 대로 보인다: '다시 8/18')
+  function panStopAt(at) { rec.pans = rec.pans.filter((p) => panB0(p) <= at); rec.pans.forEach((p) => { if (p.stop == null && panB1(p) > at + 1) p.stop = at + 1; }); }
+  // 바퀴 C의 테이크: { n 번호, cur 판 안 몇째 바퀴, tot 판의 바퀴 수, p 판 } (악보의 'N테이크 2/5' · 색)
+  function takeOf(C) {
+    if (panRec()) {
+      const p = panOfCycle(C);
+      if (p) { const c = panCyc(p); return { n: p.n, cur: C - c.c0 + 1, tot: c.c1 - c.c0, p }; }
+      return { n: rec.panN + 1, cur: 1, tot: 1, p: null }; // 아직 판이 없는 바퀴 (두 줄 보기의 아랫줄): 다음 판의 번호
+    }
+    return { n: C - Math.floor(Math.floor(rec.from / 4) / rec.bars) + 1, cur: 1, tot: 1, p: null };
+  }
+  // 기록 중에 판이 짜이면 적어 둔다 (perfPlan). 테이크 1칸이면 채우는 판 하나만 (다음은 그 판을 되풀이)
+  function panRegister(plan) {
+    if (!rec || rec.play !== playGen || !panRec() || !S.jamRecOn || !jamOn() || recLoop) return plan;
+    if (rec.solo && rec.solo.n != null) return plan;
+    const p = { n: ++rec.panN, ob: Math.round(rec.off / 4), plan };
+    rec.pans.push(p);
+    if (rec.solo) rec.solo.n = p.n;
+    return plan;
+  }
+  // 이어 하기 · 기록대로 치기: 적어 둔 판을 이번 재생의 마디로 옮겨 쓴다 (기록 마디 → 재생 마디는 −off/4). 끝의 판(plan 있는 것)들만 이어서
+  function panRestore() {
+    if (!rec || rec.play !== playGen || !rec.resumed || !panRec() || !recSame()) return [];
+    const d = -Math.round(rec.off / 4);
+    const run = [];
+    for (let i = rec.pans.length - 1; i >= 0 && rec.pans[i].plan && rec.pans[i].stop == null; i--) run.unshift(rec.pans[i]); // 그만둔 판 · 머신 바퀴 앞에서 끊는다
+    return run.map((p) => ARR.shift(p.plan, p.ob + d));
+  }
+  // 다른 모드로 이어 기록할 때: 연주자로 바뀌면 남은 바퀴 테이크마다 한 바퀴짜리 칸을, 머신으로 바뀌면 바퀴 테이크로 본다 (판 기록은 두고)
+  function recConvert() {
+    const want = perfOn() ? 'perf' : 'machine';
+    if (!rec || (rec.mode || 'machine') === want) return;
+    if (want === 'perf') {
+      const tk = recTakes(); // 머신 모양(바퀴)으로 남은 테이크
+      rec.pans = (rec.pans || []).filter((p) => tk && panB1(p) > tk.cA * rec.wl);
+      rec.mode = 'perf';
+      let n = rec.pans.reduce((m, p) => Math.max(m, p.n), 0);
+      if (tk) for (let c = tk.cA; c <= tk.cB; c++) if (!panOfCycle(c)) rec.pans.push({ n: ++n, ob: 0, plan: null, b0: c * rec.wl, b1: (c + 1) * rec.wl });
+      rec.pans.sort((a, b) => panB0(a) - panB0(b));
+      rec.panN = n;
+    } else { if (Array.isArray(rec.pans)) panStopAt(rec.at); rec.mode = 'machine'; } // 머신으로: 판은 여기서 그만 (뒤에 쌓을 바퀴는 머신 바퀴)
+  }
+  // 기록의 박 abs까지 닿은 판 가운데 최근 K판의 첫 틱 (그 앞 음은 버린다). K판이 안 되면 다 남긴다
+  function panFrom(abs) { const st = rec.pans.filter((p) => panB0(p) <= abs); return st.length > rec.K ? panB0(st[st.length - rec.K]) * 12 : -Infinity; }
+  /* 테이크 1칸 · 연주자 (단독 모드의 판): 판 하나를 기록하고, 다 차면 그 판을 기록대로 되풀이 (밴드도 같은 판을 되풀이). 덜 찼으면 그 판을 처음부터 마저 채운다.
+   *  바퀴 단독 모드와 같은 약속 (12-13, 사용자: "테이크를 1개로만 설정해놓는다면 한번은 녹음하고 다음번 반복때는 재생으로 전환해줘" · "자동으로 녹음버튼 off되게끔해줘"
+   *  · "모든 마디를 아직 채우지 않았다면 새로운테이크말고 계속 테이크 채우는 방향") */
+  function panLoopSpan(p) { // 되풀이할 자리 (기록의 박): 판이 바퀴 중간에서 시작했으면 다음 바퀴부터 (곡의 자리가 그대로 이어지게)
+    const b0 = panB0(p);
+    const b1 = panB1(p);
+    let L0 = Math.ceil(b0 / rec.wl) * rec.wl;
+    if (L0 >= b1) L0 = Math.floor(b0 / rec.wl) * rec.wl;
+    return { L0, len: b1 - L0 };
+  }
+  function panLoopStart(p, off) { const sp = panLoopSpan(p); recLoop = { pan: p.n, L0: sp.L0, len: sp.len, off, C: Math.floor(sp.L0 / rec.wl), d: 0, cache: null }; }
+  function panSoloStart() {
+    const same = !!rec && rec.notes.length > 0 && rec.from != null && recSame() && rec.ws === sched.win.ws && rec.wl === sched.win.wl;
+    if (same) recConvert();
+    const last = same && panRec() ? panKept().slice(-1)[0] : null;
+    if (last && last.plan && rec.at < panB1(last) - 1) { // 덜 찬 판: 그 판의 되풀이 첫 바퀴부터 (찬 곳은 기록대로, 빈 곳은 새로 지어 기록)
+      const tk = recTakes();
+      const C = Math.floor(panLoopSpan(last).L0 / rec.wl);
+      rec.pick = tk && C >= tk.cA && C <= tk.cB ? tk.slotOf(C) : null;
+      recResume();
+      rec.solo = { n: last.n };
+    } else {
+      if (!same || !recResume({ fresh: true })) recStart();
+      rec.solo = { n: null }; // 첫 판이 짜이면 그 판
+    }
+  }
+  // 단독 판을 다 채웠으면 여기서부터 되풀이 (scheduleBeat 첫머리: 이 박의 판 · 장면을 읽기 전에)
+  function panSoloCheck(nAbs) {
+    if (!rec || !rec.solo || rec.solo.n == null || rec.play !== playGen || recLoop || !jamOn()) return;
+    const p = rec.pans.find((x) => x.n === rec.solo.n);
+    if (!p || nAbs + rec.off < panB1(p)) return;
+    panLoopStart(p, rec.off);
+    rec.end = rec.at;
+    rec.solo = null;
+    S.jamRecOn = false; // 다 찼다 → 되풀이로, 기록 단추는 저절로 꺼진다
+    save();
+    syncRec();
+  }
+  // 단독 판 되풀이의 판: 기록의 판을 되풀이마다 옮겨 쓴다 (앞 · 뒤 판도 같은 판)
+  function panLoopPlan(absBar) {
+    const lp = recLoop;
+    const p = rec.pans.find((x) => x.n === lp.pan);
+    if (!p || !p.plan) return null;
+    const bars = lp.len / 4;
+    const L0 = lp.L0 / 4;
+    const rbar = L0 + mod(absBar + lp.off / 4 - L0, bars); // 이 마디가 울리는 기록의 마디
+    const d = absBar - rbar + p.ob;
+    if (!lp.cache || lp.cache.d !== d) lp.cache = { d, plan: ARR.shift(p.plan, d), prev: ARR.shift(p.plan, d - bars), next: ARR.shift(p.plan, d + bars) };
+    return { plan: lp.cache.plan, prev: lp.cache.prev, next: lp.cache.next };
+  }
+  /* 판 칸 그리기 (renderTakes): 칸 하나 = 판 하나. 글은 판 이름 · 몇째 바퀴/바퀴 수 (두 줄: 폰에서 칸이 좁다), 바닥 줄은 판이 찬 만큼.
+   *  맨 끝 칸은 '다음' (연주자 모드에서 지금 판을 치는 동안 짜 둔 다음 판. 머신 모드면 흐리게, 틀은 늘 그 자리 — 사용자 12-13 "UI가 없다가 갑자기 나타나는거는 말자") */
+  const panLab = (short, cur, tot) => `<b>${short}</b><i>${cur}/${tot}</i>`;
+  const LIVE_TB = '#9db8b3'; // 기록하지 않는 판 칸의 색 (기록 테이크의 색과 헷갈리지 않게)
+  function panCellsHTML(tk) {
+    const kept = panKept();
+    const shown = recShownCycle();
+    const atC = Math.floor(Math.floor(rec.at / 4) / rec.bars);
+    const recC = playing && recOn() && !recLoop ? atC : null;
+    let html = '';
+    for (let i = 0; i < tk.K; i++) {
+      const p = kept[i];
+      if (!p) { html += '<span class="tb tb-empty"></span>'; continue; }
+      const c = panCyc(p);
+      const tot = c.c1 - c.c0;
+      const on = shown != null && panOfCycle(shown) === p;
+      const live = recC != null && recLive && panOfCycle(recC) === p;
+      const last = panLast(p);
+      const cur = on ? shown - c.c0 + 1 : Math.max(1, Math.min(tot, Math.floor(Math.floor(last / 4) / rec.bars) - c.c0 + 1));
+      const fill = Math.max(0, Math.min(1, (last + 1 - panB0(p)) / Math.max(1, panB1(p) - panB0(p))));
+      const nm = p.plan ? p.plan.story.short || p.plan.story.name : '';
+      const lab = p.plan ? panLab(nm, cur, tot) : `${p.n}테이크`;
+      const what = p.plan ? `${p.n}테이크 · ${p.plan.story.name} (${tot}바퀴) · ${cur}바퀴째` : `${p.n}테이크 (머신으로 기록한 한 바퀴)`;
+      html += `<button type="button" class="tb${p.plan ? ' tb-pan' : ''}${on ? ' on' : ''}${live ? ' rec' : ''}" data-take="${p.n}" style="--tb:${REC_RGB[mod(tk.K === 1 ? 0 : p.n - 1, REC_COLORS)]};--tf:${fill}" title="${what}${live ? ' (녹음 중)' : ''}: 누르면 이 판을 봐요 (다시 누르면 다음 바퀴) · [시작]하면 여기서부터 기록대로 쳐요">${lab}</button>`;
+    }
+    return html;
+  }
+  // 기록하지 않고 연주자로 치는 중 (기록 끔 · 잼 파트너 쉼): 이번 재생의 판이 어디까지 갔는지만 (누를 것 없음)
+  function panLiveHTML(K) {
+    const st = perf && perfAt != null ? perf.plans.filter((p) => p.start <= perfAt).slice(-K) : [];
+    let html = '';
+    for (let i = 0; i < K; i++) {
+      const p = st[i];
+      if (!p) { html += '<span class="tb tb-empty"></span>'; continue; }
+      const cy = ARR.cyclesOf(p, perfAt);
+      const now = perfAt < p.end;
+      const cur = now ? cy.at : cy.n;
+      const fill = now ? Math.max(0, Math.min(1, (perfAt + 1 - p.start) / p.len)) : 1;
+      html += `<span class="tb tb-pan tb-live${now ? ' on' : ''}" data-take="${p.seq}" style="--tb:${LIVE_TB};--tf:${fill}" title="${p.story.name} (${cy.n}바퀴) · ${cur}바퀴째 — 기록을 켜 두면 테이크로 남아요">${panLab(p.story.short || p.story.name, cur, cy.n)}</span>`;
+    }
+    return html;
+  }
+  const panLiveOn = () => playing && perfOn() && !!perf && perfAt != null && perf.plans.some((p) => p.start <= perfAt);
+  // '다음' 칸: 치는 중이면 지금 판 다음에 짜 둔 판, 멈춰 있으면 기록에 적어 둔 다음 판 (이어 하면 그 판으로). 단독 판이면 그 판을 되풀이 ↻
+  function takeNextHTML() {
+    let nx = null;
+    let loop = false;
+    if (perfOn()) {
+      if (playing && recLoop && recLoop.pan != null && rec) { const p = rec.pans.find((x) => x.n === recLoop.pan); if (p && p.plan) { nx = p.plan; loop = true; } }
+      else if (playing && rec && rec.solo && rec.solo.n != null && rec.play === playGen) { const p = rec.pans.find((x) => x.n === rec.solo.n); if (p && p.plan) { nx = p.plan; loop = true; } }
+      else if (playing && perf && perfAt != null) nx = perf.plans.find((p) => p.start > perfAt) || null;
+      else if (!playing && panRec() && recSame() && rec.notes.length) {
+        const f = rec.K === 1 ? panKept().slice(-1)[0] : rec.pans.find((p) => p.plan && panB0(p) > rec.at);
+        if (f && f.plan) { nx = f.plan; loop = rec.K === 1; }
+      }
+    }
+    const off = !perfOn();
+    const tot = nx ? ARR.cyclesOf(nx).n : 0;
+    const title = off ? '다음 판 (연주자 모드에서): 지금 판을 치는 동안 다음 판을 미리 짜 둬요'
+      : loop ? `다음: ${nx.story.name} 되풀이 (테이크 1칸: 기록한 판을 그대로 다시)`
+        : nx ? `다음 판: ${nx.story.name} (${tot}바퀴) — 지금 판이 끝나면 이어서` : '다음 판: [시작]하면 지금 판과 다음 판을 짜 둬요';
+    return `<span class="tb tb-next${off ? ' is-off' : ''}${nx ? '' : ' is-wait'}" title="${title}"><i>${loop ? '↻' : '다음'}</i><b>${nx ? nx.story.short || nx.story.name : ''}</b></span>`;
   }
   // 테이크 C가 어디까지 찼는지 (박마다). 이 재생에서 세던 것이 없으면 기록의 처음 · 끝으로 어림한다
   function recFillCov(C) {
@@ -4363,8 +4549,10 @@
     const A = Math.floor(abs / 4);
     const newBar = Math.floor(rec.at / 4) !== A;
     rec.at = abs;
-    const from = (Math.floor(A / rec.bars) - rec.K + 1) * rec.bars * 48; // 최근 K테이크: 새 테이크가 시작하면 가장 오래된 테이크가 통째로 빠진다 (12-13)
+    const pan = panRec() && rec.pans.length > 0; // 연주자: 테이크 = 판 (12-15)
+    const from = pan ? panFrom(abs) : (Math.floor(A / rec.bars) - rec.K + 1) * rec.bars * 48; // 최근 K테이크: 새 테이크가 시작하면 가장 오래된 테이크가 통째로 빠진다 (12-13)
     if (rec.notes.length && rec.notes[0].tick < from) rec.notes = rec.notes.filter((n) => n.tick >= from);
+    if (pan && from > -Infinity && panB1(rec.pans[0]) * 12 <= from) rec.pans = rec.pans.filter((p) => panB1(p) * 12 > from); // 빠진 판은 기록에서도 (번호는 판마다 적혀 있어 그대로)
     if (newBar) { syncRecOpen(); renderTakes(); if (recShowable() && Math.floor(abs / rec.wl) === recShowC) renderTimeline(); } // 지금 테이크의 띠가 새로 지은 만큼 찬다
     markRec();
   }
@@ -4412,7 +4600,8 @@
   function recSpan() {
     if (!rec || !rec.notes.length) return null;
     const A1 = Math.floor(rec.at / 4);
-    const A0 = Math.max(Math.floor(rec.notes[0].tick / 48), (Math.floor(A1 / rec.bars) - rec.K + 1) * rec.bars);
+    const kept = panRec() ? panKept() : null; // 연주자: 최근 K판
+    const A0 = Math.max(Math.floor(rec.notes[0].tick / 48), kept && kept.length ? panCyc(kept[0]).c0 * rec.bars : (Math.floor(A1 / rec.bars) - rec.K + 1) * rec.bars);
     return [A0, A1];
   }
   function recOpen() {
@@ -4493,17 +4682,20 @@
     box.hidden = !song || isEmpty(); // 작곡 패널을 열어도 그대로 (12-13: "이제 쌍둥이가 아니라 한개를 쓰는거야")
     { const K = rec && recSame() ? rec.K : recSlots(barsPerCycle()); $('takeLess').disabled = playing || starting || K <= 1; $('takeMore').disabled = playing || starting || K >= 4; }
     $('takeWrap').hidden = box.hidden; // 기록 칸도 같이
-    box.classList.toggle('off', !S.jamRecOn && !(rec && recSame() && rec.notes.length)); // 기록이 꺼져 있고 테이크도 없을 때만 흐리게
-    if (box.hidden) return;
     const has = !!rec && recSame() && !recViewing(); // 기록을 꺼도 쌓인 테이크는 그대로 (12-13, 사용자: "녹음버튼을 꺼봤더니 기록된 테이크도 숨김이 되었어")
     const tk = has ? recTakes() : null;
+    const live = !tk && panLiveOn(); // 기록 없이 연주자로 치는 중: 판이 어디까지 갔는지만 (12-15)
+    box.classList.toggle('off', !S.jamRecOn && !(rec && recSame() && rec.notes.length) && !live); // 기록이 꺼져 있고 테이크도 없을 때만 흐리게
+    if (box.hidden) return;
+    const next = takeNextHTML(); // 맨 끝 '다음' 칸 (12-15: 다음 판)
     if (!tk) {
-      const html = '<span class="tb tb-empty"></span>'.repeat(recSlots(barsPerCycle()));
-      box.title = S.jamRecOn ? '기록 테이크: 잼 파트너를 켜고 [시작]하면 여기에 테이크가 쌓여요' : '기록을 꺼 두었어요 ([○ 기록 끔]을 누르면 켜져요)';
-      if (box._html !== html) { box._html = html; box.innerHTML = html; }
+      const html = (live ? panLiveHTML(recSlots(barsPerCycle())) : '<span class="tb tb-empty"></span>'.repeat(recSlots(barsPerCycle()))) + next;
+      box.title = live ? '' : S.jamRecOn ? '기록 테이크: 잼 파트너를 켜고 [시작]하면 여기에 테이크가 쌓여요' : '기록을 꺼 두었어요 ([○ 기록 끔]을 누르면 켜져요)';
+      if (box._html !== html) { box._html = html; if (live) takesSwap(box, html); else box.innerHTML = html; }
       return;
     }
     box.title = '';
+    if (panRec()) { const html = panCellsHTML(tk) + next; if (box._html !== html) { box._html = html; takesSwap(box, html); } return; } // 연주자: 칸 하나 = 판 하나
     const shown = recShownCycle();
     const recC = playing && recOn() && !recLoop ? Math.floor(Math.floor(rec.at / 4) / rec.bars) : null;
     let html = '';
@@ -4516,6 +4708,7 @@
       const lab = tk.K === 1 ? '1테이크' : `${n}테이크`; // 1칸이면 늘 1테이크 (단독 모드)
       html += `<button type="button" class="tb${c === shown ? ' on' : ''}${live ? ' rec' : ''}" data-take="${n}" style="--tb:${REC_RGB[mod(tk.K === 1 ? 0 : n - 1, REC_COLORS)]};--tf:${fill}" title="${lab}${live ? ' (녹음 중)' : ''}: 누르면 이 테이크를 봐요 · [시작]하면 여기서부터 기록대로 쳐요">${lab}</button>`;
     }
+    html += next;
     if (box._html !== html) { box._html = html; takesSwap(box, html); } // 지난번에 쓴 글과 견준다 (움직이는 중의 style 때문에 innerHTML은 늘 달라 보인다)
   }
   /* 테이크가 밀릴 때 (12-13, 사용자: "테이크가 밀려서 삭제되는애는 아래로 떨어지면서 사라지고 나머지는 왼쪽으로 밀리게끔 새 테이크는 오른쪽에서 갑자기 생겨나는거지"):
@@ -4565,6 +4758,29 @@
     const tk = recTakes();
     if (!tk) return;
     const n = Number(b.dataset.take);
+    if (panRec()) { // 연주자 (12-15): 칸 = 판. 누르면 그 판의 첫 바퀴, 보고 있는 판을 다시 누르면 다음 바퀴 (끝이면 처음으로). 치는 중이면 그 판의 첫 바퀴로 건너뛴다
+      const p = rec.pans.find((x) => x.n === n);
+      if (!p) return;
+      const c = panCyc(p);
+      const lo = Math.max(c.c0, tk.cA);
+      const hi = Math.min(panC1(p) - 1, tk.cB);
+      if (lo > hi) return;
+      const shownP = recShownCycle();
+      if (playing) {
+        if (recShowC != null && panOfCycle(recShowC) === p) return;
+        rec.pick = tk.slotOf(lo);
+        seek(song.barSlots(Math.min(song.barsTotal - 1, slotAt(mod(viewK, cycleLen())).bar))[0], { pick: true });
+        return;
+      }
+      const C = shownP != null && shownP >= lo && shownP <= hi && panOfCycle(shownP) === p ? (shownP + 1 > hi ? lo : shownP + 1) : lo;
+      const k2 = tk.slotOf(C);
+      rec.pick = k2 === tk.now ? null : k2;
+      takeLook = true;
+      lickNotesChanged();
+      renderTimeline();
+      renderStep(viewK);
+      return;
+    }
     if (playing) { // 치는 중: 그 테이크의 지금 마디로
       if (recShowC != null && tk.slotOf(recShowC) === n) return;
       rec.pick = n;
@@ -4702,19 +4918,22 @@
      *  처음부터 끝까지 = 한 번 기록: 새 테이크 하나를 기록하며 한 바퀴 치고 멈춘다. 구간 없음 = 늘 하던 대로 (이어 하기 · 쌓기) */
     if (!S.jamRecOn && jamOn() && rec && rec.notes.length) { // 기록을 꺼 둔 채: 쌓인 테이크는 기록대로 치고(구간이면 되풀이), 그 뒤 새로 짓는 건 기록하지 않는다
       const one = recSlots(sched.win.bars) === 1 && recSame() && rec.ws === sched.win.ws && rec.wl === sched.win.wl ? recTakes() : null;
-      if (one && S.repeat === 'all') recLoop = { C: one.cB, d: 0 }; // 테이크 1칸 (단독 모드): 그 테이크만 되풀이 (같은 날, 사용자: "그냥 1테이크만있으면 의도한 1테이크 단독모드야")
+      const oneP = one && panRec() ? panKept().slice(-1)[0] : null; // 연주자로 기록한 판 (12-15)
+      if (one && S.repeat === 'all' && oneP && oneP.plan) panLoopStart(oneP, panLoopSpan(oneP).L0); // 테이크 1칸 · 연주자: 그 판을 통째로 되풀이 (밴드도 같은 판)
+      else if (one && S.repeat === 'all') recLoop = { C: one.cB, d: 0 }; // 테이크 1칸 (단독 모드): 그 테이크만 되풀이 (같은 날, 사용자: "그냥 1테이크만있으면 의도한 1테이크 단독모드야")
       else if (S.repeat === 'range') recLoopStart();
       else if (S.repeat !== 'once') recResume();
     } else if (S.jamRecOn && jamOn()) {
       if (S.repeat === 'range') recLoopStart();
       else if (S.repeat === 'once') { if (!recResume({ fresh: true })) recStart(); }
+      else if (recSlots(sched.win.bars) === 1 && perfOn()) panSoloStart(); // 테이크 1칸 · 연주자: 판 하나를 기록하고 다 차면 그 판을 되풀이 (12-15)
       else if (recSlots(sched.win.bars) === 1) { // 테이크 1칸: 한 바퀴 새로 기록하고, 다음 바퀴부터는 그 테이크를 기록대로 되풀이 (12-13, 사용자: "테이크를 1개로만 설정해놓는다면 한번은 녹음하고 다음번 반복때는 재생으로 전환해줘")
         /* 기록이 켜져 있으면: 그 테이크가 아직 다 안 찼으면 그 테이크를 마저 채우고 (찬 곳은 기록대로, 빈 곳은 새로 지어 기록),
          *  다 차 있으면 새로 한 바퀴 (덮어씀). 다 차면 기록 단추가 저절로 꺼지고 되풀이로 (아래 scheduleBeat의 fill).
          *  사용자: "그러면 자동으로 녹음버튼 off되게끔해줘" · "한테이크 단독모드일떄 모든 마디를 아직 채우지 않았다면 새로운테이크말고 계속 테이크 채우는 방향이었으면 좋겠어" */
         const same = rec && rec.notes.length && rec.from != null && recSame() && rec.ws === sched.win.ws && rec.wl === sched.win.wl;
         let C = null;
-        if (same) { const tk = recTakes(); if (tk) { C = tk.cB; recFillCov(C); if (rec.cov.every(Boolean)) C = null; } }
+        if (same) { recConvert(); const tk = recTakes(); if (tk) { C = tk.cB; recFillCov(C); if (rec.cov.every(Boolean)) C = null; } } // 연주자로 기록한 것이면 바퀴 테이크로 보고
         if (C == null) {
           if (!recResume({ fresh: true })) recStart();
           C = Math.floor((sched.rel0 + rec.off) / rec.wl);
@@ -4738,7 +4957,7 @@
     compBar = null; compPrev = { anticipated: false, empty: false, name: null };
     sceneMap = new Map(); sceneNow = null;
     cond = { bars: new Map(), last: null }; condShown = null;
-    perf = null; clearTimeout(prepTimer); prepTimer = 0; // 연주자: 판은 첫 마디를 칠 때 짠다 (첫 판 + 다음 판, 12-15)
+    perf = null; perfAt = null; clearTimeout(prepTimer); prepTimer = 0; // 연주자: 판은 첫 마디를 칠 때 짠다 (첫 판 + 다음 판, 12-15). 이어 하기면 기록에 적어 둔 판부터
     barLog = new Map();
     jamSes = null;
     jamQueue = [];
@@ -4778,8 +4997,11 @@
     recShowC = null; // 멈추면 고른 테이크를 보인다
     recLive = false;
     recLoop = null;
+    perfAt = null;
+    if (rec) rec.solo = null; // 단독 판을 채우다 멈췄으면 다음 [시작]이 그 판을 마저 채운다 (panSoloStart)
     syncRec();
     if (recShowable()) { lickNotesChanged(); renderTimeline(); }
+    renderTakes(); // 판 칸: 기록하지 않던 판은 비우고, '다음'은 기록에 적어 둔 다음 판으로 (12-15)
     mindRest();
     board.jam(null);
     board.hand(null);
@@ -4904,16 +5126,15 @@
    *  · "머신이냐 연주자냐 두개가 공존해야겠다. 연주자 = 자동 이야 … 머신 = 사용자의 세팅"):
    *  재생을 시작하면 판(줄거리 하나를 바퀴 몇 개에 걸쳐)을 짜 두고, 판이 시작되면 다음 판도 미리 짠다 (이 판의 끝이 다음 판의 첫머리를 알게).
    *  지휘(밴드 · 기타 세기) · 장면 · 필인 · 크래시 · 잼 파트너의 리듬 칸 · 음역을 판에서 읽는다. 머신이면 예전 그대로 (지휘는 리듬 칸 [자동]일 때만) */
-  const ARR = TT.arrange || null;
-  function perfOn() { return !!TT.arrange && S.perf !== 'machine'; } // 함수 선언: 위쪽(syncDials · jamDials)이 먼저 부를 수 있다
-  let perf = null; // 이번 재생의 판들 { plans: [] } (재생할 때마다 새로)
+  function perfOn() { return !!window.TT.arrange && S.perf !== 'machine'; } // 함수 선언: 위쪽(syncDials · jamDials)이 먼저 부를 수 있다. ARR · perf는 위(기록 옆)에
   function perfPlan(absBar) {
     if (!perfOn() || !sched) return null;
-    if (!perf) perf = { plans: [] };
+    if (recLoop && recLoop.pan != null && rec) return panLoopPlan(absBar); // 테이크 1칸 · 연주자: 기록한 판 하나를 되풀이 (12-15)
+    if (!perf) { perf = { plans: panRestore(), seq: 0 }; perf.plans.forEach((p) => { p.seq = ++perf.seq; }); } // 이어 하기면 기록에 적어 둔 판부터 (밴드도 같은 줄거리로)
     const L = perf.plans;
     const C = Math.max(1, Math.round(sched.win.wl / 4));
     const fam = SCN ? SCN.familyOf(drumPat) : 'jazz';
-    const make = (pv) => ARR.planStory({ start: pv ? pv.end : Math.max(0, absBar), C, bpm: S.bpm, family: fam, soloOn: jamOn(), prev: pv, first: !pv, once: !!sched.once });
+    const make = (pv) => { const p = panRegister(ARR.planStory({ start: pv ? pv.end : Math.max(0, absBar), C, bpm: S.bpm, family: fam, soloOn: jamOn(), prev: pv, first: !pv, once: !!sched.once })); p.seq = ++perf.seq; return p; }; // 기록 중이면 기록에도 적는다 (판 묶음 테이크)
     if (!L.length) L.push(make(null));
     if (absBar < L[0].start) return null;
     while (L[L.length - 1].end <= absBar) L.push(make(L[L.length - 1]));
@@ -4926,7 +5147,7 @@
       for (let j = i + 1; j < L.length; j++) ARR.rescene(L[j], fam, 0, Math.random, L[j - 1]);
     }
     const out = { plan: p, prev: i > 0 ? L[i - 1] : null, next: L[i + 1] || null };
-    while (L.length > 2 && L[0].end < absBar - 64) L.shift(); // 오래 지난 판은 버린다
+    while (L.length > 6 && L[0].end < absBar - 64) L.shift(); // 오래 지난 판은 버린다 (테이크 칸이 최근 판 넷까지 보여서 여섯은 남긴다)
     return out;
   }
   /* 미리 짓기 (12-15, 사용자: "첫 바퀴가 재생될동안 다음바퀴를 준비할 수 있냐? 이거야" · "연주를 생성하면서 연주하는게 이게 메모리(?)상 가능한지"):
@@ -5116,6 +5337,7 @@
     const info = timeline.beats[g];
     const k = cyc * cycleLen() + info.slot;
     const s = slotAt(k);
+    panSoloCheck(sched.rel0 + b); // 테이크 1칸 · 연주자: 판 하나를 다 채웠으면 이 박부터 그 판을 되풀이 (판 · 장면을 읽기 전에, 12-15)
     if (S.click) backing.click(t, info.beatInBar === 0, S.clickVol);
     // 밴드가 같이 보는 것 (12-14): 에너지(바퀴 묶음 곡선 · 잼 파트너 자동 곡선) · 프레이즈 안 마디 (드럼 마디 번호로)
     const absBar = Math.floor((sched.rel0 + b) / 4);
@@ -5206,7 +5428,11 @@
     }
     let tc = null; // 이 박이 울리는 테이크 (화면이 그 테이크를 보인다)
     let live = false;
-    if (jamOn() && recLoop) { // 구간 반복: 고른 테이크를 기록대로만
+    if (jamOn() && recLoop && recLoop.pan != null) { // 테이크 1칸 · 연주자: 기록한 판 하나를 기록대로 되풀이 (여러 바퀴, 12-15)
+      const rb = recLoop.L0 + mod(nAbs + recLoop.off - recLoop.L0, recLoop.len);
+      tc = Math.floor(rb / rec.wl);
+      recReplayAt(rb, t, spb);
+    } else if (jamOn() && recLoop) { // 구간 반복: 고른 테이크를 기록대로만
       tc = recLoop.C;
       recReplayAt(recLoop.C * rec.wl + recLoop.d + mod(nAbs, sched.win.wl), t, spb);
     } else if (jamOn() && fillP != null && rec.cov[fillP]) { // 채우는 중: 이미 찬 곳은 기록대로
@@ -5238,7 +5464,7 @@
     } else if (jamSes) jamSes = null;
     const lk = melodyNow();
     if (lk) scheduleLick(lk, s, info, t, spb); // 멜로디 찍기: 이 박에서 시작하는 음
-    queue.push({ t, k, info, tc, live });
+    queue.push({ t, k, info, tc, live, ab: absBar }); // ab: 재생 마디 (테이크 칸의 판, 12-15)
   }
   /* 화면 그리기 (재생 중 한 프레임마다). 한 프레임에서 오류가 나도 다음 프레임은 그린다 (12-13, 사용자: "갑자기 재생하다가 소리는 잘나고 뷰가 멈추는경우가있어": 예전엔 오류 한 번에 그리기가 멈췄다) */
   function frame(gen) {
@@ -5308,6 +5534,9 @@
     }
     if (ev.info.beatInSlot === 0 || $('status').textContent.startsWith('카운트인')) $('status').textContent = '';
     viewEv = ev;
+    const barTurn = ev.ab != null && ev.ab !== perfAt;
+    if (ev.ab != null) perfAt = ev.ab;
+    if (barTurn && perfOn()) renderTakes(); // 판 칸 (12-15): 마디마다 판이 어디까지 갔는지 · 다음 판 (기록 중이 아니어도)
     if (ev.tc !== recShowC || (ev.tc != null && ev.live !== recLive)) { // 울리는 테이크가 바뀌었다 · 기록대로 치다가 새로 짓기 시작했다
       const moved = ev.tc !== recShowC;
       recShowC = ev.tc;
@@ -5508,5 +5737,5 @@
   syncMind(); // 잼 파트너의 생각 줄 (잼 파트너가 켜져 있으면 자리를 잡아 둔다)
   syncPerf(); // 연주자 · 머신 (12-15)
   { const st = document.querySelector('.stage'); st.insertBefore(document.querySelector('.work'), $('boardScroll')); st.classList.add('score-top'); } // 악보(진행 줄)를 지판 위로 (12-09 밤). 되돌리려면 이 줄을 뺀다
-  window.TT.app = { get S() { return S; }, get song() { return song; }, get range() { return range; }, get viewK() { return viewK; }, get sel() { return sel; }, get playing() { return playing; }, get perf() { return perf; }, get jamSes() { return jamSes; }, get sched() { return sched; } }; // 점검용 (perf · jamSes · sched: 연주자 모드의 판 · 미리 지은 것, 12-15)
+  window.TT.app = { get S() { return S; }, get song() { return song; }, get range() { return range; }, get viewK() { return viewK; }, get sel() { return sel; }, get playing() { return playing; }, get perf() { return perf; }, get jamSes() { return jamSes; }, get sched() { return sched; }, get rec() { return rec; }, get recLoop() { return recLoop; } }; // 점검용 (perf · jamSes · sched: 연주자 모드의 판 · 미리 지은 것, rec · recLoop: 판 묶음 테이크, 12-15)
 })();
