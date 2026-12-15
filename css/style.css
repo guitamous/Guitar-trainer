@@ -104,6 +104,7 @@ body.is-playing .play-ico::before { content: "■"; }
 .jam-tog { white-space: nowrap; } /* 잼 파트너 (12-10): [시작] 옆 */
 .jam-tog.is-rest { opacity: .45; }
 .perf-seg button { white-space: nowrap; } /* 연주자 · 머신 (12-15): [잼 파트너] 옆 */
+.study-seg button { white-space: nowrap; } /* 공부 차수 (12-15 밤): [연주자 | 머신] 옆 */
 /* 연주자 모드 한 번에 (12-15 저녁): [연주자 | 머신] 앞. 연주자에 맞게 다 켜져 있으면 금색 (반주 단추의 켜짐과 같은 색), 그 차림으로 치는 중이면 ■ */
 .perf-go {
   display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px 6px 10px; white-space: nowrap;

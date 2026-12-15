@@ -39,6 +39,7 @@ node tests/jam.test.js
 node tests/progmaker.test.js
 node tests/voicing.test.js
 node tests/comp.test.js
+node tests/study.test.js
 node tests/arrange.test.js
 ```
 - 화면은 크롬 헤드리스로 확인해요. 작은 HTML에 앱을 iframe으로 띄우고 단추를 눌러 본 뒤 `--dump-dom`으로 결과를 읽거나 `--screenshot`으로 찍어요 (`--allow-file-access-from-files` 필요).
@@ -58,6 +59,7 @@ node tests/arrange.test.js
 - `js/scene.js`: 밴드 머리 (12-14 밤): 블록(8마디)마다 드럼 · 베이스 · 컴핑이 같이 보는 장면(투필 · 워킹 · 하이햇 컴핑 · 라이드 벨 · 탐 · 워킹 보사 · 하프타임 · 스톱 타임 …). 드럼은 `drums.js` `sceneHits`, 앱은 `bandScene`. 지휘(`conductStep`, 12-15): 잼 파트너 리듬 칸이 [자동]이면 모두가 같이 보는 세기 (틀은 드럼, 짧은 호흡은 잼 파트너가 앞서 끌기), 앱은 `condAt`. 기획은 `docs/band.md` '13'.
 - `js/arrange.js`: 연주자 모드의 판 (12-15 회사): 줄거리(산 · 쌓아 올리기 · 처음부터 뜨겁게 · 파도 …)를 구간(잔잔 · 쌓기 · 꼭대기 …)으로 잇고, 드는 시간으로 바퀴 수를 정해 마디마다 밴드 세기 · 기타 세기 · 나서기 · 장면 · 필인 · 스톱 · 크래시 · 음역을 미리 짠다. 다음 판의 줄거리도 짤 때 같이 고른다. 앱은 `perfPlan` · `perfBar` (위쪽 [연주자 | 머신], `S.perf`), 잼 파트너는 다음 바퀴 끝까지 미리 짓는다(`jam.js` `prepare` · `rewind`, 앱 `prepStep`). 머신이면 예전 그대로. 연주자로 기록하면 테이크 칸 하나 = 판 하나 (앱 `pan…`: 판을 기록에 적어 두고 다시 칠 때 같은 판으로, 12-15 오후). 리듬 줄거리 (12-15 저녁, `rhythmPath`): 판이 네 마디마다 기타의 리듬(2분 ~ 16분)도 정하고 잼 파트너는 주사위 대신 그것을 친다 (`jam.js` `plannedLevel` · 넘쳐 들어가면 `landIf`로 착지 · 튀는 말은 검수로 다시). 잼 파트너는 지금 판 · 다음 판을 통째로 미리 짓는다. 위쪽 [연주자 모드] 단추(앱 `perfGo` · `PERF_READY`)는 연주자에 맞게 다 켜고 시작, 다 맞으면 금색. 기획은 `docs/band.md` '15'.
 - `js/drumfeel.js`: 드럼의 박자감 표 (12-15, 실제 드러머 연주 Groove MIDI Dataset에서 센 악기 · 자리마다 앞 · 뒤와 세기). `tools/gmd-drums.js`가 만들고 손으로 고치지 않아요. 쓰는 곳은 `drums.js` `feelOf` · `place`, 기획은 `docs/band.md` '14'.
+- `js/study.js`: 공부 차수 (12-15 밤). 실제 밴드 편곡 MIDI(`00 INPUT/`, 집 컴퓨터에만 · 저장소에 안 올림)를 장르별 곡 묶음으로 `tools/midi-study.py`로 세어, 여러 곡에서 되풀이된 것만 차수의 규칙으로. 위쪽 [공부 끔 | 1차 | 2차 …]로 번갈아 듣기, 차수는 쌓임(2차 = 1차 + 2차) (`app.js` `studyNow` · `fillModeAt` · `jamDials().study`, `drums.js` `opts.study`, `jam.js` `setStudy`). 솔로 견주기는 `tools/study/`. 공부표 · 하는 법은 `docs/study.md` (차수를 마칠 때마다 고쳐 써요).
 - `js/comp.js`: 컴핑 리듬 (12-14, 드럼 패턴 느낌마다 한 마디 리듬 조각 · 앞당김 · 필인 · 착지 · 에너지 곡선). 치는 곳은 `app.js` `planCompBar` · `playCompHit`, 소리는 `audio.js` `compHit`. 기획은 `docs/band.md` '12'.
 - `js/band.js`: 반주 베이스 (스타일별 라인). 워킹은 `walkPlan`이 근음에서 다음 근음까지를 한 줄로 이어요. 값은 `WALK`, 기획은 `docs/band.md`.
 - `js/licks.js`: 음 글 읽기 · 쓰기 · 박자 (멜로디 찍기가 쓴다).

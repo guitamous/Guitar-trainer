@@ -8,3 +8,6 @@ data/*.bak.js
 
 # 들어 보고 고르는 임시 페이지 (12-14)
 tools/guitar-ab.html
+
+# 공부 재료 (남의 편곡 MIDI · 저장소에 안 올림, docs/study.md)
+00 INPUT/

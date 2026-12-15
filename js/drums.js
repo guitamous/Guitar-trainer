@@ -162,7 +162,8 @@
       }
     });
     // 필인 다음 마디 1박: 크래시 + 킥
-    if (at.beat === 0 && pattern.crashAfterFill && pattern.fill && isFillBar(at.bar - 1, at.barCount, fill)) {
+    const study = (vary && opts.study) || null; // 공부 차수가 정한 것 (js/study.js, docs/study.md)
+    if (at.beat === 0 && pattern.crashAfterFill && pattern.fill && isFillBar(at.bar - 1, at.barCount, fill) && !(study && study.crashAfterFill === false)) {
       hits.push({ inst: 'crash', sub: 0, lvl: 2 });
       const k = hits.find((h) => h.inst === 'kick' && h.sub === 0);
       if (k) k.lvl = Math.max(k.lvl, 2); else hits.push({ inst: 'kick', sub: 0, lvl: 2 });
@@ -239,7 +240,8 @@
     }
     if (sc.shaker && !useFill) [2, 1, 1, 1].forEach((lvl, sub) => h.push({ inst: 'shaker', sub, lvl }));
     if (sc.toms && !useFill && at.beat === 3 && barHash(at.bar, 5) < 0.25) { h.push({ inst: 'tomHi', sub: 2, lvl: 1 }); h.push({ inst: 'tomLo', sub: 3, lvl: 2 }); }
-    if (sc.crash && at.beat === 0 && (opts.blockStart || (opts.phraseStart && rng() < 0.5)) && !h.some((x) => x.inst === 'crash')) {
+    const phraseCrash = opts.study && opts.study.phraseCrash != null ? opts.study.phraseCrash : 0.5; // 공부 1차: 실제 편곡은 크래시가 드물다
+    if (sc.crash && at.beat === 0 && (opts.blockStart || (opts.phraseStart && rng() < phraseCrash)) && !h.some((x) => x.inst === 'crash')) {
       h.push({ inst: 'crash', sub: 0, lvl: opts.blockStart ? 2 : 1 });
       if (!h.some((x) => x.inst === 'kick' && x.sub === 0)) h.push({ inst: 'kick', sub: 0, lvl: 2 });
     }

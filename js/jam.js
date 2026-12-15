@@ -420,7 +420,7 @@
    *  크게 뛴 다음에는 돌아오는 쪽이 싸다 (실제 솔로: 5반음 넘게 뛴 다음 67%가 반대쪽으로) */
   /* 이 값들은 귀로 맞춘 것이 아니다. 머신이 지은 줄의 걸음 분포(같은 음 · 반음 · 온음 · 3도 · 4~5도 · 6도 넘게)와 '뛴 다음 돌아오는 비율',
    * '센 음으로 들어가는 걸음'이 실제 솔로(jamData.ref)와 비슷해지도록 맞췄다 (12-10. 견준 표는 docs/jam.md) */
-  const COST = {
+  const COST_BASE = {
     rep: 0.5, step: 0.3,                        // 같은 음 · 한 칸(arp가 클수록 조금 비싸게)
     third: 0.52, thirdArp: 0.5,                 // 3도: 코드톤으로 가면 arp만큼 싸게
     leap: 1.0, leapArp: 0.9, leapNon: 1.3,      // 4~5도
@@ -436,6 +436,12 @@
     arpNon: 0.6, arpTension: 0.15, arpSkip: 0.4,             // 아르페지오로 치는 말: 코드톤이 아닌 약한 음 · 텐션
     guideAt: 0.45, lead: 0.3, onBeat: 0.3, bopCut: 0.35, // 가이드톤(KNOB.guide에 곱한다): 코드가 바뀐 첫 음의 3 · 7도 덤 · 가까운 음으로 이어 가는 덤 · 박 머리의 코드톤 아닌 음 · 반음 기운을 줄이는 몫
   };
+  /* 공부 차수 (12-15 밤, study.js · docs/study.md '2차'): 실제 솔로와 견줘 고친 값. setStudy(null)이면 예전 그대로.
+   *  cost: 위 COST를 덮어쓰는 값 · enter: 코드가 바뀌는 센 음으로 들어가는 앞 음이 반음 · 온음 옆이 아니면 더하는 값 · wordEnter: 그렇지 않게 끝나는 단어의 무게 몫 ·
+   *  leadStrong: 센 음끼리 붙어 있을 때 코드가 바뀌는 음을 앞 음의 걸음 안에서 고르는 덤 · wide: 타겟음 '자동'일 때 3 · 7도 말고 앉는 음의 무게 { role 다른 코드톤, tension 9 · 11 · 13 } */
+  let COST = COST_BASE;
+  let STUDY = null;
+  function setStudy(r) { STUDY = r || null; COST = STUDY && STUDY.cost ? Object.assign({}, COST_BASE, STUDY.cost) : COST_BASE; }
   function stepCost(ad, dir, p, last, st, ct) {
     const C = COST;
     let c;
@@ -634,6 +640,7 @@
         if (TGe) { // 타겟음을 정했으면 (프리 모드의 타겟음 단추): 센 자리는 그 도수로. 다른 코드톤 · 텐션은 드물게
           const d = role ? ROLE_DEG[role] : String(TH().toneOf(e.chord, mod(m, 12), e.key).degree).replace(/[^0-9]/g, '');
           w = TGe.has(d) ? (st.tg ? 2.2 : 1) + (i === 0 || changed ? COST.guideAt : 0) : role ? 0.3 : 0.12; // 규칙 '앉는 음 바꾸기'로 한쪽만 고른 말은 그 도수로 확실히 (한 옥타브에 하나뿐이라 멀어도)
+          if (STUDY && STUDY.wide && !st.tg && e.chord.autoTgt && !TGe.has(d)) w = role ? STUDY.wide.role : STUDY.wide.tension; // 공부 2차: 타겟음 '자동'이면 실제 솔로처럼 다른 코드톤 · 텐션에도 앉는다
         }
         let s = w - wA * Math.abs(m - aim) + 0.6 * rng();
         if (BOX && BOX.mode === 'guide' && BOX.core.has(m)) s += 0.3; // 손 자리 기준: 박스 안의 음을 조금 더
@@ -646,6 +653,7 @@
           if (i === 0 && st.join) s -= 0.8 * Math.max(0, d - st.join); // 음역 옮기기: 말의 첫 음은 앞 말 끝 음에서 4도 안으로 (말 안에서 새 높이로 옮겨 간다)
           if (d === 0) s -= weakBefore || e.gap ? COST.repSFree : COST.repS;
           if (changed && d >= 1 && d <= 2 && want == null && i !== leapAt) s += COST.lead * G * (st.far ? -3 : 1); // 코드가 바뀔 때 가까운 음으로 이어 간다 (7도 → 3도)
+          if (STUDY && STUDY.leadStrong && changed && !weakBefore && !e.gap && want == null && !st.far) s += d <= 2 ? STUDY.leadStrong : d <= 4 ? STUDY.leadStrong * 0.3 : 0; // 공부 2차: 바로 앞 음에서 걸어서
           if (st.far && changed && d >= 3 && d <= 9 && want == null) s += 0.6; // 규칙 '멀리 돌아 앉기': 가까운 타겟음 말고 건너편의 타겟음으로 (3도 ~ 6도 건너)
         }
         if (s > bs) { bs = s; best = m; }
@@ -668,6 +676,8 @@
       }
       return false;
     };
+    // 공부 2차: 코드가 바뀌는 센 음 앞에서 걸어서 들어가지 않는 단어 · 시퀀스는 덜
+    const enterW = (fill, T, b) => (STUDY && STUDY.wordEnter && fill.length && ev[b].chord.symbol !== ev[b - 1].chord.symbol && Math.abs(fill[fill.length - 1] - T) > 2 ? STUDY.wordEnter : 1);
     for (let b = 1; b < n; b++) {
       if (!ev[b].strong) continue;
       const k = b - a - 1;
@@ -696,7 +706,7 @@
           if (fill.some((m, j) => kindOf(ev[a + 1 + j].chord, ev[a + 1 + j].key, m) === 'out' && Math.abs((j + 1 < k ? fill[j + 1] : T) - m) !== 1)) return; // 스케일 밖 음은 다음 음으로 반음 풀려야 (코드가 바뀐 자리 포함)
           if (avoidHit(wd.id, fill.concat(T), c.chord.rootPc)) return; // 이 손 자리 모양에서 기피한 단어 · 문장
           const jump = Math.abs(fill[0] - S);
-          cand.push([[wd, fill], wd.w * pref * (jump <= 2 ? 1 : jump <= 4 ? 0.5 : 0.12) * (wd === st.lastWord ? 4 : 1)]);
+          cand.push([[wd, fill], wd.w * pref * (jump <= 2 ? 1 : jump <= 4 ? 0.5 : 0.12) * (wd === st.lastWord ? 4 : 1) * enterW(fill, T, b)]);
         });
         const pick = cand.length ? weighted(rng, cand) : null;
         const wd = pick ? pick[0] : null;
@@ -718,7 +728,8 @@
           if (avoidHit(h.id, fill.concat(ev[b].midi), ev[a + 1].chord.rootPc)) return; // 기피
           const jump = Math.abs(fill[0] - ev[a].midi);
           const wide = h.offs ? Math.max(...h.offs) - Math.min(...h.offs) : 0;
-          cand.push([[h, fill], KNOB.fit ? h.w * (k >= 2 * h.g ? 1 : 0.45) * (jump <= 2 ? 1 : jump <= 4 ? 0.5 : 0.12) * (st.quick && wide >= 3 ? 0.4 : 1) * (h === st.lastHabit ? 6 : 1) : h.w]);
+          const ew = enterW(fill, ev[b].midi, b);
+          cand.push([[h, fill], KNOB.fit ? h.w * (k >= 2 * h.g ? 1 : 0.45) * (jump <= 2 ? 1 : jump <= 4 ? 0.5 : 0.12) * (st.quick && wide >= 3 ? 0.4 : 1) * (h === st.lastHabit ? 6 : 1) * ew : h.w * ew]);
         });
         if (cand.length) { const c = weighted(rng, cand); sq = c[1]; st.lastHabit = c[0]; st.lastWdId = c[0].id; (st.used = st.used || []).push(c[0].id); }
       }
@@ -726,6 +737,7 @@
       else if (k > 0) {
         const S = ev[a].midi;
         const T = ev[b].midi;
+        const enterB = !!(STUDY && STUDY.enter && ev[b].chord.symbol !== ev[b - 1].chord.symbol); // 공부 2차
         const lo = Math.max(LO, Math.min(S, T) - 6);
         const hi = Math.min(HI, Math.max(S, T) + 6);
         const d0 = a > 0 ? S - ev[a - 1].midi : 0;
@@ -761,6 +773,7 @@
               if (lastOne && m === T && p.m === m) c += COST.rep3;
               if (lastOne) {
                 c += stepCost(Math.abs(T - m), Math.sign(T - m), { dir, leap: ad >= 5 }, true, st, true);
+                if (enterB && Math.abs(T - m) > 2) c += STUDY.enter * (Math.abs(T - m) <= 4 ? 0.6 : 1); // 공부 2차: 코드가 바뀌는 음으로는 걸어서 들어간다
                 if ((p.m - T) * (m - T) < 0 && Math.abs(p.m - T) <= 2 && Math.abs(m - T) <= 2) c -= st.noEncl ? 0 : COST.encl * st.bop; // 감싸기: 위 · 아래에서 번갈아 들어간다
               }
               const key = (m * 3 + dir + 1) * 2 + (ad >= 5 ? 1 : 0);
@@ -1992,6 +2005,7 @@
      *  mix: 말투를 곡을 보고 뽑지 않고 이 비율대로 뽑는다 (사용자: "다른 축의 파라미터로 100% 게이지 나눠먹기 해도 되지 뭐") */
     function dialled(K) {
       const d = dials ? dials() : null;
+      if (dials) setStudy(d && d.study ? d.study : null); // 공부 차수 (12-15 밤): 말마다 앱이 고른 차수의 솔로 규칙
       if (!d) return K;
       const x = Math.max(-1, Math.min(1, ((d.dense == null ? 0.5 : d.dense) - 0.5) * 2)); // −1 간단 ~ +1 복잡
       const y = Math.max(-1, Math.min(1, ((d.out == null ? 0.5 : d.out) - 0.5) * 2));     // −1 붙음 ~ +1 우주
@@ -3181,5 +3195,5 @@
   }
   // 자동: 16마디에 걸쳐 0.5 → 3.5 → 0.5 (잔잔 → 고조 → 잔잔)
   const autoLevelPos = (bar) => { const ph = (((bar % 16) + 16) % 16) / 16; return 0.5 + 3 * (ph < 0.5 ? ph * 2 : (1 - ph) * 2); };
-  TT.jam = { levelBase, LEVEL_NAMES, levelWeights, autoLevelPos, plannedLevel, shapeKeyOf, sentKeyOf, keyFind, looseOf, octKey, baseKey, placeBy, LO, HI, TPB, BAR, KNOB, boxOf, formOf, BOX_MODES, PICKUPS, COST, STYLES, SENTENCES, ROLE_NAMES, rolesOf, wordPools, planPts, sentenceDemo, RULES, RULE_FAMS, ruleText, ruleDemo, breathe, sparsen, burst, fragment, HABITS, SECDOMS, KEYLICKS, CLICHES, BORROWS, REL2S, demoChords, demoPads, demoLens, FINALS, CHROMS, PEDALS, CELLS, cellNotes, ENDINGS, endingPath, MUSEUM, demo, seqFill, breath, barsOf, fastRate, ornRate, rhythm, riffRhythm, eventsOf, assign, assignRiff, trim, dynamics, layBackOf, songFeel, styleWeights, bluesify, articulate, positionOf, describe, create };
+  TT.jam = { setStudy, levelBase, LEVEL_NAMES, levelWeights, autoLevelPos, plannedLevel, shapeKeyOf, sentKeyOf, keyFind, looseOf, octKey, baseKey, placeBy, LO, HI, TPB, BAR, KNOB, boxOf, formOf, BOX_MODES, PICKUPS, COST: COST_BASE, STYLES, SENTENCES, ROLE_NAMES, rolesOf, wordPools, planPts, sentenceDemo, RULES, RULE_FAMS, ruleText, ruleDemo, breathe, sparsen, burst, fragment, HABITS, SECDOMS, KEYLICKS, CLICHES, BORROWS, REL2S, demoChords, demoPads, demoLens, FINALS, CHROMS, PEDALS, CELLS, cellNotes, ENDINGS, endingPath, MUSEUM, demo, seqFill, breath, barsOf, fastRate, ornRate, rhythm, riffRhythm, eventsOf, assign, assignRiff, trim, dynamics, layBackOf, songFeel, styleWeights, bluesify, articulate, positionOf, describe, create };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,0 +1,133 @@
+/* study.js 테스트 (공부 차수, 12-15 밤): node tests/study.test.js — docs/study.md */
+const path = require('path');
+['theory', 'fretboard', 'presets', 'lines', 'draft', 'song', 'licks', 'jamdata', 'jam', 'drumfeel', 'drums', 'scene', 'comp', 'arrange', 'study'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
+const { study: ST, drums: DR, arrange: A, jam: JAM, Song } = globalThis.TT;
+
+let pass = 0;
+let fail = 0;
+function test(name, fn) {
+  try { fn(); pass++; console.log('  ✓ ' + name); } catch (e) { fail++; console.log('  ✗ ' + name); console.log('      ' + e.message); }
+}
+function ok(c, msg) { if (!c) throw new Error(msg || '조건 불만족'); }
+const rngOf = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const mod = (a, n) => ((a % n) + n) % n;
+
+console.log('공부 차수 (study.js)');
+
+test('차수마다 이름 · 곡 · 센 것 · 규칙이 있고 id가 겹치지 않는다', () => {
+  const ids = new Set();
+  ST.BATCHES.forEach((b) => {
+    ok(b.id && !ids.has(b.id), 'id'); ids.add(b.id);
+    ok(b.name && b.title && b.songs.length >= 5, `${b.id}: 이름 · 곡`);
+    ok(b.facts.length && b.facts.every((f) => f.what && f.real && f.app && f.strength && typeof f.used === 'boolean'), `${b.id}: 센 것`);
+    ok(b.rules && typeof b.rules === 'object', `${b.id}: 규칙`);
+  });
+  ok(ST.byId('s1') && !ST.byId('nope'), 'byId');
+});
+
+test('늘 치는 필인 남기기: 같은 마디는 늘 같은 답 · 몫은 fillKeep 언저리 · 공부를 끄면 늘 남김', () => {
+  const b = ST.byId('s1');
+  let kept = 0;
+  for (let bar = 0; bar < 4000; bar++) { const k = ST.keepFill(b, bar); ok(k === ST.keepFill(b, bar), '같은 마디 다른 답'); if (k) kept++; }
+  ok(Math.abs(kept / 4000 - b.rules.fillKeep) < 0.03, `몫 ${kept / 4000}`);
+  ok(ST.keepFill(null, 7) === true, '끔');
+});
+
+// 앱처럼 판을 이어 짜고 드럼을 쳐서 100마디마다 크래시 · 필인을 센다 (app.js fillModeAt · scheduleBeat의 opts와 같게)
+function count(batch, { C = 32, bpm = 140, bars = 3000, seed = 3 } = {}) {
+  const rng = rngOf(seed);
+  const plans = [];
+  let prev = null;
+  let s = 0;
+  while (s < bars) { const p = A.planStory({ start: s, C, bpm, family: 'jazz', soloOn: true, prev, first: !prev }, rng); plans.push(p); prev = p; s = p.end; }
+  const P = DR.presetById('swing');
+  let crash = 0;
+  let fill = 0;
+  let k = 0;
+  for (let b = 0; b < bars; b++) {
+    while (b >= plans[k].end) k++;
+    const pb = A.barAt(plans[k], b);
+    let fm = pb.I < -0.25 && !pb.fill ? 'none' : '8';
+    if (batch && !pb.fill && !ST.keepFill(batch, b)) fm = 'none';
+    if (DR.isFillBar(b, C, fm) || pb.fill) fill++;
+    let cr = false;
+    for (let beat = 0; beat < 4; beat++) {
+      const h = DR.beatHits(P, { beat, bar: b, barCount: C }, { swing: 0.64, fill: fm, comp: true, vary: true, energy: pb.I, phraseBar: mod(b, 4), scene: pb.scene.drum, stop: !!pb.stop,
+        forceFill: pb.fill, blockStart: pb.inBlock === 0 && (pb.change || b === 0), blockLast: pb.last, phraseStart: mod(b, 4) === 0, peak: !!pb.peak, rng,
+        study: batch ? batch.rules.drums : null });
+      if (beat === 0 && h.some((x) => x.inst === 'crash')) cr = true;
+    }
+    if (cr) crash++;
+  }
+  return { crash: (crash * 100) / bars, fill: (fill * 100) / bars };
+}
+
+test('1차를 켜면 크래시 · 필인이 실제 10곡의 범위로 (크래시 100마디에 2 ~ 6번, 필인 6 ~ 11번) · 끄면 예전 그대로', () => {
+  const b = ST.byId('s1');
+  [[32, 140], [12, 140], [8, 160], [32, 200]].forEach(([C, bpm], i) => {
+    const off = count(null, { C, bpm, seed: 5 + i });
+    const on = count(b, { C, bpm, seed: 5 + i });
+    ok(off.crash > 8, `${C}마디 ${bpm}: 끔 크래시 ${off.crash.toFixed(1)}`);
+    ok(on.crash >= 1.5 && on.crash <= 6, `${C}마디 ${bpm}: 1차 크래시 ${on.crash.toFixed(1)}`);
+    ok(on.fill >= 6 && on.fill <= 11.5 && on.fill < off.fill, `${C}마디 ${bpm}: 1차 필인 ${on.fill.toFixed(1)} (끔 ${off.fill.toFixed(1)})`);
+  });
+});
+
+test('판의 꼭대기 크래시 · 스톱 뒤 크래시는 1차에도 남는다', () => {
+  const P = DR.presetById('swing');
+  const st = ST.byId('s1').rules.drums;
+  const peak = DR.beatHits(P, { beat: 0, bar: 9, barCount: 32 }, { swing: 0.64, fill: '8', vary: true, peak: true, study: st, rng: () => 0.9 });
+  ok(peak.some((h) => h.inst === 'crash'), '꼭대기');
+  const after = DR.beatHits(P, { beat: 0, bar: 8, barCount: 32 }, { swing: 0.64, fill: '8', vary: true, study: st, rng: () => 0.9 });
+  ok(!after.some((h) => h.inst === 'crash'), '늘 치는 필인 뒤에는 크래시 없음');
+  const old = DR.beatHits(P, { beat: 0, bar: 8, barCount: 32 }, { swing: 0.64, fill: '8', vary: true, rng: () => 0.9 });
+  ok(old.some((h) => h.inst === 'crash'), '공부를 끄면 예전처럼 필인 뒤 크래시');
+});
+
+test('차수는 쌓인다: 2차 = 1차의 드럼 + 2차의 잼 파트너', () => {
+  const u = ST.upTo('s2');
+  ok(u.ids.join() === 's1,s2', u.ids.join());
+  ok(u.rules.drums && u.rules.fillKeep === ST.byId('s1').rules.fillKeep && u.rules.jam, '규칙');
+  ok(ST.upTo('s1').rules.jam === undefined && ST.upTo('nope') === null, '1차엔 잼 규칙 없음');
+});
+
+// 잼 파트너를 앱처럼(켜 둔 단어 · 타겟음 자동) 지어, 말 안에서 코드가 바뀌는 곳의 걸음 · 3 · 7도와 코드톤 몫을 센다
+function jamStats(rules) {
+  const habits = [].concat(...JAM.MUSEUM.filter((h) => !h.auto).map((h) => h.family || [h.id]));
+  const c = { n: 0, step: 0, g37: 0, all: 0, ct: 0 };
+  [['| Dm7 | G7 | Cmaj7 | Cmaj7 |', 140], ['| Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 |', 160]].forEach(([text, bpm]) => {
+    const song = Song.fromProgression({ text, key: { pc: 0, mode: 'major' } });
+    const nb = song.barSlots(song.barsTotal - 1)[1] + 1;
+    const chart = [];
+    for (let i = 0; i < nb; i++) { const v = song.view(i); for (let b = 0; b < v.beats; b++) chart.push({ chord: Object.assign({}, v.chord, { autoTgt: ['3', '7'] }), key: v.key, start: b === 0, beatInBar: chart.length % 4 }); }
+    const W = chart.length;
+    for (let seed = 1; seed <= 5; seed++) {
+      const ses = JAM.create({ at: (b) => chart[mod(b, W)], from: 0, bpm: () => bpm, rng: rngOf(seed * 7919), styles: true, cycle: W, dials: () => ({ study: rules, noTech: true, endTonic: true, habits, targets: ['3', '7'], levels: { pos: 2, auto: true } }) });
+      for (let b = 0; b < 160; b++) ses.notesAt(b, { swing: 0.64 });
+      ses.log.forEach((p) => p.notes.forEach((x, i) => {
+        const ch = chart[mod(Math.floor(x.tick / JAM.TPB), W)].chord;
+        const s = mod(x.midi - ch.rootPc, 12);
+        c.all++; if (ch.tones.some((t) => t.semis === s)) c.ct++;
+        if (!i) return;
+        const pch = chart[mod(Math.floor(p.notes[i - 1].tick / JAM.TPB), W)].chord;
+        if (pch.symbol === ch.symbol) return;
+        c.n++; if (Math.abs(x.midi - p.notes[i - 1].midi) <= 2) c.step++; if ([3, 4, 10, 11].includes(s)) c.g37++;
+      }));
+    }
+  });
+  JAM.setStudy(null);
+  return { step: (100 * c.step) / c.n, g37: (100 * c.g37) / c.n, ct: (100 * c.ct) / c.all };
+}
+
+test('2차를 켜면 잼 파트너가 코드가 바뀔 때 더 걸어서 들어가고 3 · 7도에 덜 몰린다 (실제 솔로: 걸음 67% · 3 · 7도 27% · 코드톤 57%) · 끄면 예전 그대로', () => {
+  const off = jamStats(null);
+  const on = jamStats(ST.upTo('s2').rules.jam);
+  ok(on.step >= off.step + 4, `걸음 ${off.step.toFixed(1)} → ${on.step.toFixed(1)}`);
+  ok(on.g37 <= off.g37 - 15 && on.g37 >= 20, `3 · 7도 ${off.g37.toFixed(1)} → ${on.g37.toFixed(1)}`);
+  ok(on.ct < off.ct && on.ct > 50, `코드톤 ${off.ct.toFixed(1)} → ${on.ct.toFixed(1)}`);
+  const again = jamStats(null);
+  ok(Math.abs(again.step - off.step) < 1e-9 && Math.abs(again.ct - off.ct) < 1e-9, '끄면 예전과 똑같다');
+});
+
+console.log(`\n${pass}개 통과, ${fail}개 실패`);
+process.exit(fail ? 1 : 0);

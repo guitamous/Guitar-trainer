@@ -87,6 +87,7 @@
     // (처음 기타 줄 하나였을 때 사용자: "소리가 매우 안좋은데....?!?!" → 결을 들어 보고: "재즈아치탑 손가락 -> 화음 나일론 -> 스트로크 … 아치탑은 기본적인 컴핑 나일론은 스트로크해야할일 있는 코드연주에서 … 따듯하게 아치탑 보사 셋다 솔로연주에는 좋은것같아 … 저거 3개는 일단 써보게 해줄래???")
     chordStyle: 'auto', // 코드 리듬 (12-14, comp.js): 'auto' 드럼 패턴 느낌으로 끊어 치기 · 'pad' 칸마다 한 번 길게 (예전 소리). 곡마다 그루브에 같이
     bandScenes: true, // 장면 바꾸기 (12-14 밤, scene.js)
+    study: 'off', // 공부 차수 (12-15 밤, study.js): 'off' 지금 그대로 · 's1' 1차 … 고른 차수에서 배운 것만 밴드가 쓴다
     perf: 'player', // 연주자 · 머신 (12-15, arrange.js): 'player' 연주자 = 판(줄거리)을 미리 짜고 다 같이 그대로 · 'machine' 머신 = 사용자의 설정 그대로 (예전 모습)
     bassStyle: 'auto', // 베이스: 'simple' 1박 근음·3박 5도 · 'auto' 드럼 패턴 따라 (워킹·투필·셔플 부기·발라드·보사·8비트·펑크). 곡마다 그루브에 같이
     bandReact: true,     // 작곡: 반주(베이스)가 목표음에 반응 (목표음 음높이 피하기, 목표음 칸 앞 음 짧게). 곡마다 그루브에 같이
@@ -156,6 +157,7 @@
   S.compAuto = !!S.compAuto;
   if (!S.bassAutoV1) { S.bassStyle = 'auto'; S.bassAutoV1 = true; } // 베이스를 '드럼 따라'로 한 번 옮긴다 (12-14 밤: 장면이 베이스까지 바꾸려면). 그 뒤로 고른 것은 그대로
   if (typeof S.bandScenes !== 'boolean') S.bandScenes = true;
+  if (S.study !== 'off' && !(TT.study && TT.study.byId(S.study))) S.study = 'off';
   if (!['auto', 'pad'].includes(S.chordStyle)) S.chordStyle = 'auto'; // 코드 리듬 (12-14)
   if (!['guitar', 'synth'].includes(S.compTone) || !S.compToneSet) S.compTone = 'guitar'; // 직접 고르기 전에는 기타 줄 (손가락 아치탑 · 긁기 나일론)
   if (!['synth', 'warm', 'archtop', 'nylon'].includes(S.jamTone)) S.jamTone = 'warm';
@@ -4327,7 +4329,7 @@
   // 습관을 쓰는가: 처음부터 켜 둔 습관은 꺼 둔 목록에 없으면, 처음에는 꺼 둔 습관(auto: 경우의 수로 만든 것)은 켜 둔 목록에 있으면
   const habitOn = (h) => (h.auto ? S.jamHabitsOn.includes(h.id) : !S.jamHabitsOff.includes(h.id));
   // 주법(해머링 · 풀링 · 슬라이드 · 벤딩 · 겹음)은 안 쓴다: 휴지통이 아니라 참고 목록으로 옮겼다 (12-11, docs/jam.md '주법 참고 목록'). 아무 음에나 붙이던 예전 방식(jam.js articulate)은 꺼 둔다
-  const jamDials = () => Object.assign({ noTech: true, shapes: shapesFor(shapeForm()), sents: sentPool(shapeForm()), avoid: avoidFor(shapeForm()), sentW: S.jamSentW || 0, endTonic: S.endTonic, hand: S.jamHold !== 'free' ? { mode: S.jamHold, shape: S.jamHoldShape, lo: S.jamHoldLo } : null }, inTrash('jam-dials') // 주법도 휴지통에 있으면 뺀다. hand: 손 자리 고정 (12-12)
+  const jamDials = () => Object.assign({ study: (studyNow() || { rules: {} }).rules.jam || null, noTech: true, shapes: shapesFor(shapeForm()), sents: sentPool(shapeForm()), avoid: avoidFor(shapeForm()), sentW: S.jamSentW || 0, endTonic: S.endTonic, hand: S.jamHold !== 'free' ? { mode: S.jamHold, shape: S.jamHoldShape, lo: S.jamHoldLo } : null }, inTrash('jam-dials') // 주법도 휴지통에 있으면 뺀다. hand: 손 자리 고정 (12-12)
     ? { habits: [].concat(...JAM.MUSEUM.filter(habitOn).map((h) => h.family || [h.id])), targets: S.targetSet, levels: { pos: stepIdx(DENSE_STEPS, S.jamDense), auto: !!S.jamDenseAuto || perfOn() } } // 리듬 칸 (12-14) · 연주자 모드면 늘 판이 정한 자리 (12-15): 말마다 리듬 하나를 칸의 확률로 · 자동이면 16마디에 걸쳐 잔잔 → 고조 → 잔잔 // 가족(4차의 변형들)은 한 줄로 켜고 끈다 · 간단 ↔ 복잡은 휴지통에서 꺼냄 (12-13)
     : { dense: S.jamDense, out: S.jamOut, mix: S.jamMix, seq: S.jamSeq, habitsOff: [].concat(...JAM.MUSEUM.filter((h) => h.seq && !habitOn(h)).map((h) => h.family || [h.id])) });
   /* 기록 (12-12 밤, 사용자: "잼 파트너 기록모드를 키면 ( 시작 전에 애초에 켜야해 중간에 키려면 멈추고 켜야함 ) 잼 파트너가 친 플레이가 기록이 되면서 쌓이는거야
@@ -5187,7 +5189,7 @@
     });
     const d = new Date(); const p2 = (x) => String(x).padStart(2, '0');
     const pp = perfOn() ? perfPlan(cur) : null; // 연주자: 그때의 판 한 줄 (12-15)
-    const m = { at: `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`, song: song.name || '내 곡', key: keyLabel(song.key), bpm: S.bpm, drum: S.drumPattern, set: { perf: S.perf, jam: !!S.jam, auto: !!S.jamDenseAuto, scenes: !!S.bandScenes, bass: S.bassStyle, chords: S.chordStyle, human: !!S.drumHuman }, story: pp ? ARR.describe(pp.plan) : null, rhythm: pp && ARR.rhythmLine ? ARR.rhythmLine(pp.plan) : null, bars }; // rhythm: 판의 리듬 줄거리 (12-15 저녁)
+    const m = { at: `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`, song: song.name || '내 곡', key: keyLabel(song.key), bpm: S.bpm, drum: S.drumPattern, set: { perf: S.perf, jam: !!S.jam, auto: !!S.jamDenseAuto, scenes: !!S.bandScenes, bass: S.bassStyle, chords: S.chordStyle, human: !!S.drumHuman, study: S.study }, story: pp ? ARR.describe(pp.plan) : null, rhythm: pp && ARR.rhythmLine ? ARR.rhythmLine(pp.plan) : null, bars }; // rhythm: 판의 리듬 줄거리 (12-15 저녁)
     S.awkMarks = (Array.isArray(S.awkMarks) ? S.awkMarks : []).concat([m]).slice(-AWK_MAX);
     save();
     notice(`어색한 곳 표시 ✓ (${bars.length ? bars[bars.length - 1].songBar : ''}마디 언저리)`, 1600);
@@ -5266,8 +5268,33 @@
   // 드럼의 늘 치는 필인(설정의 '필인': 4 · 8마디 · 진행 끝)은 연주자 모드의 잔잔한 마디에서는 쉰다 (판이 정한 필인은 그대로. 일이 너무 많이 일어나지 않게)
   function fillModeAt(absBar) {
     const pb = perfOn() ? perfBar(absBar) : null;
-    return pb && pb.I < -0.25 && !pb.fill ? 'none' : S.drumFill;
+    if (pb && pb.I < -0.25 && !pb.fill) return 'none';
+    const sb = studyNow(); // 공부 차수: 늘 치는 필인은 정해진 몫만 (판이 정한 필인은 그대로)
+    if (sb && !(pb && pb.fill) && !TT.study.keepFill(sb, absBar)) return 'none';
+    return S.drumFill;
   }
+  /* 공부 차수 (12-15 밤, study.js · docs/study.md): 위쪽 [공부 끔 | 1차 …]. 고른 차수의 규칙만 밴드가 쓴다. 치는 중에 바꾸면 다음 박부터 */
+  function studyNow() { return S.study !== 'off' && TT.study ? TT.study.upTo(S.study) : null; } // 고른 차수까지 쌓은 규칙 (2차 = 1차 + 2차)
+  function renderStudySeg() {
+    const box = $('studySeg');
+    if (!box || !TT.study) return;
+    const B = TT.study.BATCHES;
+    const want = ['off'].concat(B.map((b) => b.id)).join(',');
+    if (box.dataset.ids !== want) {
+      box.dataset.ids = want;
+      box.innerHTML = `<button type="button" data-study="off" title="공부 끔: 지금까지의 밴드 그대로">공부 끔</button>` +
+        B.map((b, i) => `<button type="button" data-study="${b.id}" title="${esc(b.title + (i ? ` (앞 차수 ${B.slice(0, i).map((x) => x.name).join(' · ')}까지 같이)` : '') + ': ' + b.facts.filter((f) => f.used).map((f) => `${f.what} (실제 ${f.real} · 앱 ${f.app})`).join(' / ') + ' · 곡: ' + b.songs.join(', '))}">${esc(b.name)}</button>`).join('');
+    }
+    box.querySelectorAll('[data-study]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.study === S.study)));
+  }
+  if ($('studySeg')) $('studySeg').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-study]');
+    if (!b || b.dataset.study === S.study) return;
+    if (e.detail) b.blur();
+    S.study = b.dataset.study;
+    save();
+    renderStudySeg();
+  });
   /* 지휘 (12-15, scene.js conductStep): 모두가 자동(잼 파트너 켬 · 리듬 칸 [자동])일 때 같이 보는 세기 I(−1 ~ 1).
    *  곡의 틀은 드럼(바퀴 묶음 곡선), 짧은 호흡은 기타의 '나서기 · 숨 고르기', 둘을 합친 목표를 향해 마디마다 0.2까지만 — 같이 쌓아 올린다.
    *  마디 차례로 한 번씩 정해 두고(앞을 미리 물어도 같은 값) 드럼 · 컴핑 · 베이스 · 장면 · 잼 파트너가 같이 읽는다.
@@ -5454,7 +5481,7 @@
       const dh = DR.scheduleBeat(backing, drumPat, { t, spb, beat: info.beatInBar, bar: drumBar, barCount: sched.win.bars },
         { swing: S.drumSwing / 100, fill: fillMode, comp: S.drumComp, human: S.drumHuman, volume: S.drumVolume, vary: true, energy, phraseBar: mod(drumBar, 4), avoidSubs: compSubs,
           scene: scn ? scn.scene.drum : null, stop: !!scn && scn.stop, forceFill: sceneFill, blockStart: !!scn && scn.inBlock === 0 && (scn.change || absBar === 0), blockLast: !!scn && scn.last, phraseStart: mod(drumBar, 4) === 0,
-          peak: !!condNow && condNow.peak });
+          peak: !!condNow && condNow.peak, study: (studyNow() || { rules: {} }).rules.drums || null });
       barNote(absBar).drums[info.beatInBar] = dh.map((h) => `${h.inst}${h.sub ? '.' + h.sub : ''}`).join(' ');
     }
     if (info.beatInSlot === 0) {
@@ -5824,6 +5851,7 @@
   openSongLink(); // 링크로 받은 곡 (#song=…)
   syncMind(); // 잼 파트너의 생각 줄 (잼 파트너가 켜져 있으면 자리를 잡아 둔다)
   syncPerf(); // 연주자 · 머신 (12-15)
+  renderStudySeg(); // 공부 차수 (12-15 밤)
   { const st = document.querySelector('.stage'); st.insertBefore(document.querySelector('.work'), $('boardScroll')); st.classList.add('score-top'); } // 악보(진행 줄)를 지판 위로 (12-09 밤). 되돌리려면 이 줄을 뺀다
   window.TT.app = { get S() { return S; }, get song() { return song; }, get range() { return range; }, get viewK() { return viewK; }, get sel() { return sel; }, get playing() { return playing; }, get perf() { return perf; }, get jamSes() { return jamSes; }, get sched() { return sched; }, get rec() { return rec; }, get recLoop() { return recLoop; } }; // 점검용 (perf · jamSes · sched: 연주자 모드의 판 · 미리 지은 것, rec · recLoop: 판 묶음 테이크, 12-15)
 })();
