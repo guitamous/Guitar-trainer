@@ -1640,6 +1640,7 @@
     renderBoxLab();
     renderTune();
     renderRepeat();
+    renderStudySeg(); // 공부 칸: 휴지통에서 꺼내면 보인다
     renderPanel();
     renderStep(isLine() && !playing ? sel : viewK);
   }
@@ -5189,7 +5190,7 @@
     });
     const d = new Date(); const p2 = (x) => String(x).padStart(2, '0');
     const pp = perfOn() ? perfPlan(cur) : null; // 연주자: 그때의 판 한 줄 (12-15)
-    const m = { at: `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`, song: song.name || '내 곡', key: keyLabel(song.key), bpm: S.bpm, drum: S.drumPattern, set: { perf: S.perf, jam: !!S.jam, auto: !!S.jamDenseAuto, scenes: !!S.bandScenes, bass: S.bassStyle, chords: S.chordStyle, human: !!S.drumHuman, study: S.study }, story: pp ? ARR.describe(pp.plan) : null, rhythm: pp && ARR.rhythmLine ? ARR.rhythmLine(pp.plan) : null, bars }; // rhythm: 판의 리듬 줄거리 (12-15 저녁)
+    const m = { at: `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`, song: song.name || '내 곡', key: keyLabel(song.key), bpm: S.bpm, drum: S.drumPattern, set: { perf: S.perf, jam: !!S.jam, auto: !!S.jamDenseAuto, scenes: !!S.bandScenes, bass: S.bassStyle, chords: S.chordStyle, human: !!S.drumHuman, study: studyNow() ? studyNow().ids.join('+') : 'off' }, story: pp ? ARR.describe(pp.plan) : null, rhythm: pp && ARR.rhythmLine ? ARR.rhythmLine(pp.plan) : null, bars }; // rhythm: 판의 리듬 줄거리 (12-15 저녁)
     S.awkMarks = (Array.isArray(S.awkMarks) ? S.awkMarks : []).concat([m]).slice(-AWK_MAX);
     save();
     notice(`어색한 곳 표시 ✓ (${bars.length ? bars[bars.length - 1].songBar : ''}마디 언저리)`, 1600);
@@ -5269,15 +5270,27 @@
   function fillModeAt(absBar) {
     const pb = perfOn() ? perfBar(absBar) : null;
     if (pb && pb.I < -0.25 && !pb.fill) return 'none';
-    const sb = studyNow(); // 공부 차수: 늘 치는 필인은 정해진 몫만 (판이 정한 필인은 그대로)
+    const sb = studyDrumOn() ? studyNow() : null; // 공부 차수: 늘 치는 필인은 정해진 몫만 (판이 정한 필인은 그대로)
     if (sb && !(pb && pb.fill) && !TT.study.keepFill(sb, absBar)) return 'none';
     return S.drumFill;
   }
   /* 공부 차수 (12-15 밤, study.js · docs/study.md): 위쪽 [공부 끔 | 1차 …]. 고른 차수의 규칙만 밴드가 쓴다. 치는 중에 바꾸면 다음 박부터 */
-  function studyNow() { return S.study !== 'off' && TT.study ? TT.study.upTo(S.study) : null; } // 고른 차수까지 쌓은 규칙 (2차 = 1차 + 2차)
+  function studyNow() { // 고른 차수까지 쌓은 규칙 (2차 = 1차 + 2차)
+    if (!TT.study) return null;
+    if (inTrash('study-seg')) return perfOn() ? TT.study.all() : null; // 칸이 휴지통에 있으면 (12-15 밤 처음 값): 연주자 모드는 배운 것을 다, 머신은 예전 그대로
+    return S.study !== 'off' ? TT.study.upTo(S.study) : null;
+  }
+  // 배운 드럼 규칙을 이 드럼 패턴에 쓰나 (1차는 스윙에서 배워서 재즈 · 발라드 패턴에만)
+  function studyDrumOn() {
+    const sb = studyNow();
+    if (!sb) return false;
+    const only = sb.rules.drumPats;
+    return !only || !!(drumPat && only.includes(drumPat.id));
+  }
   function renderStudySeg() {
     const box = $('studySeg');
     if (!box || !TT.study) return;
+    box.hidden = inTrash('study-seg'); // 휴지통 (12-15 밤: "테스트용 차수는 굳이 나누지 않아도 괜찮아")
     const B = TT.study.BATCHES;
     const want = ['off'].concat(B.map((b) => b.id)).join(',');
     if (box.dataset.ids !== want) {
@@ -5481,7 +5494,7 @@
       const dh = DR.scheduleBeat(backing, drumPat, { t, spb, beat: info.beatInBar, bar: drumBar, barCount: sched.win.bars },
         { swing: S.drumSwing / 100, fill: fillMode, comp: S.drumComp, human: S.drumHuman, volume: S.drumVolume, vary: true, energy, phraseBar: mod(drumBar, 4), avoidSubs: compSubs,
           scene: scn ? scn.scene.drum : null, stop: !!scn && scn.stop, forceFill: sceneFill, blockStart: !!scn && scn.inBlock === 0 && (scn.change || absBar === 0), blockLast: !!scn && scn.last, phraseStart: mod(drumBar, 4) === 0,
-          peak: !!condNow && condNow.peak, study: (studyNow() || { rules: {} }).rules.drums || null });
+          peak: !!condNow && condNow.peak, study: studyDrumOn() ? studyNow().rules.drums || null : null });
       barNote(absBar).drums[info.beatInBar] = dh.map((h) => `${h.inst}${h.sub ? '.' + h.sub : ''}`).join(' ');
     }
     if (info.beatInSlot === 0) {

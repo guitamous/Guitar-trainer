@@ -642,6 +642,7 @@
           w = TGe.has(d) ? (st.tg ? 2.2 : 1) + (i === 0 || changed ? COST.guideAt : 0) : role ? 0.3 : 0.12; // 규칙 '앉는 음 바꾸기'로 한쪽만 고른 말은 그 도수로 확실히 (한 옥타브에 하나뿐이라 멀어도)
           if (STUDY && STUDY.wide && !st.tg && e.chord.autoTgt && !TGe.has(d)) w = role ? STUDY.wide.role : STUDY.wide.tension; // 공부 2차: 타겟음 '자동'이면 실제 솔로처럼 다른 코드톤 · 텐션에도 앉는다
         }
+        if (STUDY && STUDY.endW && end && !st.tg && want == null) w = role ? (STUDY.endW[role] != null ? STUDY.endW[role] : 0.5) : STUDY.endW.tension; // 공부 3차: 말의 끝은 근음 · 3 · 5도 쪽 (실제 솔로의 끝 음: 근음 18 · 3도 17 · 5도 21 · 7도 8 · 텐션 19%)
         let s = w - wA * Math.abs(m - aim) + 0.6 * rng();
         if (BOX && BOX.mode === 'guide' && BOX.core.has(m)) s += 0.3; // 손 자리 기준: 박스 안의 음을 조금 더
         if (prev != null) {
@@ -653,7 +654,7 @@
           if (i === 0 && st.join) s -= 0.8 * Math.max(0, d - st.join); // 음역 옮기기: 말의 첫 음은 앞 말 끝 음에서 4도 안으로 (말 안에서 새 높이로 옮겨 간다)
           if (d === 0) s -= weakBefore || e.gap ? COST.repSFree : COST.repS;
           if (changed && d >= 1 && d <= 2 && want == null && i !== leapAt) s += COST.lead * G * (st.far ? -3 : 1); // 코드가 바뀔 때 가까운 음으로 이어 간다 (7도 → 3도)
-          if (STUDY && STUDY.leadStrong && changed && !weakBefore && !e.gap && want == null && !st.far) s += d <= 2 ? STUDY.leadStrong : d <= 4 ? STUDY.leadStrong * 0.3 : 0; // 공부 2차: 바로 앞 음에서 걸어서
+          if (STUDY && STUDY.leadStrong && (changed || (end && STUDY.leadEnd)) && !weakBefore && !e.gap && want == null && !st.far) s += d <= 2 ? STUDY.leadStrong : d <= 4 ? STUDY.leadStrong * 0.3 : 0; // 공부 2차: 바로 앞 음에서 걸어서 (3차: 말의 끝 음도)
           if (st.far && changed && d >= 3 && d <= 9 && want == null) s += 0.6; // 규칙 '멀리 돌아 앉기': 가까운 타겟음 말고 건너편의 타겟음으로 (3도 ~ 6도 건너)
         }
         if (s > bs) { bs = s; best = m; }
@@ -810,6 +811,50 @@
       }
     }
     return ev.filter((e) => !e.drop).map((e) => ({ tick: e.tick, len: e.len, dt: e.dt, midi: e.midi, strong: e.strong, kind: kindOf(e.chord, e.key, e.midi), chord: e.chord.symbol, straight: e.straight, ch: e.chord, key: e.key, wd: e.wd })); // drop: 길게 끌기로 빠진 음 · wd: 어느 습관에서 온 음
+  }
+  /* 공부 3차 (12-15 밤, docs/study.md '3차'): 리듬 칸이 2분 · 4분 · 8분이면 말을 잘게 지은 뒤 박 자리마다 센 음 하나만 남긴다 (capBars).
+   *  그러면 센 음 사이를 걸음으로 잇던 음이 빠져 남은 음끼리 뛴다 (2분 칸: 걸음 17% · 5반음 넘게 뜀 52% · 끝 음으로 뜀 52%, 실제 솔로는 걸음 58% · 끝으로 뜀 7%).
+   *  남은 음의 자리(박)와 대강의 높이는 그대로 두고, 음만 다시 골라 노래처럼 잇는다: 걸음은 싸게 · 뜀은 비싸게 · 1 · 3박은 코드톤 쪽 · 끝 음은 근음 · 3 · 5도 쪽.
+   *  첫 음은 그대로 (앞 말에서 이어 온 자리). P = STUDY.smooth { aim 원래 높이에서 멀어지는 값(반음마다), rep 같은 음, third 3도, leap 4 ~ 5도, wide 6도 넘게 } */
+  function smoothLine(notes, P, L = 0) {
+    const n = notes.length;
+    if (n < 3 || notes.some((x) => !x.ch || !x.key || x.midi == null)) return false;
+    const layers = [];
+    for (let i = 0; i < n; i++) {
+      const x = notes[i];
+      const bib = Math.floor(mod(x.tick, BAR) / TPB);
+      const strongPos = mod(x.tick, TPB) === 0 && (bib === 0 || bib === 2);
+      const end = i === n - 1;
+      const cand = [];
+      for (let m = i === 0 ? x.midi : Math.max(LO, x.midi - 7); m <= (i === 0 ? x.midi : Math.min(HI, x.midi + 7)); m++) {
+        if (tightOut(m)) continue;
+        const kind = kindOf(x.ch, x.key, m);
+        if (kind === 'out' && i > 0) continue;
+        let c = (Array.isArray(P.aim) ? P.aim[Math.min(P.aim.length - 1, L)] : P.aim) * Math.abs(m - x.midi); // 칸마다 원래 높이를 따르는 세기 (8분 칸은 원래 줄을 더 남긴다)
+        c += kind === 'chord' ? 0 : kind === 'tension' ? (strongPos ? 0.45 : 0.1) : strongPos ? 1 : 0.3;
+        if (end) { const r = roleOf(x.ch, m); c += r === 'root' || r === 'third' || r === 'fifth' ? 0 : r ? P.end7 : kind === 'tension' ? P.endT : 1.4; } // 끝 음: 실제 솔로도 다섯에 하나는 텐션으로 열어 둔다
+        cand.push({ m, c });
+      }
+      if (!cand.length) return false;
+      const gap = i > 0 && x.tick - (notes[i - 1].tick + notes[i - 1].len) >= TPB; // 쉬었다 들어가면 멀리 가도 된다
+      const prev = layers[i - 1];
+      layers.push(cand.map((q) => {
+        if (!prev) return { m: q.m, c: q.c, back: null };
+        let best = null;
+        prev.forEach((p) => {
+          const d = Math.abs(q.m - p.m);
+          let t = d === 0 ? P.rep : d <= 2 ? 0 : d <= 4 ? P.third : d <= 7 ? P.leap : P.wide + 0.2 * (d - 7);
+          if (gap) t *= 0.5;
+          const c = p.c + q.c + t;
+          if (!best || c < best.c) best = { m: q.m, c, back: p };
+        });
+        return best;
+      }));
+    }
+    let z = null;
+    layers[n - 1].forEach((q) => { if (!z || q.c < z.c) z = q; });
+    for (let i = n - 1; i >= 0; i--, z = z.back) { const x = notes[i]; if (x.midi !== z.m) { x.midi = z.m; x.kind = kindOf(x.ch, x.key, z.m); x.smoothed = true; } }
+    return true;
   }
   /* 습관: 스케일 시퀀스 (12-10 밤). 센 음 S와 다음 센 음 T 사이의 약한 음 k개를 g음 묶음의 시퀀스로 채운다 (도레미 · 레미파 · 미파솔).
    *  T에서 거꾸로 센다: T가 새 묶음의 첫 음이 되게 맞춰서, 시퀀스가 T에 한 칸 걸음으로 내려앉는다 (뼈대는 그대로 코드에 붙는다).
@@ -2962,6 +3007,7 @@
         }
       }
       if (st.curL != null && mode !== 'theme') capBars(notes, LEVEL_CAP[st.curL]); // 리듬 칸: 그 리듬의 격자 · 마디마다 음 수 (12-14)
+      if (STUDY && STUDY.smooth && st.curL != null && st.curL <= STUDY.smooth.maxL && mode !== 'theme' && mode !== 'final') smoothLine(notes, STUDY.smooth, st.curL); // 공부 3차: 줄이고 남은 음을 노래처럼 다시 잇는다
       else if (KN.cap && mode !== 'theme') capBars(notes, KN.cap);
       notes.forEach((x) => { const b = Math.floor(x.tick / BAR); st.barUsed.set(b, (st.barUsed.get(b) || 0) + 1); }); // 다음 말이 같은 마디에 들어오면 남은 만큼만
       if (st.barUsed.size > 64) [...st.barUsed.keys()].slice(0, st.barUsed.size - 32).forEach((k) => st.barUsed.delete(k));

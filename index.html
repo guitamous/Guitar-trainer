@@ -23,7 +23,7 @@
           <button type="button" data-perf="machine" aria-pressed="false" title="머신: 내 설정 그대로 쳐요 (리듬 칸 · 장면 · 필인). 음악적인 흐름보다 '16분 프레이즈 위주로' 같은 걸 골라 들을 때">머신</button>
         </div>
         <!-- 공부 차수 (12-15 밤, docs/study.md, 사용자: "이번차수에 학습한것만 테스트해볼 수 있을까??"): 끔 = 지금 그대로, 차수를 고르면 그 차수에서 배운 것만 밴드가 쓴다. 칸은 js/study.js에서 -->
-        <div class="seg-btns study-seg" id="studySeg" role="group" aria-label="공부 차수"><button type="button" data-study="off" aria-pressed="true" title="공부 끔: 지금까지의 밴드 그대로">공부 끔</button></div>
+        <div class="seg-btns study-seg" id="studySeg" role="group" aria-label="공부 차수" hidden><button type="button" data-study="off" aria-pressed="true" title="공부 끔: 지금까지의 밴드 그대로">공부 끔</button></div>
         <!-- 마디 · 바퀴 글(5/16마디 · 1바퀴째)은 숨김 (12-13, 사용자: "이런것도 위에서 없애도 되겠다"): 악보의 지금 칸 · 테이크 블럭이 대신한다 -->
         <span class="pos" id="posText" aria-live="off" hidden></span>
         <div class="seg-btns repeat-seg" id="repeatSeg" role="group" aria-label="재생 방식">

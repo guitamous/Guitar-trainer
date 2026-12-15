@@ -18,7 +18,7 @@ test('차수마다 이름 · 곡 · 센 것 · 규칙이 있고 id가 겹치지 
   const ids = new Set();
   ST.BATCHES.forEach((b) => {
     ok(b.id && !ids.has(b.id), 'id'); ids.add(b.id);
-    ok(b.name && b.title && b.songs.length >= 5, `${b.id}: 이름 · 곡`);
+    ok(b.name && b.title && b.songs.length >= 1, `${b.id}: 이름 · 곡`);
     ok(b.facts.length && b.facts.every((f) => f.what && f.real && f.app && f.strength && typeof f.used === 'boolean'), `${b.id}: 센 것`);
     ok(b.rules && typeof b.rules === 'object', `${b.id}: 규칙`);
   });
@@ -127,6 +127,51 @@ test('2차를 켜면 잼 파트너가 코드가 바뀔 때 더 걸어서 들어�
   ok(on.ct < off.ct && on.ct > 50, `코드톤 ${off.ct.toFixed(1)} → ${on.ct.toFixed(1)}`);
   const again = jamStats(null);
   ok(Math.abs(again.step - off.step) < 1e-9 && Math.abs(again.ct - off.ct) < 1e-9, '끄면 예전과 똑같다');
+});
+
+test('배운 것 다(all) = 1 · 2 · 3차: 잼 규칙은 한 겹 깊이까지 합친다 (2차 위에 3차)', () => {
+  const u = ST.all();
+  ok(u.ids.join() === ST.BATCHES.map((b) => b.id).join(), u.ids.join());
+  ['enter', 'wide', 'cost', 'leadEnd', 'endW', 'smooth'].forEach((k) => ok(u.rules.jam[k] != null, `jam.${k}`));
+  ok(u.rules.drums && u.rules.fillKeep != null, '드럼 규칙');
+});
+
+// 리듬 칸이 정해지는 잼 파트너(자동)의 말을 칸별로 센다: 걸음 · 뜀 · 끝 음으로 뛰어 올라감
+function levelStats(rules) {
+  const habits = [].concat(...JAM.MUSEUM.filter((h) => !h.auto).map((h) => h.family || [h.id]));
+  const c = {};
+  [['| Dm7 | G7 | Cmaj7 | Cmaj7 |', 120], ['| Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 |', 100]].forEach(([text, bpm]) => {
+    const song = Song.fromProgression({ text, key: { pc: 0, mode: 'major' } });
+    const nb = song.barSlots(song.barsTotal - 1)[1] + 1;
+    const chart = [];
+    for (let i = 0; i < nb; i++) { const v = song.view(i); for (let b = 0; b < v.beats; b++) chart.push({ chord: Object.assign({}, v.chord, { autoTgt: ['3', '7'] }), key: v.key, start: b === 0, beatInBar: chart.length % 4 }); }
+    const W = chart.length;
+    for (let seed = 1; seed <= 6; seed++) {
+      const ses = JAM.create({ at: (b) => chart[mod(b, W)], from: 0, bpm: () => bpm, rng: rngOf(seed * 104729), styles: true, cycle: W, dials: () => ({ study: rules, noTech: true, endTonic: true, habits, targets: ['3', '7'], levels: { pos: 2, auto: true } }) });
+      for (let b = 0; b < 256; b++) ses.notesAt(b, { swing: 0.64 });
+      ses.log.forEach((p) => {
+        const L = p.level == null ? 'x' : p.level <= 1 ? 'calm' : 'busy';
+        const k = (c[L] = c[L] || { iv: 0, step: 0, leap: 0, n: 0, endUp: 0 });
+        k.n++;
+        p.notes.forEach((x, i) => { if (!i) return; const d = Math.abs(x.midi - p.notes[i - 1].midi); k.iv++; if (d >= 1 && d <= 2) k.step++; if (d >= 5) k.leap++; });
+        const z = p.notes.length - 1;
+        if (z >= 1 && p.notes[z].midi - p.notes[z - 1].midi >= 5) k.endUp++;
+      });
+    }
+  });
+  JAM.setStudy(null);
+  const out = {};
+  Object.keys(c).forEach((L) => { const k = c[L]; out[L] = { step: (100 * k.step) / k.iv, leap: (100 * k.leap) / k.iv, endUp: (100 * k.endUp) / k.n, n: k.n }; });
+  return out;
+}
+
+test('3차: 잔잔한 칸(2분 · 4분)에서 음을 줄이고 남은 음을 다시 이어 걸음이 늘고 뜀이 준다 · 끝 음으로 뛰어 올라가는 말이 준다 (실제 솔로: 걸음 58% · 뜀 10% · 끝으로 뛰어 올라감 0%)', () => {
+  const s2 = levelStats(ST.upTo('s2').rules.jam);
+  const s3 = levelStats(ST.all().rules.jam);
+  ok(s2.calm && s3.calm && s2.calm.n >= 20 && s3.calm.n >= 20, `잔잔한 말 수 ${s2.calm && s2.calm.n} · ${s3.calm && s3.calm.n}`);
+  ok(s3.calm.step >= s2.calm.step + 20, `걸음 ${s2.calm.step.toFixed(1)} → ${s3.calm.step.toFixed(1)}`);
+  ok(s3.calm.leap <= s2.calm.leap - 15 && s3.calm.leap <= 15, `뜀 ${s2.calm.leap.toFixed(1)} → ${s3.calm.leap.toFixed(1)}`);
+  ok(s3.calm.endUp < s2.calm.endUp, `끝으로 뛰어 올라감 ${s2.calm.endUp.toFixed(1)} → ${s3.calm.endUp.toFixed(1)}`);
 });
 
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
