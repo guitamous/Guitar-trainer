@@ -640,7 +640,7 @@ console.log('진행 라이브러리 (presets.js)');
     eq(all.filter((id) => !PRL.byId(id)), [], '없는 진행');
     eq(all.filter((id, i) => all.indexOf(id) !== i), [], '두 번 나온 진행');
     eq(PRL.LIST.filter((p) => !PRL.levelOf(p)).map((p) => p.id), [], '레벨 없는 진행');
-    eq(PRL.LEVELS.map((l) => PRL.LIST.filter((p) => PRL.levelOf(p) === l.n).length), [2, 5, 2, 2, 2, 9, 2, 10, 4]); // 9: 연습 테스트 곡 (12-08). 12-11: 다이어토닉 · 도미넌트 순환 · 12키 · 온음씩 내려가기 · 연습 테스트 곡을 목록에서 뺐다
+    eq(PRL.LEVELS.map((l) => PRL.LIST.filter((p) => PRL.levelOf(p) === l.n).length), [2, 5, 2, 2, 2, 9, 2, 10, 11]); // 12-15 밤: 스탠더드 7곡은 곡 형식(9) // 9: 연습 테스트 곡 (12-08). 12-11: 다이어토닉 · 도미넌트 순환 · 12키 · 온음씩 내려가기 · 연습 테스트 곡을 목록에서 뺐다
   });
   test('레벨별 차례: 레벨 순서, 레벨 안은 쉬운 것부터 (1은 원코드, 3은 ii–V–I, 7은 도리안 뱀프부터)', () => {
     const lv = PRL.byLevel();
@@ -656,8 +656,8 @@ console.log('진행 라이브러리 (presets.js)');
     eq(t('rock-mixo'), 'level:2 genre:pop rhythm:rock8', 'I–♭VII–IV 록은 레벨 2 (2026-12-01)');
     eq(PRL.usedTags('rhythm').map((x) => x.id), ['swing', 'shuffle', 'bossa', 'ballad', 'rock8']);
   });
-  test('거르기와 찾기: 재즈+스윙 3개, 레벨 2는 팝 5개(록 포함), "셔플"로 찾고 "레벨 3"으로는 안 찾는다(고르기 창에 레벨이 없다)', () => {
-    eq(PRL.LIST.filter((p) => PRL.matches(p, { genre: 'jazz', rhythm: 'swing' })).map((p) => p.id), ['rhythm-changes', 'aaba-standard', 'minor-16']);
+  test('거르기와 찾기: 재즈+스윙 7개(스윙 스탠더드 넷 + 재즈 형식 셋), 레벨 2는 팝 5개(록 포함), "셔플"로 찾고 "레벨 3"으로는 안 찾는다(고르기 창에 레벨이 없다)', () => {
+    eq(PRL.LIST.filter((p) => PRL.matches(p, { genre: 'jazz', rhythm: 'swing' })).map((p) => p.id), ['autumn-leaves', 'fly-me', 'all-the-things', 'a-train', 'rhythm-changes', 'aaba-standard', 'minor-16']);
     eq(PRL.LIST.filter((p) => PRL.matches(p, { level: '2' })).length, 5);
     eq(PRL.LIST.filter((p) => PRL.matches(p, { level: null, genre: null })).length, PRL.LIST.length);
     eq(PRL.search('레벨 3').length, 0);

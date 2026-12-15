@@ -1,7 +1,7 @@
 /* 자동 저장 파일 (js/sync.js가 씀 · 손으로 고치지 않아요) */
 window.TT_DATA = window.TT_DATA || {};
 window.TT_DATA.db = {
- "savedAt": 1797342722447,
+ "savedAt": 1797346342115,
  "settings": {
   "autoAdvance": false,
   "bandScenes": true,
@@ -57,6 +57,7 @@ window.TT_DATA.db = {
   "labelStd": 1,
   "pearlAll": true,
   "perf": "player",
+  "recoAt": 0,
   "repeat": "all",
   "rhythmKind": "drums",
   "rollBars": 0,

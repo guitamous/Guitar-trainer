@@ -57,6 +57,7 @@
     jamSentW: 0, // 게이지 단어 ↔ 문장 (12-13): 0 단어(새 조합) ~ 1 문장(저장한 문장 꺼내 치기)
     jamSentRec: null, // 그 게이지의 추천 칸 값 (문장 수를 따라 옮겨 간다: 게이지가 거기 있었으면 같이)
     takeSlots: null, // 테이크 칸 수 (12-13): null이면 곡 길이로 (4 · 3 · 2), 1~4면 그 수
+    recoAt: 0, // 잼 파트너가 권할 스탠더드 (12-15 밤): presets.js RECO의 몇째. [좋아]로 치면 다음 곡으로
     shapeFix: {}, // 손 모양 고치기 (12-13): { 손 자리 모양(free · box · 1-1 · 1-2 · both(6줄 · 5줄 폼 공통)): { 습관 열쇠: [[줄, 첫 음에서 몇 프렛], …] } }
     voicePreset: 0, // 기본 원형을 넣은 판 (12-13: 1 = 쉘 · 드롭2 · 드롭3 · 3화음 원형 · 12-14: 2 = 다섯 프렛 벌어지는 자리바꿈을 뺌, voicing.js presets)
     voicings: [], // 컴핑 (12-13, docs/comping.md): 내 보이싱 [{ id, name, notes: [[줄, 도수], …] }] (C maj7 기준으로 찍은 줄마다의 도수: voicing.js)
@@ -1819,6 +1820,7 @@
     const r = song.loadProgression({ text: p.text, key: normKey(p.key), name: p.name });
     if (r.errors) { notice(`‘${p.name}’을(를) 읽지 못했어요. ${r.errors.slice(0, 2).join(' ')}`, 0); return false; }
     song.saved = false; // 새 곡: 처음 저장할 때 이름을 묻는다
+    song.std = p.source === 'preset' && PR.isStd(PR.byId(p.id)) ? p.id : null; // 스탠더드면 그 id (테마는 곡에 안 넣고 이 컴퓨터의 data/private/themes.js에서, 12-15 밤)
     const g = p.source === 'preset' ? presetGroove(p.id) : null;
     if (g) applyGroove(g);
     song.groove = grooveNow();
@@ -1864,6 +1866,9 @@
       onRoll: () => renderRoll(), // 돌리기 탭 (12-13)
       onNew: () => newEmptySong(),
       onRollGo: () => rollSong(), // 아래 [돌리기]: 곡을 지어 열고 창은 닫힌다
+      reco: { at: S.recoAt, themeOn: !!S.jamTheme }, // 추천곡 탭 (12-15 밤): 잼 파트너가 권하는 스탠더드
+      onRecoAt: (i) => { S.recoAt = i; save(); }, // [다른 곡]
+      onReco: (p) => recoGo(p), // [좋아]: 그 곡으로 연주자 모드 시작
       onClose: () => { if (keyboard && opener && opener.isConnected && opener.offsetParent) opener.focus({ preventScroll: true }); },
     });
   }
@@ -2534,6 +2539,7 @@
     song._record();
     song.bars = g.bars;
     song.tune = g.tune;     // 그 곡의 멜로디 (마디 다음에. 빠뜨리면 앞 곡의 멜로디가 마디 자리대로 남는다: 12-10 밤에 찾음)
+    song.std = g.std || null; // 스탠더드로 시작한 곡이면 그 id (테마는 이 컴퓨터의 파일에서, 12-15 밤)
     song.key = g.key;
     song.name = e.name;
     song.saved = saved;
@@ -2717,7 +2723,7 @@
     const p = PR.byId(id);
     const pat = p && p.drum && DR.presetById(p.drum);
     if (!pat) return null;
-    return { bpm: STYLE_BPM[p.drum] || S.bpm, drums: true, click: false, drumPattern: p.drum, drumSwing: Math.round(pat.swing * 100), drumFill: S.drumFill, drumComp: !!pat.comp, drumHuman: S.drumHuman };
+    return { bpm: p.bpm || STYLE_BPM[p.drum] || S.bpm, drums: true, click: false, drumPattern: p.drum, drumSwing: Math.round(pat.swing * 100), drumFill: S.drumFill, drumComp: !!pat.comp, drumHuman: S.drumHuman }; // bpm: 스탠더드는 곡의 빠르기 (12-15 밤)
   }
   // 그루브를 지금 설정으로 (재생 중이면 템포는 다음 코드부터, 드럼은 다음 박부터)
   function applyGroove(g) {
@@ -4382,7 +4388,9 @@
   // 습관을 쓰는가: 처음부터 켜 둔 습관은 꺼 둔 목록에 없으면, 처음에는 꺼 둔 습관(auto: 경우의 수로 만든 것)은 켜 둔 목록에 있으면
   const habitOn = (h) => (h.auto ? S.jamHabitsOn.includes(h.id) : !S.jamHabitsOff.includes(h.id));
   // 주법(해머링 · 풀링 · 슬라이드 · 벤딩 · 겹음)은 안 쓴다: 휴지통이 아니라 참고 목록으로 옮겼다 (12-11, docs/jam.md '주법 참고 목록'). 아무 음에나 붙이던 예전 방식(jam.js articulate)은 꺼 둔다
-  const jamDials = () => Object.assign({ study: (studyNow() || { rules: {} }).rules.jam || null, noTech: true, shapes: shapesFor(shapeForm()), sents: sentPool(shapeForm()), avoid: avoidFor(shapeForm()), sentW: S.jamSentW || 0, endTonic: S.endTonic, hand: S.jamHold !== 'free' ? { mode: S.jamHold, shape: S.jamHoldShape, lo: S.jamHoldLo } : null }, inTrash('jam-dials') // 주법도 휴지통에 있으면 뺀다. hand: 손 자리 고정 (12-12)
+  let jamStd = false; // 지금 잼 파트너가 스탠더드의 테마를 보고 있나 (jamNew)
+  const STD_MIX = { near: 0.1, mid: 0.2 }; // 첫 바퀴 뒤: 말 열에 하나는 그 자리의 테마를 그대로, 둘은 테마를 따라 (리듬은 새로). 내가 적은 멜로디는 예전대로 (KNOB 0.45 · 0.35)
+  const jamDials = () => Object.assign({ study: (studyNow() || { rules: {} }).rules.jam || null, themeMix: jamStd ? STD_MIX : null, noTech: true, shapes: shapesFor(shapeForm()), sents: sentPool(shapeForm()), avoid: avoidFor(shapeForm()), sentW: S.jamSentW || 0, endTonic: S.endTonic, hand: S.jamHold !== 'free' ? { mode: S.jamHold, shape: S.jamHoldShape, lo: S.jamHoldLo } : null }, inTrash('jam-dials') // 주법도 휴지통에 있으면 뺀다. hand: 손 자리 고정 (12-12)
     ? { habits: [].concat(...JAM.MUSEUM.filter(habitOn).map((h) => h.family || [h.id])), targets: S.targetSet, levels: { pos: stepIdx(DENSE_STEPS, S.jamDense), auto: !!S.jamDenseAuto || perfOn() } } // 리듬 칸 (12-14) · 연주자 모드면 늘 판이 정한 자리 (12-15): 말마다 리듬 하나를 칸의 확률로 · 자동이면 16마디에 걸쳐 잔잔 → 고조 → 잔잔 // 가족(4차의 변형들)은 한 줄로 켜고 끈다 · 간단 ↔ 복잡은 휴지통에서 꺼냄 (12-13)
     : { dense: S.jamDense, out: S.jamOut, mix: S.jamMix, seq: S.jamSeq, habitsOff: [].concat(...JAM.MUSEUM.filter((h) => h.seq && !habitOn(h)).map((h) => h.family || [h.id])) });
   /* 기록 (12-12 밤, 사용자: "잼 파트너 기록모드를 키면 ( 시작 전에 애초에 켜야해 중간에 키려면 멈추고 켜야함 ) 잼 파트너가 친 플레이가 기록이 되면서 쌓이는거야
@@ -4954,6 +4962,24 @@
     const autoTgt = S.targetMode === 'auto' ? [...new Set(['3', '7'].concat(ts.map((t) => t.replace(/[^0-9]/g, ''))))] : null;
     return Object.assign({}, s.chord, { tail: `${s.chord.tail || ''}(${ten.replace(/♭/g, 'b').replace(/♯/g, '#')})`, compTen: ten }, autoTgt ? { autoTgt } : {});
   }
+  /* 스탠더드의 테마 (12-15 밤): 이 컴퓨터에만 있는 data/private/themes.js(tools/study/themes.py가 MIDI에서 뽑는다, 저작권이 있어 저장소에 안 올림)에서.
+   *  곡이 그 스탠더드로 시작했고 마디 수가 그대로일 때만. 곡의 키로 옮긴다 (가까운 쪽) → [{ tick(한 박 12), len, midi }] 또는 null */
+  function stdTheme() {
+    const id = song && song.std;
+    const th = id && window.TT.themes && window.TT.themes[id];
+    const p = th && PR.byId(id);
+    if (!p || !Array.isArray(th.notes) || song.barsTotal !== th.bars) return null;
+    const d = mod(song.key.pc - p.key.pc + 6, 12) - 6;
+    return th.notes.map(([tick, len, midi]) => ({ tick, len, midi: midi + d }));
+  }
+  // 추천곡 [좋아] (12-15 밤, 사용자: "야 그러면 내가 어텀리브스라는 노래 추천해줄게 나 : 그래좋아 (잼 파트너와 띵띵띵~~~)"): 그 곡을 열고 연주자 모드로 다 켜고 시작. 다음엔 다음 곡을 권한다
+  function recoGo(p) {
+    if (playing || starting) stop();
+    if (!startSongFrom(p)) return;
+    S.recoAt = mod(PR.RECO.indexOf(p.id) + 1, PR.RECO.length);
+    save();
+    if ($('perfGo')) $('perfGo').click(); else play();
+  }
   function jamNew(from) {
     const at = (abs) => {
       const wl = sched.win.wl;
@@ -4972,7 +4998,13 @@
     };
     /* 곡의 멜로디(테마)를 잼 파트너에게 (12-10 밤, 사용자: "이제 메인 멜로디랑 연관을 지어 볼까!"): [a, b) 틱에서 시작하는 테마 음.
      * 잼의 틱은 재생을 시작한 창(곡 전체나 구간)을 되풀이해 센다: 창의 첫 박이 곡의 ws번째 박. 멜로디는 16분 칸 = 3틱 */
-    const T = S.jamTheme && song.tune ? tuneNotes().map((n) => ({ tick: Math.round((n.bar * 16 + n.at) * 3), len: Math.max(1, Math.round(n.len * 3)), midi: n.midi })) : [];
+    const own = S.jamTheme && song.tune ? tuneNotes().map((n) => ({ tick: Math.round((n.bar * 16 + n.at) * 3), len: Math.max(1, Math.round(n.len * 3)), midi: n.midi })) : [];
+    /* 스탠더드의 테마 (12-15 밤, 사용자: "쳣바퀴에 쳐주는게 좋은것같고 … 메인멜로디 이그노어로 따로 관리할 수 있게 빼면 파트너가 테마를 조금씩 참고하는 솔로도 짤수있겠다"):
+     *  내가 적은 멜로디가 없으면 이 컴퓨터의 테마 파일에서. 이 재생의 첫 바퀴(시작한 자리부터 그 바퀴 끝까지)는 테마를 그대로 치고(head), 그 뒤로는 가끔만 인용한다 (jamDials의 themeMix) */
+    const std = S.jamTheme && !own.length ? stdTheme() : null;
+    const T = own.length ? own : std || [];
+    jamStd = !!std;
+    const head = std ? (Math.floor(sched.rel0 / sched.win.wl) + 1) * sched.win.wl * 12 : null; // 첫 바퀴가 끝나는 틱 (잼을 나중에 켜거나 새로 만들어도 이 재생의 첫 바퀴까지만)
     const theme = !T.length ? null : (a, b) => {
       const C = sched.win.wl * 12;
       const w0 = sched.win.ws * 12;
@@ -4980,7 +5012,7 @@
       for (let c = Math.floor(a / C); c <= Math.floor(b / C); c++) T.forEach((x) => { const t = c * C + x.tick - w0; if (x.tick >= w0 && x.tick < w0 + C && t >= a && t < b) out.push({ tick: t, len: x.len, midi: x.midi }); });
       return out;
     };
-    return JAM.create({ at, from, bpm: () => S.bpm, styles: S.jamStyles, cycle: sched.win.wl, theme, dials: jamDials, home: () => song.key }); // 말투는 곡 한 바퀴마다 다시 생각한다. 게이지는 말마다 읽는다
+    return JAM.create({ at, from, bpm: () => S.bpm, styles: S.jamStyles, cycle: sched.win.wl, theme, head, dials: jamDials, home: () => song.key }); // 말투는 곡 한 바퀴마다 다시 생각한다. 게이지는 말마다 읽는다
   }
   let starting = false;
   let playBus = null; // 이 재생의 출력. 정지할 때 이것을 닫는다 (드럼 창의 칸 소리가 backing.bus를 바꿔 놓아도 맞는 것을 닫게)

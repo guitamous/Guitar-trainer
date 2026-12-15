@@ -1912,7 +1912,7 @@
     const parts = [];
     if (p.gap != null) parts.push(`숨 ${beatsText(p.gap)}`);
     parts.push(p.ctx ? (KEYLICKS.concat(CLICHES, BORROWS, REL2S).find((x) => x.id === p.ctx) || {}).name || p.mode : p.mode === 'secdom' ? `${(SECDOMS.find((x) => x.id === p.sec) || {}).name || '세컨더리 도미넌트'}${p.rel ? ' · 릴레이티드 투 있음' : ''}` : p.mode === 'final' ? `${(FINALS.find((x) => x.id === p.fin) || {}).name || '마무리'} · 곡의 끝` : p.mode === 'cell' ? `${(CELLS.find((x) => x.id === p.cell) || {}).name || '코드 셀'} · ${WHERE.short}` : p.mode === 'push' ? `패턴 밀고 가기 (${p.push === 'fit' ? '코드에 맞게 옮기며' : p.push === 'shift' ? '코드를 따라 옮기며' : '음까지 그대로'} ${Math.max(2, p.bars - 1)}마디)` : p.mode === 'riff' ? `리프: 같은 리듬을 음 ${new Set(N.filter((x) => x.dt < BAR).map((x) => x.midi)).size}개로 ${p.bars}마디 되풀이`
-      : p.theme === 'near' ? '테마 그대로' : p.theme === 'mid' ? '테마를 따라 (리듬은 새로)'
+      : p.theme === 'near' ? (p.head ? '테마 (첫 바퀴는 곡의 멜로디 그대로)' : '테마 그대로') : p.theme === 'mid' ? '테마를 따라 (리듬은 새로)'
       : p.whole ? '앞 말을 받아 답함' : p.motif ? '앞 말의 첫 마디 리듬을 받음' : p.mode === 'melody' ? '노래하는 말 (성기게 · 길게)' : p.theme === 'far' ? '테마에서 멀리 (새 말)' : '새 말');
     if (p.hand) parts.push(`${p.hand.lo}~${p.hand.hi}프렛 자리${p.hand.move ? ` (${Math.abs(p.hand.move)}프렛 ${p.hand.move > 0 ? '올라감' : '내려감'})` : ''}`);
     if (p.arp) parts.push('아르페지오');
@@ -1977,7 +1977,7 @@
   /*  theme(a, b): 곡의 멜로디(테마) 가운데 [a, b) 틱에서 시작하는 음 [{ tick, len, midi }] (곡이 되풀이되면 바퀴마다 다시 나온다. 없으면 테마 없이 예전 그대로).
    *    말마다 셋 가운데 하나를 뽑는다 (KNOB.themeNear · themeMid): 가깝게 = 그 자리의 테마 프레이즈를 리듬 · 음 그대로 (쉼으로 끊긴 데까지, 네 마디까지),
    *    따라가기 = 리듬은 새로 짓고 음마다 그 자리에서 울리는 테마 음을 겨냥해서 코드에 맞게, 멀게 = 테마를 안 본다. log의 theme: 'near' · 'mid' · 'far' */
-  function create({ at: atLive, from = 0, bpm = () => 120, rng = Math.random, rrng = null, styles = false, cycle = 0, theme = null, dials = null, home = null }) {
+  function create({ at: atLive, from = 0, bpm = () => 120, rng = Math.random, rrng = null, styles = false, cycle = 0, theme = null, head = null, dials = null, home = null }) {
     let wdSeq = 0; // 습관 덩어리 번호는 잼마다 1부터 (같은 씨앗이면 같은 줄. 박물관 소리 같은 다른 잼이 끼어도 섞이지 않게 잼마다 따로 센다. 앱은 기록할 때 재생 번호를 앞에 붙인다)
     // rrng: 플레이 규칙의 난수 (없으면 규칙을 처음 뽑을 때 주 난수에서 씨앗 하나를 받는다. 켜 둔 규칙이 없으면 주 난수를 하나도 안 쓴다: 예전과 똑같이)
     // home(): 곡의 키 (세컨더리 도미넌트의 도수는 곡의 키에서 센다. at()의 key는 그 자리의 키라서 A7 밑에서는 풀릴 코드의 키(D 마이너)가 온다)
@@ -2166,8 +2166,9 @@
       const y = Math.max(-1, Math.min(1, ((d.out == null ? 0.5 : d.out) - 0.5) * 2));     // −1 붙음 ~ +1 우주
       const q = Math.max(0, Math.min(1, d.seq || 0)); // 습관: 스케일 시퀀스 (0이면 없음)
       const hb = d.hand && BOX_MODES.includes(d.hand.mode) ? d.hand : null; // 손 자리 고정 { mode, lo } (자유면 없음)
-      if (!x && !y && !q && !d.habits && !d.targets && !d.noTech && !d.endTonic && !d.sentence && !d.ruleForce && !hb && !d.shapes && !d.sentW && !d.sents && !d.avoid) return K;
+      if (!x && !y && !q && !d.habits && !d.targets && !d.noTech && !d.endTonic && !d.sentence && !d.ruleForce && !hb && !d.shapes && !d.sentW && !d.sents && !d.avoid && !d.themeMix) return K;
       const o = Object.assign({}, K);
+      if (d.themeMix) { o.themeNear = d.themeMix.near; o.themeMid = d.themeMix.mid; } // 스탠더드의 테마 (12-15 밤): 첫 바퀴 뒤 솔로에서는 테마를 가끔만 (사용자: "파트너가 테마를 조금씩 참고하는 솔로")
       if (hb) o.box = hb.shape === '1-1' || hb.shape === '1-2' ? formOf(hb, home ? home() : null) : boxOf(hb); // 1번 폼은 메인 키를 따라 자리가 정해진다
       if (d.sentence) o.sentForce = d.sentence; // 박물관에서 문장 틀을 들려줄 때: 이 틀로만
       if (d.ruleForce) o.ruleForce = d.ruleForce; // 박물관에서 플레이 규칙을 들려줄 때: 얹을 수 있으면 이 규칙을 늘
@@ -2375,8 +2376,9 @@
           planPhrase(sty);
           return true;
         };
+        const headNow = () => { const p = newest(); return !!(p && p.head); }; // 첫 바퀴의 테마는 판의 리듬 줄거리 · 검수로 다시 짓지 않는다 (곡의 멜로디 그대로)
         // 숨이 길어 말이 다음 칸에서 시작했는데 그 칸의 줄거리에서 이 리듬이 안 되면, 그 칸의 줄거리로 한 번 다시 짓는다
-        if (rp) {
+        if (rp && !headNow()) {
           const p = newest();
           const sb = p ? Math.floor(p.notes[0].tick / BAR) : null;
           const r2 = p ? bandOf(sb).rhythm : null;
@@ -2384,7 +2386,7 @@
         }
         /* 검수 (12-15 저녁, 사용자: "1판 다 짜놓고 검증도 해봐 갑자기 잼 파트너가 급발진하는지"): 판의 리듬 줄거리를 따랐는데도 튀는 말
          *  (리듬은 그대로인데 앞 말보다 확 빽빽 · 쌓는데 확 성김 · 내려놓는데 확 빽빽)이면 그 말을 버리고 두 번까지 다시 짓는다 */
-        for (let tries = 0; rp && tries < 2; tries++) {
+        for (let tries = 0; rp && !headNow() && tries < 2; tries++) {
           const p = newest();
           if (!p || !rhythmOff(p, before, rp)) break;
           if (!redo(null)) break;
@@ -2429,6 +2431,21 @@
       const P = st.prev;
       // 숨: 앞 말의 끝에서 다음 말의 첫 음까지. 첫 말은 켠 자리에서 한 마디 안에 시작한다
       const br = P ? breath(rng) : [0, BAR];
+      /* 첫 바퀴는 테마 (12-15 밤, 사용자: "뭔노래인지 테마부터 알려주면 더 좋고" → "쳣바퀴에 쳐주는게 좋은것같고"): head 틱 전까지는 테마 프레이즈를 차례로 그대로 치고,
+       *  테마가 쉬는 자리는 같이 쉰다 (솔로 말을 끼워 넣지 않는다). 마지막 마디에서 시작하는 테마(다음 바퀴로 들어가는 못갖춘마디)는 머리에서 안 친다 */
+      if (theme && head != null && Math.max(st.free, st.now * TPB) < head - BAR) {
+        const a = Math.max(st.free, st.now * TPB);
+        if (BOX && BOX.mode === 'tight') { LO = Math.min(LO, LO0); HI = Math.max(HI, HI0); } // 손 자리를 꽉 묶었어도 테마는 테마의 음역으로 (박스 안으로 접으면 멜로디가 꺾인다)
+        const ph = themePhrase(a, head - BAR);
+        if (ph) { // 쉼 없이 이어진 테마는 마지막 마디의 못갖춘마디 · 다음 바퀴 첫 음까지 한 프레이즈로 딸려 온다 (Misty · All the Things): 마지막 마디부터 시작하는 음은 빼고, 첫 바퀴 끝을 넘는 음은 거기서 끊는다
+          const cut = ph.filter((x) => x.tick < head - BAR).map((x) => (x.tick + x.len > head ? Object.assign({}, x, { len: head - x.tick }) : x));
+          planTheme(cut, sty, P, true);
+          return;
+        }
+        const nx = theme(a, head - BAR);
+        st.free = nx.length ? nx[0].tick : head; // 다음 테마까지 (없으면 머리 끝까지) 쉰다
+        return;
+      }
       planSlot(); // 공부 4차: 이 말의 머리 · 자리를 먼저 (통째 릭 · 받는 말도 머리 창 앞에서는 시작하지 않는다: A0)
       // 테마가 있으면: 가깝게 · 따라가기 · 멀게
       let th = null;
@@ -3068,7 +3085,7 @@
       return null;
     }
     // 테마 그대로 치는 말: 테마 프레이즈의 리듬 · 음 그대로 (머신의 음역으로 옥타브만). 세기 · 손 자리 · 주법은 다른 말과 같이
-    function planTheme(ph, sty, P) {
+    function planTheme(ph, sty, P, isHead = false) {
       const b0 = Math.floor(ph[0].tick / BAR) * BAR;
       const notes = ph.map((x, i) => {
         const c = contextOf({ tick: x.tick, len: x.len, dt: x.tick - b0, lenD: x.len }, at);
@@ -3076,7 +3093,7 @@
         return { tick: x.tick, len: x.len, dt: x.tick - b0, midi, strong: i === 0 || i === ph.length - 1 || x.len >= TPB, kind: kindOf(c.chord, c.key, midi), chord: c.chord.symbol, straight: false, ch: c.chord, key: c.key };
       });
       st.center = Math.max(LO + 7, Math.min(HI - 7, Math.round(notes.reduce((a, x) => a + x.midi, 0) / notes.length)));
-      const keep = { masks: [], events: [], div: 1, mode: 'theme', run: 0, center: st.center };
+      const keep = { masks: [], events: [], div: 1, mode: 'theme', run: 0, center: st.center, head: isHead };
       finish(notes, { r: { masks: [], motif: false, whole: false, seq: [], pickup: false }, div: 1, mode: 'theme', shape: null, keep, sty, P, th: 'near', verbatim: true });
     }
     /* 마디마다 최대 음 수 (12-14, 사용자: "잼 파트너 간단 복잡을 노트의 수? 이런느낌으로 가면 좋은것같은데 예를들어 간단에서는 코드마다 최대 2개 음을 칠수있어 그다음은4개? 그다음은 8개?" →
@@ -3233,7 +3250,7 @@
         recent.set(sig, first.tick);
       }
       if (st.curL != null) st.lastL = st.curL;
-      st.log.push({ snap: pendingSnap, level: st.curL, rhythmName: st.capL != null && st.curL != null && st.capL !== st.curL ? ['잔잔 (8분 · 짧게)', '조금 (8분 · 짧게)'][st.curL] || null : null, id, bar, bars: Math.floor(lastN.tick / BAR) - bar + 1, gap, sig, masks: r.masks, div, mode, rules: keep.rules || [], flip: !!keep.flip, pickups: keep.pickups || [], sent: keep.sent || null, words: keep.words || [], ctx: keep.ctx || null, sec: keep.sec || null, rel: !!keep.rel, fin: keep.fin || null, cell: keep.cell || null, push: keep.push || null, ending: keep.ending || null, theme: th || null, habit: keep.habit || null, habits: keep.habits || [], arp: !!keep.arpTalk, motif: r.motif, whole: r.whole, seq: r.seq, pickup: r.pickup, shape, trend: keep.trend, hand: first.hand, style: sty ? st.style : null, turn: !!sty && st.turn, why: sty && st.turn ? st.why : null, notes });
+      st.log.push({ snap: pendingSnap, level: st.curL, rhythmName: st.capL != null && st.curL != null && st.capL !== st.curL ? ['잔잔 (8분 · 짧게)', '조금 (8분 · 짧게)'][st.curL] || null : null, id, bar, bars: Math.floor(lastN.tick / BAR) - bar + 1, gap, sig, masks: r.masks, div, mode, rules: keep.rules || [], flip: !!keep.flip, pickups: keep.pickups || [], sent: keep.sent || null, words: keep.words || [], ctx: keep.ctx || null, sec: keep.sec || null, rel: !!keep.rel, fin: keep.fin || null, cell: keep.cell || null, push: keep.push || null, ending: keep.ending || null, theme: th || null, head: !!keep.head, habit: keep.habit || null, habits: keep.habits || [], arp: !!keep.arpTalk, motif: r.motif, whole: r.whole, seq: r.seq, pickup: r.pickup, shape, trend: keep.trend, hand: first.hand, style: sty ? st.style : null, turn: !!sty && st.turn, why: sty && st.turn ? st.why : null, notes });
       pendingSnap = null; // 한 번 짓기에서 말이 둘 나오면 둘째 말은 되감기 자리가 없다 (첫 말로 함께 되감는다)
       st.turn = false;
       if (st.log.length > 200) st.log.shift();

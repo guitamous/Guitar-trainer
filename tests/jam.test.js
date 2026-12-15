@@ -751,6 +751,32 @@ test('테마 (12-10 밤, 사용자: "메인 멜로디 … 테마와 가깝게 �
   ok(dm < 2 && df > dm + 2, `테마 음과의 거리(반음): 따라가기 ${dm.toFixed(2)} · 멀게 ${df.toFixed(2)}`);
 });
 
+test('첫 바퀴는 테마 (12-15 밤, 사용자: "쳣바퀴에 쳐주는게 좋은것같고" · "파트너가 테마를 조금씩 참고하는 솔로"): head까지는 테마만 그대로 · 테마가 쉬면 같이 쉬고 · 마지막 마디의 못갖춘마디는 안 친다 · 그 뒤는 솔로 · 스탠더드 비율이면 테마 인용이 적다', () => {
+  const chart = chartOf('| Cmaj7 | Am7 | Dm7 | G7 | Em7 A7 | Dm7 G7 | Cmaj7 | Cmaj7 |', KC);
+  const W = chart.length;
+  const C = W * TPB;
+  // 시험 멜로디 (지은 것): 1~2마디 · 3~4마디 사이에 쉼 · 7마디의 긴 음에서 쉼 없이(반 박) 8마디 3박의 못갖춘마디로 이어진다 (Misty처럼: 한 프레이즈로 딸려 와도 머리에서는 뺀다)
+  const T = [[0, 18, 64], [18, 6, 62], [24, 12, 60], [36, 12, 59], [48, 36, 57], [144, 12, 65], [156, 12, 64], [168, 12, 62], [180, 12, 60], [192, 48, 59], [288, 66, 60], [360, 6, 62], [366, 6, 64], [372, 12, 65]].map(([tick, len, midi]) => ({ tick, len, midi }));
+  const theme = (a, b) => { const out = []; for (let c = Math.floor(a / C); c <= Math.floor(b / C); c++) T.forEach((x) => { const t = c * C + x.tick; if (t >= a && t < b) out.push({ tick: t, len: x.len, midi: x.midi }); }); return out; };
+  const want = T.filter((x) => x.tick < C - BAR); // 머리에서 칠 음 (8마디의 못갖춘마디는 빼고)
+  const N = { near: 0, mid: 0, far: 0 };
+  for (let seed = 1; seed <= 12; seed++) {
+    const ses = JAM.create({ at: (b) => chart[mod(b, W)], bpm: () => 120, rng: rngOf(seed * 104729), cycle: W, theme, head: C, styles: true, dials: () => ({ themeMix: { near: 0.1, mid: 0.2 } }) });
+    for (let b = 0; b < W * 5; b++) ses.notesAt(b, { swing: SWING });
+    const L = ses.log;
+    ok(L.filter((p) => p.notes[0].tick < C - BAR).every((p) => p.head && p.mode === 'theme'), `씨앗 ${seed}: 첫 바퀴에 솔로 말이 끼었다`);
+    const got = L.filter((p) => p.head).flatMap((p) => p.notes);
+    eq(got.map((x) => [x.tick, x.len]), want.map((x) => [x.tick, x.len]), `씨앗 ${seed}: 테마의 자리 · 길이 그대로`);
+    ok(got.every((x, i) => mod(x.midi - want[i].midi, 12) === 0), `씨앗 ${seed}: 테마의 음 그대로 (옥타브만)`);
+    ok(L.filter((p) => p.head).every((p) => JAM.describe(p).parts.join(' ').includes('첫 바퀴')), '머릿속 글: 첫 바퀴는 테마');
+    const after = L.filter((p) => p.notes[0].tick >= C);
+    ok(after.length >= 6 && after.every((p) => !p.head), `씨앗 ${seed}: 둘째 바퀴부터 솔로 ${after.length}말`);
+    after.forEach((p) => { N[p.theme || 'far']++; });
+  }
+  const tot = N.near + N.mid + N.far;
+  ok(N.near / tot < 0.2 && N.mid / tot < 0.35 && N.far / tot > 0.55, `솔로의 테마 인용 (스탠더드 비율 0.1 · 0.2): ${JSON.stringify(N)}`);
+});
+
 test('게이지 (12-10 밤, 사용자: "멜로디 간단 ↔ 복잡, 가이드톤에 아주 달라붙음 ↔ 우주까지 감 (그래도 텐션 해소는 해야 돼)" · "100% 게이지 나눠먹기"): 가운데면 게이지가 없을 때와 똑같다 · 복잡이 간단보다 음이 훨씬 많다 · 우주는 텐션 · 스케일 밖이 늘어도 다 반음으로 풀린다 · 붙음은 3 · 7도가 더 많다 · 말투 비율대로 뽑는다', () => {
   const chart = chartOf('| Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7 |', KC);
   const W = chart.length;

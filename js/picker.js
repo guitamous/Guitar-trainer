@@ -43,14 +43,17 @@
   function setTab(t) {
     tab = t;
     const roll = t === 'roll';
+    const reco = t === 'reco';
     $('pkTabs').querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === t)));
-    // 탭을 바꿔도 창 크기 · 자리가 그대로이게 (UI가 갑자기 나타나거나 밀리지 않게): 찾기 · 태그 줄 · 아래 단추는 자리를 남긴 채 감추고, 목록 자리에 돌리기가 들어간다
+    // 탭을 바꿔도 창 크기 · 자리가 그대로이게 (UI가 갑자기 나타나거나 밀리지 않게): 찾기 · 태그 줄 · 아래 단추는 자리를 남긴 채 감추고, 목록 자리에 돌리기 · 추천곡이 들어간다
     dlg.classList.toggle('is-roll', roll);
-    dlg.querySelector('.pk-body').hidden = roll;
+    dlg.classList.toggle('is-reco', reco);
+    dlg.querySelector('.pk-body').hidden = roll || reco;
     $('pkRoll').hidden = !roll;
+    $('pkReco').hidden = !reco;
     if (roll && opts.onRoll) opts.onRoll(); // 돌리기 칩은 app.js가 그린다
     // 돌리기 단추는 [이 진행으로 곡 시작] 자리에 (12-13, 사용자: "돌리기 버튼이 곡 불러오기에 이 진행으로 곡 시작 위치에 있어야하고 돌리기를 누르면 그냥 바로 반영되어서 모달 닫히게끔")
-    if (roll) { $('pkUse').textContent = '돌리기'; $('pkUse').disabled = false; } else renderList();
+    if (roll) { $('pkUse').textContent = '돌리기'; $('pkUse').disabled = false; } else if (reco) renderReco(); else renderList();
     $('pkRollNow').disabled = roll || !opts.onRollGo; // 돌리기 탭에서는 아래 큰 [돌리기]가 같은 일이라 흐리게 (자리는 그대로)
   }
   let selId = null;  // 'preset:<id>' | 'saved:<id>' | 'custom' | 'song:<id>'
@@ -61,7 +64,7 @@
   // 항목 하나 → 진행 { source, id, name, text, key }
   function progOf(item) {
     if (item.type === 'preset') {
-      const key = PR.keyOf(item.p, homeKey ? item.p.key.pc : opts.tonic);
+      const key = PR.keyOf(item.p, homeKey || PR.isStd(item.p) ? item.p.key.pc : opts.tonic); // 스탠더드는 곡의 키로 (12-15 밤: 키도 곡의 일부. 열고 나서 키 상자로 옮길 수 있다)
       return { source: 'preset', id: item.p.id, name: item.p.name, text: PR.textIn(item.p, key.pc), key };
     }
     if (item.type === 'song') return { source: 'song', id: item.e.id, name: item.e.name, text: item.text, key: { pc: item.e.data.key.pc, mode: item.e.data.key.mode === 'minor' ? 'minor' : 'major' } };
@@ -103,7 +106,38 @@
   // 목록 한 줄의 태그 (장르 · 리듬)
   function tagChips(p, lead = '') {
     const tags = PR.tagsOf(p).filter((t) => t.group !== 'level');
-    return `<span class="pk-tags">${lead}${tags.map((t) => `<span class="pk-tag pk-${t.group}">${esc(t.group === 'level' ? `레벨 ${t.id}` : t.name)}</span>`).join('')}</span>`;
+    return `<span class="pk-tags">${lead}${tags.map((t) => `<span class="pk-tag pk-${t.group}">${esc(t.group === 'level' ? `레벨 ${t.id}` : t.name)}</span>`).join('')}${PR.isStd(p) ? themeTag(p, '테마') : ''}</span>`;
+  }
+  /* 스탠더드의 테마 칩 (12-15 밤): 이 컴퓨터에 테마가 있으면 또렷이, 없으면 흐리게 (숨기지 않는다) */
+  const themeOf = (p) => (TT.themes && TT.themes[p.id]) || null;
+  function themeTag(p, label) {
+    const th = themeOf(p);
+    const on = !!th && !(opts.reco && opts.reco.themeOn === false);
+    const why = !th ? '이 곡의 테마(멜로디)가 이 컴퓨터에 없어요. 테마 없이 처음부터 솔로로 쳐요'
+      : !on ? '설정에서 [곡에 멜로디가 있으면 테마와 섞어 치기]가 꺼져 있어요'
+        : '첫 바퀴는 잼 파트너가 곡의 멜로디(테마)를 그대로 치고, 그다음 바퀴부터 솔로해요. 솔로에서도 가끔 테마를 인용해요';
+    return `<span class="pk-tag pk-theme${on ? '' : ' is-off'}" title="${esc(why)}">${esc(label)}</span>`;
+  }
+  /* 추천곡 (12-15 밤, 사용자: "야 왔어? 오늘은 뭐할래? 나 : 몰라 피곤해 기타 띵띵이고싶어 잼파트너 : 야 그러면 내가 어텀리브스라는 노래 추천해줄게" →
+   *  "추천곡 : 어텀리브스 곡 소개 : 어쩌구 저쩌구 스윙 어쩌구 2-5-1진행과 어쩌구저쩌구 … 곡소개에 어째든 코드진행에 관한얘기를 꼭 넣고 나머지 사사로운 배경지식이나 이런거 설명해줘도 내가 호감쌓고 하기좋겠다"):
+   *  잼 파트너가 스탠더드를 하나 권한다 (presets.js RECO 차례). [다른 곡]이면 다음 곡, [좋아, 이 곡으로]면 그 곡을 곡의 키 · 빠르기로 열고 연주자 모드로 시작 (app.js recoGo) */
+  let recoAt = 0; // 지금 권하는 곡 (RECO의 차례)
+  let recoN = 0;  // 이번에 연 뒤 [다른 곡]을 누른 수 (말을 바꾼다)
+  function recoItem() { const L = PR.standards(); return L.length ? L[((recoAt % L.length) + L.length) % L.length] : null; }
+  function renderReco() {
+    const p = recoItem();
+    const box = $('pkReco');
+    if (!p) { box.innerHTML = '<p class="pk-empty">권할 곡이 없어요.</p>'; $('pkUse').disabled = true; return; }
+    const L = PR.standards();
+    const hi = recoN ? ['그럼 이건 어때요?', '이것도 좋아요.', '이건요?'][(recoN - 1) % 3] : '왔어요? 오늘은 이 곡 어때요?';
+    box.innerHTML = `<p class="rc-hi"><span class="rc-who">잼 파트너</span>${esc(hi)}</p>`
+      + `<div class="rc-row"><span class="rc-lab">추천곡</span><div><h3 class="rc-name">${esc(p.name)}</h3>`
+      + `<p class="rc-meta">${esc(keyLabel(PR.keyOf(p, p.key.pc)))} · ${esc(p.form || `${PR.barCount(p)}마디`)} · ${esc(DRUM_NAMES[p.drum] || p.drum)} ${p.bpm || ''} BPM ${themeTag(p, '첫 바퀴는 테마')}</p></div></div>`
+      + `<div class="rc-row"><span class="rc-lab">곡 소개</span><div><p class="rc-talk">${esc(p.talk || p.desc)}</p>${p.story ? `<p class="rc-story">${esc(p.story)}</p>` : ''}</div></div>`
+      + '<div class="rc-row"><span class="rc-lab"></span><div><button type="button" class="btn small" id="rcNext">다른 곡</button></div></div>';
+    $('pkUse').disabled = false;
+    $('pkUse').textContent = '좋아, 이 곡으로';
+    $('pkSummary').textContent = `${L.indexOf(p) + 1} / ${L.length}`;
   }
   // 목록 한 줄: 이름, 마디 수, 앞 코드 몇 개
   function preview(prog, n = 6) {
@@ -204,13 +238,19 @@
     Object.keys(filter).forEach((k) => { filter[k] = null; });
     $('pkSearch').value = '';
     $('pkTitle').textContent = opts.songMode ? '곡 시작 · 불러오기' : '진행 고르기';
+    recoAt = opts.reco && Number.isInteger(opts.reco.at) ? opts.reco.at : 0;
+    recoN = 0;
     renderList();
-    setTab('load');
+    // 앱을 켜고 처음 열 때만 추천곡 탭으로 (12-15 밤: 잼 파트너가 "왔어요?" 하고 맞는다). 그다음부터는 예전처럼 곡 불러오기로
+    const first = !opened && !!opts.onReco;
+    opened = true;
+    setTab(first ? 'reco' : 'load');
     dlg.showModal();
-    const el = $('pkList').querySelector('.pk-item.is-sel') || $('pkSearch');
+    const el = first ? $('pkUse') : $('pkList').querySelector('.pk-item.is-sel') || $('pkSearch');
     el.focus({ preventScroll: true });
     if (el.classList.contains('pk-item')) el.scrollIntoView({ block: 'center' }); // 지금 진행이 목록 가운데에
   }
+  let opened = false; // 이 앱에서 창을 연 적이 있나 (처음만 추천곡 탭으로)
   let closedByUs = false;
   function close() {
     if (!dlg.open) return;
@@ -224,6 +264,15 @@
   });
   function use() {
     if (tab === 'roll') { const go = opts.onRollGo; close(); if (go) go(); return; } // 돌리기: 곡을 지어 열고 창은 닫는다
+    if (tab === 'reco') { // 추천곡: 곡의 키로 열고 연주자 모드로 시작 (app.js recoGo)
+      const p = recoItem();
+      const cb = opts.onReco;
+      if (!p) return;
+      const prog = { source: 'preset', id: p.id, name: p.name, text: PR.textIn(p, p.key.pc), key: PR.keyOf(p, p.key.pc) };
+      close();
+      if (cb) cb(prog);
+      return;
+    }
     const it = items.find((x) => x.sel === selId);
     if (!it) return;
     const cb = opts.onUse;
@@ -313,6 +362,14 @@
     if (!b) return;
     homeKey = b.dataset.home === '1';
     renderList();
+  });
+  $('pkReco').addEventListener('click', (e) => {
+    if (!e.target.closest('#rcNext')) return;
+    recoAt = ((recoAt + 1) % PR.standards().length + PR.standards().length) % PR.standards().length;
+    recoN++;
+    if (opts.onRecoAt) opts.onRecoAt(recoAt);
+    renderReco();
+    if (!e.detail) $('rcNext').focus(); // 키보드로 눌렀으면 초점을 그 단추에 (다시 그려서 새 단추)
   });
   $('pkUse').addEventListener('click', use);
   $('pkEdit').addEventListener('click', edit);

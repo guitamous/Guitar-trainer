@@ -101,12 +101,13 @@
       this._keyCache = { sig: '', keys: [] };
       this.soloPlan = null;  // 솔로 전체의 계획 (solo.js cleanPlan: 길이 · 형식 · 프레이즈 · 잠금 · 프레이즈마다 바꾼 것)
       this.tune = null;      // 이 곡의 멜로디 (cleanTune)
+      this.std = null;       // 스탠더드에서 시작한 곡이면 그 id (presets.js, 12-15 밤): 이 컴퓨터에 테마가 있으면 잼 파트너가 친다. 멜로디는 곡에 안 넣는다 (저작권)
     }
     /* 되돌리기에는 곡 이름과 '내 곡에 저장한 곡인가'도 넣는다: 내 곡을 불러오거나 새 곡을 시작한 뒤 되돌리면
      * 내용만 앞 곡으로 돌아가고 이름은 불러온 곡으로 남아서, 저장(Ctrl+S)하면 불러온 곡을 앞 곡 내용으로 덮어썼다 */
     // 지판 기준 자리(anchor: 다음 목표음 · 목표음 도우미가 가까운 자리를 찾는 곳)도 같이: 되돌린 목표음 자리에서 이어 가지 않게
     // 곡의 표(sid: app이 곡을 새로 시작하거나 불러올 때 붙인다)도 같이: 불러오기 너머로 되돌린 곡의 솔로를 저장할 때 다른 곡의 라인을 고치지 않게
-    _state() { return Object.assign(super._state(), { name: this.name, saved: !!this.saved, anchor: copyPlace(this.anchor), sid: this.sid, plan: this.soloPlan ? clone(this.soloPlan) : null, tune: this.tune ? clone(this.tune) : null }); }
+    _state() { return Object.assign(super._state(), { name: this.name, saved: !!this.saved, anchor: copyPlace(this.anchor), sid: this.sid, plan: this.soloPlan ? clone(this.soloPlan) : null, tune: this.tune ? clone(this.tune) : null, std: this.std || null }); }
     /* 솔로 전체의 계획은 마디 번호로 잠금 · 프레이즈마다 바꾼 것을 적는다. 계획을 둘 때의 마디들(_planBars)을 같이 두고,
      * 마디를 지우거나 끼우거나 옮기면(syncPlan) 같은 마디(객체)가 간 자리로 번호를 옮긴다. 없어진 마디의 것은 버린다 (덮어쓴 마디도).
      * 곡이 비면 계획도 없앤다. 글로 고치기(setText)는 칸 자리대로 목표음을 남기니까 계획도 자리대로 (Song.setText) */
@@ -136,6 +137,7 @@
       if ('sid' in st) this.sid = st.sid;
       if ('plan' in st) this.soloPlan = st.plan ? clone(st.plan) : null;
       if ('tune' in st) this.tune = st.tune ? clone(st.tune) : null;
+      if ('std' in st) this.std = st.std || null;
     }
 
     /* ---------- 멜로디 (cleanTune) ----------
@@ -403,7 +405,7 @@
     // 진행을 가져와서 시작 (목표음 없이. 되돌리기로 돌아갈 수 있다)
     loadProgression({ text, key, name }) {
       const r = this.load({ text, key, name });
-      if (r.ok) { this.melody = null; this.soloPlan = null; this.tune = null; } // 다른 곡: 앞 곡의 솔로 계획 · 멜로디를 가져오지 않는다
+      if (r.ok) { this.melody = null; this.soloPlan = null; this.tune = null; this.std = null; } // 다른 곡: 앞 곡의 솔로 계획 · 멜로디를 가져오지 않는다 (스탠더드면 app이 std를 다시 붙인다)
       return r;
     }
     // 새 빈 곡 (키는 그대로)
@@ -414,6 +416,7 @@
       this.melody = null;
       this.soloPlan = null;
       this.tune = null;
+      this.std = null;
       this.name = name;
       this.cur = { bar: 0, slot: 0 };
       this.justFilled = false;
@@ -571,6 +574,7 @@
       };
       if (this.soloPlan) out.plan = clone(this.soloPlan); // 솔로 전체의 계획 (있을 때만)
       if (this.tune) out.tune = clone(this.tune); // 이 곡의 멜로디 (있을 때만)
+      if (this.std) out.std = this.std; // 스탠더드 id (있을 때만. 테마는 곡에 안 넣는다)
       return out;
     }
     // 읽을 수 있는 곡인가: 마디마다 칸 1~4개, 칸은 { c: 코드 글, b: 1~4 정수 박 }, 박을 더하면 4.
@@ -593,6 +597,7 @@
       }));
       song.soloPlan = d.plan && TT.solo ? TT.solo.cleanPlan(d.plan) : null; // 마디 다음에 (계획의 마디 번호가 이 마디들과 짝)
       song.tune = d.tune || null; // 이 곡의 멜로디 (마디 다음에: 마디 수에 맞춘다)
+      song.std = typeof d.std === 'string' && /^[a-z0-9-]{1,40}$/.test(d.std) ? d.std : null; // 스탠더드 id
       const last = song._flat().reverse().find((x) => x.s.target);
       if (last) song.anchor = copyPlace(last.s.target);
       return song;
