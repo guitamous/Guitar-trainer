@@ -103,6 +103,9 @@ body.is-playing .play { background: transparent; color: var(--brass); }
 body.is-playing .play-ico::before { content: "■"; }
 .jam-tog { white-space: nowrap; } /* 잼 파트너 (12-10): [시작] 옆 */
 .jam-tog.is-rest { opacity: .45; }
+.perf-seg button { white-space: nowrap; } /* 연주자 · 머신 (12-15): [잼 파트너] 옆 */
+.jam-dials .jd-fat.is-perf { opacity: .55; } /* 연주자 모드의 리듬 칸: 연주자가 정한다 — 흐리게, 손잡이는 저절로 움직인다 (12-15) */
+.jam-dials .jd-fat.is-perf input[type="range"] { cursor: default; }
 .jam-dials.off > :not(#jdTgtWrap):not(#jdRowTitle) { opacity: .45; } /* 타겟음은 지판의 금색 점이기도 해서 잼 파트너를 꺼도 그대로 (12-13) */
 #jdShape.off { opacity: .4; } /* 잼 파트너를 꺼 둔 동안 (12-13): 숨기지 않고 흐리게 */
 /* 기록 곡의 테이크 색 (12-12 밤): 바퀴마다 멜로디 박스 색을 게이지와 같은 색으로. 테이크 첫 마디는 왼쪽 줄도 그 색 */

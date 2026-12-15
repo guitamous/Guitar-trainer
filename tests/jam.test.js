@@ -1703,5 +1703,44 @@ test('밴드와 같이 (12-15): 스톱 타임이면 브레이크(스톱 마디�
   ok(avgL(1.5) > avgL(-1.5) + 0.8, `기울기 +1.5 → ${avgL(1.5).toFixed(2)} · −1.5 → ${avgL(-1.5).toFixed(2)}`);
 });
 
+test('미리 짓기 · 되감기 (12-15, 연주자 모드): prepare가 정한 박까지 지어 두고 notesAt은 꺼내기만 · rewind는 그 뒤 말을 버리고 그 자리부터 이어 짓는다 · 음역 올림(lift)이면 높게', () => {
+  const TH = globalThis.TT.theory;
+  const key = { pc: 0, mode: 'major' };
+  const chords = 'Dm7 G7 Cmaj7 A7'.split(' ').map(TH.parseChord);
+  const chartOf = (extra = () => ({})) => (b) => { const bar = Math.floor(b / 4); return Object.assign({ chord: chords[bar % 4], key, start: b % 4 === 0, beatInBar: b % 4 }, extra(bar, b)); };
+  const dials = () => ({ levels: { pos: 2 }, targets: ['3', '7'] });
+  for (let seed = 1; seed <= 6; seed++) {
+    const ses = JAM.create({ at: chartOf(), from: 0, bpm: () => 140, rng: rngOf(seed * 101), cycle: 1000, dials });
+    const until = ses.prepare(64, 1e9);
+    ok(until >= 64 && ses.until === until, `64박까지 지어 둬야: ${until}`);
+    const made = ses.log.length;
+    ok(made >= 3, '말이 여럿');
+    const out = [];
+    for (let b = 0; b < 40; b++) out.push(...ses.notesAt(b, {}).map((q) => ({ tick: q.tick, midi: q.midi })));
+    ok(ses.log.length === made, `notesAt이 새로 짓지 않는다 (${made} → ${ses.log.length})`);
+    const pre = ses.log.flatMap((p) => p.notes).filter((x) => x.tick < 40 * 12).map((x) => ({ tick: x.tick, midi: x.midi }));
+    ok(JSON.stringify(out) === JSON.stringify(pre), '꺼낸 음이 지어 둔 음과 같다');
+    // 되감기: 44박 뒤에 시작하는 말을 버리고 다시 짓는다
+    const keep = ses.log.filter((p) => p.notes[0].tick < 44 * 12).map((p) => p.id);
+    const gone = ses.log.filter((p) => p.notes[0].tick >= 44 * 12).map((p) => p.id);
+    const n = ses.rewind(44 * 12);
+    ok(n === gone.length && n > 0, `버린 말 ${n} (${gone.length})`);
+    ok(ses.log.map((p) => p.id).join() === keep.join(), '앞 말은 그대로');
+    const lastKept = ses.log[ses.log.length - 1];
+    const endKept = Math.max(...lastKept.notes.map((x) => x.tick + x.len));
+    ses.prepare(80, 1e9);
+    const after = ses.log.filter((p) => !keep.includes(p.id));
+    ok(after.length > 0 && after.every((p) => !gone.includes(p.id)), '새로 지은 말');
+    ok(after[0].notes[0].tick >= endKept, '새 말은 남긴 말 뒤에서 시작');
+    const q2 = [];
+    for (let b = 40; b < 80; b++) q2.push(...ses.notesAt(b, {}));
+    ok(q2.length > 0 && q2.every((q, i) => i === 0 || q.tick >= q2[i - 1].tick), '되감은 뒤에도 차례대로 나온다');
+  }
+  // 음역 올림: lift +4면 평균이 lift −3보다 높다
+  const avgMidi = (lift) => { let s2 = 0; let n2 = 0; for (let seed = 1; seed <= 8; seed++) { const ses = JAM.create({ at: chartOf(() => ({ lift })), from: 0, bpm: () => 140, rng: rngOf(seed * 17), cycle: 1000, dials }); ses.prepare(96, 1e9); ses.log.forEach((p) => p.notes.forEach((x) => { s2 += x.midi; n2++; })); } return s2 / n2; };
+  const hi = avgMidi(4); const lo = avgMidi(-3);
+  ok(hi > lo + 2, `음역 올림 +4 → ${hi.toFixed(1)} · −3 → ${lo.toFixed(1)}`);
+});
+
 console.log(`${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

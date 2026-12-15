@@ -1819,6 +1819,7 @@
     const at = (b) => { let v = memo.get(b); if (!v) { v = atLive(b); memo.set(b, v); } return v; };
     // free: 앞 말이 끝나는 틱 (다음 말은 여기서 숨을 쉬고 시작한다)
     const st = { curL: null, lastL: null, curPos: null, barUsed: new Map(), last: null, prev: null, center: MID + Math.round((rng() - 0.5) * 6), queue: [], free: from * TPB, now: from, log: [], id: 0, swing: 0.5, style: null, pi: -1, turn: false, why: null, hand: null };
+    let pendingSnap = null; // 지금 짓는 말의 되감기 자리 (planNext가 적고 finish가 그 말의 기록에 붙인다)
     /* 되풀이 줄이기 (12-12, KNOB.repeatBars): 윗 단위를 마지막으로 쓴 때를 적어 두고, 몇 마디 전인지로 무게를 덜어 낸다. 시간은 이 연주를 시작한 뒤로 센 틱이다.
      *  열쇠: 'id:…' 통째 릭 · 자리 습관 하나 / 'tpl:…' 문장 틀 / '틀|구실|단어' 그 틀에서 그 구실에 쓴 단어 / 'sig:…' 다 지은 문장 하나 (틀 + 구실마다의 단어)
      *  창(W)의 절반 안이면 0.05 · 창 안이면 0.35 · 그 밖이면 1. 문장 틀은 다섯뿐이라 덜 엄하게 (바로 앞이면 0.2 · 여덟 마디 안이면 0.5) */
@@ -2108,6 +2109,8 @@
       return { notes, how, used: [...new Set(stA.used || [])], rest: 2 * TPB };
     }
     function planNext() {
+      // 되감기(rewind)가 돌아올 자리: 이 말을 짓기 전의 이어 가는 값들 (12-15, 미리 짓기)
+      pendingSnap = { free: st.free, last: st.last, prev: st.prev, center: st.center, hand: st.hand, lastL: st.lastL, style: st.style, pi: st.pi, turn: st.turn, why: st.why };
       const sty = styles ? styleNow() : null;
       KN = dialled(sty ? Object.assign({}, KNOB, sty.knob) : KNOB);
       st.curL = null;
@@ -2152,6 +2155,7 @@
        * 느슨 · 기준은 박스와 기본 음역(G3~G5)을 합친 데까지 뻗을 수 있고 가운데가 박스로 (말의 높이가 박스 쪽으로 끌린다) */
       BOX = KN.box || null;
       if (BOX) { LO = BOX.mode === 'tight' ? BOX.min : Math.min(BOX.min, LO0); HI = BOX.mode === 'tight' ? BOX.max : Math.max(BOX.max, HI0); MID = BOX.mid + ((BOX.mode === 'loose' && BOX.shape && KN.formLean && KN.formLean[BOX.shape]) || 0); } // 폼마다 높이 무게 (KNOB.formLean): 앱의 6줄 · 5줄 폼(느슨)에서만
+      else if (B0.lift) MID = MID0 + Math.max(-3, Math.min(4, B0.lift)); // 연주자의 판 (12-15, arrange.js): 꼭대기로 갈수록 가운데를 올린다 (말마다 그쪽으로 조금씩 끌린다). 손 자리를 묶었으면 그대로
       try { planPhrase(sty); } finally { KN = KNOB; BOX = null; LO = LO0; HI = HI0; MID = MID0; }
     }
     function planPhrase(sty) {
@@ -2909,6 +2913,7 @@
       st.prev = Object.assign(keep, { notes });
       const bar = Math.floor(first.tick / BAR);
       const id = ++st.id;
+      notes.forEach((x) => { x.pid = id; }); // 어느 말의 음인지 (되감기가 그 말째 버린다)
       first.head = id; // 말의 첫 음: notesAt이 phrase(id) · span(말의 길이, 박)을 붙인다
       first.span = (lastN.tick + lastN.len - first.tick) / TPB;
       first.hand = { lo: hand.lo, hi: hand.hi, s0: hand.s0, s1: hand.s1, move: hand.move, unit: hand.unit }; // unit: 1번 폼이면 이 말을 친 조각 (도 ~ 시)
@@ -2923,7 +2928,8 @@
         recent.set(sig, first.tick);
       }
       if (st.curL != null) st.lastL = st.curL;
-      st.log.push({ level: st.curL, id, bar, bars: Math.floor(lastN.tick / BAR) - bar + 1, gap, sig, masks: r.masks, div, mode, rules: keep.rules || [], flip: !!keep.flip, pickups: keep.pickups || [], sent: keep.sent || null, words: keep.words || [], ctx: keep.ctx || null, sec: keep.sec || null, rel: !!keep.rel, fin: keep.fin || null, cell: keep.cell || null, push: keep.push || null, ending: keep.ending || null, theme: th || null, habit: keep.habit || null, habits: keep.habits || [], arp: !!keep.arpTalk, motif: r.motif, whole: r.whole, seq: r.seq, pickup: r.pickup, shape, trend: keep.trend, hand: first.hand, style: sty ? st.style : null, turn: !!sty && st.turn, why: sty && st.turn ? st.why : null, notes });
+      st.log.push({ snap: pendingSnap, level: st.curL, id, bar, bars: Math.floor(lastN.tick / BAR) - bar + 1, gap, sig, masks: r.masks, div, mode, rules: keep.rules || [], flip: !!keep.flip, pickups: keep.pickups || [], sent: keep.sent || null, words: keep.words || [], ctx: keep.ctx || null, sec: keep.sec || null, rel: !!keep.rel, fin: keep.fin || null, cell: keep.cell || null, push: keep.push || null, ending: keep.ending || null, theme: th || null, habit: keep.habit || null, habits: keep.habits || [], arp: !!keep.arpTalk, motif: r.motif, whole: r.whole, seq: r.seq, pickup: r.pickup, shape, trend: keep.trend, hand: first.hand, style: sty ? st.style : null, turn: !!sty && st.turn, why: sty && st.turn ? st.why : null, notes });
+      pendingSnap = null; // 한 번 짓기에서 말이 둘 나오면 둘째 말은 되감기 자리가 없다 (첫 말로 함께 되감는다)
       st.turn = false;
       if (st.log.length > 200) st.log.shift();
     }
@@ -2968,7 +2974,37 @@
     /* 앞으로 칠 음 (12-12 밤, 사용자: "혹시 손이 가있을 위치를 미리 좀 예견해줄수 있나 어느정도 비슷하게 따라치면서 놀고싶다"):
      *  beat부터 beats박 동안 시작하는, 이미 지어 둔 음 [{ tick, midi, unit }]. 꺼내지 않고 보기만 한다 (말은 한 마디쯤 앞서 지어 두니까 두 박 앞까지는 대개 있다) */
     const ahead = (beat, beats = 2) => st.queue.filter((x) => x.tick >= beat * TPB && x.tick < (beat + beats) * TPB).map((x) => ({ tick: x.tick, midi: x.midi, unit: x.unit }));
-    return { notesAt, ahead, get log() { return st.log; }, phrase: (id) => st.log.find((p) => p.id === id) || null };
+    /* 미리 짓기 (12-15, 사용자: "첫 바퀴가 재생될동안 다음바퀴를 준비할 수 있냐? 이거야" · "연주를 생성하면서 연주하는게 이게 메모리(?)상 가능한지"):
+     *  untilBeat 박까지 말을 지어 둔다. 한 번에 budgetMs 밀리초 안쪽만 (앱이 쉬는 틈마다 부른다: 소리는 오디오 시계에 미리 예약돼 있어 그동안에도 끊기지 않는다).
+     *  → 지어 둔 끝(박). notesAt은 지어 둔 것을 꺼내기만 하고, 모자라면 예전처럼 한 마디 앞에서 짓는다 */
+    const nowMs = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+    function prepare(untilBeat, budgetMs = 6) {
+      const t0 = nowMs();
+      WD_SEQ = wdSeq;
+      try {
+        let guard = 0;
+        while (st.free < untilBeat * TPB && guard++ < 64) {
+          const f0 = st.free;
+          planNext();
+          if (st.free <= f0 || nowMs() - t0 >= budgetMs) break;
+        }
+      } finally { wdSeq = WD_SEQ; }
+      return st.free / TPB;
+    }
+    /* 되감기: fromTick부터 시작하는 말(과 그 뒤 말)을 버리고, 그 말을 짓기 전으로 돌아간다 → 버린 말 수.
+     *  설정(손 자리 · 게이지 …)을 바꾸면 앱이 '한 마디 뒤'부터 되감아, 미리 지어 둔 것도 다음 말부터 새 설정으로 (이미 울리기 시작한 말은 그대로) */
+    function rewind(fromTick) {
+      const k = st.log.findIndex((p) => p.snap && p.notes && p.notes.length && p.notes[0].tick >= fromTick);
+      if (k < 0) return 0;
+      const drop = st.log.slice(k);
+      const ids = new Set(drop.map((p) => p.id));
+      st.queue = st.queue.filter((x) => !ids.has(x.pid));
+      drop.forEach((p) => p.notes.forEach((x) => { const b = Math.floor(x.tick / BAR); const n = (st.barUsed.get(b) || 0) - 1; if (n > 0) st.barUsed.set(b, n); else st.barUsed.delete(b); }));
+      Object.assign(st, drop[0].snap);
+      st.log.length = k;
+      return drop.length;
+    }
+    return { notesAt, ahead, prepare, rewind, get until() { return st.free / TPB; }, get log() { return st.log; }, phrase: (id) => st.log.find((p) => p.id === id) || null };
   }
 
   /* 박물관에서 문장 틀을 들려줄 때: 그 코드 하나로 된 네 마디에서 그 틀로만 지은 말 하나 → { ms 음들, lens 다음 음까지의 길이(8분음표 수), words, desc }.
