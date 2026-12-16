@@ -269,6 +269,25 @@
         comp: { byFeel: { ballad: { more: true, patMul: { '길게': 0.4, '2분 둘': 0.6, '3박 + 4박': 0.8 }, antMul: 1, densAdd: 0 } } }, // 발라드 컴핑 (스윙 규칙과 따로)
       },
     },
+    {
+      id: 's12',
+      name: '12차',
+      title: '12차 · 보사노바 (12-16 회사): 베이스 2&에 근음 · 4박을 4분으로도 · 컴핑은 4&에서 미리 · 길게도',
+      genre: 'bossa (밴드 편곡 MIDI 11곡: 95 ~ 216 BPM)',
+      songs: ['보사노바 밴드 편곡 MIDI 11곡 (The Girl from Ipanema 셋 · One Note Samba 둘 · Tristeza · Manhattan …, 00 INPUT/261215 jazz midi, 저장소에 없음): 센 숫자만'],
+      facts: [
+        { what: '베이스: 8분 칸마다 몫 (1 · 2& · 3 · 4 · 4&)', real: '25 · 21 · 21 · 11 · 15%', app: '27 · 24 · 24 · 0 · 24% → 27 · 24 · 24 · 7 · 18%', strength: '보통', used: true },
+        { what: '베이스: 2&의 도수 · 4박의 도수', real: '2& 5도 48 · 근음 29% · 4박 5도 59%', app: '2& 5도 92% → 5도 61 · 근음 34% · 4박 5도 93%', strength: '보통', used: true },
+        { what: '베이스: 앞 마디와 같은 리듬', real: '64%', app: '85% → 72%', strength: '보통', used: true },
+        { what: '컴핑 (화음 타격): 코드가 바뀌는 자리 (제자리 · 앞당김 · 안 침)', real: '54 · 30 · 16%', app: '48 · 6 · 46% → 51 · 30 · 19%', strength: '강함', used: true },
+        { what: '컴핑: 마디당 · 4& · 반 박 아래', real: '2.8 · 11% · 45%', app: '2.4 · 0% · 82% → 2.6 · 13% · 40%', strength: '보통', used: true },
+        { what: '컴핑: 2박 넘게', real: '12% (곡마다 4 ~ 29%)', app: '1% → 2%', strength: '약함 (못 맞춤)', used: false },
+      ],
+      rules: {
+        bass: { bossa: { root2and: 0.35, beat4: 0.42, keep: 0.7 } }, // 보사 베이스: 2&에 근음 (5도 대신) · 4박을 4분으로 (4& 대신)
+        comp: { byFeel: { bossa: { more: true, headW: 2.5, antMul: 1.15, lenMul: 2.6, lenP: 0.25, densAdd: 0.08, patMul: { '1 · 2& · 4&': 0.7, '1& · 3 · 4&': 0.7, '2 · 3& · 4&': 0.6, '1 · 3 · 4&': 0.7 } } } }, // 보사 컴핑: 4& 조각 · 앞당김 · 길게도
+      },
+    },
   ]);
   const byId = (id) => BATCHES.find((b) => b.id === id) || null;
   /* 고른 차수까지 쌓은 규칙 (앞 차수의 규칙 위에 뒤 차수가 덮어쓴다). 없는 id면 null */
@@ -279,7 +298,9 @@
     const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
     BATCHES.slice(0, k + 1).forEach((b) => Object.keys(b.rules).forEach((key) => { // 한 겹 깊이까지 합친다 (2차 jam 위에 3차 jam을 더한다)
       const v = b.rules[key];
-      rules[key] = isObj(v) && isObj(rules[key]) ? Object.assign({}, rules[key], v) : v;
+      const merged = isObj(v) && isObj(rules[key]) ? Object.assign({}, rules[key], v) : v;
+      if (isObj(v) && isObj(rules[key]) && isObj(v.byFeel) && isObj(rules[key].byFeel)) merged.byFeel = Object.assign({}, rules[key].byFeel, v.byFeel); // 느낌마다 규칙(11차 발라드 · 12차 보사)은 느낌끼리 합친다
+      rules[key] = merged;
     }));
     return { id, name: BATCHES[k].name, ids: BATCHES.slice(0, k + 1).map((b) => b.id), rules };
   }

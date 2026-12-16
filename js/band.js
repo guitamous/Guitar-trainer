@@ -362,8 +362,12 @@
       return Math.abs(z - from) <= 12 ? z : null;
     };
     if (beats === 2) { const z = pickup(first); return [N(0, first, 1.5 * 0.92, 0.9), N(1.5, z != null ? z : f, 0.5 * 0.85, 0.72)]; }
-    const out = [N(0, first, 1.5 * 0.92, 0.9), N(1.5, f, 0.5 * 0.85, 0.72), N(2, f, (beats === 3 ? 1 : 1.5) * 0.92, 0.82)];
-    if (beats === 4) { const z = pickup(f); out.push(N(3.5, z != null ? z : first, 0.5 * 0.85, 0.72)); }
+    // 12차 (보사 공부, 연주자 모드): 2&에 근음도 (실제 보사 MIDI 11곡: 2& 5도 48% · 근음 29%, 앱 5도 92%) · 4박을 4분으로도 (실제 4박 11% · 4& 15%, 앱 4&만)
+    const BS = c.study && c.study.bossa ? c.study.bossa : null;
+    const two = BS && rng() < BS.root2and ? first : f;
+    const on4 = !!BS && beats === 4 && (c.prevB4 != null && rng() < BS.keep ? c.prevB4 : rng() < BS.beat4); // 앞 마디의 모양을 대개 이어 간다 (실제 앞 마디와 같은 리듬 64%)
+    const out = [N(0, first, 1.5 * 0.92, 0.9), N(1.5, two, 0.5 * 0.85, 0.72), N(2, f, (beats === 3 || on4 ? 1 : 1.5) * 0.92, 0.82)];
+    if (beats === 4) { const z = pickup(f); out.push(on4 ? N(3, z != null && rng() < 0.3 ? z : f, 0.92, 0.76) : N(3.5, z != null ? z : first, 0.5 * 0.85, 0.72)); }
     return out;
   }
   // 8비트: 8분 근음으로 달린다. 다음 근음이 다르면 마지막 8분이 연결음(가끔 둘), 가끔 3박 뒷박이 옥타브·5도
@@ -588,7 +592,7 @@
     const same = !!(state && state.sym === chord.symbol); // 앞 칸과 같은 코드가 이어진다
     const first = firstNote(bp, prev, avoid);
     if (next == null) return { notes: [N(0, first, beats, 0.9)], last: first, state: st };
-    const c = { chord, beats, key: k, first, target: planNext(next, first, nextAvoid), rng, move, swing, avoid, at };
+    const c = { chord, beats, key: k, first, target: planNext(next, first, nextAvoid), rng, move, swing, avoid, at, study, prevB4: state && state.b4 != null ? state.b4 : null };
     const walk = (mode) => walkLine({ chord, beats, next, key: k, mode, prev, rng, avoid, nextAvoid, move, at, study, same }).notes;
     let notes = null;
     let used = style;
@@ -597,7 +601,7 @@
       const BW = study && study.ballad ? study.ballad : null;
       if (BW && beats === 4 && rng() < lerpT(BW.walkP, o.energy || 0)) { notes = walk('walk'); used = 'walk'; } else notes = lineBallad(c);
     }
-    else if (style === 'bossa') notes = lineBossa(c);
+    else if (style === 'bossa') { notes = lineBossa(c); st.b4 = notes.some((n) => n.beat === 3); } // 12차: 4박을 4분으로 친 마디인지 (다음 마디가 대개 잇는다)
     else if (style === 'root') notes = lineRoot(c);
     else if (style === 'rock8') notes = lineRock8(c);
     else if (style === 'funk16') notes = lineFunk16(c);

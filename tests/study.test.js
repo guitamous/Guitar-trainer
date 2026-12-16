@@ -416,8 +416,8 @@ test('10차 컴핑: 박 위가 늘고(실제 화음 타격 63%) 마디 끝 앞�
   ok(on.on > off.on + 8, `박 위 ${off.on.toFixed(0)} → ${on.on.toFixed(0)}%`);
   ok(on.ant < off.ant - 5, `마디 끝 앞당김 ${off.ant.toFixed(0)} → ${on.ant.toFixed(0)}%`);
   ok(['1 · 3 · 4', '넷 (1 · 2 · 3 · 4)'].some((x) => on.names.has(x)) && !['1 · 3 · 4', '넷 (1 · 2 · 3 · 4)'].some((x) => off.names.has(x)), '박 위 조각은 공부를 켤 때만');
-  const bo = compStats(null, 'bossa'); const bs = compStats(rules, 'bossa');
-  ok(Math.abs(bo.hpb - bs.hpb) < 1e-9 && bo.ant === bs.ant, '보사는 그대로 (스윙에서 배운 것)');
+  const bo = compStats(null, 'funk'); const bs = compStats(rules, 'funk');
+  ok(Math.abs(bo.hpb - bs.hpb) < 1e-9 && bo.ant === bs.ant, '펑크는 그대로 (배운 규칙이 없는 느낌)');
 });
 
 test('11차 발라드: 판이 세질수록 베이스가 4분 워킹으로 (실제 39%) · 컴핑은 1박 길게만이 아니라 2 · 4박 · 엇박에도 · 스윙 규칙과 따로', () => {
@@ -439,6 +439,19 @@ test('11차 느린 솔로: 80 BPM 아래는 리듬 줄거리를 두 칸 위로 (
   const rngA = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const meanR = (rhyShift) => { let sum = 0, n = 0; for (let seed = 1; seed <= 20; seed++) { const p = A.planStory({ start: 0, C: 4, bpm: 70, family: 'ballad', soloOn: true, first: true, rhyShift }, rngA(seed)); p.bars.forEach((B) => { sum += B.R; n++; }); } return sum / n; };
   ok(meanR(tab) > meanR(null) + 0.3, `70 BPM 판의 평균 리듬 칸 ${meanR(null).toFixed(2)} → ${meanR(tab).toFixed(2)}`);
+});
+test('12차 보사: 베이스는 2&에 근음도 · 4박을 4분으로도(앞 마디 모양을 대개 이어 감) · 컴핑은 4&에서 다음 코드를 미리 · 새 코드는 대개 그 자리에서 · 끄면 예전 그대로', () => {
+  const { band: BAND, theory: TH, comp: COMP } = globalThis.TT;
+  const rules = ST.all().rules;
+  ok(rules.bass.bossa && rules.comp.byFeel.bossa && rules.comp.byFeel.ballad, '12차 규칙이 앞 차수 위에 한 겹으로');
+  const rngB = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const ch = 'Fmaj7 G7 Gm7 Gb7'.split(' ').map(TH.parseChord);
+  const bass = (study) => { const rng = rngB(3); let prev = null, state = null, b4 = 0, r2 = 0, n = 0; for (let i = 0; i < 400; i++) { const line = BAND.bassLine({ style: 'bossa', chord: ch[i % 4], beats: 4, next: ch[(i + 1) % 4], key: { pc: 5, mode: 'major' }, prev, state, rng, study }); n++; if (line.notes.some((x) => x.beat === 3)) b4++; const t = line.notes.find((x) => x.beat === 1.5); if (t && t.midi === line.notes[0].midi) r2++; prev = line.last; state = line.state; } return { b4: b4 / n, r2: r2 / n }; };
+  const off = bass(null); const on = bass(rules.bass);
+  ok(off.b4 === 0 && off.r2 === 0 && on.b4 > 0.15 && on.b4 < 0.7 && on.r2 > 0.2 && on.r2 < 0.5, `보사 베이스: 4박 4분 ${off.b4} → ${on.b4.toFixed(2)} · 2& 근음 ${off.r2} → ${on.r2.toFixed(2)}`);
+  const comp = (study) => { const rng = rngB(7); let ant = 0, ch2 = 0, at = 0, pa = false, pe = false, last = null; for (let bar = 0; bar < 1200; bar++) { const starts = bar % 2 === 0; const plan = COMP.planBar({ feel: 'bossa', density: COMP.densityOf({ feel: 'bossa', bpm: 130, energy: 0 }), segs: [{ at: 0, beats: 4, starts }], nextChange: !starts, prevAnticipated: pa, prevEmpty: pe, bassOn: true, last, bar, study }, rng); if (!starts) { ch2++; if (plan.anticipated) ant++; } else if (!pa && plan.hits.some((h) => h.at === 0)) at++; pa = plan.anticipated; pe = plan.empty; last = plan.name; } return { ant: ant / ch2, at: at / ch2 }; };
+  const co = comp(null); const cs = comp(rules.comp);
+  ok(cs.ant > co.ant + 0.1, `보사 컴핑 앞당김 ${co.ant.toFixed(2)} → ${cs.ant.toFixed(2)} (실제 코드가 바뀌는 자리의 30%)`);
 });
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);
