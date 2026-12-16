@@ -16,7 +16,7 @@ for(const [name,text,key,bpm0] of SONGS){ const bpm=+process.env.BPM||bpm0; // B
   for(let seed=1;seed<=seeds;seed++){
     const prng=rngOf(seed*131+7); const plans=[]; let prev=null,s=0;
     const AR=process.env.STUDY==='none'?{}:(ST.all().rules.arrange||{}); // 판의 공부 규칙 (8차 줄거리 무게 · 11차 느린 곡 칸)
-    while(s<total/4+40){const p=A.planStory({start:s,C,bpm,family:'jazz',soloOn:true,prev,first:!prev,storyMul:AR.storyMul||null,rhyShift:AR.rhyShift||null},prng);plans.push(p);prev=p;s=p.end;}
+    while(s<total/4+40){const p=A.planStory({start:s,C,bpm,family:'jazz',soloOn:true,prev,first:!prev,storyMul:AR.storyMul||null,rhyShift:AR.rhyShift||null,sceneFill:AR.sceneFill||null},prng);plans.push(p);prev=p;s=p.end;}
     const pbar=(bar)=>{for(const p of plans) if(bar>=p.start&&bar<p.end) return A.barAt(p,bar); return null;};
     const habits=[].concat(...JAM.MUSEUM.filter(h=>!h.auto || (process.env.SWON && h.swing)).map(h=>h.family||[h.id])); // SWON=1: 23차 스윙 단어도 켠다
     const at=(abs)=>{const x=chart[mod(abs,W)]; const bar=Math.floor(abs/4); const pb=pbar(bar);

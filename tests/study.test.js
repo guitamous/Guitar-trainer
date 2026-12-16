@@ -453,5 +453,14 @@ test('12차 보사: 베이스는 2&에 근음도 · 4박을 4분으로도(앞 �
   const co = comp(null); const cs = comp(rules.comp);
   ok(cs.ant > co.ant + 0.1, `보사 컴핑 앞당김 ${co.ant.toFixed(2)} → ${cs.ant.toFixed(2)} (실제 코드가 바뀌는 자리의 30%)`);
 });
+test('13차 발라드 · 보사 드럼: 장면만 바뀌는 자리의 필인은 발라드 · 보사에서 빼고 스윙은 반 · 한 번에 바뀌는 경계 · 판 끝 필인은 그대로 · 규칙이 없으면 예전 그대로', () => {
+  const sf = ST.all().rules.arrange.sceneFill;
+  ok(sf && sf.ballad === 0 && sf.bossa === 0 && ST.all().rules.drumPats.includes('bossa'), '13차 규칙');
+  const fills = (family, sceneFill) => { let n = 0, scene = 0, bars = 0; for (let seed = 1; seed <= 6; seed++) { const rng = rngOf(seed * 7); let prev = null, s = 0; while (s < 600) { const p = A.planStory({ start: s, C: 32, bpm: 100, family, soloOn: true, prev, first: !prev, sceneFill }, rng); p.bars.forEach((B, i) => { bars++; const nx = p.bars[i + 1]; if (B.fill) { n++; if (nx && nx.change && !nx.jump && !nx.stop && !(nx.crash && nx.role === 'peak')) scene++; } }); prev = p; s = p.end; } } return { per100: (100 * n) / bars, scene }; };
+  const bo = fills('ballad', null); const bs = fills('ballad', sf);
+  ok(bs.scene === 0 && bo.scene > 0 && bs.per100 < bo.per100 - 2, `발라드 판의 필인 100마디에 ${bo.per100.toFixed(1)} → ${bs.per100.toFixed(1)} (장면만 바뀌는 자리 ${bo.scene} → ${bs.scene})`);
+  const jo = fills('jazz', null); const js = fills('jazz', sf);
+  ok(js.scene > 0 && js.scene < jo.scene, `스윙은 장면 필인을 반쯤 ${jo.scene} → ${js.scene}`);
+});
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

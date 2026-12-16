@@ -204,7 +204,7 @@
     const exitJump = Math.abs(nextEntry - bars[len - 1].I) >= 0.3;
     if (exitJump && nextEntry > bars[len - 1].I) bars[len - 1].G = (bars[len - 1].I + nextEntry) / 2; // 뛰어오를 판이면 기타가 반쯤 먼저
     // 9) 장면 · 스톱 · 필인 · 크래시 · 같이 들어가는 1박 · 음역
-    const plan = { story: { id: story.id, name: story.name, short: story.short || story.name }, start, end, len, C, P, MIN, cycles: len / C, parts, bars, next: nextId, nextEntry, exitJump, family: null, first };
+    const plan = { story: { id: story.id, name: story.name, short: story.short || story.name }, start, end, len, C, P, MIN, cycles: len / C, parts, bars, next: nextId, nextEntry, exitJump, family: null, first, sceneFill: o.sceneFill || null };
     assignScenes(plan, o.family || 'jazz', 0, rng, prev && prev.lastScene ? prev.lastScene : null);
     marks(plan, rng, prev);
     rhythmPath(plan, { bpm, prev, rhyShift: o.rhyShift || null }, rng); // 10) 리듬 줄거리 (12-15 저녁): 기타가 칸마다 칠 리듬
@@ -214,6 +214,8 @@
     if (prev && prev.bars && prev.bars.length && (bars[0].change || bars[0].jump)) { const z = prev.bars[prev.bars.length - 1]; z.fillNext = true; if (!z.stop) z.fill = true; }
     return plan;
   }
+  // 마디마다 정해진 0 ~ 1 (주사위 없이 다시 세도 같은 답: links가 쓴다)
+  const hashBar = (bar) => { let x = Math.imul((bar | 0) + 0x5bd1, 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16; return (x >>> 0) / 4294967296; };
   const lvOf = (role) => { const R = ROLES[role]; return R.ramp === 'up' ? R.lv : R.lv; };
 
   /* 리듬 줄거리 (12-15 저녁, 사용자: "1판 다 짜놓고 검증도 해봐 갑자기 잼 파트너가 급발진하는지 빌드업해서 빠른연주 느린연주 설정이 자연스러운지"
@@ -480,12 +482,15 @@
       B.inBlock = B.span != null ? i - B.span : 0;
       B.blockLen = B.spanEnd != null ? B.spanEnd - B.span : MIN;
     }
+    // 공부 13차 (발라드 · 보사 드럼): 장면만 바뀌는 자리의 필인을 남길 몫 (plan.sceneFill[장면 묶음], 연주자 모드에서 study.js rules.arrange.sceneFill로. 없으면 늘)
+    const keepScene = plan.sceneFill && plan.sceneFill[plan.family] != null ? plan.sceneFill[plan.family] : 1;
     // 필인 (눈맞춤): 장면이 바뀌기 앞 마디 · 세기가 한 번에 바뀌는 경계 앞 마디 · 꼭대기로 들어가기 앞 마디 · 스톱 앞 마디.
     //  판 끝 마디는 다음 판이 크게 다르거나(exitJump) 다음 판 첫 마디에서 장면이 바뀌면(fillNext: 다음 판이 짜일 때 붙인다)
     for (let i = Math.max(0, from - 1); i < len; i++) {
       const B = bars[i];
       const nx = bars[i + 1];
-      B.fill = !B.stop && (nx ? !!(nx.change || nx.jump || nx.stop || (nx.crash && nx.role === 'peak')) : !!plan.exitJump || !!B.fillNext);
+      const sceneOk = !!nx && nx.change && (keepScene >= 1 || hashBar(plan.start + i) < keepScene); // 13차: 장면만 바뀌는 자리의 필인은 장면 묶음마다 몫만 (발라드 · 보사는 0)
+      B.fill = !B.stop && (nx ? !!(sceneOk || nx.jump || nx.stop || (nx.crash && nx.role === 'peak')) : !!plan.exitJump || !!B.fillNext);
     }
     // 같이 들어가는 1박 (잼 파트너가 다음 말을 그 박에서 시작): 장면이 바뀌는 마디 · 한 번에 바뀌는 경계 · 꼭대기 첫 마디 · 스톱이 끝나 밴드가 돌아오는 마디
     for (let i = from; i < len; i++) {

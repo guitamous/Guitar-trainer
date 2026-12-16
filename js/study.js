@@ -288,6 +288,23 @@
         comp: { byFeel: { bossa: { more: true, headW: 2.5, antMul: 1.15, lenMul: 2.6, lenP: 0.25, densAdd: 0.08, patMul: { '1 · 2& · 4&': 0.7, '1& · 3 · 4&': 0.7, '2 · 3& · 4&': 0.6, '1 · 3 · 4&': 0.7 } } } }, // 보사 컴핑: 4& 조각 · 앞당김 · 길게도
       },
     },
+    {
+      id: 's13',
+      name: '13차',
+      title: '13차 · 발라드 · 보사 드럼 (12-16 회사): 장면만 바뀌는 자리의 필인 빼기 · 보사도 늘 치는 필인 줄이기',
+      genre: 'ballad · bossa (밴드 편곡 MIDI 45곡 · 11곡의 드럼)',
+      songs: ['재즈 발라드 45곡 · 보사노바 11곡 밴드 편곡 MIDI (00 INPUT/261215 jazz midi, 저장소에 없음): 100마디마다 필인 · 크래시만'],
+      facts: [
+        { what: '발라드 필인 · 크래시 (100마디에)', real: '4.8 · 2.5 (45곡 가운데값)', app: '12 · 0.9 → 6.9 · 0.9', strength: '강함 (필인)', used: true },
+        { what: '보사 필인 · 크래시 (100마디에)', real: '6.7 · 3.1 (11곡, 곡마다 0 ~ 62 · 0 ~ 16)', app: '12.6 · 3.3 → 5.8 · 1.7', strength: '보통', used: true },
+        { what: '스윙 필인 (1차 뒤)', real: '6.8', app: '8.5 → 7.3', strength: '보통', used: true },
+        { what: '판이 정한 필인 가운데 장면만 바뀌는 자리', real: '—', app: '발라드 10.8 가운데 5.7 · 보사 7.7 가운데 4.2 · 스윙 6.6 가운데 3.3 (100마디에)', strength: '까닭', used: true },
+      ],
+      rules: {
+        drumPats: ['swing', 'two', 'hat24', 'ballad', 'bossa'], // 1차 드럼 규칙(늘 치는 필인 셋에 하나 · 필인 뒤 크래시 빼기)을 보사에도
+        arrange: { sceneFill: { ballad: 0, bossa: 0, jazz: 0.5 } }, // 장면만 바뀌는 자리의 필인을 남길 몫 (발라드 · 보사는 장면을 필인 없이 바꾼다, 스윙은 반)
+      },
+    },
   ]);
   const byId = (id) => BATCHES.find((b) => b.id === id) || null;
   /* 고른 차수까지 쌓은 규칙 (앞 차수의 규칙 위에 뒤 차수가 덮어쓴다). 없는 id면 null */
