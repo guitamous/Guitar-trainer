@@ -2328,7 +2328,8 @@
             L = plannedLevel(rp, st.lastL, rng, dropSoon);
             if (brk) L = Math.max(L, rp.hi); // 브레이크: 이 칸에서 가장 잘게 (스톱은 꼭대기에만 있다)
             pos = L;
-            if (!brk) for (let k = 1; k <= 4; k++) { const r2 = bandOf(sBar + k).rhythm; if (r2 && L > r2.hi) { landIf = (sBar + k) * BAR; break; } } // 이 리듬이 안 되는 칸이 오면 그 첫 박에 앉고 끝낸다 (16분이 잔잔으로 넘쳐 들어가지 않게)
+            const lg = STUDY && STUDY.landGap != null ? STUDY.landGap : 0; // 공부 15차: 한 칸 내려가는 경계는 넘어가도 된다 (실제 프레이즈는 네 마디 칸에서 끊기지 않는다), 두 칸 넘게만 앉고 끝낸다
+            if (!brk) for (let k = 1; k <= 4; k++) { const r2 = bandOf(sBar + k).rhythm; if (r2 && L > r2.hi + lg) { landIf = (sBar + k) * BAR; break; } } // 이 리듬이 안 되는 칸이 오면 그 첫 박에 앉고 끝낸다 (16분이 잔잔으로 넘쳐 들어가지 않게)
           } else {
             const pos0 = KN.levels.auto ? (B0.autoPos != null ? B0.autoPos : autoLevelPos(Math.floor(Math.max(st.free, st.now * TPB) / BAR))) : KN.levels.pos; // 자동: 앱의 지휘(모두가 같이 보는 세기)가 있으면 그것, 없으면 16마디 곡선
             pos = Math.max(0, Math.min(4, pos0 + (B0.shift || 0) + (B0.compShift || 0))); // 장면 · 컴핑을 따라 기운다
@@ -2347,7 +2348,8 @@
           else KN = Object.assign({}, KN, [
             { melody: 1, riff: 0, double: 0, orn: 0, simple: 0, gap: g * 1.6 },      // 2분: 노래하듯 길게
             { melody: 0.6, riff: 0.1, double: 0, orn: 0, simple: 0, gap: g * 1.3 },  // 4분
-            { melody: 0.1, double: 0, orn: 0, simple: 0, thin: -0.3 },              // 8분: 음 많은 마디
+            STUDY && STUDY.l2 && rp ? { melody: STUDY.l2.melody != null ? STUDY.l2.melody : 0.1, double: 0, orn: KN.orn * STUDY.l2.orn, simple: 0, thin: STUDY.l2.thin != null ? STUDY.l2.thin : -0.3 } // 공부 15차: 8분 말에도 셋잇단 · 16분 꾸밈 (실제 솔로는 잔잔한 첫 바퀴에서도 셋잇단 14 · 16분 23%)
+              : { melody: 0.1, double: 0, orn: 0, simple: 0, thin: -0.3 },              // 8분: 음 많은 마디
             { melody: 0, riff: 0, double: 0, simple: 0, tripAll: true, thin: -0.3, gap: g * 0.7, nbMin: 2 }, // 셋잇단: 두 마디 넘게
             { melody: 0, riff: 0, double: 99, simple: 0, gap: g * 0.45, thin: -0.3, nbMin: 4 + Math.floor(rng() * 5) }, // 16분: 우다다다 달리는 말 — 길게(16분 리듬 표 4 ~ 8칸 = 실제 2 ~ 4마디) · 숨 짧게 (12-14, 사용자: "마지막 복잡게이지로가면 우다다다 달리는걸 생각햇는데 프레이즈가 좀 부족한가")
           ][L]);
@@ -2426,6 +2428,7 @@
       let S = pickSlot(SL, st.slotS, 1, rng, calmL);
       let span = Math.max(minSpan, pickSpan(SL, S, rng, calmL));
       if (S === 1 && minSpan <= 1) span = 1; // 한 마디 자리는 한 마디로 (다음 말이 바로 그다음 마디에서 받는다)
+      if (STUDY.spanUp && calmL == null && rng() < STUDY.spanUp) { span += 1; if (S < span) S = span; } // 공부 15차: 말을 한 마디 더 (실제 프레이즈는 13음 · 5.6 ~ 6.9박, 잼 파트너 9음 · 4 ~ 5박)
       if (S < span - 1) S = span;
       const pickup = rng() < SL.pickup && Math.max(early, H * BAR - 18) < H * BAR - 3;
       curSlot = { H, S, span, pickup, floor: pickup ? Math.max(early, H * BAR - 18) : Math.max(early, H * BAR) };
@@ -3183,7 +3186,8 @@
         }
       }
       const capL = st.capL != null ? st.capL : st.curL; // 공부 4차: 잔잔한 칸도 8분 격자로 (st.capL)
-      if (st.curL != null && mode !== 'theme') capBars(notes, LEVEL_CAP[capL]); // 리듬 칸: 그 리듬의 격자 · 마디마다 음 수 (12-14)
+      const capN = capL === 2 && STUDY && STUDY.l2 && STUDY.l2.cap && st.rp ? STUDY.l2.cap : LEVEL_CAP[capL]; // 공부 15차: 8분 말은 꾸밈이 남게 격자를 풀어 둔다
+      if (st.curL != null && mode !== 'theme') capBars(notes, capN); // 리듬 칸: 그 리듬의 격자 · 마디마다 음 수 (12-14)
       else if (KN.cap && mode !== 'theme') capBars(notes, KN.cap);
       if (STUDY && STUDY.smooth && st.curL != null && capL <= STUDY.smooth.maxL && mode !== 'theme' && mode !== 'final') smoothLine(notes, STUDY.smooth, capL); // 공부 3차: 줄이고 남은 음을 노래처럼 다시 잇는다
       if (STUDY && STUDY.slots && notes.length) { // 공부 4차: 이 말의 머리와 자리를 적어 둔다 (다음 말의 머리 = 머리 + 자리). 자리가 말보다 짧으면 말이 끝난 뒤로 다시 뽑는다

@@ -207,7 +207,7 @@
     const plan = { story: { id: story.id, name: story.name, short: story.short || story.name }, start, end, len, C, P, MIN, cycles: len / C, parts, bars, next: nextId, nextEntry, exitJump, family: null, first, sceneFill: o.sceneFill || null };
     assignScenes(plan, o.family || 'jazz', 0, rng, prev && prev.lastScene ? prev.lastScene : null);
     marks(plan, rng, prev);
-    rhythmPath(plan, { bpm, prev, rhyShift: o.rhyShift || null }, rng); // 10) 리듬 줄거리 (12-15 저녁): 기타가 칸마다 칠 리듬
+    rhythmPath(plan, { bpm, prev, rhyShift: o.rhyShift || null, roleBands: o.roleBands || null }, rng); // 10) 리듬 줄거리 (12-15 저녁): 기타가 칸마다 칠 리듬
     plan.lastI = bars[len - 1].I;
     plan.lastG = bars[len - 1].G;
     // 앞 판의 끝 마디: 이 판의 첫 마디에서 장면이 바뀌거나 한 번에 바뀌면 그 마디가 필인 (앞 판은 이 판보다 먼저 짜여서 몰랐다. 앱은 판이 시작될 때 다음 판을 짜 두니 울리기 전에 고쳐진다)
@@ -232,17 +232,17 @@
   // 공부 11차 (발라드 솔로): 느린 곡을 몇 칸 올릴지 표 [[이 빠르기까지, 칸] …] (연주자 모드에서 study.js rules.arrange.rhyShift로 온다. 없으면 RHY_SHIFT)
   const shiftOf = (bpm, tab) => { if (!tab) return RHY_SHIFT(bpm); const e = tab.find(([b]) => bpm <= b); return e ? e[1] : 0; };
   const RHY_ROLE = { breath: [0, 0, 0], calm: [0, 1, 1], mid: [1, 2, 2], peak: [2, 4, 4] }; // [폭 아래, 위, 바라는 칸] (4는 빠르기의 가장 잘게로 줄인다)
-  function rhythmBand(role, bpm = 120, shTab = null) {
+  function rhythmBand(role, bpm = 120, shTab = null, bands = null) {
     const top = RHY_TOP(bpm);
     const sh = shiftOf(bpm, shTab);
-    const r = RHY_ROLE[role];
+    const r = (bands && bands[role]) || RHY_ROLE[role]; // 공부 15차: 구간마다 폭을 바꿀 수 있다 (연주자 모드에서 study.js rules.arrange.roleBands)
     if (!r) return { lo: 0, hi: top, R: null, top }; // 쌓기 · 내려놓기: 앞뒤 구간을 잇는 길 (rhythmPath가 정한다)
     const hi = Math.min(top, r[1] + sh);
     const lo = Math.min(hi, r[0] + sh);
     return { lo, hi, R: Math.min(hi, r[2] + sh), top };
   }
-  function rhythmPath(plan, { bpm = 120, prev = null, rhyShift = null } = {}, rng = Math.random) {
-    const band = (role) => rhythmBand(role, bpm, rhyShift);
+  function rhythmPath(plan, { bpm = 120, prev = null, rhyShift = null, roleBands = null } = {}, rng = Math.random) {
+    const band = (role) => rhythmBand(role, bpm, rhyShift, roleBands);
     const { bars, parts, P } = plan;
     const MIN = plan.MIN || 4;
     const top = RHY_TOP(bpm);

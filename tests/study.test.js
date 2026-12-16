@@ -476,5 +476,19 @@ test('14차 빠른 스윙: 빠른 곡도 컴핑을 덜 줄이고(실제 마디�
   const m1 = stats(no14, 140); const m2 = stats(rules, 140);
   ok(Math.abs(m1.hpb - m2.hpb) < 1e-9, '보통 빠르기는 그대로');
 });
+test('15차 실제처럼 말하기: 잔잔도 8분으로 한 문장 (말 하나 10음 넘게 · 실제 13음) · 잔잔에 16분 칸 없음 · 8분 말에 셋잇단 · 16분 꾸밈', () => {
+  const TH = globalThis.TT.theory;
+  const R = ST.all().rules;
+  ok(R.arrange.roleBands && R.arrange.roleBands.calm[0] === 2 && R.jam.l2 && R.jam.spanUp, '15차 규칙');
+  const habits = [].concat(...JAM.MUSEUM.filter((h) => !h.auto).map((h) => h.family || [h.id]));
+  const chords = 'Dm7 G7 Cmaj7 Cmaj7'.split(' ').map(TH.parseChord);
+  const key = { pc: 0, mode: 'major' };
+  const run = (rules) => { const out = { calm: [], all: [], calm16: 0, orn: 0, n: 0 }; for (let seed = 1; seed <= 8; seed++) { const rng = rngOf(seed * 29); const plans = []; let prev = null, s0 = 0; while (s0 < 160) { const p = A.planStory({ start: s0, C: 4, bpm: 140, family: 'jazz', soloOn: true, prev, first: !prev, storyMul: rules ? rules.arrange.storyMul : null, roleBands: rules ? rules.arrange.roleBands : null, sceneFill: rules ? rules.arrange.sceneFill : null }, rng); plans.push(p); prev = p; s0 = p.end; } const pbOf = (bar) => { const p = plans.find((q) => bar >= q.start && bar < q.end); return p ? A.barAt(p, bar) : null; }; const at = (b) => { const bar = Math.floor(b / 4); const pb = pbOf(bar); return { chord: chords[mod(bar, 4)], key, start: mod(b, 4) === 0, beatInBar: mod(b, 4), stop: !!(pb && pb.stop), land: mod(b, 4) === 0 && !!(pb && pb.land), lift: pb ? pb.lift : 0, rhythm: pb ? pb.rhythm : null }; }; const ses = JAM.create({ at, from: 0, bpm: () => 140, styles: true, cycle: 16, rng: rngOf(seed * 7 + 1), dials: () => ({ study: rules ? rules.jam : null, noTech: true, habits, levels: { pos: 2, auto: true }, targets: ['3', '7'] }) }); ses.prepare(150 * 4, 1e9); ses.log.forEach((p) => { if (!p.notes || p.notes.length < 1 || p.level == null) return; const pb = pbOf(Math.floor(p.notes[0].tick / JAM.BAR)); if (!pb || pb.stop) return; out.all.push(p.notes.length); if (pb.role === 'calm') { out.calm.push(p.notes.length); if (p.level === 4) out.calm16++; } p.notes.forEach((x) => { out.n++; if ([3, 9, 4, 8].includes(mod(x.tick, JAM.TPB))) out.orn++; }); }); } const med = (a) => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)]; return { calm: med(out.calm), all: med(out.all), calm16: out.calm16, orn: (100 * out.orn) / out.n }; };
+  const off = run(null); const on = run(R);
+  ok(on.calm >= 10 && on.calm > off.calm + 2, `잔잔 구간의 말 하나 ${off.calm} → ${on.calm}음 (실제 13)`);
+  ok(on.all >= 10, `말 하나 전체 ${off.all} → ${on.all}음`);
+  ok(on.calm16 === 0, `잔잔에 16분 칸 말 ${on.calm16}`);
+  ok(on.orn > off.orn, `셋잇단 · 16분 자리의 음 ${off.orn.toFixed(0)} → ${on.orn.toFixed(0)}%`);
+});
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

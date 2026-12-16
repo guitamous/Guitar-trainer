@@ -5302,7 +5302,7 @@
     const L = perf.plans;
     const C = Math.max(1, Math.round(sched.win.wl / 4));
     const fam = SCN ? SCN.familyOf(drumPat) : 'jazz';
-    const make = (pv) => { const p = panRegister(ARR.planStory({ start: pv ? pv.end : Math.max(0, absBar), C, bpm: S.bpm, family: fam, soloOn: jamOn(), prev: pv, first: !pv, once: !!sched.once, storyMul: ((studyNow() || { rules: {} }).rules.arrange || {}).storyMul || null, rhyShift: ((studyNow() || { rules: {} }).rules.arrange || {}).rhyShift || null, sceneFill: ((studyNow() || { rules: {} }).rules.arrange || {}).sceneFill || null })); p.seq = ++perf.seq; return p; }; // 기록 중이면 기록에도 적는다 (판 묶음 테이크)
+    const make = (pv) => { const p = panRegister(ARR.planStory({ start: pv ? pv.end : Math.max(0, absBar), C, bpm: S.bpm, family: fam, soloOn: jamOn(), prev: pv, first: !pv, once: !!sched.once, storyMul: ((studyNow() || { rules: {} }).rules.arrange || {}).storyMul || null, rhyShift: ((studyNow() || { rules: {} }).rules.arrange || {}).rhyShift || null, sceneFill: ((studyNow() || { rules: {} }).rules.arrange || {}).sceneFill || null, roleBands: ((studyNow() || { rules: {} }).rules.arrange || {}).roleBands || null })); p.seq = ++perf.seq; return p; }; // 기록 중이면 기록에도 적는다 (판 묶음 테이크)
     if (!L.length) L.push(make(null));
     if (absBar < L[0].start) return null;
     while (L[L.length - 1].end <= absBar) L.push(make(L[L.length - 1]));
