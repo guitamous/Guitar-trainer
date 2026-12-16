@@ -443,6 +443,7 @@
    *  leadStrong: 센 음끼리 붙어 있을 때 코드가 바뀌는 음을 앞 음의 걸음 안에서 고르는 덤 · wide: 타겟음 '자동'일 때 3 · 7도 말고 앉는 음의 무게 { role 다른 코드톤, tension 9 · 11 · 13 } */
   let COST = COST_BASE;
   let STUDY = null;
+  let PASS_DOWN = 0; // 공부 5 · 17 · 18차: 스케일 밖 음이 반음 아래로 풀리는 길의 덤 (말마다 빠르기에서: vocab.passDown이 [[bpm, 값]…]이면)
   function setStudy(r) { STUDY = r || null; COST = STUDY && STUDY.cost ? Object.assign({}, COST_BASE, STUDY.cost) : COST_BASE; }
   function stepCost(ad, dir, p, last, st, ct) {
     const C = COST;
@@ -775,7 +776,7 @@
               if (out && ad > 2) continue;     // 스케일 밖 음으로는 한 칸으로 들어간다
               const dir = Math.sign(d) || p.dir;
               let c = p.c + node + stepCost(ad, Math.sign(d), p, false, st, kind === 'chord');
-              if (STUDY && STUDY.vocab && p.out && d === -1 && (!STUDY.vocab.downOnly || !p.back || p.back.m > p.m)) c -= STUDY.vocab.passDown; // 공부 5차: 스케일 밖 음이 반음 아래로 풀리는 길 (비밥 음계의 지나가는 반음: 도 시 → 시♭)은 싸게. 17차 downOnly: 위에서 내려온 지나가는 음만 (옆 음을 쳤다 돌아오는 맴돌기는 싸게 하지 않는다)
+              if (STUDY && STUDY.vocab && p.out && d === -1 && (!STUDY.vocab.downOnly || !p.back || p.back.m > p.m)) c -= Array.isArray(STUDY.vocab.passDown) ? PASS_DOWN : STUDY.vocab.passDown; // 공부 5차: 스케일 밖 음이 반음 아래로 풀리는 길 (비밥 음계의 지나가는 반음: 도 시 → 시♭)은 싸게. 17차 downOnly: 위에서 내려온 지나가는 음만 (옆 음을 쳤다 돌아오는 맴돌기는 싸게 하지 않는다)
               if (ad === 0 && p.back && p.back.m === m) c += COST.rep3;
               if (lastOne && m === T && p.m === m) c += COST.rep3;
               if (lastOne) {
@@ -855,7 +856,7 @@
       const strongPos = mod(x.tick, TPB) === 0 && (bib === 0 || bib === 2);
       const end = i === n - 1;
       const cand = [];
-      const hold = i === 0 || x.echoed; // 첫 음 · 앞 말의 처음을 받은 음(공부 16차)은 그대로
+      const hold = i === 0 || x.echoed || (STUDY && STUDY.keepOut && (x.kind === 'out' || (i > 0 && notes[i - 1].kind === 'out'))); // 첫 음 · 앞 말의 처음을 받은 음(공부 16차)은 그대로. 18차 keepOut: 스케일 밖 음(반음 접근 · 지나가는 음)과 그 음이 풀리는 다음 음도 (다시 잇기가 8분 칸 말의 반음을 다 지웠다)
       for (let m = hold ? x.midi : Math.max(LO, x.midi - 7); m <= (hold ? x.midi : Math.min(HI, x.midi + 7)); m++) {
         if (tightOut(m)) continue;
         const kind = kindOf(x.ch, x.key, m);
@@ -2284,6 +2285,7 @@
       return { notes, how, used: [...new Set(stA.used || [])], rest: 2 * TPB };
     }
     function planNext() {
+      if (STUDY && STUDY.vocab && Array.isArray(STUDY.vocab.passDown)) PASS_DOWN = lerp(STUDY.vocab.passDown, bpm()); // 18차: 실제는 빠를수록 반음 끼우기가 잦다 (목표음 1000번에 ♩100 ~ 170 34 · 170 ~ 230 50 · 230 넘게 54)
       // 되감기(rewind)가 돌아올 자리: 이 말을 짓기 전의 이어 가는 값들 (12-15, 미리 짓기)
       pendingSnap = { free: st.free, last: st.last, prev: st.prev, center: st.center, hand: st.hand, lastL: st.lastL, style: st.style, pi: st.pi, turn: st.turn, why: st.why, slotH: st.slotH, slotS: st.slotS };
       const sty = styles ? styleNow() : null;

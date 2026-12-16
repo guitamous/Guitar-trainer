@@ -218,10 +218,11 @@ test('말 자리 표 (Weimar): 1 · 2마디 자리 다음엔 같은 길이가 �
 });
 
 // 연주자 모드처럼 판을 짜고 잼 파트너를 돌려 말들을 돌려준다 (habitsExtra: 더 켤 단어)
-function perfLogs(rules, habitsExtra = []) {
+function perfLogs(rules, habitsExtra = [], bpmOver = null) {
   const habits = [].concat(...JAM.MUSEUM.filter((h) => !h.auto).map((h) => h.family || [h.id])).concat(habitsExtra);
   const logs = [];
-  [['| Dm7 | G7 | Cmaj7 | Cmaj7 |', 140], [PR.byId('aaba-standard').text, 160, PR.byId('aaba-standard').key]].forEach(([text, bpm, key]) => {
+  [['| Dm7 | G7 | Cmaj7 | Cmaj7 |', 140], [PR.byId('aaba-standard').text, 160, PR.byId('aaba-standard').key]].forEach(([text, bpm0, key]) => {
+    const bpm = bpmOver || bpm0;
     const song = Song.fromProgression({ text, key: key || { pc: 0, mode: 'major' } });
     const n = song.barSlots(song.barsTotal - 1)[1] + 1;
     const chart = [];
@@ -260,7 +261,7 @@ function vocabStats(logs) {
   return { pass: (1000 * pass) / tgt, nb: (1000 * nb) / tgt, tgt };
 }
 
-test('5차: 위에서 반음 끼워 내려앉기가 늘고 (실제 46번) 목표음 둘레 맴돌기가 준다 (실제 19번 · 4차 60번쯤) — 목표음 1000번에', () => {
+test('5차: 위에서 반음 끼워 내려앉기가 늘고 (실제 46번) 목표음 둘레 맴돌기가 준다 (이 테스트는 넓은 잣대: 실제 58. 5차 표의 \'실제 19 · 4차 60\'은 음계 위 이웃만 센 좁은 잣대) — 목표음 1000번에', () => {
   const s4 = vocabStats(perfLogs(ST.upTo('s4').rules.jam));
   const s5 = vocabStats(perfLogs(ST.all().rules.jam));
   ok(s5.tgt >= 300, `목표음 ${s5.tgt}`);
@@ -533,8 +534,8 @@ test('17차 새 말의 길이: 연주자 모드의 마디 리듬 표는 모든 �
   const q = (L, p) => L[Math.floor(L.length * p)];
   ok(q(after, 0.5) > q(before, 0.5) && q(after, 0.3) >= q(before, 0.3), `말 하나 음 수 (30 · 50%) ${q(before, 0.3)} · ${q(before, 0.5)} → ${q(after, 0.3)} · ${q(after, 0.5)} (실제 9 · 13)`);
   const v16 = vocabStats(perfLogs(ST.upTo('s16').rules.jam));
-  const v17 = vocabStats(perfLogs(R.jam));
-  ok(v17.nb < v16.nb, `맴돌기 ${v16.nb.toFixed(0)} → ${v17.nb.toFixed(0)} (실제 19)`);
+  const v17 = vocabStats(perfLogs(ST.upTo('s17').rules.jam));
+  ok(v17.nb < v16.nb && v17.pass > v16.pass, `맴돌기 ${v16.nb.toFixed(0)} → ${v17.nb.toFixed(0)} (넓은 잣대 실제 58) · 반음 끼우기 ${v16.pass.toFixed(0)} → ${v17.pass.toFixed(0)}`);
   const old = new Set(['first', 'mid', 'last', 'single'].flatMap((r) => Object.keys(J.swing[r])));
   const masksOf = (rules) => { const M = []; perfLogs(rules).forEach((log) => log.forEach((p) => (p.masks || []).forEach((m) => M.push(m)))); return M; };
   const mOff = masksOf(null);
@@ -543,6 +544,19 @@ test('17차 새 말의 길이: 연주자 모드의 마디 리듬 표는 모든 �
   const on = (M) => M.reduce((x, m) => x + m.split('x').length - 1, 0) / M.length;
   ok(mOff.length > 100 && mOff.every((m) => old.has(m)), `머신의 마디 리듬은 다 예전 표에서 (${mOff.length})`);
   ok(on(mOn) > on(m16) + 0.2, `연주자 모드의 마디 리듬 한 마디 칸 ${on(m16).toFixed(2)} → ${on(mOn).toFixed(2)}`);
+  JAM.setStudy(null);
+});
+
+test('18차 8분 줄의 반음: 다시 잇기가 반음 접근을 남긴다 (8분 칸에도 스케일 밖 음) · 반음 끼우기 덤은 빠르기따라 (빠른 곡에서도 난다)', () => {
+  const R = ST.all().rules;
+  ok(R.jam.keepOut === true && Array.isArray(R.jam.vocab.passDown), '18차 규칙');
+  const outAt2 = (rules, bpm) => { let n = 0, o = 0; perfLogs(rules, [], bpm).forEach((log) => log.forEach((p) => { if (p.level !== 2 || p.mode !== 'normal') return; p.notes.forEach((x) => { n++; if (x.kind === 'out') o++; }); })); return n ? (100 * o) / n : 0; };
+  const a17 = outAt2(ST.upTo('s17').rules.jam, null);
+  const a18 = outAt2(R.jam, null);
+  ok(a17 < 1 && a18 > 5, `8분 칸 말의 스케일 밖 음 ${a17.toFixed(1)} → ${a18.toFixed(1)}%`);
+  const f17 = vocabStats(perfLogs(ST.upTo('s17').rules.jam, [], 220));
+  const f18 = vocabStats(perfLogs(R.jam, [], 220));
+  ok(f17.pass < 5 && f18.pass > 15, `♩220 반음 끼워 내려앉기 ${f17.pass.toFixed(1)} → ${f18.pass.toFixed(1)} (실제 빠른 곡 50)`);
   JAM.setStudy(null);
 });
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
