@@ -117,7 +117,10 @@ body.is-playing .play-ico::before { content: "■"; }
 .jam-dials .jd-fat.is-perf { opacity: .55; } /* 연주자 모드의 리듬 칸: 연주자가 정한다 — 흐리게, 손잡이는 저절로 움직인다 (12-15) */
 .jam-dials .jd-fat.is-perf input[type="range"] { cursor: default; }
 .jam-dials.off > :not(#jdTgtWrap):not(#jdRowTitle):not(#jdHoldWrap) { opacity: .45; } /* 타겟음은 지판의 금색 점이기도 해서 잼 파트너를 꺼도 그대로 (12-13) */
-#jdShape.off, #jdVoiceWrap.off { opacity: .4; } /* 말투는 연주자 모드에서만 (머신이면 흐리게, 12-16 밤) */ /* 잼 파트너를 꺼 둔 동안 (12-13): 숨기지 않고 흐리게 */
+#jdShape.off { opacity: .4; }
+#viewWrap { display: inline-flex; flex: 0 0 auto; flex-wrap: nowrap; align-items: center; gap: 8px; margin: 0; } /* 지판 줄의 지판에 보일 음 (12-16 밤: 컴핑 줄에서 옮김) */
+#viewWrap #viewSeg { display: inline-flex; flex: 0 0 auto; width: auto; }
+#compRow > .comp-ban.comp-title { margin-left: 0; } /* 컴핑 줄: 지판에 보일 음이 빠져 왼쪽부터 */ /* 잼 파트너를 꺼 둔 동안 (12-13): 숨기지 않고 흐리게 */
 /* 기록 곡의 테이크 색 (12-12 밤): 바퀴마다 멜로디 박스 색을 게이지와 같은 색으로. 테이크 첫 마디는 왼쪽 줄도 그 색 */
 .tl-bar.tk0 { --tk: 232, 176, 74; } .tl-bar.tk1 { --tk: 111, 195, 178; } .tl-bar.tk2 { --tk: 201, 139, 217; } .tl-bar.tk3 { --tk: 229, 122, 107; }
 .tl-bar.tk4 { --tk: 122, 165, 232; } .tl-bar.tk5 { --tk: 182, 211, 106; } .tl-bar.tk6 { --tk: 232, 143, 180; } .tl-bar.tk7 { --tk: 217, 208, 184; }
@@ -619,6 +622,21 @@ output { min-width: 4.6em; text-align: right; font-weight: 600; font-size: 14px;
 .seg { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
 .seg-title { color: var(--muted); font-size: 13px; }
 .prog-info { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+
+/* ---------- 주문서 (12-16 밤): [연주자 모드]를 누르면 ---------- */
+dialog.order { width: min(680px, calc(100vw - 32px)); }
+.od-song { color: var(--muted); font-size: 14px; }
+.order .ed-head .ed-x { margin-left: auto; }
+.od-body { padding: 16px 22px 8px; }
+.od-row { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 4px 14px; align-items: start; margin-bottom: 16px; }
+.od-lab { padding-top: 8px; color: var(--muted); font-size: 13px; font-weight: 700; }
+.od-row .seg-btns { flex-wrap: wrap; }
+.od-row .seg-btns.off { opacity: .4; }
+.od-hint { margin: 5px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; min-height: 1.5em; }
+.od-bpm { display: inline-flex; align-items: center; gap: 10px; }
+.bpm-base { display: inline-block; min-width: 52px; color: var(--muted); font-size: 11.5px; white-space: nowrap; } /* 기준 템포: 자리는 늘 (비었으면 빈 채로) */
+.od-bpm output { min-width: 78px; text-align: center; font: 700 17px/1 var(--ui); font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .od-row { grid-template-columns: 1fr; } .od-lab { padding-top: 0; } }
 
 /* ---------- 진행 고르기 창 ---------- */
 dialog.picker { width: min(1120px, calc(100vw - 32px)); }

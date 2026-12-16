@@ -17,7 +17,7 @@
         <!-- 연주자 · 머신 (12-15, 사용자: "머신이냐 연주자냐 두개가 공존해야겠다. 연주자 = 자동 이야 사용자가 의도하고싶다면 사전설정 ( 돌리기 처럼 ) 주문서를 내야지만 그런게 가능한거고 머신 = 사용자의 세팅") -->
         <!-- 연주자 모드 한 번에 (12-15 저녁, 사용자: "연주자모드 버튼을 따로 놔줘 다 원클릭으로. 내가 잘 세팅되어있는 상태에서 테스트하는지도 모르겠네"):
              누르면 연주자에 맞게 다 켜고(밴드 · 잼 파트너 · 장면 · 전체 반복 · 편집 닫기) 시작. 다 맞게 켜져 있으면 금색, 그 차림으로 치는 중이면 ■ (누르면 멈춤) -->
-        <button type="button" class="perf-go" id="perfGo" title="누르면 연주자 모드에 맞게 다 켜고 시작해요"><span class="pg-ico" aria-hidden="true"></span>연주자 모드</button>
+        <button type="button" class="perf-go" id="perfGo" title="누르면 주문서가 떠요. [시작]이면 연주자 모드에 맞게 다 켜고 시작해요"><span class="pg-ico" aria-hidden="true"></span>연주자 모드</button>
         <div class="seg-btns perf-seg" id="perfSeg" role="group" aria-label="연주 방식">
           <button type="button" data-perf="player" aria-pressed="true" title="연주자: [시작]을 누르면 밴드와 잼 파트너가 판(줄거리: 산 · 쌓아 올리기 · 처음부터 뜨겁게 · 파도 …)을 미리 짜고 그대로 쳐요. 판은 쌓는 데 드는 만큼 바퀴 몇 개에 걸치고, 끝나면 다음 판을 이어 짜요. 잼 파트너는 다음 바퀴까지 미리 지어 둬요. 리듬 칸은 연주자가 정해요">연주자</button>
           <button type="button" data-perf="machine" aria-pressed="false" title="머신: 내 설정 그대로 쳐요 (리듬 칸 · 장면 · 필인). 음악적인 흐름보다 '16분 프레이즈 위주로' 같은 걸 골라 들을 때">머신</button>
@@ -62,6 +62,7 @@
           <span class="bpm-wrap"><span class="bpm-ticks" aria-hidden="true"></span><input type="range" id="bpm" min="40" max="240" step="1" aria-label="템포"></span> <!-- 20마다 눈금 (12-13, 사용자: "달라붙지는 않게, 템포 선 그어줘 대충 20단위로"): 그림만, 손잡이는 1씩 그대로 -->
           <button type="button" class="step" id="tempoUp" aria-label="템포 1 올리기">+</button>
           <output id="bpmOut" for="bpm"></output>
+          <span class="bpm-base" id="bpmBase" aria-live="off"></span> <!-- 기준 템포 (12-16 밤): 연주자로 치는 중 위쪽 템포를 바꾸면 '주문 120'. 자리는 늘 잡아 둔다 -->
         </div>
       </div>
       <p class="notice" id="notice" role="status"></p>
@@ -169,7 +170,19 @@
         <p class="jam-mind" id="jamMindLine" aria-live="off" hidden></p>
         <!-- 잼 파트너 게이지 (12-10 밤): 가운데면 게이지가 없을 때와 똑같이 친다. 움직이면 다음 말부터 -->
         <div class="jam-dials" id="jamDials" hidden>
-          <span class="jd-row-title" id="jdRowTitle">잼 파트너</span> <!-- 줄 제목 (12-13, 사용자: "잼 줄의 행제목을 좀 만들자") -->
+          <span class="jd-row-title" id="jdRowTitle" hidden>잼 파트너</span> <!-- 줄 제목 (12-13, 사용자: "잼 줄의 행제목을 좀 만들자") · 12-16 밤: 지판 줄이 되어 숨김 (첫 칸 '지판에 보일 음'이 제목 구실) -->
+          <!-- 지판 줄 (12-16 밤, 사용자: "지판에 보일음에 손자리랑 타겟음 들어가야하고"): 잼 파트너 줄이 지판 줄이 됐다 (연주자 모드의 잼 파트너는 이 줄의 칩을 안 본다). 지판에 보일 음은 컴핑 줄에서 옮겨 옴
+          <!-- 지판에 보일 음 (12-13, 사용자: "컴핑을 조금 오른쪽으로 밀고 왼쪽에 지판에 보일음 버튼있잖아 설정에서 일단 꺼내줘"): 설정의 지판 설정 탭에서 꺼냄 -->
+          <span class="view-tools comp-view" id="viewWrap">
+          <span class="view-title" id="viewTitle">지판에 보일 음</span>
+          <div class="seg-btns" id="viewSeg" role="group" aria-labelledby="viewTitle">
+            <button type="button" data-view="off" aria-pressed="false" title="지판을 꺼요 (악보만 보고 쳐요)">끔</button>
+            <button type="button" data-view="scale" aria-pressed="true" title="키 기준 스케일 전체">스케일</button>
+            <button type="button" data-view="penta" aria-pressed="false" title="코드에 맞춘 펜타토닉 5음 (장3도 코드 메이저 펜타, 단3도 코드 마이너 펜타)">펜타</button>
+            <button type="button" data-view="chord" aria-pressed="false" title="코드톤만">코드톤</button>
+            <button type="button" data-view="guide" aria-pressed="false" title="타겟(3·7도)만">3·7도</button>
+          </div>
+          </span>
           <label class="jd"><span>가이드톤</span><input type="range" id="jdOut" min="0" max="1" step="0.05" aria-label="가이드톤에 붙음 ↔ 우주까지"><span>우주</span></label>
           <label class="jd" title="습관: 시퀀스 (스케일 시퀀스 3~6음 묶음: 도레미 · 레미파 · 미파솔 / 3도 시퀀스: 도미 · 레파 · 미솔, 도미솔 · 레파라). 0이면 안 해요. 어느 시퀀스였는지는 생각 줄에 나와요"><span>시퀀스</span><input type="range" id="jdSeq" min="0" max="1" step="0.05" aria-label="습관: 스케일 시퀀스"><output id="jdSeqT"></output></label>
           <span class="jd-mix" id="jdMix" role="group" aria-label="말투 비율 (합쳐서 100%)">
@@ -179,17 +192,8 @@
             <button type="button" class="btn small" id="jdAuto" aria-pressed="true" title="말투 비율을 곡을 보고 알아서 정해요 (게이지를 움직이면 그 비율대로)">곡 보고 알아서</button>
           </span>
           <!-- 손 자리 고정 (12-12, 사용자: "파트너의 손자리 … 고정할수가 있으려나? … 고정모드하면 내가 드래그해서 자리를 옮길 수있어"). 자유가 아니면 지판의 손 자리 띠를 끌어 옮긴다 -->
-          <!-- 말투 (12-16 밤, 사용자: "재즈마스터하려다가 비밥마스터가 되어버렸네 내가 넣은자료때문에(?)ㅋㅋㅋ 스윙을 줏어와야겠다!!!!" → "딱 원하는거야 1번 설계부터 실행까지 다 시작해줘!!"):
-               연주자 모드가 쌓는 공부 규칙의 갈래 (study.js VOICES). 머신이면 흐리게 (머신은 공부를 안 쓴다) -->
-          <span class="jd-hold" id="jdVoiceWrap">
-            <span class="jd-hold-lab" id="jdVoiceLab" title="연주자 모드에서 잼 파트너가 어느 시대의 말투로 칠지 (머신은 예전 그대로)">말투</span>
-            <span class="seg-btns" id="jdVoice" role="group" aria-labelledby="jdVoiceLab">
-              <button type="button" data-voice="bebop" aria-pressed="true">비밥</button>
-              <button type="button" data-voice="swing" aria-pressed="false">스윙</button>
-            </span>
-          </span>
           <span class="jd-hold" id="jdHoldWrap">
-            <span class="jd-hold-lab" id="jdHoldLab" title="잼 파트너를 꺼도 지판에 내 박스 · 폼이 보여요 (혼자 칠 때도)">손 자리</span>
+            <span class="jd-hold-lab" id="jdHoldLab" title="지판에 내 박스 · 폼을 보여 줘요 (잼 파트너를 꺼도). 연주자 모드의 잼 파트너는 이 폼으로 음을 고르지 않고, 지은 줄을 이 폼 안 자리로 짚어 보이기만 해요 (12-16 밤)">손 자리</span>
             <!-- 손 자리 네 가지로 줄임 (12-13, 사용자: "손자리를 자유 기준 느슨 꽉 / 박스 6줄폼 5줄폼이 있는데 자유 박스 6줄폼 5줄폼만 으로 압축 … 기준 느슨 꽉을 없애버리는 방향인거야"):
                  자유 = 멜로디를 위해 아무렇게나 · 박스 = 네 프렛 박스를 기준으로(끌어 옮김) · 6줄 폼 · 5줄 폼 = 폼 안에서, 습관은 폼을 잠깐 나갔다 들어올 수 있게(느슨) -->
             <span class="seg-btns" id="jdHold" role="group" aria-labelledby="jdHoldLab">
@@ -241,17 +245,6 @@
         </div>
         <!-- 컴핑 줄 (12-13, docs/comping.md · 사용자: "지금까지 만든건 솔로잉을 위한 머시기였어 이제는 컴핑을 위한 머시기를 만들꺼야"): 내 보이싱으로 곡을 잇고(보이스 리딩) 지판 · 반주에. 보이싱이 없으면 흐리게 -->
         <div class="jam-dials comp-row" id="compRow">
-          <!-- 지판에 보일 음 (12-13, 사용자: "컴핑을 조금 오른쪽으로 밀고 왼쪽에 지판에 보일음 버튼있잖아 설정에서 일단 꺼내줘"): 설정의 지판 설정 탭에서 꺼냄 -->
-          <span class="view-tools comp-view">
-          <span class="view-title" id="viewTitle">지판에 보일 음</span>
-          <div class="seg-btns" id="viewSeg" role="group" aria-labelledby="viewTitle">
-            <button type="button" data-view="off" aria-pressed="false" title="지판을 꺼요 (악보만 보고 쳐요)">끔</button>
-            <button type="button" data-view="scale" aria-pressed="true" title="키 기준 스케일 전체">스케일</button>
-            <button type="button" data-view="penta" aria-pressed="false" title="코드에 맞춘 펜타토닉 5음 (장3도 코드 메이저 펜타, 단3도 코드 마이너 펜타)">펜타</button>
-            <button type="button" data-view="chord" aria-pressed="false" title="코드톤만">코드톤</button>
-            <button type="button" data-view="guide" aria-pressed="false" title="타겟(3·7도)만">3·7도</button>
-          </div>
-          </span>
           <!-- 연주 중에 바로 빼기 (12-13, 사용자: "연주 중간에 이 코드는 절대못쳐 하는것들 바로바로 쳐낼 수 있게 하고싶어 일단 컴핑 왼쪽에 뭔가 그런 버튼이 있었으면 좋겠다") -->
           <span class="comp-ban comp-title"><button type="button" class="btn small" id="compBan" title="지금 코드의 손 모양(같은 줄 · 같은 모양이면 자리를 옮겨도)을 다시는 안 써요. 리딩이 다른 모양으로 이어요">✕ 이 모양 빼기</button><button type="button" class="btn small" id="compBanUndo" title="마지막에 뺀 모양을 되돌려요">되돌리기</button></span>
           <span class="jd-row-title">컴핑</span>
@@ -606,6 +599,32 @@
     </dialog>
   </div>
 
+  <!-- 주문서 (12-16 밤, 사용자: "실시간 생성기능을 없애고 ( 6번줄모드 5번줄모드 등 ) 아예 주문서에서 시작하는거로 하면 어떨까" → "연주자모드 단추 누를 때 뜨자"):
+       연주자 모드로 치기 전에 고르는 것. 치는 중에는 라인을 바꾸는 칩이 없다 (손 자리 · 타겟음은 보이기 · 내 진주에만) -->
+  <dialog class="editor order" id="orderDlg" aria-labelledby="odTitle" tabindex="-1">
+    <div class="ed-wrap">
+      <header class="ed-head">
+        <h2 class="ed-title" id="odTitle">주문서</h2>
+        <span class="od-song" id="odSong"></span>
+        <button type="button" class="ed-x" id="odClose" aria-label="닫기">×</button>
+      </header>
+      <div class="ed-body od-body">
+        <!-- 잼 파트너 같이 · 반주만 (12-16 밤, 사용자: "이번엔 잼파트너 끄고 배경음악만 좋게(?) 연주해보고싶었는데 잼파트너가 곡을 생성해버리니까 이게 또 애매하네") -->
+        <div class="od-row"><span class="od-lab" id="odJamLab">잼 파트너</span><div><div class="seg-btns" id="odJam" role="group" aria-labelledby="odJamLab"><button type="button" data-jam="with">같이</button><button type="button" data-jam="none">반주만</button></div><p class="od-hint" id="odJamHint"></p></div></div>
+        <div class="od-row"><span class="od-lab" id="odVoiceLab">말투</span><div><div class="seg-btns" id="odVoice" role="group" aria-labelledby="odVoiceLab"></div><p class="od-hint" id="odVoiceHint"></p></div></div>
+        <div class="od-row"><span class="od-lab" id="odHeadLab">첫 바퀴는 테마</span><div><div class="seg-btns" id="odHead" role="group" aria-labelledby="odHeadLab"><button type="button" data-head="1">켜기</button><button type="button" data-head="0">끄기</button></div><p class="od-hint" id="odHeadHint"></p></div></div>
+        <div class="od-row"><span class="od-lab" id="odStoryLab">줄거리</span><div><div class="seg-btns" id="odStory" role="group" aria-labelledby="odStoryLab"></div><p class="od-hint" id="odStoryHint"></p></div></div>
+        <div class="od-row"><span class="od-lab" id="odHeatLab">세기</span><div><div class="seg-btns" id="odHeat" role="group" aria-labelledby="odHeatLab"><button type="button" data-heat="-1">잔잔하게</button><button type="button" data-heat="0">보통</button><button type="button" data-heat="1">뜨겁게</button></div><p class="od-hint" id="odHeatHint"></p></div></div>
+        <div class="od-row"><span class="od-lab">빠르기</span><div><div class="od-bpm"><span class="seg-btns"><button type="button" id="odBpmReco" aria-pressed="true" title="곡에 맞는 빠르기 (스탠더드 · 내장 진행은 그 빠르기, 내 곡은 저장한 빠르기)">추천</button></span><button type="button" class="btn small" id="odBpmDn" aria-label="빠르기 내리기 (4)">−</button><output id="odBpm"></output><button type="button" class="btn small" id="odBpmUp" aria-label="빠르기 올리기 (4)">+</button></div><p class="od-hint" id="odBpmHint"></p></div></div>
+      </div>
+      <footer class="ed-foot">
+        <span class="ed-summary">고른 것은 다음에도 그대로예요</span>
+        <button type="button" class="btn" id="odCancel">닫기</button>
+        <button type="button" class="btn primary" id="odGo">시작</button>
+      </footer>
+    </div>
+  </dialog>
+
   <!-- 진행 고르기: 레벨별 / 연습용 / 음악용 / 내 진행 / 내 곡. 태그(레벨·장르·리듬)로 거르기. 왼쪽 목록에서 고르면 오른쪽에 차트 -->
   <dialog class="editor picker" id="pickDlg" aria-labelledby="pkTitle" tabindex="-1">
     <div class="ed-wrap">
@@ -853,6 +872,8 @@
   <script src="js/drumfeel.js"></script>
   <script src="js/drums.js"></script>
   <script src="js/study.js"></script> <!-- 공부 차수 (12-15 밤, docs/study.md) -->
+  <script src="js/profiles.js"></script> <!-- 공부의 뼈대 ② 프로필 (12-16 밤): 실제 솔로를 바탕 + 효과로 쪼갠 것 · 맥락마다 목표 -->
+  <script src="js/knobsets.js"></script> <!-- 공부의 뼈대 ③ 맥락마다 번역기가 맞춘 잼 손잡이 -->
   <script src="js/board.js"></script>
   <script src="js/prog-editor.js"></script>
   <script src="js/picker.js"></script>

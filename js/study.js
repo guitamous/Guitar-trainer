@@ -512,6 +512,44 @@
         jam: { chgDown: 1.7, enterUp: 0.3, pickup: { bpm: [[110, 1], [140, 0.65], [180, 0.3], [210, 0.08]], w: { pk_up: 10, pk_down: 22, pk_encl: 5, pk_chrom: 4, pk_arp: 12, pk_turn: 7 } }, vocab: { preT: 0.6, passDown: [[140, 0.3], [190, 0.6]], downOnly: true, ret: 0.6 } }, // 코드가 바뀌는 센 음은 아래로 · 그 음으로 아래에서 한 칸 올라 들어가기는 덜 · 꾸밈은 빠르기따라 · 꾸밈마다 무게 · 반음 끼우기 덤 (23차 vocab 위에)
       },
     },
+    // 26차는 25차(말투 차수)보다 앞에 둔다: 말투 차수는 늘 맨 뒤에서 덮어야 해서 (upTo는 이 차례대로 합친다)
+    {
+      id: 's26',
+      name: '26차',
+      title: '26차 · 느린 곡: 구간마다 리듬 폭 (12-16 밤): 80 BPM 아래에서 잔잔 · 숨 고르기는 셋째 칸 쪽, 조금 · 꼭대기만 16분 (11차의 두 칸 올리기가 다 16분으로 몰았다)',
+      genre: 'ballad solo (Weimar 80 BPM 아래 솔로 46: 비밥 이후 38 · 스윙 시대 8, 전문가가 나눈 프레이즈 1,126)',
+      songs: ['Weimar Jazz Database (ODbL 1.0): 프레이즈마다 음 수 ÷ 걸친 박만'],
+      // 사용자 (12-16 밤): "와우 Misty 이거 62bpm으로 잼파트너가 광란의 연주를 하고있어 ㅋㅋㅋ 노트가 진짜 엄청빽빽해 심지어 잔잔하게 + 스윙인데...! 발라드는 공부가 안되어서 그런가...!"
+      facts: [
+        { what: '말 안 빽빽함 (프레이즈 음 수 ÷ 걸친 박): 8분 · 셋잇단 쪽 · 16분 · 32분 쪽', real: '비밥 이후 13 · 18 · 34 · 33% (가운데 4.0음/박) · 스윙 시대 25 · 28 · 36 · 7% (3.1음/박)', app: 'Misty ♩62: 말의 92 ~ 100%가 넷째 칸(16분) → 비밥 셋째 칸 32 · 넷째 68% · 스윙 8분 20 · 셋째 49 · 넷째 32%', strength: '강함', used: true },
+        { what: '박마다 음 (쉼까지)', real: '비밥 이후 3.1 · 스윙 시대 2.5 (♩65 · 77)', app: '3.0 → 비밥 2.85 · 스윙 2.57', strength: '강함', used: true },
+        { what: '주문서의 세기 (잔잔하게 · 뜨겁게)', real: '(주문)', app: '줄거리 무게만 → 리듬 줄거리도 한 칸 (잔잔하게는 8분 아래로 안 내림: 15차). Misty 스윙 잔잔하게: 넷째 칸 0% · 박마다 1.9음', strength: '-', used: true },
+      ],
+      rules: {
+        arrange: { slowBands: { bpm: 80, breath: [2, 3, 3], calm: [3, 4, 4], mid: [4, 4, 4], peak: [4, 4, 4] } }, // 80 BPM 아래: 구간마다 [아래, 위, 바라는 칸] (칸 올리기 대신)
+      },
+    },
+    {
+      id: 's27',
+      name: '27차',
+      title: '27차 · 말은 시간으로 (12-16 밤): 말 길이 · 쉼은 빠르기와 상관없이 비슷한 시간 → 느린 곡은 두 배로 느끼고(반 마디 자리 · 16분 격자 · 6연음 꾸밈) · 빠른 곡은 길게 (한 마디 반 자리) · 빠른 곡에도 16분 꾸밈을 조금',
+      genre: 'swing · ballad solo (Weimar 4/4 스윙 느낌 354: 느림 40 · 보통 127 · 빠름 187, 공부의 뼈대 잣대)',
+      songs: ['Weimar Jazz Database (ODbL 1.0): 프레이즈 길이 · 쉼 · 박마다 음 수만'],
+      // 사용자 (12-16 밤): "근데 재즈발라드 학습이 부족한게 아니라구...?!?! … 어쩌면 우리 멜로디 라인 잡는곳이 좀 결여되어있는건가?" → (뼈대) → 27차 설계 → "ㅋㅋㅋ지금들어보면 과도기라서 난리났구나 그래도 좋아 가보자"
+      facts: [
+        { what: '말 길이 (박, 가운데값)', real: '느림 4.0 ~ 5.0 · 보통 6.6 ~ 7.6 · 빠름 11.3 ~ 12.3 (= 3 ~ 4.5초: 빠르기와 상관없이 시간이 비슷)', app: '느림 8.5 ~ 10 · 보통 7.8 · 빠름 7.5 ~ 7.8 (박으로 센 자리 표를 어느 빠르기에나 써서)', strength: '강함', used: true },
+        { what: '말 사이 쉼 (박, 가운데값)', real: '느림 0.6 ~ 1.1 · 보통 1.5 ~ 1.9 · 빠름 2.4 ~ 2.8 (= 0.5 ~ 1초)', app: '1.6 ~ 2.1', strength: '강함', used: true },
+        { what: '느린 곡 박마다 음 수 (말 안)', real: '5 ~ 8음 넣는 박 비밥 이후 33 · 스윙 시대 18% · 빠른 다발은 말 머리에서 43 · 28%', app: '5음 넘는 박 0% · 한 박 4음(16분)에 41 ~ 53% · 다발이 말 머리에서 10%', strength: '강함', used: true },
+        { what: '빠른 곡(170 넘게) 16분 자리 음', real: '14 ~ 16% (관악기 · 잘게 적은 표시 탓도)', app: '1.4 ~ 2% (♩170 넘게는 16분 꾸밈을 안 했다)', strength: '보통', used: true },
+      ],
+      rules: {
+        jam: {
+          slotUnit: { lo: 90, hi: 171, slow: 0.5, fast: 1.5 }, // 말 자리의 단위 (마디): 90 아래 반 마디 · 90 ~ 170 한 마디(예전 그대로) · 170 넘게 한 마디 반. 쉼도 같은 비율 (jam.js slotU, 한 박 단위로 반올림)
+          slowDT: { bpm: 90, trip3: 0.15, trip4: 0.3, thin3: 0.2, thin4: -0.3, cap: 24 }, // 90 아래 셋째 · 넷째 칸: 두 배 느낌 (16분 격자 말 · 셋잇단 꾸밈 = 6연음 · 격자 6연음까지)
+          ornFast: [[171, 0.04], [230, 0.03], [300, 0.02]], // ♩170 넘게도 16분 꾸밈 (예전 0)
+        },
+      },
+    },
     /* 말투 차수 (voice): 고른 말투일 때만 쌓는다 (12-16 밤, 사용자: "이게 비밥노랫말이야? 스윙노랫말이야?" → "재즈마스터하려다가 비밥마스터가 되어버렸네 내가 넣은자료때문에(?)ㅋㅋㅋ 스윙을 줏어와야겠다!!!!" →
      *  Claude: Weimar에 스윙 시대 솔로가 66개 있다 · 비밥 말투를 지우지 않고 둘을 고르게 → "딱 원하는거야 1번 설계부터 실행까지 다 시작해줘!!").
      *  deep: 앞 차수의 jam.cost · vocab · knobMul … 안의 값만 덮어쓴다 (통째로 바꾸지 않고) */
@@ -538,6 +576,7 @@
         { what: '말이 박 머리에서 시작', real: '스윙 31.9 · 46.2% (비밥 이후 26.5 · 38.7)', app: '60.0 · 63.3 → 58.0 · 63.8% (두 말투 다 실제보다 높다: 다음에)', strength: '강함', used: false },
       ],
       rules: {
+        arrange: { slowBands: { bpm: 80, breath: [2, 2, 2], calm: [2, 4, 3], mid: [4, 4, 4], peak: [4, 4, 4] } }, // 26차의 스윙 쪽: 잔잔은 8분 ~ 16분 사이에서 셋째 칸, 조금 · 꼭대기만 16분 (스윙 시대 느린 솔로 2.5음/박)
         jam: {
           six: 0.6,
           blue: { rate: 0.9, b3: 1, b5: 0.35, b7: 0.7, max: 3, gap: 3 }, // 말 하나에 세 번까지 · 세 음 간격 (스윙 시대 말 하나 14 ~ 18음에 블루 노트 한두 번)
@@ -589,7 +628,17 @@
   const VOICES = Object.freeze([
     { id: 'bebop', name: '비밥', title: '비밥 말투: 지금까지 배운 것 다 (Weimar 솔로 대부분이 비밥 · 하드밥 · 포스트밥이라 반음 접근 · 긴 8분 줄이 짙어요)' },
     { id: 'swing', name: '스윙', title: '스윙 말투: 스윙 시대(1930 ~ 40년대) 솔로에서 배운 것을 덮어요. 장코드는 6도 소리 · 블루 노트 · 4 · 5도 뜀 · 반음 접근은 덜 (25차)' },
+    { id: 'mix', name: '섞기', title: '섞기: 말마다 비밥 · 스윙 가운데 하나로 (반반). 한 연주자가 두 어휘를 다 쓰는 느낌 (밴드는 비밥 쪽 규칙 그대로: 25차는 잼 규칙뿐)' },
   ]);
-  const all = (voice = null) => upTo(BATCHES[BATCHES.length - 1].id, voice === 'bebop' ? null : voice); // 배운 것 다 (연주자 모드의 양분, 12-15 밤) · 말투를 주면 그 말투 차수까지
+  /* 공부의 뼈대 ③ (12-16 밤): 맥락(느낌|시대|빠르기)마다 번역기(tools/study/calibrate.py)가 맞춘 잼 손잡이(js/knobsets.js)를 쌓인 규칙 위에 덮는다 (두 겹까지, 바뀐 것만) */
+  function withCtx(u, ctx) {
+    const ks = ctx && TT.knobsets && TT.knobsets[ctx];
+    if (!u || !ks || !ks.jam) return u;
+    const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+    const jam = Object.assign({}, u.rules.jam || {});
+    Object.keys(ks.jam).forEach((k) => { jam[k] = isObj(ks.jam[k]) && isObj(jam[k]) ? Object.assign({}, jam[k], ks.jam[k]) : ks.jam[k]; });
+    return Object.assign({}, u, { ctx, rules: Object.assign({}, u.rules, { jam }) });
+  }
+  const all = (voice = null, ctx = null) => withCtx(upTo(BATCHES[BATCHES.length - 1].id, voice === 'bebop' || voice === 'mix' ? null : voice), ctx); // 섞기는 판 · 밴드가 비밥 쪽 (잼은 앱이 말마다 둘을 넘긴다) // 배운 것 다 (연주자 모드의 양분, 12-15 밤) · 말투를 주면 그 말투 차수까지
   TT.study = { BATCHES, VOICES, byId, upTo, all, barRand, keepFill };
 })(typeof window !== 'undefined' ? window : globalThis);

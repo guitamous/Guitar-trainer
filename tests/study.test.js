@@ -6,9 +6,11 @@ const { study: ST, drums: DR, arrange: A, jam: JAM, Song, presets: PR } = global
 let pass = 0;
 let fail = 0;
 function test(name, fn) {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return; // ONLY=27차 node tests/study.test.js: 이름에 그 글이 든 시험만
   try { fn(); pass++; console.log('  ✓ ' + name); } catch (e) { fail++; console.log('  ✗ ' + name); console.log('      ' + e.message); }
 }
 function ok(c, msg) { if (!c) throw new Error(msg || '조건 불만족'); }
+const eq = (a, b, msg) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg || ''}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
 const rngOf = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const mod = (a, n) => ((a % n) + n) % n;
 
@@ -666,7 +668,7 @@ test('25차 스윙 말투 (12-16 밤): 말투 차수는 그 말투일 때만 쌓
   ok(!B.ids.includes('s25') && W.ids.includes('s25') && ST.all('bebop').ids.join() === B.ids.join(), '말투 차수는 그 말투일 때만');
   ok(W.rules.jam.cost.thirdArp === B.rules.jam.cost.thirdArp && W.rules.jam.cost.step === 0.5 && W.rules.jam.vocab.downOnly === B.rules.jam.vocab.downOnly, '두 겹: 앞 차수의 cost · vocab 안의 다른 값은 그대로');
   ok(!B.rules.jam.six && W.rules.jam.six > 0 && W.rules.jam.blue && W.rules.jam.styleMul, '스윙 규칙');
-  ok(ST.VOICES.map((v) => v.id).join() === 'bebop,swing', '말투 둘');
+  ok(ST.VOICES.map((v) => v.id).join() === 'bebop,swing,mix', '말투 셋 (12-16 밤: 섞기)');
   const stat = (logs) => {
     const o = { maj: 0, maj7: 0, six: 0, n: 0, md: 0, b3: 0, iv: 0, step: 0, run: 0, chords6: 0 };
     logs.forEach((L) => L.forEach((p) => {
@@ -693,9 +695,150 @@ test('25차 스윙 말투 (12-16 밤): 말투 차수는 그 말투일 때만 쌓
   ok(pc(w.b3, w.md) > pc(b.b3, b.md) + 1.5, `장 · 도미넌트 위 ♭3 ${pc(b.b3, b.md).toFixed(1)} → ${pc(w.b3, w.md).toFixed(1)}% (스윙 시대 6.4)`);
   ok(w.run === 0, `블루 노트가 세 음 안에 또 (${w.run})`);
   ok(pc(w.step, w.iv) < pc(b.step, b.iv) - 3, `반음 · 온음 걸음 ${pc(b.step, b.iv).toFixed(1)} → ${pc(w.step, w.iv).toFixed(1)}% (스윙 시대 52.6)`);
+  { // 섞기 (12-16 밤, 사용자: "말투에 섞음? 맡기기?가 있는건 어때?"): 말마다 둘 중 하나 · 같은 씨앗이면 같은 줄
+    const chart = []; for (let b = 0; b < 32; b++) chart.push({ chord: Object.assign({}, globalThis.TT.theory.parseChord(['Dm7', 'G7', 'Cmaj7', 'Cmaj7'][Math.floor(b / 4) % 4]), { autoTgt: ['3', '7'] }), key: { pc: 0, mode: 'major' }, start: b % 4 === 0, beatInBar: b % 4 });
+    const habits = [].concat(...JAM.MUSEUM.filter((h) => !h.auto).map((h) => h.family || [h.id]));
+    const mk = () => { const ses = JAM.create({ at: (x) => chart[mod(x, 32)], bpm: () => 140, rng: rngOf(77), cycle: 32, styles: true, dials: () => ({ study: B.rules.jam, studyAlt: W.rules.jam, studyMix: 0.5, noTech: true, habits, targets: ['3', '7'], levels: { pos: 2, auto: true } }) }); for (let x = 0; x < 256; x++) ses.notesAt(x, { swing: 0.6 }); return ses.log; };
+    const L1 = mk(); const L2 = mk();
+    const nS = L1.filter((p) => p.voice === 'swing').length; const nB = L1.filter((p) => p.voice === 'bebop').length;
+    ok(nS >= 4 && nB >= 4 && nS + nB === L1.length, `섞기: 스윙 말 ${nS} · 비밥 말 ${nB} / ${L1.length}`);
+    ok(L1.length === L2.length && L1.every((p, i) => p.voice === L2[i].voice && p.notes.length === L2[i].notes.length), '같은 씨앗이면 같은 말투 차례');
+    ok(L1.some((p) => p.voice === 'swing' && p.notes.some((x) => x.ch && x.ch.quality === '6')) && L1.filter((p) => p.voice === 'bebop').every((p) => p.notes.every((x) => !x.ch || x.ch.quality !== '6')), '스윙 말만 6화음 소리');
+  }
   JAM.setStudy(null);
   const m = perfLogs(null, [], 140, 2).flat().flatMap((p) => p.notes);
   ok(m.every((x) => !x.ch || x.ch.quality !== '6'), '머신(공부 끔)은 장코드를 그대로');
+});
+test('26차 느린 곡 (12-16 밤, 사용자: "Misty 이거 62bpm으로 잼파트너가 광란의 연주를 하고있어 … 심지어 잔잔하게 + 스윙인데...!"): 80 BPM 아래는 구간마다 폭 (잔잔이 다 16분으로 몰리지 않게) · 스윙 말투는 더 성기게 · 주문서의 세기가 리듬도 한 칸 (잔잔하게는 8분 아래로 안 내림) · 81 ~ 92는 예전 그대로', () => {
+  const B = ST.all().rules.arrange; const W = ST.all('swing').rules.arrange;
+  ok(ST.all().ids.includes('s26') && ST.all('swing').ids.slice(-1)[0] === 's25', '26차는 늘 · 말투 차수는 맨 뒤');
+  const band = (rules, role, bpm, heat = 0) => A.rhythmBand(role, bpm, rules.rhyShift, Object.assign({}, rules.roleBands, rules.slowBands ? { slow: rules.slowBands } : {}), heat);
+  eq(['breath', 'calm', 'mid', 'peak'].map((r) => band(B, r, 62).R), [3, 4, 4, 4], '비밥 ♩62 바라는 칸');
+  eq(['breath', 'calm', 'mid', 'peak'].map((r) => band(W, r, 62).R), [2, 3, 4, 4], '스윙 ♩62 바라는 칸 (잔잔은 셋째 칸)');
+  eq(band(W, 'calm', 62).lo, 2, '스윙 잔잔은 8분까지 내려온다');
+  eq(band(B, 'calm', 88).R, 3, '♩88은 예전처럼 한 칸 올리기 (15차 잔잔 2 + 1)');
+  eq([band(W, 'calm', 62, -1).R, band(W, 'peak', 62, -1).R, band(B, 'calm', 120, -1).R, band(B, 'mid', 120, -1).R], [2, 3, 2, 2], '잔잔하게: 한 칸 아래 · 8분 아래로는 안 내림');
+  eq([band(B, 'calm', 120, 1).R, band(B, 'peak', 120, 1).R], [3, 4], '뜨겁게: 한 칸 위 (꼭대기는 그대로)');
+  // 판을 통째로: 62에서 16분 칸이 말투마다 실제 몫 언저리
+  const share = (rules) => {
+    let n = 0; let top = 0; let eight = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const r = rngOf(seed * 31);
+      let prev = null; let s0 = 0;
+      for (let k = 0; k < 3; k++) {
+        const pl = A.planStory({ start: s0, C: 32, bpm: 62, family: 'ballad', soloOn: true, prev, first: !prev, storyMul: rules.storyMul, rhyShift: rules.rhyShift, roleBands: rules.roleBands, slowBands: rules.slowBands }, r);
+        pl.rhythm.forEach((x) => { const m = x.b - x.a; n += m; if (x.R >= 4) top += m; if (x.R <= 2) eight += m; });
+        prev = pl; s0 = pl.end;
+      }
+    }
+    return { top: (100 * top) / n, eight: (100 * eight) / n };
+  };
+  const sb = share(B); const sw = share(W);
+  ok(sb.top < 85 && sb.top > 40, `비밥 ♩62 16분 칸 마디 ${sb.top.toFixed(0)}% (실제 16 · 32분 쪽 말 67%)`);
+  ok(sw.top < sb.top && sw.eight > sb.eight, `스윙이 더 성기다: 16분 칸 ${sw.top.toFixed(0)}% · 8분 칸 ${sw.eight.toFixed(0)}% (비밥 ${sb.top.toFixed(0)} · ${sb.eight.toFixed(0)})`);
+});
+// 연주자 모드 그대로 (판의 공부 규칙까지: 26차 느린 곡 칸 · 8차 줄거리 무게 …) — 27차처럼 빠르기마다 말 모양을 볼 때
+function perfLogsAR(rules, AR, bpm, seeds = 3) {
+  const habits = [].concat(...JAM.MUSEUM.filter((h) => !h.auto).map((h) => h.family || [h.id]));
+  const logs = [];
+  [['| Dm7 | G7 | Cmaj7 | Cmaj7 |', null], [PR.byId('aaba-standard').text, PR.byId('aaba-standard').key]].forEach(([text, key]) => {
+    const song = Song.fromProgression({ text, key: key || { pc: 0, mode: 'major' } });
+    const n = song.barSlots(song.barsTotal - 1)[1] + 1;
+    const chart = [];
+    for (let i = 0; i < n; i++) { const v = song.view(i); for (let b = 0; b < v.beats; b++) chart.push({ chord: Object.assign({}, v.chord, { autoTgt: ['3', '7'] }), key: v.key, start: b === 0, beatInBar: chart.length % 4 }); }
+    const W = chart.length;
+    for (let seed = 1; seed <= seeds; seed++) {
+      const prng = rngOf(seed * 131 + 7);
+      const plans = [];
+      let prev = null;
+      let s0 = 0;
+      while (s0 < 120) { const pl = A.planStory({ start: s0, C: W / 4, bpm, family: 'jazz', soloOn: true, prev, first: !prev, storyMul: AR.storyMul || null, rhyShift: AR.rhyShift || null, sceneFill: AR.sceneFill || null, roleBands: AR.roleBands || null, slowBands: AR.slowBands || null, rhyNames: AR.rhyNames || null }, prng); plans.push(pl); prev = pl; s0 = pl.end; }
+      const pbar = (bar) => { for (const pl of plans) if (bar >= pl.start && bar < pl.end) return A.barAt(pl, bar); return null; };
+      const at = (abs) => { const x = chart[mod(abs, W)]; const pb = pbar(Math.floor(abs / 4)); return Object.assign({}, x, { stop: !!pb && !!pb.stop, land: x.beatInBar === 0 && !!pb && !!pb.land, lift: pb ? pb.lift : 0, rhythm: pb ? pb.rhythm : null }); };
+      const ses = JAM.create({ at, from: 0, bpm: () => bpm, rng: rngOf(seed * 7919), styles: true, cycle: W, dials: () => ({ study: rules, noTech: true, endTonic: true, habits, targets: ['3', '7'], levels: { pos: 2, auto: true } }) });
+      for (let b = 0; b < 320; b++) ses.notesAt(b, { swing: 0.64 });
+      logs.push(ses.log);
+    }
+  });
+  JAM.setStudy(null);
+  return logs;
+}
+// 말 모양: 말 길이 · 쉼(박, 가운데값) · 말 안에서 한 박에 5음 넘는 박 · 6연음 자리(박의 1/6 · 5/6) · 16분 자리(1/4 · 3/4) 음의 몫
+function shape27(logs) {
+  const med = (a) => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
+  const lens = []; const sents = []; const rests = []; let beats = 0; let busy = 0; let n = 0; let six = 0; let s16 = 0;
+  logs.forEach((log) => {
+    const ps = log.filter((p) => p.notes && p.notes.length >= 2 && p.notes[0].tick < 300 * 12);
+    ps.forEach((p, i) => {
+      const a = p.notes[0]; const z = p.notes[p.notes.length - 1];
+      lens.push((z.tick + z.len - a.tick) / 12);
+      if (p.sent) sents.push((z.tick + z.len - a.tick) / 12); // 문장 틀로 지은 말 (자리 길이를 따르는 말: 릭 · 코드 셀 · 마무리는 제 길이)
+      if (i) { const y = ps[i - 1].notes[ps[i - 1].notes.length - 1]; const r = (a.tick - (y.tick + y.len)) / 12; if (r >= 0) rests.push(r); }
+      const per = new Map();
+      p.notes.forEach((x) => { const b = Math.floor(x.tick / 12); per.set(b, (per.get(b) || 0) + 1); n++; const f = mod(x.tick, 12); if (f === 2 || f === 10) six++; if (f === 3 || f === 9) s16++; });
+      for (let b = Math.floor(a.tick / 12); b <= Math.floor(z.tick / 12); b++) { beats++; if ((per.get(b) || 0) >= 5) busy++; }
+    });
+  });
+  return { len: med(lens), sent: med(sents), rest: med(rests), busy: (100 * busy) / beats, six: (100 * six) / n, s16: (100 * s16) / n };
+}
+
+test('27차 말은 시간으로 (12-16 밤): 느린 곡은 두 배로 느낀다 (말이 짧고 · 한 박에 5음 넘는 박 · 6연음 · 쉼도 짧게) · 빠른 곡은 말이 길고 16분 꾸밈이 조금 · 보통 빠르기(♩140)는 한 음도 안 바뀐다 · 스윙 말투도', () => {
+  const R26 = ST.upTo('s26').rules; const R27 = ST.upTo('s27').rules;
+  perfLogsAR(R27.jam, R27.arrange, 140, 1); // 데우기 (엔진의 첫 세션은 조금 다를 때가 있다)
+  eq(perfLogsAR(R26.jam, R26.arrange, 140, 2).map((L) => L.map((p) => p.notes.map((x) => [x.tick, x.len, x.midi]))), perfLogsAR(R27.jam, R27.arrange, 140, 2).map((L) => L.map((p) => p.notes.map((x) => [x.tick, x.len, x.midi]))), '♩140은 그대로');
+  const a66 = shape27(perfLogsAR(R26.jam, R26.arrange, 66)); const b66 = shape27(perfLogsAR(R27.jam, R27.arrange, 66));
+  ok(a66.len >= 7 && b66.len <= 6 && b66.len >= 3, `♩66 말 길이 ${a66.len.toFixed(1)} → ${b66.len.toFixed(1)}박 (실제 4 ~ 5)`);
+  ok(b66.rest < a66.rest, `♩66 쉼 ${a66.rest.toFixed(2)} → ${b66.rest.toFixed(2)}박 (실제 0.6 ~ 1.1)`);
+  ok(a66.busy < 0.5 && b66.busy >= 3, `♩66 한 박에 5음 넘는 박 ${a66.busy.toFixed(1)} → ${b66.busy.toFixed(1)}% (실제 18 ~ 33)`);
+  ok(a66.six < 1 && b66.six >= 3, `♩66 6연음 자리 ${a66.six.toFixed(1)} → ${b66.six.toFixed(1)}% (실제 13)`);
+  const a210 = shape27(perfLogsAR(R26.jam, R26.arrange, 210)); const b210 = shape27(perfLogsAR(R27.jam, R27.arrange, 210));
+  ok(b210.sent >= a210.sent + 1.5 && b210.len > a210.len, `♩210 문장 말 길이 ${a210.sent.toFixed(1)} → ${b210.sent.toFixed(1)}박 (실제 11 ~ 12) · 모든 말 ${a210.len.toFixed(1)} → ${b210.len.toFixed(1)}`);
+  ok(b210.s16 > a210.s16 + 1.5, `♩210 16분 자리 ${a210.s16.toFixed(1)} → ${b210.s16.toFixed(1)}% (실제 14 ~ 16, 기타라 반만)`);
+  const W = ST.all('swing').rules; // 스윙 말투(25차)도 27차 위에 쌓인다
+  ok(W.jam.slotUnit && W.jam.slowDT && shape27(perfLogsAR(W.jam, W.arrange, 66, 2)).len <= 6, '스윙 말투 ♩66도 짧은 말');
+});
+
+test('공부의 뼈대 (12-16 밤, 사용자: "교집합을 찾아서 … 뭐의 조합으로 이렇게 이루어졌나 그래서 어떻게 써야하는가"): 맥락(느낌|시대|빠르기)의 손잡이는 쌓인 잼 규칙 위에 바뀐 것만 덮는다 · 안의 값만 (두 겹) · 없는 맥락은 그대로 · 판 · 밴드 규칙과 쌓인 규칙은 안 건드린다', () => {
+  const keep = globalThis.TT.knobsets;
+  try {
+    globalThis.TT.knobsets = { 'swing|bebop|mid': { jam: { cost: { step: 0.2 }, knobMul: { orn: 1.5 }, enter: 2, blue: { rate: 0.3, b3: 1, b5: 0.35, b7: 0.7, max: 3, gap: 3 } } }, 'swing|swing|slow': { jam: { smooth: { rep: 1.2 }, six: 0.8 } } };
+    const base = ST.all(null); const on = ST.all(null, 'swing|bebop|mid');
+    eq(ST.all(null, 'latin|bebop|mid').rules, base.rules, '손잡이가 없는 맥락');
+    eq(ST.all(null, null).rules, base.rules, '맥락 없이');
+    ok(on.ctx === 'swing|bebop|mid' && on.rules.jam.cost.step === 0.2 && on.rules.jam.enter === 2 && on.rules.jam.blue.rate === 0.3, '덮은 값');
+    Object.keys(base.rules.jam.cost).forEach((k) => eq(on.rules.jam.cost[k], base.rules.jam.cost[k], `cost.${k}는 그대로`));
+    eq(on.rules.jam.knobMul.cellRun, base.rules.jam.knobMul.cellRun, 'knobMul의 다른 값');
+    Object.keys(base.rules).filter((k) => k !== 'jam').forEach((k) => eq(on.rules[k], base.rules[k], `${k} 규칙`));
+    Object.keys(base.rules.jam).filter((k) => !['cost', 'knobMul', 'enter'].includes(k)).forEach((k) => eq(on.rules.jam[k], base.rules.jam[k], `jam.${k}`));
+    ok(ST.all(null).rules.jam.cost.step === undefined && ST.all(null).rules.jam.enter === base.rules.jam.enter, '쌓인 규칙에 새지 않는다');
+    const sw = ST.all('swing'); const sws = ST.all('swing', 'swing|swing|slow');
+    ok(sws.rules.jam.smooth.rep === 1.2 && sws.rules.jam.smooth.third === sw.rules.jam.smooth.third && sws.rules.jam.six === 0.8, '스윙 말투(25차) 위에 덮는다');
+    eq(sws.rules.jam.blue, sw.rules.jam.blue, '25차의 블루 노트 그대로');
+  } finally { globalThis.TT.knobsets = keep; }
+});
+
+test('공부의 뼈대 ③ 번역기가 맞춘 손잡이 (js/knobsets.js): 스윙 느낌 맥락 (다 돌면 여섯) · 맥락마다 목표 프로필과의 거리가 줄었다 (맞출 때 안 쓴 씨앗에서도) · 손잡이 자리는 엔진이 읽는 곳뿐 · 블루 노트는 묶음째 · 그 손잡이로 엔진이 돈다', () => {
+  require(path.join(__dirname, '..', 'js', 'profiles.js'));
+  require(path.join(__dirname, '..', 'js', 'knobsets.js'));
+  const K = globalThis.TT.knobsets; const PF = globalThis.TT.profiles;
+  const want = ['bebop', 'swing'].flatMap((e) => ['slow', 'mid', 'fast'].map((b) => `swing|${e}|${b}`)).filter((c) => K[c]); // 번역기가 맞춘 맥락만 (도는 중이면 몇 개만: 없는 맥락은 쌓인 규칙 그대로)
+  ok(want.length >= 1, '맞춘 맥락이 하나는 있다');
+  want.forEach((c) => ok(PF.targets[c], `맥락 ${c}의 목표`));
+  const KNOWN = ['knobMul', 'l2', 'l3', 'cost', 'smooth', 'arpMul', 'enter', 'leadStrong', 'vocab', 'blue', 'six', 'spanUp', 'slots', 'wide'];
+  Object.entries(K).forEach(([c, v]) => {
+    ok(/^(swing|latin)\|(bebop|swing)\|(slow|mid|fast)$/.test(c), `맥락 이름 ${c}`);
+    ok(v.loss <= v.loss0, `${c} 거리 ${v.loss0} → ${v.loss}`);
+    ok(typeof v.hold0 === 'number' && v.hold <= v.hold0 && (v.hold < v.hold0 || !Object.keys(v.jam).length), `${c} 안 쓴 씨앗 ${v.hold0} → ${v.hold} (안 나아지면 비운다)`);
+    Object.keys(v.jam).forEach((k) => ok(KNOWN.includes(k), `${c}의 손잡이 ${k}`));
+    if (v.jam.blue) ['rate', 'b3', 'b5', 'b7', 'max', 'gap'].forEach((k) => ok(typeof v.jam.blue[k] === 'number', `${c} blue.${k}`));
+  });
+  const BPM = { slow: 66, mid: 140, fast: 210 };
+  want.forEach((c) => {
+    const [, era, band] = c.split('|');
+    const logs = perfLogs(ST.all(era === 'swing' ? 'swing' : null, c).rules.jam, [], BPM[band], 1);
+    const n = logs.reduce((a, L) => a + L.reduce((b, p) => b + p.notes.length, 0), 0);
+    ok(n > 200, `${c}: 음 ${n}개`);
+  });
 });
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

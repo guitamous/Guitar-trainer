@@ -777,6 +777,62 @@ test('첫 바퀴는 테마 (12-15 밤, 사용자: "쳣바퀴에 쳐주는게 좋
   ok(N.near / tot < 0.2 && N.mid / tot < 0.35 && N.far / tot > 0.55, `솔로의 테마 인용 (스탠더드 비율 0.1 · 0.2): ${JSON.stringify(N)}`);
 });
 
+test('손 자리는 보이기만 (12-16 밤, 주문서: "6번줄 모드 이런것들은 단지 라인이 나온걸 지판에서 정갈하게 보여주기위한 수단일뿐이고 라인선택에는 영향을 끼치지 않았으면"): view를 주면 음 · 자리(틱)는 그대로이고 지판 자리만 그 폼 쪽으로', () => {
+  const chart = chartOf('| Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7 |', KC);
+  const W = chart.length;
+  const habits = [].concat(...JAM.MUSEUM.filter((h) => !h.auto).map((h) => h.family || [h.id]));
+  const run = (view, seed) => {
+    const ses = JAM.create({ at: (b) => chart[mod(b, W)], bpm: () => 132, rng: rngOf(seed), cycle: W, styles: true, home: () => KC, dials: () => ({ noTech: true, habits, targets: ['3', '7'], levels: { pos: 2, auto: true }, view }) });
+    const out = [];
+    for (let b = 0; b < W * 3; b++) ses.notesAt(b, { swing: SWING }).forEach((x) => out.push(x));
+    return out;
+  };
+  run(null, 1); // 데우기 (엔진의 첫 세션은 같은 설정도 조금 다르게 나올 때가 있다)
+  for (const view of [{ mode: 'loose', shape: '1-1', lo: 5 }, { mode: 'loose', shape: '1-2', lo: 5 }, { mode: 'tight', shape: 'box', lo: 7 }]) {
+    let moved = 0; let near = 0; let n = 0;
+    for (let seed = 2; seed <= 4; seed++) {
+      const a = run(null, seed * 131);
+      const b = run(view, seed * 131);
+      eq(b.map((x) => [x.tick, x.midi]), a.map((x) => [x.tick, x.midi]), `${view.shape} 씨앗 ${seed}: 음이 그대로`);
+      a.forEach((x, i) => { const y = b[i]; n++; if (x.place.string !== y.place.string || x.place.fret !== y.place.fret) moved++; if (y.place.fret >= view.lo - 1 && y.place.fret <= view.lo + 4) near++; });
+    }
+    ok(moved > n * 0.2, `${view.shape}: 자리가 바뀐 음 ${moved} / ${n}`);
+  }
+});
+
+test('자리만 다시 짚기 (12-16 밤, 사용자: "손자리 6줄폼에서 5줄폼으로 서로 실시간에서 바뀌면 모양상의 제한이 안되는거 같아"): 치는 중에 손 자리를 바꾸고 replace하면 미리 지은 음은 그대로 · 앞으로 지을 줄도 그대로 · 아직 안 친 음의 자리만 새 폼 쪽으로', () => {
+  const chart = chartOf('| Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7 |', KC);
+  const W = chart.length;
+  const habits = [].concat(...JAM.MUSEUM.filter((h) => !h.auto).map((h) => h.family || [h.id]));
+  const V6 = { mode: 'loose', shape: '1-1', lo: 3 };
+  const V5 = { mode: 'loose', shape: '1-2', lo: 8 };
+  const run = (swap, seed) => {
+    let view = V6;
+    const ses = JAM.create({ at: (b) => chart[mod(b, W)], bpm: () => 132, rng: rngOf(seed), cycle: W, styles: true, home: () => KC, dials: () => ({ noTech: true, habits, targets: ['3', '7'], levels: { pos: 2, auto: true }, view }) });
+    const out = [];
+    for (let b = 0; b < W; b++) ses.notesAt(b, { swing: SWING }).forEach((x) => out.push(x));
+    ses.prepare(W * 2, 1e9); // 다음 바퀴까지 미리 지어 둔 채로
+    const before = ses.log.flatMap((p) => p.notes).filter((x) => x.tick >= W * 12).map((x) => Object.assign({}, x.place));
+    let n = 0;
+    if (swap) { view = V5; n = ses.replace(W * 12); }
+    const after = ses.log.flatMap((p) => p.notes).filter((x) => x.tick >= W * 12);
+    for (let b = W; b < W * 3; b++) ses.notesAt(b, { swing: SWING }).forEach((x) => out.push(x));
+    return { out, before, after, n };
+  };
+  run(false, 1); // 데우기
+  for (let seed = 2; seed <= 4; seed++) {
+    const a = run(false, seed * 977);
+    const b = run(true, seed * 977);
+    eq(b.out.map((x) => [x.tick, x.midi]), a.out.map((x) => [x.tick, x.midi]), `씨앗 ${seed}: 음 · 앞으로 지을 줄 그대로`);
+    ok(b.n > 0, `씨앗 ${seed}: 다시 짚은 말 ${b.n}`);
+    const F5 = JAM.formOf(V5, KC); // 5줄 폼의 칸: 음마다 그 폼에서 짚는 자리
+    const inF5 = (midi, pl) => { const c = F5.cells.get(midi); return !!c && !!pl && c.string === pl.string && c.fret === pl.fret; };
+    const n5before = b.before.filter((pl, i) => inF5(b.after[i].midi, pl)).length;
+    const n5after = b.after.filter((x) => inF5(x.midi, x.place)).length;
+    ok(n5after > n5before && n5after >= b.after.filter((x) => F5.cells.has(x.midi)).length * 0.9, `씨앗 ${seed}: 5줄 폼 칸 자리 ${n5before} → ${n5after} / ${b.after.length} (폼에서 나는 음 ${b.after.filter((x) => F5.cells.has(x.midi)).length})`);
+  }
+});
+
 test('게이지 (12-10 밤, 사용자: "멜로디 간단 ↔ 복잡, 가이드톤에 아주 달라붙음 ↔ 우주까지 감 (그래도 텐션 해소는 해야 돼)" · "100% 게이지 나눠먹기"): 가운데면 게이지가 없을 때와 똑같다 · 복잡이 간단보다 음이 훨씬 많다 · 우주는 텐션 · 스케일 밖이 늘어도 다 반음으로 풀린다 · 붙음은 3 · 7도가 더 많다 · 말투 비율대로 뽑는다', () => {
   const chart = chartOf('| Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7 |', KC);
   const W = chart.length;

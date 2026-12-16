@@ -207,7 +207,7 @@
     const plan = { story: { id: story.id, name: story.name, short: story.short || story.name }, start, end, len, C, P, MIN, cycles: len / C, parts, bars, next: nextId, nextEntry, exitJump, family: null, first, sceneFill: o.sceneFill || null };
     assignScenes(plan, o.family || 'jazz', 0, rng, prev && prev.lastScene ? prev.lastScene : null);
     marks(plan, rng, prev);
-    rhythmPath(plan, { bpm, prev, rhyShift: o.rhyShift || null, roleBands: o.roleBands || null }, rng); // 10) 리듬 줄거리 (12-15 저녁): 기타가 칸마다 칠 리듬
+    rhythmPath(plan, { bpm, prev, rhyShift: o.rhyShift || null, roleBands: o.slowBands ? Object.assign({}, o.roleBands || {}, { slow: o.slowBands }) : o.roleBands || null, heat: o.heat || 0 }, rng); // heat: 주문서의 세기 (12-16 밤) // 10) 리듬 줄거리 (12-15 저녁): 기타가 칸마다 칠 리듬
     if (o.rhyNames) plan.rhyNames = o.rhyNames; // 공부 21차: 칸 이름 (넷째 칸 '8 · 16분 섞기')
     plan.lastI = bars[len - 1].I;
     plan.lastG = bars[len - 1].G;
@@ -231,19 +231,24 @@
   const RHY_TOP = (bpm) => (bpm <= 165 ? 4 : bpm <= 215 ? 3 : 2);
   const RHY_SHIFT = (bpm) => (bpm <= 92 ? 1 : 0);
   // 공부 11차 (발라드 솔로): 느린 곡을 몇 칸 올릴지 표 [[이 빠르기까지, 칸] …] (연주자 모드에서 study.js rules.arrange.rhyShift로 온다. 없으면 RHY_SHIFT)
-  const shiftOf = (bpm, tab) => { if (!tab) return RHY_SHIFT(bpm); const e = tab.find(([b]) => bpm <= b); return e ? e[1] : 0; };
+  const shiftOf = (bpm, tab, role = null) => { if (!tab) return RHY_SHIFT(bpm); const e = tab.find(([b]) => bpm <= b); if (!e) return 0; const v = e[1]; return v && typeof v === 'object' ? (role && v[role] != null ? v[role] : v.all || 0) : v; }; // 칸 수 또는 구간마다 { breath, calm, mid, peak } (12-16 밤: 느린 곡을 구간마다 다르게)
   const RHY_ROLE = { breath: [0, 0, 0], calm: [0, 1, 1], mid: [1, 2, 2], peak: [2, 4, 4] }; // [폭 아래, 위, 바라는 칸] (4는 빠르기의 가장 잘게로 줄인다)
-  function rhythmBand(role, bpm = 120, shTab = null, bands = null) {
+  /* heat: 주문서의 세기 (12-16 밤, 사용자: "Misty 이거 62bpm으로 잼파트너가 광란의 연주를 하고있어 … 심지어 잔잔하게 + 스윙인데...!"): −1 잔잔하게면 바라는 칸 · 위 끝을 한 칸 내리고, +1 뜨겁게면 바라는 칸 · 아래 끝을 한 칸 올린다 */
+  function rhythmBand(role, bpm = 120, shTab = null, bands = null, heat = 0) {
     const top = RHY_TOP(bpm);
-    const sh = shiftOf(bpm, shTab);
-    const r = (bands && bands[role]) || RHY_ROLE[role]; // 공부 15차: 구간마다 폭을 바꿀 수 있다 (연주자 모드에서 study.js rules.arrange.roleBands)
+    const slow = bands && bands.slow && bpm <= bands.slow.bpm && bands.slow[role] ? bands.slow[role] : null; // 공부 26차: 느린 곡의 구간마다 폭 (그 빠르기에서는 칸 올리기 대신)
+    const sh = slow ? 0 : shiftOf(bpm, shTab, role);
+    const r = slow || (bands && bands[role]) || RHY_ROLE[role]; // 공부 15차: 구간마다 폭을 바꿀 수 있다 (연주자 모드에서 study.js rules.arrange.roleBands)
     if (!r) return { lo: 0, hi: top, R: null, top }; // 쌓기 · 내려놓기: 앞뒤 구간을 잇는 길 (rhythmPath가 정한다)
-    const hi = Math.min(top, r[1] + sh);
-    const lo = Math.min(hi, r[0] + sh);
-    return { lo, hi, R: Math.min(hi, r[2] + sh), top };
+    let hi = Math.min(top, r[1] + sh);
+    let lo = Math.min(hi, r[0] + sh);
+    let R = Math.min(hi, r[2] + sh);
+    if (heat < 0) { R = Math.max(Math.min(R, 2), R - 1); hi = Math.max(R, hi - 1); lo = Math.min(lo, R); } // 잔잔하게도 8분 아래로는 내리지 않는다 (공부 15차: 실제 솔로는 잔잔할 때도 8분으로 말한다)
+    else if (heat > 0) { R = Math.min(top, R + 1); lo = Math.min(R, lo + 1); hi = Math.max(hi, R); }
+    return { lo, hi, R, top };
   }
-  function rhythmPath(plan, { bpm = 120, prev = null, rhyShift = null, roleBands = null } = {}, rng = Math.random) {
-    const band = (role) => rhythmBand(role, bpm, rhyShift, roleBands);
+  function rhythmPath(plan, { bpm = 120, prev = null, rhyShift = null, roleBands = null, heat = 0 } = {}, rng = Math.random) {
+    const band = (role) => rhythmBand(role, bpm, rhyShift, roleBands, heat);
     const { bars, parts, P } = plan;
     const MIN = plan.MIN || 4;
     const top = RHY_TOP(bpm);

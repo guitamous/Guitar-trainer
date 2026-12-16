@@ -113,6 +113,56 @@
       since: '2026-12-16',
       why: '12-14에 컴핑 · 잼 파트너에 기타 줄 소리를 넣었는데, 사용자가 들어 보고 예전 합성 소리가 제일 좋다고 했어요.',
     }),
+    // 12-16 밤, 사용자: "우리 연주자모드에 몰빵한것같아 실시간 생성기능을 없애고 ( 6번줄모드 5번줄모드 등 ) 아예 주문서에서 시작하는거로 하면 어떨까" → 머신은? "그래 휴지통으로 보내"
+    Object.freeze({
+      id: 'perf-machine',
+      name: '머신 모드 ([연주자 | 머신] 칸)',
+      where: '위쪽 막대 [연주자 모드] 오른쪽 [연주자 | 머신]',
+      what: '머신: 공부한 것을 안 쓰고, 게이지 · 손 자리 · 타겟음 · 박물관 [쓰기]로 잼 파트너가 실시간으로 짓게 해요 (12-15에 연주자와 나눔).',
+      code: 'js/app.js perfOn · machineGone · syncPerf · #perfSeg · machineDials, index.html #perfSeg',
+      since: '2026-12-16',
+      why: '연주자 모드를 주문서에서 시작하는 하나로 모았어요. 숨겨 둔 동안은 늘 연주자예요. 꺼내면 [연주자 | 머신]이 돌아오고 머신은 예전 그대로 쳐요.',
+    }),
+    // 12-16 밤, 사용자: "간단 복잡 단어 문장 이런것도 없애든지 주문서 안으로 넣을껀 넣고"
+    Object.freeze({
+      id: 'live-gauges',
+      name: '잼 파트너 게이지 (단어 ↔ 문장 · 간단 ↔ 복잡 · 자동)',
+      where: '잼 파트너 줄의 [단어 ↔ 문장] · [간단 ↔ 복잡] 게이지와 [자동]',
+      what: '잼 파트너가 저장한 문장을 꺼내 칠 몫, 말마다 칠 리듬(2분 ~ 16분)의 확률을 치는 중에 손으로 정해요. 연주자 모드에서는 간단 ↔ 복잡이 판이 정한 자리를 보여 주기만 했어요.',
+      code: 'js/app.js syncDials (jdSentW · jdDense · jdDenseAuto) · S.jamSentW · S.jamDense · S.jamDenseAuto · denseAutoShow, index.html #jdSentWrap · #jdDenseWrap · #jdDenseAuto',
+      since: '2026-12-16',
+      why: '세기는 주문서의 [세기]로 옮겼어요 (판 전체의 기울기). 숨겨 둔 동안 연주자 모드는 문장 꺼내 치기 없이 판이 정한 리듬대로 쳐요. 꺼내면 예전처럼 게이지가 들어가요.',
+    }),
+    // 12-16 밤, 사용자: "응 박물관이 끄고키는게 큰 의미는 없을것같아 자료가 많아져서 네가 관리해줘야겠어"
+    Object.freeze({
+      id: 'museum-use',
+      name: '박물관의 켜고 끄기 ([쓰기] · 전체 켜기 · 끄기)',
+      where: '습관 박물관의 줄마다 [쓰기] 칸, 위의 [전체 켜기] · [전체 끄기]',
+      what: '잼 파트너가 어느 단어 · 문장 틀 · 규칙을 쓸지 내가 켜고 꺼요.',
+      code: 'js/app.js renderMuseum (can · habitSet · hmAllOn · hmAllOff) · habitOn · S.jamHabitsOff · S.jamHabitsOn · perfDials(MANAGED_HABITS)',
+      since: '2026-12-16',
+      why: '단어가 많아져서 Claude가 공부 결과로 관리하기로 했어요. 숨겨 둔 동안 박물관은 듣고 구경하는 곳이고, 잼 파트너는 처음부터 켜져 있는 묶음(공부 차수를 잴 때와 같은 것)을 써요. 흐린 줄은 지금 안 쓰는 것이에요.',
+    }),
+    // 12-16 밤, 사용자: "끝은 1도음도 삭제해야지"
+    Object.freeze({
+      id: 'end-tonic',
+      name: '[끝은 1도음]',
+      where: '잼 파트너 줄 타겟음 칸 옆 [끝은 1도음]',
+      what: '곡이 토닉으로 끝나면 맨 마지막 코드의 타겟(금색 점)을 키의 1도음 하나로, 잼 파트너도 곡의 끝에서 1도음으로 앉아요.',
+      code: 'js/app.js S.endTonic · endTonicOn · #endTonic, js/jam.js FINALS · KN.endTonic',
+      since: '2026-12-16',
+      why: '라인을 바꾸는 칩이라 뺐어요. 숨겨 둔 동안 내 타겟은 마지막 코드도 다른 코드처럼, 잼 파트너의 마무리는 공부를 잴 때처럼 맡겨요 (켜 둔 채). 꺼내면 예전처럼 칩대로.',
+    }),
+    // 12-16 밤, 사용자: "타겟음 자동은 없애도 되지 이제 자동이 분리되었으니 ㅋㅋ"
+    Object.freeze({
+      id: 'target-auto',
+      name: '타겟음 [자동]',
+      where: '지판 줄 타겟음 [자동 | 코드톤 | 가이드톤]의 [자동]',
+      what: '잼 파트너가 3 · 7도에 더해 그 칸에서 컴핑이 누르는 텐션도 짚게 해요 (지판의 금색 점은 3 · 7도 그대로).',
+      code: "js/app.js S.targetMode 'auto' · compChordFor의 autoTgt · targetName, index.html #tgtMode [data-tmode=auto]",
+      since: '2026-12-16',
+      why: '연주자 모드의 잼 파트너가 타겟음 칩을 안 보게 되어서(주문서), 내 진주에는 가이드톤과 같았어요. 숨겨 둔 동안 자동이었으면 가이드톤으로 봐요. 꺼내면 예전처럼.',
+    }),
   ]);
   const byId = (id) => LIST.find((x) => x.id === id) || null;
   TT.trash = { LIST, byId };
