@@ -269,7 +269,7 @@
   // ---------- 상태 ----------
   const board = new Fretboard($('board'));
   const backing = new AU.Backing();
-  backing.jamTone = S.jamTone === 'synth' ? null : S.jamTone; // 잼 파트너 소리 (12-14)
+  backing.jamTone = S.jamTone === 'synth' || (TT.trash && TT.trash.byId('guitar-tones') && !(S.trashOut || []).includes('guitar-tones')) ? null : S.jamTone; // 잼 파트너 소리 (12-14) · 기타 줄은 휴지통 (12-16, renderTones가 다시 맞춘다)
   let song = null;      // 작곡 모드의 곡 (TT.Song). 고른 칸은 song.cur (끝 자리 = '코드 붙이기')
   let pendingNotes = []; // 작곡: 끝 자리에서 먼저 찍은 목표음들 (하나면 코드 후보, 둘 이상이면 진행 후보. 고르면 한 마디씩 붙는다)
   const MAX_SET = 4;     // 한 번에 찍어 둘 수 있는 음 (= 한 번에 붙일 수 있는 칸)
@@ -630,6 +630,16 @@
   let lickQueue = []; // 재생: 멜로디 음이 시작·끝나는 시각 (화면을 소리에 맞춘다)
   /* 휴지통 (trash.js, 12-08): 숨겨 둔 기능인가. 설정 창에서 꺼내 쓰면(S.trashOut) 다시 보인다 */
   const inTrash = (id) => !!(TT.trash && TT.trash.byId(id)) && !S.trashOut.includes(id);
+  /* 기타 줄 소리는 휴지통 (12-16, 사용자: "그 기타소리 최근에 넣었잖아? 다 별로고 그냥 원래 사인파였나 그거 합성소리가 제일좋더라고 기타소리 싹 빼자"):
+   *  휴지통에 있는 동안은 컴핑 · 잼 파트너 둘 다 예전 합성 소리, 설정의 소리 칸 둘도 숨긴다. 꺼내면 고른 소리 그대로 */
+  const gtrGone = () => inTrash('guitar-tones');
+  const compToneNow = () => (gtrGone() ? 'synth' : S.compTone);
+  const jamToneNow = () => (gtrGone() || S.jamTone === 'synth' ? null : S.jamTone);
+  function renderTones() {
+    ['compTone', 'jamTone'].forEach((id) => { const f = $(id) && $(id).closest('.field'); if (f) f.hidden = gtrGone(); });
+    backing.jamTone = jamToneNow();
+    backing.compTone = compToneNow();
+  }
   // 지판 · 진행 줄 띠 · 소리로 낼 음: 멜로디 찍기를 켜 둔 동안 곡의 멜로디
   const melodyNow = () => tuneFit();
   // 멜로디 음 목록이 바뀌었다: 재생 중 '지금 음' 번호를 비운다 (번호가 새 목록과 어긋나지 않게)
@@ -1693,6 +1703,7 @@
     renderTune();
     renderRepeat();
     renderStudySeg(); // 공부 칸: 휴지통에서 꺼내면 보인다
+    renderTones(); // 기타 줄 소리: 휴지통에 있으면 합성 소리 · 칸 숨김 (12-16)
     renderPanel();
     renderStep(isLine() && !playing ? sel : viewK);
   }
@@ -4248,7 +4259,7 @@
     S[k] = v;
     if (k === 'volume') backing.setVolume(S.volume);
     if (k === 'compTone') S.compToneSet = true; // 직접 고름
-    if (k === 'jamTone') backing.jamTone = S.jamTone === 'synth' ? null : S.jamTone;
+    if (k === 'jamTone') backing.jamTone = jamToneNow();
     if (k === 'quiet') backing.setQuiet(S.quiet);
     if (k === 'jamShow' && !S.jamShow) { jamQueue = []; board.jam(null); }
     if (k === 'jamStyles' || k === 'jamTheme') { jamSes = null; jamQueue = []; mindQueue = []; lvQueue = []; board.jam(null); } // 말투를 켜고 끄면 잼을 새로 시작한다 (치는 중이면 한 마디 안에 다시 친다)
@@ -5520,7 +5531,7 @@
     const vol = S.chordVol * 1.2 * h.v * (1 + 0.15 * energy) * (S.drumHuman ? 0.94 + Math.random() * 0.12 : 1);
     const F = COMP.FEELS[cb.feel] || COMP.FEELS.swing;
     const hand = F.hand || 'pick';
-    backing.compTone = S.compTone; // 기타 줄 · 예전 소리 (12-14)
+    backing.compTone = compToneNow(); // 기타 줄 · 예전 소리 (12-14) · 기타 줄은 휴지통 (12-16)
     const tone = hand === 'finger' ? 'archtop' : 'nylon'; // 결: 손가락 화음은 재즈 아치탑 · 긁기는 나일론 (사용자 12-14)
     if (h.arp) { // 펼치기: 손가락으로 한 음씩 (아래 음부터 8분마다)
       const order = v.midis.map((m, i) => i).sort((x, y) => v.midis[x] - v.midis[y]);

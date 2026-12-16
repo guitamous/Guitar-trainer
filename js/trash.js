@@ -103,6 +103,16 @@
       since: '2026-12-15',
       why: '곡을 넣을수록 좋아지는 게 확인돼서, 차수를 나눠 견주지 않고 배운 것을 다 연주자 모드에 쓰기로 했어요. 숨겨 둔 동안 연주자 모드는 배운 것을 늘 다 쓰고, 머신은 예전 그대로(내 설정 그대로)예요. 꺼내면 칸에서 고른 차수가 연주자 · 머신 둘 다에 쓰여요 (예전처럼).',
     }),
+    // 12-16, 사용자: "그 기타소리 최근에 넣었잖아? 다 별로고 그냥 원래 사인파였나 그거 합성소리가 제일좋더라고 기타소리 싹 빼자" → 휴지통을 먼저 제안 → "기타소리빼기 좋아"
+    Object.freeze({
+      id: 'guitar-tones',
+      name: '기타 줄 소리 (컴핑 · 잼 파트너)',
+      where: '설정 창 → 소리의 [컴핑 소리] · [잼 파트너 소리] 칸',
+      what: '컴핑을 튕긴 기타 줄 소리(손가락 아치탑 · 긁기 나일론)로, 잼 파트너를 기타 줄 셋(따뜻하게 · 재즈 아치탑 · 나일론) 가운데 하나로 쳐요. 휴지통에 있는 동안은 둘 다 예전 합성 소리예요.',
+      code: 'js/audio.js GTR_TONES · pluckSamples · gtrNote · _jamGtr · _pluck, js/app.js compTone · jamTone (compToneNow · jamToneNow · renderTones), js/comp.js strokeOf · brightOf (오른손), index.html #compTone · #jamTone',
+      since: '2026-12-16',
+      why: '12-14에 컴핑 · 잼 파트너에 기타 줄 소리를 넣었는데, 사용자가 들어 보고 예전 합성 소리가 제일 좋다고 했어요.',
+    }),
   ]);
   const byId = (id) => LIST.find((x) => x.id === id) || null;
   TT.trash = { LIST, byId };
