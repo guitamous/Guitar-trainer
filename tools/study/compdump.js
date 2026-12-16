@@ -11,6 +11,8 @@ const rngOf = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t
 const songs = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
 const seeds = +(process.argv[4] || 1);
 const study = process.env.STUDY === 'none' ? null : (ST.all().rules.comp || null);
+const FEEL = process.env.FEEL || 'swing'; // 느낌 (ballad · bossa …)
+const FAM = { swing: 'jazz', ballad: 'ballad', bossa: 'bossa', two: 'jazz' }[FEEL] || 'jazz';
 const out = [];
 for (const s of songs) {
   const H = s.halves.slice();
@@ -23,7 +25,7 @@ for (const s of songs) {
     const rng = rngOf(seed * 733 + s.name.length);
     const C = Math.max(4, Math.min(32, nb));
     const plans = []; let prev = null; let st = 0;
-    while (st < nb + 8) { const p = ARR.planStory({ start: st, C, bpm: s.bpm, family: 'jazz', soloOn: true, prev, first: !prev }, rng); plans.push(p); prev = p; st = p.end; }
+    while (st < nb + 8) { const p = ARR.planStory({ start: st, C, bpm: s.bpm, family: FAM, soloOn: true, prev, first: !prev }, rng); plans.push(p); prev = p; st = p.end; }
     const pbar = (bar) => { for (const p of plans) if (bar >= p.start && bar < p.end) return ARR.barAt(p, bar); return null; };
     const hits = [];
     let pa = false; let pe = false; let last = null;
@@ -32,8 +34,8 @@ for (const s of songs) {
       const segs = same(a, b) ? [{ at: 0, beats: 4, starts: !same(a, pv) }] : [{ at: 0, beats: 2, starts: !same(a, pv) }, { at: 2, beats: 2, starts: true }];
       const pb = pbar(bar);
       const energy = pb ? pb.I : 0;
-      const dens = COMP.densityOf({ feel: 'swing', bpm: s.bpm, energy }) + (pb && pb.scene && pb.scene.comp && pb.scene.comp.dens ? pb.scene.comp.dens : 0);
-      const plan = COMP.planBar({ feel: 'swing', density: Math.max(0.02, Math.min(0.98, dens)), segs, nextChange: !!nx && !same(nx, b), prevAnticipated: pa, prevEmpty: pe,
+      const dens = COMP.densityOf({ feel: FEEL, bpm: s.bpm, energy }) + (pb && pb.scene && pb.scene.comp && pb.scene.comp.dens ? pb.scene.comp.dens : 0);
+      const plan = COMP.planBar({ feel: FEEL, density: Math.max(0.02, Math.min(0.98, dens)), segs, nextChange: !!nx && !same(nx, b), prevAnticipated: pa, prevEmpty: pe,
         fillBar: !!(pb && pb.fill), landing: !!(pb && pb.landing), bassOn: true, last, bar, study, bpm: s.bpm, energy }, rng);
       plan.hits.forEach((h) => hits.push([+(bar * 4 + h.at).toFixed(3), +h.len.toFixed(3), null, null, null]));
       pa = plan.anticipated; pe = plan.empty; last = plan.name;

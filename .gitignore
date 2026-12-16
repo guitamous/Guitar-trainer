@@ -14,3 +14,4 @@ tools/guitar-ab.html
 
 # 스탠더드의 테마(멜로디): 저작권이 있어 이 컴퓨터에만 (tools/study/themes.py가 만든다, 12-15 밤)
 data/private/
+__pycache__/

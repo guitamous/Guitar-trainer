@@ -51,7 +51,8 @@ def measure(path, label):
     P8 = collections.Counter(); L = collections.Counter(); sizes = []; lows = []; rootIn = collections.Counter()
     ant = collections.Counter(); busyQuiet = {'busy': [], 'rest': []}
     for s in songs:
-        hits = s['hits']
+        MIN = int(os.environ.get('MINSIZE', '1'))  # 2면 화음 타격만 (한 음 타격 = 펼친 화음 · 채우는 음은 뺀다. 앱 컴핑은 늘 화음)
+        hits = [h for h in s['hits'] if h[2] is None or h[2] >= MIN]
         if not hits: continue
         H = [tuple(h) if h else None for h in s['halves']]
         nb = len(H) // 2

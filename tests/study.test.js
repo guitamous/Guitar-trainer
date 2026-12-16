@@ -407,12 +407,12 @@ function compStats(study, feel = 'swing') {
   }
   return { hpb: hits / n, on: (100 * on) / hits, ant: (100 * ant) / changes, names: new Set(names) };
 }
-test('10차 컴핑: 마디당 타격이 늘고(실제 2.9) 박 위가 늘고(실제 55%) 마디 끝 앞당김이 준다 · 스윙에만 · 공부를 끄면 예전 그대로', () => {
+test('10차 컴핑: 박 위가 늘고(실제 화음 타격 63%) 마디 끝 앞당김이 준다 · 타격 수는 그대로(실제 2.1) · 스윙에만 · 공부를 끄면 예전 그대로', () => {
   const rules = ST.all().rules.comp;
   ok(rules && rules.more && rules.feels.includes('swing'), '10차 컴핑 규칙');
   const off = compStats(null);
   const on = compStats(rules);
-  ok(on.hpb > off.hpb + 0.3 && on.hpb >= 2.2 && on.hpb <= 3.4, `마디당 타격 ${off.hpb.toFixed(2)} → ${on.hpb.toFixed(2)}`);
+  ok(on.hpb >= 1.7 && on.hpb <= 2.8 && Math.abs(on.hpb - off.hpb) < 0.6, `마디당 타격 ${off.hpb.toFixed(2)} → ${on.hpb.toFixed(2)} (실제 2.1)`);
   ok(on.on > off.on + 8, `박 위 ${off.on.toFixed(0)} → ${on.on.toFixed(0)}%`);
   ok(on.ant < off.ant - 5, `마디 끝 앞당김 ${off.ant.toFixed(0)} → ${on.ant.toFixed(0)}%`);
   ok(['1 · 3 · 4', '넷 (1 · 2 · 3 · 4)'].some((x) => on.names.has(x)) && !['1 · 3 · 4', '넷 (1 · 2 · 3 · 4)'].some((x) => off.names.has(x)), '박 위 조각은 공부를 켤 때만');
