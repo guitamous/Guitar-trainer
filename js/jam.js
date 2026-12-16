@@ -216,7 +216,7 @@
    * ♩150 넘으면 안 한다 (16분이 한 초에 열 음을 넘는다. 짧게 말하는 머신에는 과하다) */
   const fastRate = (bpm) => (bpm > 150 ? 0 : lerp([[70, 0.8], [90, 0.58], [110, 0.33], [130, 0.24], [150, 0.18]], bpm));
   // 꾸밈의 비율 (8분 둘이 든 박 하나가 셋잇단 · 16분 모양으로 바뀔 확률). 실제: 셋잇단 박은 ♩80~140에서 6%쯤 · 그 밖은 4%, 16분은 느릴수록 많다
-  const ornRate = (bpm) => ({ trip: KN.orn * (bpm < 140 ? 0.1 : 0.06), six: bpm > 170 ? 0 : KN.orn * lerp([[90, 0.16], [120, 0.12], [150, 0.08], [170, 0.04]], bpm) });
+  const ornRate = (bpm) => ({ trip: KN.orn * (bpm < 140 ? 0.1 : 0.06) * (KN.tripMul == null ? 1 : KN.tripMul), six: bpm > 170 ? 0 : KN.orn * lerp([[90, 0.16], [120, 0.12], [150, 0.08], [170, 0.04]], bpm) * (KN.sixMul == null ? 1 : KN.sixMul) }); // tripMul · sixMul: 공부 21차 (8 · 16분 섞기 칸)
 
   // ---------- 리듬 표 (jamdata.js → 고르기 좋은 모양으로. 한 번만 만든다) ----------
   const onsetsOf = (mask) => mask.split('x').length - 1;
@@ -778,6 +778,7 @@
               let c = p.c + node + stepCost(ad, Math.sign(d), p, false, st, kind === 'chord');
               if (STUDY && STUDY.vocab && p.out && d === -1 && (!STUDY.vocab.downOnly || !p.back || p.back.m > p.m)) c -= Array.isArray(STUDY.vocab.passDown) ? PASS_DOWN : STUDY.vocab.passDown; // 공부 5차: 스케일 밖 음이 반음 아래로 풀리는 길 (비밥 음계의 지나가는 반음: 도 시 → 시♭)은 싸게. 17차 downOnly: 위에서 내려온 지나가는 음만 (옆 음을 쳤다 돌아오는 맴돌기는 싸게 하지 않는다)
               if (ad === 0 && p.back && p.back.m === m) c += COST.rep3;
+              if (STUDY && STUDY.vocab && STUDY.vocab.ret && ad >= 1 && ad <= 2 && p.back && p.back.m === m) c += STUDY.vocab.ret; // 공부 21차: 한 음 건너 같은 음으로 돌아오기 (그냥 잇기의 맴돌기: 빽빽한 칸에서 실제의 두 배 넘게)
               if (lastOne && m === T && p.m === m) c += COST.rep3;
               if (lastOne) {
                 c += stepCost(Math.abs(T - m), Math.sign(T - m), { dir, leap: ad >= 5 }, true, st, true);
@@ -2288,6 +2289,7 @@
       notes.forEach((x, i) => { if (!['chord', 'tension'].includes(x.kind)) x.strong = false; else if (i === 0 || i === notes.length - 1) x.strong = true; });
       return { notes, how, used: [...new Set(stA.used || [])], rest: 2 * TPB };
     }
+    const capOf = (capL) => (capL === 2 && STUDY && STUDY.l2 && STUDY.l2.cap && st.rp ? STUDY.l2.cap : capL === 3 && STUDY && STUDY.l3 && STUDY.l3.cap && st.rp ? STUDY.l3.cap : LEVEL_CAP[capL]); // 리듬 칸의 격자 (마디 ÷ 이 수): 공부 15차 8분 칸 · 21차 8 · 16분 칸은 풀어 둔다
     function planNext() {
       if (STUDY && STUDY.vocab && Array.isArray(STUDY.vocab.passDown)) PASS_DOWN = lerp(STUDY.vocab.passDown, bpm()); // 18차: 실제는 빠를수록 반음 끼우기가 잦다 (목표음 1000번에 ♩100 ~ 170 34 · 170 ~ 230 50 · 230 넘게 54)
       // 되감기(rewind)가 돌아올 자리: 이 말을 짓기 전의 이어 가는 값들 (12-15, 미리 짓기)
@@ -2361,7 +2363,8 @@
             { melody: 0.6, riff: 0.1, double: 0, orn: 0, simple: 0, gap: g * 1.3 },  // 4분
             STUDY && STUDY.l2 && rp ? { melody: STUDY.l2.melody != null ? STUDY.l2.melody : 0.1, double: 0, orn: KN.orn * STUDY.l2.orn, simple: 0, thin: STUDY.l2.thin != null ? STUDY.l2.thin : -0.3 } // 공부 15차: 8분 말에도 셋잇단 · 16분 꾸밈 (실제 솔로는 잔잔한 첫 바퀴에서도 셋잇단 14 · 16분 23%)
               : { melody: 0.1, double: 0, orn: 0, simple: 0, thin: -0.3 },              // 8분: 음 많은 마디
-            { melody: 0, riff: 0, double: 0, simple: 0, tripAll: true, thin: -0.3, gap: g * 0.7, nbMin: 2 }, // 셋잇단: 두 마디 넘게
+            STUDY && STUDY.l3 && rp ? { melody: 0, riff: 0, double: STUDY.l3.double, simple: 0, tripAll: false, orn: KN.orn * STUDY.l3.orn, tripMul: STUDY.l3.trip, sixMul: STUDY.l3.six, thin: -0.3, gap: g * 0.7, nbMin: 2 } // 공부 21차: 실제 연주자는 뜨거울 때 셋잇단이 아니라 16분으로 빽빽해진다 (셋잇단은 어느 빽빽함에서도 박의 2 ~ 9%) → 8분 줄에 16분 꾸밈 · 16분으로 달리는 말을 섞고 셋잇단은 가끔
+              : { melody: 0, riff: 0, double: 0, simple: 0, tripAll: true, thin: -0.3, gap: g * 0.7, nbMin: 2 }, // 셋잇단: 두 마디 넘게
             { melody: 0, riff: 0, double: 99, simple: 0, gap: g * 0.45, thin: -0.3, nbMin: 4 + Math.floor(rng() * 5) }, // 16분: 우다다다 달리는 말 — 길게(16분 리듬 표 4 ~ 8칸 = 실제 2 ~ 4마디) · 숨 짧게 (12-14, 사용자: "마지막 복잡게이지로가면 우다다다 달리는걸 생각햇는데 프레이즈가 좀 부족한가")
           ][L]);
         }
@@ -2681,7 +2684,7 @@
       let echo = null; // 공부 16차: 앞 말의 처음 k음을 이 말의 처음으로 (리듬은 그대로, 음은 옮겨서). 그 음들이 끝난 뒤의 리듬은 이 말 것 그대로
       if (echoOn) {
         const capL0 = st.capL != null ? st.capL : st.curL; // 이 말의 리듬 격자 (finish의 capBars와 같게): 그보다 촘촘히 이어진 음 앞에서 받기를 끊는다 (격자가 지울 음이라)
-        const capN0 = capL0 == null ? KN.cap || null : capL0 === 2 && STUDY.l2 && STUDY.l2.cap && st.rp ? STUDY.l2.cap : LEVEL_CAP[capL0];
+        const capN0 = capL0 == null ? KN.cap || null : capOf(capL0);
         const gap0 = capN0 ? Math.max(1, Math.floor(BAR / capN0)) : 1;
         const want = weighted(rng, E16.len);
         const src = [];
@@ -3256,7 +3259,7 @@
         }
       }
       const capL = st.capL != null ? st.capL : st.curL; // 공부 4차: 잔잔한 칸도 8분 격자로 (st.capL)
-      const capN = capL === 2 && STUDY && STUDY.l2 && STUDY.l2.cap && st.rp ? STUDY.l2.cap : LEVEL_CAP[capL]; // 공부 15차: 8분 말은 꾸밈이 남게 격자를 풀어 둔다
+      const capN = capOf(capL); // 공부 15 · 21차: 8분 · 8 · 16분 칸은 꾸밈이 남게 격자를 풀어 둔다
       if (st.curL != null && mode !== 'theme') capBars(notes, capN); // 리듬 칸: 그 리듬의 격자 · 마디마다 음 수 (12-14)
       else if (KN.cap && mode !== 'theme') capBars(notes, KN.cap);
       if (STUDY && STUDY.smooth && st.curL != null && capL <= STUDY.smooth.maxL && mode !== 'theme' && mode !== 'final') smoothLine(notes, STUDY.smooth, capL); // 공부 3차: 줄이고 남은 음을 노래처럼 다시 잇는다
@@ -3331,7 +3334,7 @@
         recent.set(sig, first.tick);
       }
       if (st.curL != null) st.lastL = st.curL;
-      st.log.push({ snap: pendingSnap, level: st.curL, rhythmName: st.capL != null && st.curL != null && st.capL !== st.curL ? ['잔잔 (8분 · 짧게)', '조금 (8분 · 짧게)'][st.curL] || null : null, id, bar, bars: Math.floor(lastN.tick / BAR) - bar + 1, gap, sig, masks: r.masks, div, mode, rules: keep.rules || [], flip: !!keep.flip, pickups: keep.pickups || [], sent: keep.sent || null, words: keep.words || [], ctx: keep.ctx || null, sec: keep.sec || null, rel: !!keep.rel, fin: keep.fin || null, cell: keep.cell || null, push: keep.push || null, ending: keep.ending || null, theme: th || null, head: !!keep.head, habit: keep.habit || null, habits: keep.habits || [], arp: !!keep.arpTalk, echo: keep.echo || null, motif: r.motif, whole: r.whole, seq: r.seq, pickup: r.pickup, shape, trend: keep.trend, hand: first.hand, style: sty ? st.style : null, turn: !!sty && st.turn, why: sty && st.turn ? st.why : null, notes });
+      st.log.push({ snap: pendingSnap, level: st.curL, rhythmName: st.capL != null && st.curL != null && st.capL !== st.curL ? ['잔잔 (8분 · 짧게)', '조금 (8분 · 짧게)'][st.curL] || null : st.curL === 3 && STUDY && STUDY.l3 && STUDY.l3.name && st.rp ? STUDY.l3.name : null, id, bar, bars: Math.floor(lastN.tick / BAR) - bar + 1, gap, sig, masks: r.masks, div, mode, rules: keep.rules || [], flip: !!keep.flip, pickups: keep.pickups || [], sent: keep.sent || null, words: keep.words || [], ctx: keep.ctx || null, sec: keep.sec || null, rel: !!keep.rel, fin: keep.fin || null, cell: keep.cell || null, push: keep.push || null, ending: keep.ending || null, theme: th || null, head: !!keep.head, habit: keep.habit || null, habits: keep.habits || [], arp: !!keep.arpTalk, echo: keep.echo || null, motif: r.motif, whole: r.whole, seq: r.seq, pickup: r.pickup, shape, trend: keep.trend, hand: first.hand, style: sty ? st.style : null, turn: !!sty && st.turn, why: sty && st.turn ? st.why : null, notes });
       pendingSnap = null; // 한 번 짓기에서 말이 둘 나오면 둘째 말은 되감기 자리가 없다 (첫 말로 함께 되감는다)
       st.turn = false;
       if (st.log.length > 200) st.log.shift();

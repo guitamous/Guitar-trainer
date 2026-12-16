@@ -208,6 +208,7 @@
     assignScenes(plan, o.family || 'jazz', 0, rng, prev && prev.lastScene ? prev.lastScene : null);
     marks(plan, rng, prev);
     rhythmPath(plan, { bpm, prev, rhyShift: o.rhyShift || null, roleBands: o.roleBands || null }, rng); // 10) 리듬 줄거리 (12-15 저녁): 기타가 칸마다 칠 리듬
+    if (o.rhyNames) plan.rhyNames = o.rhyNames; // 공부 21차: 칸 이름 (넷째 칸 '8 · 16분 섞기')
     plan.lastI = bars[len - 1].I;
     plan.lastG = bars[len - 1].G;
     // 앞 판의 끝 마디: 이 판의 첫 마디에서 장면이 바뀌거나 한 번에 바뀌면 그 마디가 필인 (앞 판은 이 판보다 먼저 짜여서 몰랐다. 앱은 판이 시작될 때 다음 판을 짜 두니 울리기 전에 고쳐진다)
@@ -370,7 +371,7 @@
   }
   const RHY_NAMES = ['2분', '4분', '8분', '셋잇단', '16분'];
   // 리듬 줄거리 한 줄 (어색 표시 · 디버그): '4분 4분 · 4분 8분 셋잇단 · 16분'처럼 칸마다, 구간 사이는 점
-  const rhythmLine = (plan) => (plan && plan.rhythm ? plan.rhythm.map((s, i) => `${i && s.role !== plan.rhythm[i - 1].role ? '· ' : ''}${RHY_NAMES[s.R]}`).join(' ') : '');
+  const rhythmLine = (plan) => (plan && plan.rhythm ? plan.rhythm.map((s, i) => `${i && s.role !== plan.rhythm[i - 1].role ? '· ' : ''}${(plan.rhyNames || RHY_NAMES)[s.R]}`).join(' ') : ''); // rhyNames: 공부 21차 (연주자 모드의 넷째 칸 이름)
 
   /* 장면 (scene.js의 목록): 구간 경계마다 다시 고르고(세기가 많이 바뀌면 꼭 바꾸고), 긴 구간은 8마디(쌓기 · 내려놓기)나 8 · 16마디(평평한 구간)마다.
    *  장면의 세기 = 그 동안의 평균 I. fromRel부터 다시 고른다 (재생 중에 드럼 패턴을 바꿔 묶음이 바뀌었을 때) */

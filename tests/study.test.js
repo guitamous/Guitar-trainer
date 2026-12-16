@@ -590,5 +590,21 @@ test('20차 발라드 베이스: 발라드 워킹은 같은 음 되풀이 · 4 �
   const m1 = JSON.stringify(run(null, 'ballad', true));
   ok(m1 === JSON.stringify(run(null, 'ballad', false)), '머신(공부 끔)은 발라드 표시와 상관없이 그대로');
 });
+
+test('21차 뜨거운 칸은 16분으로: 연주자 모드의 넷째 리듬 칸은 8 · 16분 섞기 (셋잇단은 가끔) · 판에 적는 이름도 · 맴돌기 덜 · 머신은 셋잇단 그대로', () => {
+  const R = ST.all().rules;
+  ok(R.jam.l3 && R.jam.l3.cap === 16 && R.jam.vocab.ret > 0 && R.arrange.rhyNames[3] !== '셋잇단', '21차 규칙');
+  const sub = (rules) => { let n = 0, trip = 0, six = 0; perfLogs(rules).forEach((log) => log.forEach((p) => { if (p.level !== 3 || p.mode !== 'normal') return; const by = new Map(); p.notes.forEach((x) => { const b = Math.floor(x.tick / JAM.TPB); const q = mod(x.tick, JAM.TPB); if (!by.has(b)) by.set(b, new Set()); by.get(b).add(q); }); by.forEach((qs) => { n++; const s2 = [...qs].sort((a, b) => a - b).join(); if (s2 === '0,4,8' || [...qs].every((q) => q % 4 === 0) && qs.size > 1 && [...qs].some((q) => q === 4 || q === 8)) trip++; else if ([...qs].some((q) => q === 3 || q === 9)) six++; }); })); return { trip: trip / Math.max(1, n), six: six / Math.max(1, n), n }; };
+  const before = sub(ST.upTo('s20').rules.jam);
+  const after = sub(R.jam);
+  ok(after.n > 100 && before.trip > 0.25 && after.trip < 0.12 && after.six > before.six + 0.15, `넷째 칸의 박: 셋잇단 ${(100 * before.trip).toFixed(0)} → ${(100 * after.trip).toFixed(0)}% · 16분 ${(100 * before.six).toFixed(0)} → ${(100 * after.six).toFixed(0)}% (실제 셋잇단 7 · 16분 33%)`);
+  const v20 = vocabStats(perfLogs(ST.upTo('s20').rules.jam));
+  const v21 = vocabStats(perfLogs(R.jam));
+  ok(v21.nb < v20.nb, `맴돌기 ${v20.nb.toFixed(0)} → ${v21.nb.toFixed(0)} (넓은 잣대 실제 58)`);
+  const plan = A.planStory({ start: 0, C: 8, bpm: 140, family: 'jazz', soloOn: true, first: true, roleBands: R.arrange.roleBands, rhyNames: R.arrange.rhyNames }, rngOf(21));
+  ok(!A.rhythmLine || !/셋잇단/.test(A.rhythmLine(plan)), '판에 적는 칸 이름에 셋잇단이 없다');
+  JAM.setStudy(null);
+  ok(JAM.LEVEL_NAMES[3] === '셋잇단', '머신의 칸 이름은 그대로');
+});
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);
