@@ -1,6 +1,6 @@
 /* study.js 테스트 (공부 차수, 12-15 밤): node tests/study.test.js — docs/study.md */
 const path = require('path');
-['theory', 'fretboard', 'presets', 'lines', 'draft', 'song', 'licks', 'jamdata', 'jam', 'drumfeel', 'drums', 'scene', 'comp', 'arrange', 'study'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
+['theory', 'fretboard', 'presets', 'lines', 'draft', 'song', 'licks', 'jamdata', 'jam', 'drumfeel', 'drums', 'scene', 'comp', 'arrange', 'band', 'study'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
 const { study: ST, drums: DR, arrange: A, jam: JAM, Song, presets: PR } = globalThis.TT;
 
 let pass = 0;
@@ -345,6 +345,47 @@ test('8차: 판의 줄거리를 실제 솔로의 이야기 모양 비율로 (산
   ok(on.arch >= 40 && on.arch <= 50 && off.arch < 36, `산 ${off.arch.toFixed(0)} → ${on.arch.toFixed(0)}%`);
   ok(on.build >= 20 && on.build <= 31, `쌓아 올리기 ${off.build.toFixed(0)} → ${on.build.toFixed(0)}%`);
   ok(on.hot <= 11, `처음부터 뜨겁게 ${off.hot.toFixed(0)} → ${on.hot.toFixed(0)}%`);
+});
+
+// 9차 워킹 베이스: 앱 베이스를 몇 곡의 진행 위에서 쳐서 센다 (실제 MIDI 115곡과 같은 자: tools/study/bassmidi.py)
+function bassStats(study, bpm = 140) {
+  const { band: BAND, theory: TH } = globalThis.TT;
+  const rngB = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const progs = ['Dm7 G7 Cmaj7 Cmaj7', 'Cmaj7 A7 Dm7 G7 Em7 A7 Dm7 G7', 'F7 Bb7 F7 F7 Bb7 Bb7 F7 D7 Gm7 C7 F7 C7', 'Cm7 F7 Bbmaj7 Ebmaj7 Am7b5 D7 Gm7 Gm7'];
+  const c = { steps: 0, rep: 0, big: 0, appr: 0, wAbove: 0, b3: 0, b3f: 0, skips: 0, bars: 0 };
+  progs.forEach((txt, pi) => {
+    const ch = txt.split(' ').map(TH.parseChord);
+    const key = { pc: ch[ch.length - 2].rootPc, mode: 'major' };
+    const rng = rngB(pi * 31 + 7);
+    let prev = null; let state = null; let last4 = null;
+    for (let bar = 0; bar < 96; bar++) {
+      const chord = ch[bar % ch.length]; const next = ch[(bar + 1) % ch.length];
+      const line = BAND.bassLine({ style: 'walk', chord, beats: 4, next, key, prev, state, rng, at: 0, swing: 0.64, study });
+      const ns = BAND.ghosts(line.notes, 'walk', rng, 0, { study, bpm, at: 0 });
+      const on = ns.filter((n) => Number.isInteger(n.beat)).map((n) => n.midi);
+      c.skips += ns.filter((n) => n.skip).length; c.bars++;
+      const seq = (last4 != null ? [last4] : []).concat(on);
+      for (let i = 1; i < seq.length; i++) { const d = Math.abs(seq[i] - seq[i - 1]); c.steps++; if (d === 0) c.rep++; if (d >= 8 && d !== 12) c.big++; }
+      if (last4 != null && ((on[0] - chord.rootPc) % 12 + 12) % 12 === 0) { c.appr++; if (((last4 - on[0]) % 12 + 12) % 12 === 2) c.wAbove++; }
+      const f = chord.tones.find((t) => t.role === 'fifth');
+      if (bar % ch.length !== ch.length - 1 && ch[(bar + 1) % ch.length] !== chord) { c.b3++; if (f && ((on[2] - f.pc) % 12 + 12) % 12 === 0) c.b3f++; }
+      prev = line.last; state = line.state; last4 = on[3];
+    }
+  });
+  return { rep: (100 * c.rep) / c.steps, big: (100 * c.big) / c.steps, wAbove: (100 * c.wAbove) / c.appr, b3f: (100 * c.b3f) / c.b3, skips: c.skips / c.bars };
+}
+test('9차 워킹 베이스: 같은 음 되풀이 · 6도 넘게 뛰기 · 온음 위 접근 · 3박의 5도 · 8분 스킵이 실제(스윙 MIDI 115곡) 쪽으로 · 공부를 끄면 예전 그대로', () => {
+  const rules = ST.all().rules.bass;
+  ok(rules && rules.skips && rules.walk, '9차 베이스 규칙');
+  const off = bassStats(null);
+  const on = bassStats(rules);
+  ok(off.rep === 0 && off.big === 0 && off.skips === 0, `끄면 예전 그대로: 되풀이 ${off.rep} · 큰 뜀 ${off.big} · 스킵 ${off.skips}`);
+  ok(on.rep >= 3 && on.rep <= 14, `같은 음 되풀이 ${on.rep.toFixed(1)}% (실제 8%)`);
+  ok(on.big >= 2 && on.big <= 12, `6도 넘게 뛰기 ${on.big.toFixed(1)}% (실제 7%)`);
+  ok(on.wAbove > off.wAbove + 5 && on.wAbove >= 12, `온음 위에서 들어가기 ${off.wAbove.toFixed(0)} → ${on.wAbove.toFixed(0)}% (실제 21%)`);
+  ok(on.b3f > off.b3f + 10, `한 코드 마디 3박의 5도 ${off.b3f.toFixed(0)} → ${on.b3f.toFixed(0)}% (실제 32%)`);
+  ok(on.skips >= 0.45 && on.skips <= 1.2, `8분 스킵 마디당 ${on.skips.toFixed(2)} (실제 0.98, ♩150 언저리)`);
+  ok(bassStats(rules, 230).skips < on.skips * 0.5, '빠른 곡은 스킵이 적다');
 });
 
 console.log(`\n${pass}개 통과, ${fail}개 실패`);

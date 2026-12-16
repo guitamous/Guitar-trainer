@@ -48,9 +48,15 @@
    *  chord, beats(1~4), next(다음 칸 코드, 모르면 null), key(그 자리의 키), mode 'walk' | 'two', prev(앞 칸의 마지막 음, 처음이면 null), rng,
    *  at(이 칸이 시작하는 마디 안 박 0~3. 접근음이 마디의 1·3박에 오는지 본다)
    *  돌려주는 것 { notes: [{ beat, dur(박), midi, vel(0~1) }], last } */
-  function walkLine({ chord, beats = 4, next = null, key, mode = 'walk', prev = null, rng = Math.random, avoid = null, nextAvoid = null, move = 0.5, at = 0 }) {
+  function walkLine({ chord, beats = 4, next = null, key, mode = 'walk', prev = null, rng = Math.random, avoid = null, nextAvoid = null, move = 0.5, at = 0, study = null, same = false }) {
     const k = key || { pc: chord.rootPc, mode: 'major' };
-    const first = firstNote(bassPc(chord), prev, avoid, mode === 'walk' ? WALK.pull : 0);
+    let first = firstNote(bassPc(chord), prev, avoid, mode === 'walk' ? WALK.pull : 0);
+    // 9차 (워킹 베이스 공부): 같은 코드가 이어지는 마디의 1박을 가끔 3도로 (실제 스윙 115곡: 근음 62% · 3도 13%, 앱은 근음 78% · 3도 5%)
+    if (study && study.cont && same && mode === 'walk' && rng() < study.cont.third) {
+      const t3 = chord.tones.find((t) => t.role === 'third');
+      const m3 = t3 ? nearestIn(t3.pc, prev == null ? first : prev, LO, HI, avoid) : null;
+      if (m3 != null && m3 !== prev) first = m3;
+    }
     const notes = [];
     const push = (beat, midi, dur, vel) => notes.push({ beat, dur, midi, vel });
     if (mode === 'two') { // 투필: 2분음표. 3박은 5도(또는 다음 근음 쪽 스케일 음)
@@ -61,7 +67,7 @@
     push(0, first, 0.9, 0.85);
     if (beats === 1) return { notes, last: first };
     // 워킹 (12-10 다시 씀): 근음에서 다음 칸 첫 음까지를 한 줄로 잇는다. 길을 못 찾으면(음역 끝 등, 거의 없다) 아래의 예전 방식으로
-    const line = next ? walkPlan({ chord, key: k, first, beats, next, nextAvoid, rng, move, at, dir: prev == null ? 0 : Math.sign(first - prev) }) : null;
+    const line = next ? walkPlan({ chord, key: k, first, beats, next, nextAvoid, rng, move, at, dir: prev == null ? 0 : Math.sign(first - prev), S: study }) : null;
     if (line) {
       line.forEach((m, i) => push(i + 1, m, 0.9, i % 2 === 0 ? 0.95 : 0.85));
       return { notes, last: notes[notes.length - 1].midi };
@@ -110,7 +116,7 @@
     turn: 0.12, wish: 0.12,            // 방향을 바꾸는 값 · 이 칸이 가고 싶은 쪽과 반대로 가는 값 (클수록 한 방향으로 길게 간다)
     semi: 0.12, whole: 0.3, third: 0.35, thirdArp: 0.4, leap: 0.8, leapArp: 0.6, oct: 1.2, // 걸음: 반음 · 온음(×건너뛰는 기운) · 3도 · 4~5도 · 옥타브 (코드톤으로 갈 때)
   };
-  function walkPlan({ chord, key, first, beats, next, nextAvoid, rng, move, at, dir }) {
+  function walkPlan({ chord, key, first, beats, next, nextAvoid, rng, move, at, dir, S = null }) {
     const pcs = chordPcs(chord);
     const lo = Math.max(LO, first - 12);
     const hi = Math.min(HI, first + 12);
@@ -118,10 +124,17 @@
     const wish = rng() < 0.5 ? 1 : -1; // 이 칸이 가고 싶은 방향
     const arp = rng();                  // 건너뛰는 기운: 클수록 코드톤으로 3도 · 5도를 건너뛴다 (아르페지오), 작으면 한 칸씩 걷는다
     const chrom = rng() * (0.5 + move); // 반음 기운: 클수록 반음 경과음을 쓴다
-    const W = WALK;
-    const stepCost = (s, ct) => (s === 1 ? W.semi : s === 2 ? W.whole * arp : s <= 4 ? (ct ? W.third - W.thirdArp * arp : 0.6) : s === 5 || s === 7 ? (ct ? W.leap - W.leapArp * arp : 1.35) : s === 12 ? (ct ? W.oct : 2) : s === 6 ? 1.2 : ct ? 1.4 : 2.4);
-    const place = (m) => (m < 31 ? 0.8 : m < 33 ? 0.3 : m > 48 ? 0.4 : 0) + 0.025 * Math.abs(m - WALK.center);
-    let layer = [{ m: first, dir, leap: false, ch: false, c: 0, back: null }];
+    const W = S && S.walk ? Object.assign({}, WALK, S.walk) : WALK; // 9차: 공부한 값으로 덮어 쓴다 (연주자 모드)
+    // 9차: 6도 ~ 7도(8 ~ 11반음) · 옥타브를 코드톤으로 뛰는 값 (실제 스윙 115곡: 8반음 넘게 7% · 옥타브 2%, 앱은 0)
+    const big = (s, ct) => (S && S.big != null && ct && s >= 8 && s <= 11 ? S.big : null);
+    const stepCost = (s, ct) => big(s, ct) ?? (s === 1 ? W.semi : s === 2 ? W.whole * arp : s <= 4 ? (ct ? W.third - W.thirdArp * arp : 0.6) : s === 5 || s === 7 ? (ct ? W.leap - W.leapArp * arp : 1.35) : s === 12 ? (ct ? W.oct : 2) : s === 6 ? 1.2 : ct ? 1.4 : 2.4);
+    const P = S && S.place ? S.place : null; // 9차: 음역을 실제만큼 넓게 (실제 5 ~ 95%: G#1 ~ D3, 앱은 B1 ~ A#2)
+    const place = P ? (m) => (m < P.lo ? 0.8 : m < P.lo + 2 ? 0.3 : m > P.hi ? 0.4 : 0) + P.w * Math.abs(m - WALK.center)
+      : (m) => (m < 31 ? 0.8 : m < 33 ? 0.3 : m > 48 ? 0.4 : 0) + 0.025 * Math.abs(m - WALK.center);
+    const fifthPc = (() => { const t = chord.tones.find((x) => x.role === 'fifth'); return t ? t.pc : null; })();
+    const thirdPc = (() => { const t = chord.tones.find((x) => x.role === 'third'); return t ? t.pc : null; })();
+    const seventhPc = (() => { const t = chord.tones.find((x) => x.role === 'seventh' || x.role === 'sixth'); return t ? t.pc : null; })();
+    let layer = [{ m: first, dir, leap: false, ch: false, c: 0, back: null, rep: false }];
     for (let j = 1; j < beats; j++) {
       const strong = mod(at + j, 2) === 0; // 마디의 1 · 3박
       const last = j === beats - 1;
@@ -130,6 +143,8 @@
         const kind = kindOf(m);
         if (kind === 'ch' && strong) continue;
         let node = (strong ? (kind === 'ct' ? 0 : W.strongScale) : kind === 'ct' ? 0.1 : kind === 'sc' ? 0.05 : last ? 0.05 : 0.55 - 0.5 * chrom) + place(m) + WALK.jitter * rng();
+        // 9차: 한 코드 마디의 3박은 5도 쪽 (실제 5도 32% · 7도 6%, 앱은 5도 5% · 7도 34%)
+        if (S && S.b3 && mod(at + j, 4) === 2) { const pc = mod(m, 12); if (pc === fifthPc) node += S.b3.fifth; else if (pc === seventhPc) node += S.b3.seventh; else if (S.b3.third && pc === thirdPc) node += S.b3.third; }
         let T = null;
         if (last) { // 접근음: 다음 칸이 실제로 고를 첫 음(T)으로
           T = nextFirst(next, m, nextAvoid, W.pull);
@@ -139,6 +154,8 @@
           else if (mod(m - T, 12) === 7 && Math.abs(d) <= 7) node += W.fifth; // 다음 근음의 5도에서
           else if (d === -2) node += W.wAbove; // 온음 위에서
           else if (d === 2) node += W.wBelow;  // 온음 아래에서
+          else if (S && S.apprMore && kind !== 'ch' && (Math.abs(d) === 3 || Math.abs(d) === 4)) node += S.apprMore.third; // 9차: 3도 떨어진 코드톤 · 음계 음에서 (실제 '그 밖' 13%)
+          else if (S && S.apprMore && d === 0) node += S.apprMore.same; // 9차: 다음 음을 미리 (실제 4%)
           else continue;
           if (kind === 'ch' && Math.abs(d) !== 1) continue; // 스케일 밖 접근음은 반음으로만
           node += place(T) * 0.5;
@@ -146,8 +163,17 @@
         for (const p of layer) {
           const d = m - p.m;
           const s = Math.abs(d);
-          if (s === 0 || s > 12) continue;
+          // 9차: 같은 음 되풀이는 약한 박(마디의 2 · 4박)으로만, 두 번 잇따라 되풀이하지 않는다 (실제 8%: 1 → 2박 · 3 → 4박이 대부분, 앱은 늘 0)
+          if (s === 0 && !(S && S.repeat != null && !strong && !p.rep)) continue;
+          if (s > 12) continue;
           if (kind === 'ch' && s > 2) continue; // 스케일 밖 음으로는 한 칸으로 들어간다
+          if (s === 0) { // 9차: 같은 음 되풀이 (가던 방향은 그대로 이어 간다)
+            const c0 = p.c + node + S.repeat;
+            const id0 = m * 3 + (p.dir || 0) + 1;
+            const o0 = nx.get(id0);
+            if (!o0 || c0 < o0.c) nx.set(id0, { m, dir: p.dir, leap: false, ch: false, c: c0, back: p, rep: true });
+            continue;
+          }
           const sd = Math.sign(d);
           if (p.ch && (s !== 1 || sd !== p.dir)) continue; // 스케일 밖 경과음은 가던 쪽으로 반음 풀린다 (레–레#–미). 되돌아가거나 온음으로 가지 않는다
           let c = p.c + node + stepCost(s, kind === 'ct');
@@ -157,7 +183,7 @@
           if (last && Math.abs(T - m) <= 2 && s <= 2 && Math.sign(T - m) !== sd) c += 0.15; // 접근음에서 꺾이기보다 이어 들어가는 쪽
           const id = m * 3 + sd + 1;
           const o = nx.get(id);
-          if (!o || c < o.c) nx.set(id, { m, dir: sd, leap: s >= 5, ch: kind === 'ch', c, back: p });
+          if (!o || c < o.c) nx.set(id, { m, dir: sd, leap: s >= 5, ch: kind === 'ch', c, back: p, rep: false });
         }
       }
       if (!nx.size) return null;
@@ -552,17 +578,18 @@
    *  target / nextTarget: 이 칸 / 다음 칸 목표음의 MIDI (작곡에서 반응을 켰을 때만, 아니면 null). move: 움직임 0~1 (처음 값 0.5)
    *  돌려주는 것 { notes: [{ beat(칸 안 박, 스윙 반영), dur(박), midi, vel }], last, state } */
   function bassLine(o) {
-    const { style = 'walk', chord, beats = 4, next = null, key, prev = null, state = null, rng = Math.random, swing = 0.5, fill = false, target = null, nextTarget = null, move = 0.5, at = 0 } = o;
+    const { style = 'walk', chord, beats = 4, next = null, key, prev = null, state = null, rng = Math.random, swing = 0.5, fill = false, target = null, nextTarget = null, move = 0.5, at = 0, study = null } = o; // study: 9차 워킹 베이스 규칙 (연주자 모드, js/study.js rules.bass)
     const k = key || { pc: chord.rootPc, mode: 'major' };
     const avoid = target != null && inRange(target) ? target : null;
     const nextAvoid = nextTarget != null && inRange(nextTarget) ? nextTarget : null;
     const bp = bassPc(chord);
     const near = prev == null ? CENTER : prev;
-    const st = { boogie: null, rootPc: bp };
+    const st = { boogie: null, rootPc: bp, sym: chord.symbol };
+    const same = !!(state && state.sym === chord.symbol); // 앞 칸과 같은 코드가 이어진다
     const first = firstNote(bp, prev, avoid);
     if (next == null) return { notes: [N(0, first, beats, 0.9)], last: first, state: st };
     const c = { chord, beats, key: k, first, target: planNext(next, first, nextAvoid), rng, move, swing, avoid, at };
-    const walk = (mode) => walkLine({ chord, beats, next, key: k, mode, prev, rng, avoid, nextAvoid, move, at }).notes;
+    const walk = (mode) => walkLine({ chord, beats, next, key: k, mode, prev, rng, avoid, nextAvoid, move, at, study, same }).notes;
     let notes = null;
     let used = style;
     if (style === 'two') { notes = walk(fill ? 'walk' : 'two'); if (fill) used = 'walk'; }
@@ -617,13 +644,41 @@
 
   /* 데드 노트 (12-14, 퀄리티 올리기): 워킹 · 투필에서 가끔 박 끝 셋잇단 자리에 짧고 약한 음(손가락으로 죽인 소리)을 끼워 다음 음으로 굴러 들어간다.
    *  앞 음을 그만큼 짧게 하고, 끼우는 음은 다음 음과 같은 높이(실제 베이시스트의 '레이크'). 에너지가 높을수록 잦다. 칸의 마지막 음 뒤에는 안 넣는다 */
-  function ghosts(notes, style, rng = Math.random, energy = 0) {
+  /* 9차 (워킹 베이스 공부): 8분 스킵 — 박 음 뒤 셋잇단 셋째 자리(스윙 엇박)에 보통 세기로 한 음 더 (실제 스윙 MIDI 93곡: 마디당 0.95개 가운데값,
+   *  빠를수록 적다 ♩110 1.19 · 150 0.98 · 190 0.63 · 그 위 0.18. 같은 음 24% · 옥타브 아래 21% · 다음 음으로 이끄는 음 나머지, 1 · 4박 뒤가 가장 많다).
+   *  예전 데드 노트(작게 · 다음 음과 같은 음)는 그대로 두고, 스킵을 넣은 자리에는 데드 노트를 안 넣는다 */
+  const lerpT = (T, x) => { if (x <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x <= T[i][0]) return T[i - 1][1] + ((T[i][1] - T[i - 1][1]) * (x - T[i - 1][0])) / (T[i][0] - T[i - 1][0]); return T[T.length - 1][1]; };
+  function skipNote(q, nx, rng, K) {
+    const down = q.midi - 12 >= LO; // 옥타브 아래가 음역 밖이면 그 몫은 이끄는 음으로
+    const r = rng() * (K.same + (down || nx ? K.octDown : 0) + (nx ? K.lead : 0));
+    if (r < K.same) return q.midi;
+    if (r < K.same + K.octDown && down) return q.midi - 12;
+    if (!nx) return q.midi;
+    const z = nx.midi; // 다음 음으로 이끄는 음: 반음 · 온음 옆, 다음 음의 옥타브, 다음 음의 5도 (실제: 반음 8% · 온음 6% · 옥타브 7% · 그 밖 32%)
+    const c = [[z - 1, 3], [z + 1, 3], [z - 2, 2], [z + 2, 2], [z - 12, 2], [z + 12, 1], [z - 7, 2], [z + 5, 2]].filter(([m]) => m >= LO && m <= HI && m !== q.midi);
+    if (!c.length) return q.midi;
+    let r2 = rng() * c.reduce((a, x) => a + x[1], 0);
+    for (const [m, w] of c) { r2 -= w; if (r2 < 0) return m; }
+    return c[c.length - 1][0];
+  }
+  function ghosts(notes, style, rng = Math.random, energy = 0, o = null) { // o = { study 9차 규칙, bpm, at 칸이 시작하는 마디 안 박 }
     if (style !== 'walk' && style !== 'two') return notes;
     const p = 0.06 + 0.1 * Math.max(0, energy);
+    const SK = o && o.study && o.study.skips && style === 'walk' ? o.study.skips : null;
+    const sp = SK ? lerpT(SK.rate, o.bpm || 140) * (0.6 + 0.2 * (1 + Math.max(-1, Math.min(1, energy)))) : 0; // 잔잔하면 0.6배 · 꼭대기면 그대로
     const out = [];
     notes.forEach((q, i) => {
       out.push(q);
       const nx = notes[i + 1];
+      if (SK && q.dur >= 0.7 && (!nx || nx.beat - q.beat >= 0.99)) { // 박 음 뒤 (다음 음이 한 박 뒤거나 칸의 끝)
+        const k = Math.floor(((((o.at || 0) + q.beat) % 4) + 4) % 4); // 마디 안 몇째 박 뒤
+        if (rng() < sp * SK.at[k]) { // 박마다 몫 (1 · 4박 뒤가 많다): 마디당 평균 sp개
+          const at = q.beat + 2 / 3;
+          q.dur = Math.min(q.dur, 0.6);
+          out.push({ beat: at, dur: 0.28, midi: skipNote(q, nx, rng, SK.kinds), vel: (q.vel || 0.9) * 0.82, skip: true });
+          return;
+        }
+      }
       if (!nx || nx.beat - q.beat < 0.99 || rng() >= p) return;
       const at = nx.beat - 1 / 3;
       if (at <= q.beat + 0.3) return;
