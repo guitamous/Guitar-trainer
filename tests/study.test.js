@@ -824,7 +824,7 @@ test('공부의 뼈대 ③ 번역기가 맞춘 손잡이 (js/knobsets.js): 스�
   const want = ['bebop', 'swing'].flatMap((e) => ['slow', 'mid', 'fast'].map((b) => `swing|${e}|${b}`)).filter((c) => K[c]); // 번역기가 맞춘 맥락만 (도는 중이면 몇 개만: 없는 맥락은 쌓인 규칙 그대로)
   ok(want.length >= 1, '맞춘 맥락이 하나는 있다');
   want.forEach((c) => ok(PF.targets[c], `맥락 ${c}의 목표`));
-  const KNOWN = ['knobMul', 'l2', 'l3', 'cost', 'smooth', 'arpMul', 'enter', 'leadStrong', 'vocab', 'blue', 'six', 'spanUp', 'slots', 'wide'];
+  const KNOWN = ['knobMul', 'l2', 'l3', 'cost', 'smooth', 'arpMul', 'enter', 'leadStrong', 'vocab', 'blue', 'six', 'spanUp', 'slots', 'wide', 'slowDT', 'slotUnit']; // slowDT · slotUnit: 27차
   Object.entries(K).forEach(([c, v]) => {
     ok(/^(swing|latin)\|(bebop|swing)\|(slow|mid|fast)$/.test(c), `맥락 이름 ${c}`);
     ok(v.loss <= v.loss0, `${c} 거리 ${v.loss0} → ${v.loss}`);
