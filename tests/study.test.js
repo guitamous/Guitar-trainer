@@ -559,5 +559,17 @@ test('18차 8분 줄의 반음: 다시 잇기가 반음 접근을 남긴다 (8�
   ok(f17.pass < 5 && f18.pass > 15, `♩220 반음 끼워 내려앉기 ${f17.pass.toFixed(1)} → ${f18.pass.toFixed(1)} (실제 빠른 곡 50)`);
   JAM.setStudy(null);
 });
+
+test('19차 스윙 드럼 그루브: 연주자 모드 스윙 패턴의 킥은 마디에 한두 번 · 절반쯤 엇박 (네 박 깔기 없음) · 스네어는 박 위 · 셋잇단 가운데 · 엇박에 고루 · 머신은 예전 그대로', () => {
+  const R = ST.all().rules;
+  ok(R.drums && R.drums.groove && R.drums.groove.kick.length === 4 && R.drums.groove.snare.length === 4, '19차 규칙');
+  const P = DR.presetById('swing');
+  const run = (study) => { const rng = rngOf(19); let bars = 0, kick = 0, kickOff = 0, four = 0, sn = 0, snSub = [0, 0, 0, 0]; for (let b = 0; b < 600; b++) { if (DR.isFillBar(b, 32, '8')) continue; bars++; const kb = new Set(); for (let beat = 0; beat < 4; beat++) { DR.beatHits(P, { beat, bar: b, barCount: 32 }, { swing: 0.64, fill: '8', comp: true, vary: true, energy: 0, phraseBar: b % 4, rng, study }).forEach((h) => { if (h.inst === 'kick') { kick++; if (h.sub) kickOff++; else kb.add(beat); } if (h.inst === 'snare') { sn++; snSub[h.sub]++; } }); } if (kb.size === 4) four++; } return { kick: kick / bars, off: kickOff / Math.max(1, kick), four: four / bars, sn: sn / bars, trip: snSub[1] / Math.max(1, sn) }; };
+  const on = run(R.drums);
+  const off = run(null);
+  ok(on.kick > 1.2 && on.kick < 2.3 && on.four < 0.05 && on.off > 0.35, `킥 마디당 ${off.kick.toFixed(2)} → ${on.kick.toFixed(2)} · 네 박 다 ${(100 * off.four).toFixed(0)} → ${(100 * on.four).toFixed(0)}% · 엇박 ${(100 * on.off).toFixed(0)}% (실제 1.6 ~ 1.8 · 6% · 35 ~ 57%)`);
+  ok(on.sn > 1.3 && on.sn < 2.6 && on.trip > 0.15, `스네어 마디당 ${off.sn.toFixed(2)} → ${on.sn.toFixed(2)} · 셋잇단 가운데 ${(100 * on.trip).toFixed(0)}% (실제 GMD 32%)`);
+  ok(off.four > 0.8, `머신(공부 끔)은 예전처럼 네 박 페더링 ${(100 * off.four).toFixed(0)}%`);
+});
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

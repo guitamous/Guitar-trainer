@@ -169,7 +169,24 @@
       if (k) k.lvl = Math.max(k.lvl, 2); else hits.push({ inst: 'kick', sub: 0, lvl: 2 });
     }
     const rng = opts.rng || Math.random;
-    if (opts.comp && pattern.comp && !fillBar) {
+    /* 공부 19차 (연주자 모드 · 스윙 패턴): 킥 · 스네어를 실제 드러머의 자리 몫으로 (study.groove: 박마다 킥 [박 위, 스윙 엇박] · 스네어 [박 위, 셋잇단 가운데, 스윙 엇박]의 마디당 몫).
+     *  실제(GMD 스윙 드러머 넷 · 사람이 친 스윙 편곡 MIDI 102곡)는 킥을 네 박에 깔지 않고 마디에 한두 번, 그 절반 넘게를 엇박(2& · 4&)에 친다. 스네어 컴핑은 박 위 · 셋잇단 가운데 · 엇박에 고루.
+     *  그래서 그리드의 네 박 고스트 킥(페더링)과 예전 컴핑(compHitsVary)을 이것으로 바꾼다. 세기 모양은 place가 같은 표(drumfeel)로 입힌다 */
+    const G = study && study.groove && pattern.id === 'swing' && !useFill ? study.groove : null;
+    if (G) {
+      for (let i = hits.length - 1; i >= 0; i--) if (hits[i].inst === 'kick' && hits[i].sub === 0 && hits[i].lvl === 1) hits.splice(i, 1);
+      const more = (1 + G.e * energy) * (opts.phraseBar === 3 ? G.end : 1);
+      const avoid = opts.avoidSubs || null;
+      const add = (inst, sub, p, lvl) => { if (rng() < Math.min(0.75, p) && !hits.some((x) => x.inst === inst && x.sub === sub) && !(inst === 'snare' && avoid && avoid.has(sub))) hits.push({ inst, sub, lvl }); };
+      const K = G.kick[at.beat];
+      add('kick', 0, K[0] * (1 + G.ke * energy), rng() < 0.5 ? 1 : 2); // 킥은 여리게 · 보통 반반 (실제 킥 세기 0.43 ↔ 라이드 0.59: 앱의 1 · 2 단계를 섞으면 그 비율)
+      add('kick', 2, K[1] * (1 + G.ke * energy), rng() < 0.5 ? 1 : 2);
+      const N = G.snare[at.beat];
+      add('snare', 0, N[0] * more, at.beat === 1 || at.beat === 3 ? 2 : 1);
+      add('snare', 1, N[1] * more, 1);
+      add('snare', 2, N[2] * more, rng() < 0.6 ? 1 : 2);
+    }
+    if (opts.comp && pattern.comp && !fillBar && !G) {
       const avoid = opts.avoidSubs || null;
       (vary ? compHitsVary(at.beat, rng, energy, opts.phraseBar, opts.scene) : compHits(at.beat, rng)).forEach((h) => {
         if (avoid && h.inst === 'snare' && avoid.has(h.sub)) return; // 컴핑이 치는 자리는 비켜 준다
