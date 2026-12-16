@@ -2139,7 +2139,11 @@
     // 테마를 머신의 음역(G3~G5)으로: 한 바퀴의 테마를 보고 옥타브째 옮긴다 (음마다 따로 옮기지 않는다: 멜로디가 달라지니까. 그래도 밖이면 그 음만)
     let thOct = null;
     let thFor = ''; // 어느 음역에 맞춰 옮겼나 (손 자리를 고정하거나 옮기면 그 음역으로 다시)
+    // 공부 23차: 기타 음역(STUDY.range)으로 솔로를 내려도 테마는 예전 음역까지 (낱낱이 옥타브로 접으면 멜로디가 꺾인다)
+    const thLo = () => (STUDY && STUDY.range && !BOX ? Math.min(LO, LO0) : LO);
+    const thHi = () => (STUDY && STUDY.range && !BOX ? Math.max(HI, HI0) : HI);
     const themeShift = () => {
+      const LO = thLo(), HI = thHi();
       if (thOct != null && thFor === `${LO}-${HI}`) return thOct;
       thFor = `${LO}-${HI}`;
       const all = theme(st.now * TPB, st.now * TPB + Math.max(cycle, 16) * TPB).map((x) => x.midi);
@@ -2150,7 +2154,7 @@
       }
       return thOct;
     };
-    const themeMidi = (m) => { let x = m + themeShift(); while (x < LO) x += 12; while (x > HI) x -= 12; return x; };
+    const themeMidi = (m) => { const LO = thLo(), HI = thHi(); let x = m + themeShift(); while (x < LO) x += 12; while (x > HI) x -= 12; return x; };
     /* a 틱 뒤로 처음 시작하는 테마 프레이즈 (쉼이 한 박 반을 넘으면 끊는다. 네 마디까지). by 틱 전에 시작하는 것이 없으면 null.
      *  by는 이번 말의 숨이 끝나는 자리다: 테마를 기다리느라 평소보다 길게 쉬지 않는다.
      *  (처음에는 두 마디까지 기다렸다. 사용자가 앞 8마디만 멜로디를 적은 곡에서: "나머지 8마디는 … 쉬는 빈도가 좀 있네. 잼 파트너도 쉼표로 인식하고 최대한 쉬어 본 건가 ㅋㅋ") */
@@ -2377,7 +2381,7 @@
        * 느슨 · 기준은 박스와 기본 음역(G3~G5)을 합친 데까지 뻗을 수 있고 가운데가 박스로 (말의 높이가 박스 쪽으로 끌린다) */
       BOX = KN.box || null;
       if (BOX) { LO = BOX.mode === 'tight' ? BOX.min : Math.min(BOX.min, LO0); HI = BOX.mode === 'tight' ? BOX.max : Math.max(BOX.max, HI0); MID = BOX.mid + ((BOX.mode === 'loose' && BOX.shape && KN.formLean && KN.formLean[BOX.shape]) || 0); } // 폼마다 높이 무게 (KNOB.formLean): 앱의 6줄 · 5줄 폼(느슨)에서만
-      else if (B0.lift) MID = MID0 + Math.max(-3, Math.min(4, B0.lift)); // 연주자의 판 (12-15, arrange.js): 꼭대기로 갈수록 가운데를 올린다 (말마다 그쪽으로 조금씩 끌린다). 손 자리를 묶었으면 그대로
+      else { const R0 = STUDY && STUDY.range ? STUDY.range : null; if (R0) { LO = R0.lo; HI = R0.hi; } const m0 = R0 ? R0.mid : MID0; if (R0 || B0.lift) MID = m0 + (B0.lift ? Math.max(-3, Math.min(4, B0.lift)) : 0); } // 연주자의 판 (12-15, arrange.js): 꼭대기로 갈수록 가운데를 올린다 · 공부 23차: 기타의 음역 (실제 기타 솔로: 5% E3 · 가운데 D#4 · 95% D5 — 관악기보다 네 반음쯤 아래 · 앱의 예전 가운데는 F#4)
       try {
         const before = st.log[st.log.length - 1] || null;
         const snap0 = pendingSnap;
@@ -2860,7 +2864,7 @@
         const seqShift = (1 + Math.floor(rng() * 4)) * (rng() < 0.55 ? -1 : 1);
         const tight = close || frag || echo || lick ? 5 : thFollow ? 3 : r.seq.length ? 2 : 1; // 조각을 되풀이하는 말: 앞 조각을 거의 그대로 옮긴다 (센 음은 그 자리 코드의 코드톤 가운데 가까운 것으로)
         const between = (r, x) => (r ? r[0] + (r[1] - r[0]) * x : x); // 말투가 있으면 그 범위 안에서 (난수를 부르는 차례는 같다)
-        const arp = between(sty && sty.arp, rng()) * (soft ? 0.6 : 1);
+        const arp = Math.min(1.2, between(sty && sty.arp, rng()) * (soft ? 0.6 : 1) * (STUDY && STUDY.arpMul ? STUDY.arpMul : 1)); // 공부 23차: 아르페지오 기운 (실제 솔로는 3도 27 ~ 29% · 반음 · 온음 52 ~ 57%, 잼은 18 · 69%)
         const bop = KN.habitPool && !KN.habitPool.includes('appr') ? 0 : Math.min(1.6, between(sty && sty.bop, rng()) * (soft ? 0.3 : 1) * (1 - COST.bopCut * KN.guide) * (KN.bopMul == null ? 1 : KN.bopMul) + (KN.bopAdd || 0));
         const endPool = KN.habitPool ? ENDINGS.filter((h) => KN.habitPool.includes(h.id)) : [];
         // 꼬리표: 한 바퀴의 마지막 두 마디에서 끝나는 말은 끝맺음을 꼭 (곡이 한 바퀴 도는 자리의 마무리)

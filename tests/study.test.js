@@ -218,7 +218,7 @@ test('말 자리 표 (Weimar): 1 · 2마디 자리 다음엔 같은 길이가 �
 });
 
 // 연주자 모드처럼 판을 짜고 잼 파트너를 돌려 말들을 돌려준다 (habitsExtra: 더 켤 단어)
-function perfLogs(rules, habitsExtra = [], bpmOver = null) {
+function perfLogs(rules, habitsExtra = [], bpmOver = null, seeds = 4) {
   const habits = [].concat(...JAM.MUSEUM.filter((h) => !h.auto).map((h) => h.family || [h.id])).concat(habitsExtra);
   const logs = [];
   [['| Dm7 | G7 | Cmaj7 | Cmaj7 |', 140], [PR.byId('aaba-standard').text, 160, PR.byId('aaba-standard').key]].forEach(([text, bpm0, key]) => {
@@ -228,7 +228,7 @@ function perfLogs(rules, habitsExtra = [], bpmOver = null) {
     const chart = [];
     for (let i = 0; i < n; i++) { const v = song.view(i); for (let b = 0; b < v.beats; b++) chart.push({ chord: Object.assign({}, v.chord, { autoTgt: ['3', '7'] }), key: v.key, start: b === 0, beatInBar: chart.length % 4 }); }
     const W = chart.length;
-    for (let seed = 1; seed <= 4; seed++) {
+    for (let seed = 1; seed <= seeds; seed++) {
       const prng = rngOf(seed * 131 + 7);
       const plans = [];
       let prev = null;
@@ -608,7 +608,7 @@ test('21차 뜨거운 칸은 16분으로: 연주자 모드의 넷째 리듬 칸�
 });
 
 test('22차 릭은 줄 안에: 짧은 통째 릭을 말 가운데에 박고 앞뒤를 이어 한 말로 (다섯 음 아래 말이 줄어든다) · 머신은 그대로', () => {
-  const R = ST.all().rules;
+  const R = ST.upTo('s22').rules;
   ok(R.jam.lickTail && R.jam.lickTail.maxN >= 4, '22차 규칙');
   const short = (rules) => { let n = 0, s5 = 0, licks = 0, cont = 0; perfLogs(rules).forEach((log) => log.forEach((p) => { if (!p.notes || !p.notes.length) return; n++; if (p.notes.length <= 5) s5++; if (p.lick) { licks++; if (p.notes.length > p.lick.k) cont++; } })); return { s5: s5 / n, licks, cont }; };
   const before = short(ST.upTo('s21').rules.jam);
@@ -616,6 +616,37 @@ test('22차 릭은 줄 안에: 짧은 통째 릭을 말 가운데에 박고 앞�
   ok(after.s5 < before.s5 - 0.03, `다섯 음 아래인 말 ${(100 * before.s5).toFixed(0)} → ${(100 * after.s5).toFixed(0)}% (실제 14%)`);
   ok(after.licks > 5 && after.cont >= after.licks * 0.8 && before.licks === 0, `릭을 박은 말 ${after.licks} · 앞뒤를 이은 것 ${after.cont}`);
   ok(perfLogs(null).every((log) => log.every((p) => !p.lick)), '머신(공부 끔)은 릭을 예전처럼 통째로');
+});
+test('23차 기타 솔로처럼: 3도가 늘고 반음 · 온음 걸음은 줄며 음역은 기타 쪽으로 (가운데 음이 내려간다) · 위에서 반음 끼워 내려앉기는 그대로 · 테마는 꺾이지 않고 · 머신은 그대로', () => {
+  const R = ST.upTo('s23').rules.jam;
+  ok(R.range && R.range.mid < 66 && R.arpMul > 1 && R.cost && R.cost.guideAt === 0 && R.cost.avoid === 0.2, '23차 규칙 (2차 cost를 품은 채로)');
+  const iv = (logs) => { const C = { step: 0, third: 0, n: 0 }; const ps = []; logs.forEach((log) => log.forEach((p) => p.notes.forEach((x, i) => { ps.push(x.midi); if (!i) return; const d = Math.abs(x.midi - p.notes[i - 1].midi); C.n++; if (d >= 1 && d <= 2) C.step++; else if (d >= 3 && d <= 4) C.third++; }))); ps.sort((a, b) => a - b); return { step: C.step / C.n, third: C.third / C.n, mid: ps[ps.length >> 1] }; };
+  const L0 = perfLogs(ST.upTo('s22').rules.jam, [], null, 16); // 씨앗 넷이면 반음 끼우기가 열 번 남짓이라 흔들린다
+  const L1 = perfLogs(R, [], null, 16);
+  const a = iv(L0);
+  const b = iv(L1);
+  ok(b.third > a.third + 0.03 && b.step < a.step - 0.04, `3도 ${(100 * a.third).toFixed(1)} → ${(100 * b.third).toFixed(1)}% · 반음 · 온음 ${(100 * a.step).toFixed(1)} → ${(100 * b.step).toFixed(1)}% (실제 기타 28.5 · 51.5)`);
+  ok(b.mid <= a.mid - 2 && b.mid >= 60, `가운데 음 ${a.mid} → ${b.mid} (실제 기타 63)`);
+  const v0 = vocabStats(L0);
+  const v1 = vocabStats(L1);
+  ok(v1.pass >= v0.pass * 0.85, `위에서 반음 끼워 내려앉기 ${v0.pass.toFixed(1)} → ${v1.pass.toFixed(1)} (목표음 1000번에)`);
+  ok(iv(perfLogs(null)).mid >= 64, '머신(공부 끔)은 예전 음역 그대로');
+  // 테마: 솔로를 기타 음역으로 내려도 테마(G5까지 올라가는 지은 멜로디)는 낱낱이 옥타브로 접히지 않는다
+  const song = Song.fromProgression({ text: '| Cmaj7 | Am7 | Dm7 | G7 |', key: { pc: 0, mode: 'major' } });
+  const chart = [];
+  for (let i = 0; i < 4; i++) { const v = song.view(i); for (let k = 0; k < v.beats; k++) chart.push({ chord: v.chord, key: v.key, start: k === 0, beatInBar: chart.length % 4 }); }
+  const W = chart.length;
+  const C = W * JAM.TPB;
+  const TH = [[0, 12, 67], [12, 12, 72], [24, 12, 76], [36, 12, 79], [48, 24, 77], [96, 12, 74], [108, 12, 72], [120, 24, 69], [144, 12, 60], [156, 12, 64]].map(([tick, len, midi]) => ({ tick, len, midi }));
+  const theme = (x0, x1) => { const out = []; for (let c = Math.floor(x0 / C); c <= Math.floor(x1 / C); c++) TH.forEach((x) => { const t = c * C + x.tick; if (t >= x0 && t < x1) out.push({ tick: t, len: x.len, midi: x.midi }); }); return out; };
+  for (let seed = 1; seed <= 4; seed++) {
+    const ses = JAM.create({ at: (k) => chart[mod(k, W)], bpm: () => 120, rng: rngOf(seed * 104729), cycle: W, theme, head: C, styles: true, dials: () => ({ study: R, noTech: true }) });
+    for (let k = 0; k < W * 2; k++) ses.notesAt(k, { swing: 0.64 });
+    const got = ses.log.filter((p) => p.head).flatMap((p) => p.notes);
+    const want = TH.filter((x) => x.tick < C - 4 * JAM.TPB);
+    ok(got.length === want.length && got.every((x, i) => !i || x.midi - got[i - 1].midi === want[i].midi - want[i - 1].midi), `씨앗 ${seed}: 테마의 가락 그대로 ${got.map((x) => x.midi).join(' ')}`);
+  }
+  JAM.setStudy(null);
 });
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);
