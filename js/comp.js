@@ -157,17 +157,31 @@
    *          nextChange 다음 마디 첫 박에 코드가 바뀌는가, prevAnticipated 앞 마디가 이 마디 첫 코드를 미리 쳤나, prevEmpty 앞 마디를 쉬었나,
    *          fillBar 필인 마디, landing 필인 다음 마디(착지), bassOn 베이스가 울리나, last 앞 마디의 조각 이름, bar 마디 번호(보사 두 마디 짝) }
    *  → { name, hits: [{ at, len, v, seg(칸 번호) | next(다음 마디 첫 코드), up, arp, mute }], anticipated, empty } */
+  /* 10차 (컴핑 공부, 연주자 모드): 박 위 조각을 더 (실제 스윙 MIDI 113곡의 컴핑은 박 위 55% · 1 · 3박이 가장 많고 2 · 4박도 13%씩, 앱은 2& 24% · 박 위 44%) */
+  const EXTRA = Object.freeze({
+    swing: [
+      P('1 · 3 · 4', 0.6, [[0, 0.8, 0.84], [2, 0.8, 0.76], [3, 0.45, 0.72]]),
+      P('1 · 2 · 3', 0.62, [[0, 0.6, 0.84], [1, 0.45, 0.7], [2, 0.7, 0.76]]),
+      P('2 · 3 · 4&', 0.6, [[1, 0.45, 0.72], [2, 0.6, 0.78], [3.5, 0.55, 0.84]]),
+      P('1 · 3&', 0.4, [[0, 1.2, 0.84], [2.5, 0.45, 0.72]]),
+      P('1 · 2& · 3 · 4', 0.78, [[0, 0.6, 0.84], [1.5, 0.4, 0.7], [2, 0.6, 0.76], [3, 0.45, 0.72]]),
+      P('넷 (1 · 2 · 3 · 4)', 0.85, [[0, 0.45, 0.8], [1, 0.4, 0.68], [2, 0.45, 0.76], [3, 0.4, 0.7]]),
+    ],
+  });
   function planBar(ctx, rng = Math.random) {
     const feel = PATTERNS[ctx.feel] ? ctx.feel : 'swing';
     const F = FEELS[feel];
+    const SC = ctx.study && (!ctx.study.feels || ctx.study.feels.includes(feel)) ? ctx.study : null; // 10차 규칙 (js/study.js rules.comp): 배운 느낌(스윙)에만, 없으면 예전 그대로
     const segs = ctx.segs && ctx.segs.length ? ctx.segs : [{ at: 0, beats: 4, starts: true }];
-    const d = clamp(ctx.density == null ? 0.45 : ctx.density, 0, 1);
+    const d = clamp((ctx.density == null ? 0.45 : ctx.density) + (SC && SC.densAdd ? SC.densAdd : 0), 0, 1);
     // 쉬는 조각은 베이스가 울릴 때 · 앞 마디를 쉬지 않았을 때 · 착지 · 필인이 아닐 때만, 그리고 코드가 이 마디에서 바뀌지 않을 때만 (코드를 놓치지 않게)
     const newChords = segs.filter((s) => s.starts).length;
-    let list = PATTERNS[feel].filter((p) => !p.rest || (ctx.bassOn && !ctx.prevEmpty && !ctx.landing && !ctx.fillBar && newChords <= 1 && !(segs[0] && segs[0].starts && !ctx.prevAnticipated)));
+    const pool = SC && SC.more && EXTRA[feel] ? PATTERNS[feel].concat(EXTRA[feel]) : PATTERNS[feel];
+    let list = pool.filter((p) => !p.rest || (ctx.bassOn && !ctx.prevEmpty && !ctx.landing && !ctx.fillBar && newChords <= 1 && !(segs[0] && segs[0].starts && !ctx.prevAnticipated)));
     if (ctx.fillBar) list = list.filter((p) => p.a <= 0.5 && !p.rest);
     const ws = list.map((p) => {
       let w = Math.exp(-((p.a - d) ** 2) / (2 * 0.18 * 0.18)) + 0.006; // 밀도에서 먼 조각은 아주 드물게
+      if (SC && SC.patMul && SC.patMul[p.name] != null) w *= SC.patMul[p.name]; // 10차: 엇박에 몰린 조각은 덜
       if (ctx.last && p.name === ctx.last) w *= F.repeat;
       if (F.pairs && p.pair != null && ctx.bar != null) w *= p.pair === ((ctx.bar % 2) + 2) % 2 ? 1.7 : 0.5;
       return w;
@@ -182,8 +196,9 @@
       if (h.arp || frac(h.at) !== 0.5) return;
       const nextAt = h.at + 0.5;
       const si = segs.findIndex((s) => Math.abs(s.at - nextAt) < 1e-6 && s.starts);
-      if (si > 0 && rng() < F.ant) { h.seg = si; h.ant = true; }
-      else if (nextAt >= 4 - 1e-6 && ctx.nextChange && !ctx.fillBar && rng() < F.ant) { h.next = true; h.ant = true; h.seg = null; }
+      const antP = F.ant * (SC && SC.antMul != null ? SC.antMul : 1); // 10차: 앞당김을 덜 (실제 코드가 바뀌는 자리의 18%, 앱 32%)
+      if (si > 0 && rng() < antP) { h.seg = si; h.ant = true; }
+      else if (nextAt >= 4 - 1e-6 && ctx.nextChange && !ctx.fillBar && rng() < antP) { h.next = true; h.ant = true; h.seg = null; }
     });
     // 미리 친 코드의 머리는 다시 치지 않는다 (앞 마디가 이 마디 첫 코드를 미리 쳤거나, 이 마디 안에서 미리 쳤거나)
     const antSeg = new Set(hits.filter((h) => h.ant && h.seg != null).map((h) => h.seg));
@@ -214,8 +229,9 @@
     // 같은 자리 둘 · 너무 많은 타격 정리 (덧붙인 것과 앞당김은 남긴다)
     hits = hits.filter((h, i) => i === 0 || Math.abs(h.at - hits[i - 1].at) > 1e-6);
     while (hits.length > F.max) { const k = hits.findIndex((h) => !h.add && !h.ant && !h.land && h.at !== 0); if (k < 0) break; hits.splice(k, 1); }
-    // 길이: 다음 타격 바로 앞까지만 (펼치기는 다음 타격까지 다 끈다)
+    // 길이: 다음 타격 바로 앞까지만 (펼치기는 다음 타격까지 다 끈다). 10차: 조금 더 길게 (실제 반 박 아래 44% · 1 ~ 2박 16%, 앱 59% · 6%)
     hits.forEach((h, i) => {
+      if (SC && SC.lenMul && rng() < (SC.lenP == null ? 1 : SC.lenP)) h.len *= SC.lenMul; // 짧게 끊는 것과 길게 누르는 것이 섞이게 (몇 개만)
       const nx = hits[i + 1];
       const room = (nx ? nx.at : h.next ? 4.6 : 4.4) - h.at - 0.06;
       h.len = Math.max(0.08, Math.min(h.len, room));
@@ -223,5 +239,5 @@
     return { name: pat.name, hits, anticipated: hits.some((h) => h.next), empty: hits.length === 0 };
   }
 
-  TT.comp = { FEEL_OF, FEEL_NAMES, FEELS, PATTERNS, feelOf, densityOf, energyAt, planBar, strokeOf, brightOf };
+  TT.comp = { FEEL_OF, FEEL_NAMES, FEELS, PATTERNS, EXTRA, feelOf, densityOf, energyAt, planBar, strokeOf, brightOf };
 })(typeof window !== 'undefined' ? window : globalThis);

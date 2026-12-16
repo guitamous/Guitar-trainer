@@ -388,5 +388,37 @@ test('9차 워킹 베이스: 같은 음 되풀이 · 6도 넘게 뛰기 · 온�
   ok(bassStats(rules, 230).skips < on.skips * 0.5, '빠른 곡은 스킵이 적다');
 });
 
+// 10차 컴핑: 판 없이 에너지를 돌려 가며 planBar를 쳐서 센다 (실제 MIDI 113곡과 같은 자: tools/study/compmidi.py)
+function compStats(study, feel = 'swing') {
+  const { comp: COMP } = globalThis.TT;
+  const rngC = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const rng = rngC(11);
+  const E = [-0.55, 0, 0.72, 0.82, -0.45];
+  let hits = 0, on = 0, n = 0, changes = 0, ant = 0, pa = false, pe = false, last = null, names = [];
+  for (let bar = 0; bar < 2000; bar++) {
+    const two = bar % 4 === 1; // 네 마디에 한 번은 3박에 코드가 바뀐다
+    const segs = two ? [{ at: 0, beats: 2, starts: true }, { at: 2, beats: 2, starts: true }] : [{ at: 0, beats: 4, starts: bar % 2 === 0 }];
+    const energy = E[Math.floor(bar / 8) % E.length];
+    const plan = COMP.planBar({ feel, density: COMP.densityOf({ feel, bpm: 140, energy }), segs, nextChange: bar % 2 === 1, prevAnticipated: pa, prevEmpty: pe, fillBar: false, landing: false, bassOn: true, last, bar, study }, rng);
+    hits += plan.hits.length; n++;
+    plan.hits.forEach((h) => { if (Math.abs(h.at - Math.round(h.at)) < 1e-6 && h.at < 4) on++; });
+    if (bar % 2 === 1) { changes++; if (plan.anticipated) ant++; }
+    pa = plan.anticipated; pe = plan.empty; last = plan.name; names.push(plan.name);
+  }
+  return { hpb: hits / n, on: (100 * on) / hits, ant: (100 * ant) / changes, names: new Set(names) };
+}
+test('10차 컴핑: 마디당 타격이 늘고(실제 2.9) 박 위가 늘고(실제 55%) 마디 끝 앞당김이 준다 · 스윙에만 · 공부를 끄면 예전 그대로', () => {
+  const rules = ST.all().rules.comp;
+  ok(rules && rules.more && rules.feels.includes('swing'), '10차 컴핑 규칙');
+  const off = compStats(null);
+  const on = compStats(rules);
+  ok(on.hpb > off.hpb + 0.3 && on.hpb >= 2.2 && on.hpb <= 3.4, `마디당 타격 ${off.hpb.toFixed(2)} → ${on.hpb.toFixed(2)}`);
+  ok(on.on > off.on + 8, `박 위 ${off.on.toFixed(0)} → ${on.on.toFixed(0)}%`);
+  ok(on.ant < off.ant - 5, `마디 끝 앞당김 ${off.ant.toFixed(0)} → ${on.ant.toFixed(0)}%`);
+  ok(['1 · 3 · 4', '넷 (1 · 2 · 3 · 4)'].some((x) => on.names.has(x)) && !['1 · 3 · 4', '넷 (1 · 2 · 3 · 4)'].some((x) => off.names.has(x)), '박 위 조각은 공부를 켤 때만');
+  const bo = compStats(null, 'bossa'); const bs = compStats(rules, 'bossa');
+  ok(Math.abs(bo.hpb - bs.hpb) < 1e-9 && bo.ant === bs.ant, '보사는 그대로 (스윙에서 배운 것)');
+});
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

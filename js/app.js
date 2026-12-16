@@ -5366,6 +5366,7 @@
     return S.study !== 'off' ? TT.study.upTo(S.study) : null;
   }
   // 배운 드럼 규칙을 이 드럼 패턴에 쓰나 (1차는 스윙에서 배워서 재즈 · 발라드 패턴에만)
+  const studyComp = () => { const sb = studyNow(); return sb && sb.rules.comp ? sb.rules.comp : null; }; // 10차 컴핑 규칙 (없으면 예전 그대로)
   const studyBass = () => { const sb = studyNow(); return sb && sb.rules.bass ? sb.rules.bass : null; }; // 9차 워킹 베이스 규칙 (없으면 예전 그대로)
   function studyDrumOn() {
     const sb = studyNow();
@@ -5485,6 +5486,7 @@
     const plan = COMP.planBar({
       feel, density: Math.max(0.02, Math.min(0.98, dens)), segs, nextChange: !!next && nk !== lastK,
       prevAnticipated: compPrev.anticipated, prevEmpty: compPrev.empty, fillBar, landing, bassOn: !!S.bass, last: compPrev.name, bar: absBar,
+      study: studyComp(), // 10차 컴핑 (연주자 모드 · 스윙: 박 위 조각 · 앞당김 덜 · 조금 더 자주 · 가끔 길게)
     }, Math.random);
     if (scn && scn.stop) { // 스톱 타임: 코드가 시작하는 자리에서 짧고 세게 한 번씩 (1박은 밴드가 다 같이)
       plan.hits = segs.filter((sg) => sg.starts || sg.at === 0).map((sg) => ({ at: sg.at, len: 0.35, v: sg.at === 0 ? 0.95 : 0.8, seg: segs.indexOf(sg), next: false, up: false, arp: false, mute: false }));
