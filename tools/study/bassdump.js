@@ -37,7 +37,7 @@ for (const s of songs) {
     slots.forEach((sl, k) => {
       const nx = slots[k + 1];
       const line = BAND.bassLine({ style: process.env.STYLE || 'walk', chord: sl.chord, beats: sl.beats, next: nx ? nx.chord : null, key, prev, state, rng, at: sl.beat % 4, swing: 0.64, fill: false, move: 0.5, study, energy: ENERGY(sl.beat) });
-      const notes = BAND.ghosts ? BAND.ghosts(line.notes, line.style || process.env.STYLE || 'walk', rng, ENERGY(sl.beat), { study, bpm: s.bpm, at: sl.beat % 4 }) : line.notes;
+      const notes = BAND.ghosts ? BAND.ghosts(line.notes, line.style || process.env.STYLE || 'walk', rng, ENERGY(sl.beat), { study, bpm: s.bpm, at: sl.beat % 4, ballad: process.env.STYLE === 'ballad' }) : line.notes;
       notes.forEach((n) => ev.push([sl.beat + n.beat, n.midi, Math.round(100 * (n.vel || 0.9)), n.dur]));
       prev = line.last; state = line.state;
     });

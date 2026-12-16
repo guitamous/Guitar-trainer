@@ -571,5 +571,24 @@ test('19차 스윙 드럼 그루브: 연주자 모드 스윙 패턴의 킥은 �
   ok(on.sn > 1.3 && on.sn < 2.6 && on.trip > 0.15, `스네어 마디당 ${off.sn.toFixed(2)} → ${on.sn.toFixed(2)} · 셋잇단 가운데 ${(100 * on.trip).toFixed(0)}% (실제 GMD 32%)`);
   ok(off.four > 0.8, `머신(공부 끔)은 예전처럼 네 박 페더링 ${(100 * off.four).toFixed(0)}%`);
 });
+
+test('20차 발라드 베이스: 발라드 워킹은 같은 음 되풀이 · 4 · 5도가 잦고 3도 걸음은 덜 · 박 사이 음은 보통 세기 · 스윙 워킹 · 머신은 그대로', () => {
+  const BAND = globalThis.TT.band;
+  const TH = globalThis.TT.theory;
+  const R = ST.all().rules;
+  ok(R.bass.ballad && R.bass.ballad.walkS && R.bass.ballad.b3root && R.bass.ballad.antic && R.bass.ballad.walkP, '20차 규칙 (11차 워킹 몫도 남아 있음)');
+  const seq = 'Cmaj7 Am7 Dm7 G7 Em7 A7 Dm7 G7'.split(' ').map(TH.parseChord);
+  const key = { pc: 0, mode: 'major' };
+  const run = (study, style, ballad) => { const rng = rngOf(20); let prev = null, state = null; const steps = { rep: 0, leap45: 0, third: 0, n: 0 }; let ghost = 0, between = 0; for (let i = 0; i < 400; i++) { const c = seq[i % 8]; const nx = seq[(i + 1) % 8]; const line = BAND.bassLine({ style, chord: c, beats: 4, next: nx, key, prev, state, rng, at: 0, swing: 0.64, fill: false, move: 0.5, study, energy: 0.6 }); const ns = BAND.ghosts(line.notes, line.style || style, rng, 0.6, { study, bpm: 70, at: 0, ballad }); ns.forEach((q, j) => { if (q.ghost) ghost++; if (q.beat % 1) between++; if (j) { const d = Math.abs(q.midi - ns[j - 1].midi); steps.n++; if (d === 0) steps.rep++; else if (d === 5 || d === 7) steps.leap45++; else if (d === 3 || d === 4) steps.third++; } }); prev = line.last; state = line.state; } return { rep: steps.rep / steps.n, leap: steps.leap45 / steps.n, third: steps.third / steps.n, ghost: ghost / Math.max(1, between) }; };
+  const before = run(ST.upTo('s19').rules.bass, 'ballad', true);
+  const after = run(R.bass, 'ballad', true);
+  ok(after.rep > before.rep && after.leap > before.leap && after.third < before.third, `같은 음 ${(100 * before.rep).toFixed(0)} → ${(100 * after.rep).toFixed(0)}% · 4 · 5도 ${(100 * before.leap).toFixed(0)} → ${(100 * after.leap).toFixed(0)}% · 3도 ${(100 * before.third).toFixed(0)} → ${(100 * after.third).toFixed(0)}% (실제 20 · 25 · 14)`);
+  ok(after.ghost < 0.05 && before.ghost > 0.05, `박 사이 음 가운데 작게 친 것 ${(100 * before.ghost).toFixed(0)} → ${(100 * after.ghost).toFixed(0)}% (실제 2%)`);
+  const sw16 = JSON.stringify(run(ST.upTo('s19').rules.bass, 'walk', false));
+  const sw20 = JSON.stringify(run(R.bass, 'walk', false));
+  ok(sw16 === sw20, '스윙 워킹은 그대로');
+  const m1 = JSON.stringify(run(null, 'ballad', true));
+  ok(m1 === JSON.stringify(run(null, 'ballad', false)), '머신(공부 끔)은 발라드 표시와 상관없이 그대로');
+});
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

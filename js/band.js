@@ -335,6 +335,8 @@
       const m = strongNear(chord, key, z, first, rng);
       return [N(0, first, 2 * 0.95, 0.8), N(2, m, 0.95, 0.7), N(3, approachFix(chord, key, m, z, target, rng, move), 0.95, 0.72)];
     }
+    const BR = c.study && c.study.ballad && c.study.ballad.b3root; // 20차: 실제 발라드는 한 코드 마디의 3박이 근음 39% (앱 5%): 근음을 되풀이하거나 옥타브로
+    if (BR && rng() < BR) { const o2 = rng() < 0.35 ? [first + 12, first - 12].find((x) => inRange(x)) : null; return [N(0, first, 2 * 0.95, 0.8), N(2, o2 != null ? o2 : first, 2 * 0.95, 0.7)]; }
     return [N(0, first, 2 * 0.95, 0.8), N(2, middleTo(chord, key, first, target, rng, true), 2 * 0.95, 0.7)];
   }
   /* 근음만 (12-14 밤, 장면 '근음만 찍는 스윙' 등. 사용자: "스윙인데 근음만 찍을래"): 박마다 근음, 3박에 가끔 옥타브,
@@ -593,13 +595,13 @@
     const first = firstNote(bp, prev, avoid);
     if (next == null) return { notes: [N(0, first, beats, 0.9)], last: first, state: st };
     const c = { chord, beats, key: k, first, target: planNext(next, first, nextAvoid), rng, move, swing, avoid, at, study, prevB4: state && state.b4 != null ? state.b4 : null };
-    const walk = (mode) => walkLine({ chord, beats, next, key: k, mode, prev, rng, avoid, nextAvoid, move, at, study, same }).notes;
+    const walk = (mode, S = study) => walkLine({ chord, beats, next, key: k, mode, prev, rng, avoid, nextAvoid, move, at, study: S, same }).notes;
     let notes = null;
     let used = style;
     if (style === 'two') { notes = walk(fill ? 'walk' : 'two'); if (fill) used = 'walk'; }
     else if (style === 'ballad') { // 11차 (발라드 공부, 연주자 모드): 세질수록 4분 워킹으로 (실제 발라드 MIDI 43곡: 4박 워킹 마디 39% · 2분 34%, 앱은 늘 2분)
       const BW = study && study.ballad ? study.ballad : null;
-      if (BW && beats === 4 && rng() < lerpT(BW.walkP, o.energy || 0)) { notes = walk('walk'); used = 'walk'; } else notes = lineBallad(c);
+      if (BW && beats === 4 && rng() < lerpT(BW.walkP, o.energy || 0)) { notes = walk('walk', BW.walkS ? Object.assign({}, study, BW.walkS, { walk: Object.assign({}, study.walk, BW.walkS.walk || {}) }) : study); used = 'walk'; } else notes = lineBallad(c); // 20차: 발라드 워킹은 4 · 5도로 뛰기 · 같은 음 되풀이가 더 잦다 (BW.walkS)
     }
     else if (style === 'bossa') { notes = lineBossa(c); st.b4 = notes.some((n) => n.beat === 3); } // 12차: 4박을 4분으로 친 마디인지 (다음 마디가 대개 잇는다)
     else if (style === 'root') notes = lineRoot(c);
@@ -670,7 +672,8 @@
   }
   function ghosts(notes, style, rng = Math.random, energy = 0, o = null) { // o = { study 9차 규칙, bpm, at 칸이 시작하는 마디 안 박 }
     if (style !== 'walk' && style !== 'two') return notes;
-    const p = 0.06 + 0.1 * Math.max(0, energy);
+    const BG = o && o.ballad && o.study && o.study.ballad && o.study.ballad.antic ? o.study.ballad.antic : null; // 20차: 발라드 (실제: 박 사이 음의 98%가 보통 세기 · 다음 박 음을 미리 치는 것 32%)
+    const p = BG ? BG.p + BG.pE * Math.max(0, energy) : 0.06 + 0.1 * Math.max(0, energy);
     const SK = o && o.study && o.study.skips && style === 'walk' ? o.study.skips : null;
     const sp = SK ? lerpT(SK.rate, o.bpm || 140) * (0.6 + 0.2 * (1 + Math.max(-1, Math.min(1, energy)))) : 0; // 잔잔하면 0.6배 · 꼭대기면 그대로
     const out = [];
@@ -690,7 +693,7 @@
       const at = nx.beat - 1 / 3;
       if (at <= q.beat + 0.3) return;
       q.dur = Math.min(q.dur, at - q.beat - 0.02);
-      out.push({ beat: at, dur: 0.2, midi: nx.midi, vel: Math.min(0.42, (q.vel || 0.9) * 0.42), ghost: true });
+      out.push(BG ? { beat: at, dur: 0.28, midi: nx.midi, vel: (q.vel || 0.9) * BG.vel, skip: true } : { beat: at, dur: 0.2, midi: nx.midi, vel: Math.min(0.42, (q.vel || 0.9) * 0.42), ghost: true });
     });
     return out;
   }
