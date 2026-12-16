@@ -520,5 +520,30 @@ test('16차 앞 말 받기: 연주자 모드에서 새 말의 18%쯤이 앞 말�
   const off = perfLogs(null);
   ok(off.every((log) => log.every((p) => !p.echo)), '머신(배운 것 끔)은 받는 말 없음');
 });
+
+test('17차 새 말의 길이: 연주자 모드의 마디 리듬 표는 모든 마디로 센 것 (마디당 칸이 더 많다) · 반음 끼우기는 위에서 내려온 지나가는 음만 싸게 · 머신은 예전 표', () => {
+  const R = ST.all().rules;
+  ok(R.jam.allBars === true && R.jam.vocab && R.jam.vocab.downOnly === true, '17차 규칙');
+  const J = globalThis.TT.jamData;
+  const avg = (o) => { let n = 0, t = 0; Object.entries(o).forEach(([m, c]) => { n += c; t += c * (m.split('x').length - 1); }); return t / n; };
+  ok(J.swingAll && ['first', 'mid', 'last', 'single'].every((r) => avg(J.swingAll[r]) > avg(J.swing[r]) + 0.3), `마디당 칸 ${['first', 'mid', 'last', 'single'].map((r) => avg(J.swing[r]).toFixed(1) + ' → ' + avg(J.swingAll[r]).toFixed(1)).join(' · ')}`);
+  const notesOf = (rules) => { const L = []; perfLogs(rules).forEach((log) => log.forEach((p) => { if (p.notes && p.notes.length && !p.echo) L.push(p.notes.length); })); L.sort((a, b) => a - b); return L; };
+  const before = notesOf(ST.upTo('s16').rules.jam);
+  const after = notesOf(R.jam);
+  const q = (L, p) => L[Math.floor(L.length * p)];
+  ok(q(after, 0.5) > q(before, 0.5) && q(after, 0.3) >= q(before, 0.3), `말 하나 음 수 (30 · 50%) ${q(before, 0.3)} · ${q(before, 0.5)} → ${q(after, 0.3)} · ${q(after, 0.5)} (실제 9 · 13)`);
+  const v16 = vocabStats(perfLogs(ST.upTo('s16').rules.jam));
+  const v17 = vocabStats(perfLogs(R.jam));
+  ok(v17.nb < v16.nb, `맴돌기 ${v16.nb.toFixed(0)} → ${v17.nb.toFixed(0)} (실제 19)`);
+  const old = new Set(['first', 'mid', 'last', 'single'].flatMap((r) => Object.keys(J.swing[r])));
+  const masksOf = (rules) => { const M = []; perfLogs(rules).forEach((log) => log.forEach((p) => (p.masks || []).forEach((m) => M.push(m)))); return M; };
+  const mOff = masksOf(null);
+  const mOn = masksOf(R.jam);
+  const m16 = masksOf(ST.upTo('s16').rules.jam);
+  const on = (M) => M.reduce((x, m) => x + m.split('x').length - 1, 0) / M.length;
+  ok(mOff.length > 100 && mOff.every((m) => old.has(m)), `머신의 마디 리듬은 다 예전 표에서 (${mOff.length})`);
+  ok(on(mOn) > on(m16) + 0.2, `연주자 모드의 마디 리듬 한 마디 칸 ${on(m16).toFixed(2)} → ${on(mOn).toFixed(2)}`);
+  JAM.setStudy(null);
+});
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

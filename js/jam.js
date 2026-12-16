@@ -23,6 +23,7 @@
   const TT = (root.TT = root.TT || {});
   const TH = () => TT.theory;
   const DATA = () => TT.jamData.swing;
+  const RSRC = () => (STUDY && STUDY.allBars && TT.jamData.swingAll ? TT.jamData.swingAll : TT.jamData.swing); // 공부 17차: 연주자 모드의 마디 리듬 표는 셋잇단 · 16분이 든 마디까지 센 것 (머신은 8분 칸뿐인 마디로 센 예전 표)
   const mod = (n, m) => ((n % m) + m) % m;
 
   /* 음역 (기본: 기타의 가운데 G3~G5). 손 자리를 고정하면(아래 boxOf) 말 하나를 짓는 동안만 그 박스에 맞춘 값을 덮어 끼운다 (planNext. KN과 같은 방식) */
@@ -223,9 +224,10 @@
   const SPARSE = (mask) => Math.exp(-0.5 * Math.max(0, onsetsOf(mask) - 3)); // 노래하는 말: 음이 적은 마디 쪽으로
   const TABS = new Map(); // thin 값마다 따로 (말투마다 thin이 다르다)
   function tables() {
-    let TAB = TABS.get(KN.thin);
+    const d = RSRC();
+    const tk = (d === TT.jamData.swing ? '' : 'all|') + KN.thin;
+    let TAB = TABS.get(tk);
     if (TAB) return TAB;
-    const d = DATA();
     const w = (mask, n) => n * Math.exp(-KN.thin * Math.max(0, onsetsOf(mask) - 4));
     const list = (o) => Object.entries(o).map(([mask, n]) => [mask, w(mask, n)]);
     const first = list(d.first);
@@ -239,7 +241,7 @@
       TAB.next[prev] = {};
       Object.keys(o).forEach((r) => { TAB.next[prev][r] = { n: Object.values(o[r]).reduce((a, b) => a + b, 0), list: list(o[r]) }; });
     });
-    TABS.set(KN.thin, TAB);
+    TABS.set(tk, TAB);
     return TAB;
   }
 
@@ -326,7 +328,7 @@
    *  - KNOB.seq의 비율로 가운데 마디가 앞 마디의 리듬을 받는다. 리듬이 같은 이웃 마디는 음도 받는다 (seq: 그 마디 번호들) */
   function rhythm(opt, prev, rng) {
     const T = tables();
-    const d = DATA();
+    const d = RSRC();
     const div = opt.div || 1;
     const pick = (list) => (opt.sparse ? weightedF(rng, list, SPARSE) : weighted(rng, list));
     // 앞 마디 리듬 다음에 올 마디 리듬: 실제로 그렇게 이어진 횟수가 많을수록 그 표에서, 적으면 그 자리의 흔한 리듬에서
@@ -773,7 +775,7 @@
               if (out && ad > 2) continue;     // 스케일 밖 음으로는 한 칸으로 들어간다
               const dir = Math.sign(d) || p.dir;
               let c = p.c + node + stepCost(ad, Math.sign(d), p, false, st, kind === 'chord');
-              if (STUDY && STUDY.vocab && p.out && d === -1) c -= STUDY.vocab.passDown; // 공부 5차: 스케일 밖 음이 반음 아래로 풀리는 길 (비밥 음계의 지나가는 반음: 도 시 → 시♭)은 싸게
+              if (STUDY && STUDY.vocab && p.out && d === -1 && (!STUDY.vocab.downOnly || !p.back || p.back.m > p.m)) c -= STUDY.vocab.passDown; // 공부 5차: 스케일 밖 음이 반음 아래로 풀리는 길 (비밥 음계의 지나가는 반음: 도 시 → 시♭)은 싸게. 17차 downOnly: 위에서 내려온 지나가는 음만 (옆 음을 쳤다 돌아오는 맴돌기는 싸게 하지 않는다)
               if (ad === 0 && p.back && p.back.m === m) c += COST.rep3;
               if (lastOne && m === T && p.m === m) c += COST.rep3;
               if (lastOne) {

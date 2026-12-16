@@ -3,6 +3,8 @@
 //  - 한 마디 리듬 다음에 어떤 마디 리듬이 오는지, 음을 얼마나 끄는지, 끝 음의 길이
 //  - 견줄 숫자(ref): 이웃한 두 음의 걸음, 코드톤 비율, 프레이즈의 모양 · 음 수 · 걸친 마디 수 · 음역 폭, 박보다 늦게 치는 정도, 세기. 머신이 지은 줄과 견줘 본다 (docs/jam.md)
 //  - 4/4 스윙 솔로만 센다. 라틴 · 펑크 솔로(44개)는 8분 칸에 떨어지는 마디가 적어 표가 너무 얇았다
+//  - swingAll (공부 17차, 연주자 모드): 위 표는 음이 다 8분 칸에 있는 마디(58%)만 세서 셋잇단 · 16분이 든 빽빽한 마디가 빠졌다.
+//    그 마디도 박마다 8분 칸으로 접어서(음이 둘 넘는 박은 두 칸 다 · 하나면 박의 앞 절반이냐 뒤 절반이냐) 센 표. 잘게 치는 것은 앱의 꾸밈(ornament)이 박마다 다시 낸다
 // 사용: node tools/wjazzd-jam.js <wjazzd.db> <out.json> [js/jamdata.js]
 //  - wjazzd.db: https://jazzomat.hfm-weimar.de/download/downloads/wjazzd.db (ODbL 1.0, 저장소에는 넣지 않는다)
 //  - 셋째 인자를 주면 앱이 읽는 데이터 파일(TT.jamData)도 쓴다. 여러 솔로에서 되풀이해 나온 모양의 횟수만 넣는다 (솔로 하나의 줄을 옮겨 적지 않는다)
@@ -71,7 +73,7 @@ const newGroup = () => ({
   uni: { first: {}, mid: {}, last: {}, single: {} }, uniSolos: {}, next: {}, nextSolos: {},
   hold: {}, final: {}, touched: {}, densByTempo: {},
 });
-const G = { swing: newGroup() };
+const G = { swing: newGroup(), swingAll: newGroup() }; // swingAll: 17차 (모든 마디)
 const ref = { // 견줄 숫자 (스윙 솔로의 모든 프레이즈)
   phrases: 0, notes: 0, iv: {}, ivN: 0, up: 0, down: 0, leapRev: 0, leapSame: 0,
   pos: { s: {}, w: {}, o: {} }, firstDeg: {}, finalDeg: {}, finalBeats: {}, contour: { up: 0, down: 0, flat: 0 }, peak: [0, 0, 0], ambitus: {}, count: {}, touched: {}, gapBeats: {}, into: {}, intoN: 0,
@@ -155,6 +157,39 @@ for (const s of solos) {
         (g.nextSolos[key] = g.nextSolos[key] || new Set()).add(s.melid);
       }
     });
+    if (swing) { // 17차: 모든 마디 (8분 칸이 아닌 음이 든 박은 접는다: 음이 둘 넘으면 두 칸 다, 하나면 박의 앞 절반 · 뒤 절반)
+      const A = G.swingAll;
+      if (pi === 0) A.solos++;
+      A.phrases++;
+      const mAll = [];
+      for (let b = b0; b <= b1; b++) {
+        const inBar = ns.filter((x) => x.bar === b && x.beat >= 1 && x.beat <= 4);
+        A.bars++;
+        const m = Array(8).fill('.');
+        const byB = new Map();
+        inBar.forEach((x) => { if (!byB.has(x.beat)) byB.set(x.beat, []); byB.get(x.beat).push(x); });
+        byB.forEach((bs, beat) => {
+          if (bs.every((x) => x.step != null)) { bs.forEach((x) => { m[x.step] = 'x'; }); return; }
+          if (bs.length >= 2) { m[(beat - 1) * 2] = 'x'; m[(beat - 1) * 2 + 1] = 'x'; return; }
+          m[(beat - 1) * 2 + ((bs[0].tatum - 1) / bs[0].division >= 0.45 ? 1 : 0)] = 'x';
+        });
+        if (inBar.every((x) => x.step != null)) A.pureBars++;
+        mAll.push(m.join(''));
+      }
+      cnt(A.touched, Math.min(nb, 8));
+      mAll.forEach((m, j) => {
+        if (!m.includes('x')) return; // 음이 없는 마디 (프레이즈 안에서 한 마디 넘게 쉼)
+        const role = nb === 1 ? 'single' : j === 0 ? 'first' : j === nb - 1 ? 'last' : 'mid';
+        cnt(A.uni[role], m);
+        (A.uniSolos[role + m] = A.uniSolos[role + m] || new Set()).add(s.melid);
+        if (role === 'mid') { A.densByTempo[tb] = A.densByTempo[tb] || [0, 0]; A.densByTempo[tb][0] += m.split('x').length - 1; A.densByTempo[tb][1]++; }
+        if (j > 0 && mAll[j - 1].includes('x')) {
+          const key = `${mAll[j - 1]}>${role}>${m}`;
+          cnt(A.next, key);
+          (A.nextSolos[key] = A.nextSolos[key] || new Set()).add(s.melid);
+        }
+      });
+    }
     // 음 길이: 다음 음까지 g칸 남았을 때 몇 칸을 끄나 (둘 다 8분 칸에 있는 음일 때). 끝 음은 따로
     ns.forEach((x, j) => {
       if (x.step == null) return;
@@ -374,6 +409,7 @@ const refOut = {
   ideas: ideaOut,
 };
 const out = { swing: tableOf(G.swing), ref: refOut };
+{ const t = tableOf(G.swingAll); out.swingAll = { solos: t.solos, phrases: t.phrases, bars: t.bars, pureBars: t.pureBars, first: t.first, mid: t.mid, last: t.last, single: t.single, next: t.next, touched: t.touched, midDensityByTempo: Object.fromEntries(Object.entries(G.swingAll.densByTempo).map(([k, v]) => [k, Math.round((v[0] / v[1]) * 100) / 100])) }; } // 17차: 길이(hold · final)는 swing 것을 쓴다
 fs.writeFileSync(process.argv[3], JSON.stringify(out, null, 1));
 
 if (process.argv[4]) {
@@ -391,6 +427,17 @@ ${Object.entries(t.next).map(([k, v]) => `    ${JSON.stringify(k)}: ${line(v)}`)
    "final": ${line(t.final)},
    "touched": ${line(t.touched)}
   }`;
+  const groupAll = (t) => `{
+   "solos": ${t.solos}, "phrases": ${t.phrases}, "bars": ${t.bars}, "pureBars": ${t.pureBars},
+   "first": ${line(t.first)},
+   "mid": ${line(t.mid)},
+   "last": ${line(t.last)},
+   "single": ${line(t.single)},
+   "next": {
+${Object.entries(t.next).map(([k, v]) => `    ${JSON.stringify(k)}: ${line(v)}`).join(',\n')}
+   },
+   "touched": ${line(t.touched)}
+  }`;
   fs.writeFileSync(process.argv[4], `/*
  * jamdata.js — 잼 파트너의 리듬: 실제 재즈 솔로에서 센 숫자 (tools/wjazzd-jam.js가 만든다. 손으로 고치지 않는다)
  *  자료: Weimar Jazz Database (WJazzD), Jazzomat Research Project, HfM Franz Liszt Weimar. ODbL 1.0
@@ -399,6 +446,7 @@ ${Object.entries(t.next).map(([k, v]) => `    ${JSON.stringify(k)}: ${line(v)}`)
  *  - first · mid · last · single: 프레이즈의 첫 마디 · 가운데 마디 · 끝 마디 · 한 마디짜리 프레이즈의 리듬 → 나온 횟수.
  *    리듬은 8분음표 여덟 칸(1 & 2 & 3 & 4 &)이고 x가 음이 시작하는 칸. 여러 솔로에서 되풀이해 나온 것만 넣었다
  *  - next: 앞 마디 리듬 → 그다음에 온 마디 리듬(가운데 · 끝)의 횟수
+ *  - swingAll (공부 17차, 연주자 모드): 같은 표를 모든 마디로 (셋잇단 · 16분이 든 박은 8분 칸으로 접어서. swing은 8분 칸뿐인 마디 58%만 센 것)
  *  - hold: 다음 음까지 g칸 남았을 때 몇 칸을 끌었나 (hold[g][끈 칸 − 1]) · final: 끝 음을 끈 칸 수(1~16) · touched: 프레이즈가 걸친 마디 수(1~8)
  *  - ref: 견줄 숫자 (스윙 솔로의 모든 프레이즈). 머신이 지은 줄을 이것과 견줘 본다
  *  방법과 한계: docs/jazz-stats.md '잼 파트너의 리듬'
@@ -409,13 +457,14 @@ ${Object.entries(t.next).map(([k, v]) => `    ${JSON.stringify(k)}: ${line(v)}`)
   TT.jamData = Object.freeze({
   "source": "Weimar Jazz Database (WJazzD) · Jazzomat Research Project, HfM Franz Liszt Weimar · ODbL 1.0",
   "swing": ${group(out.swing)},
+  "swingAll": ${groupAll(out.swingAll)},
   "ref": ${JSON.stringify(out.ref, null, 1).split('\n').join('\n  ')}
   });
 })(typeof window !== 'undefined' ? window : globalThis);
 `);
 }
 const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
-['swing'].forEach((k) => {
+['swing', 'swingAll'].forEach((k) => {
   const t = out[k];
   const raw = G[k];
   console.log(`${k}: 솔로 ${t.solos} · 프레이즈 ${t.phrases} · 마디 ${t.bars} 가운데 8분 칸 ${t.pureBars} (${Math.round((t.pureBars / t.bars) * 100)}%)`);
