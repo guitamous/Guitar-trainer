@@ -2382,7 +2382,14 @@
           const p = newest();
           const sb = p ? Math.floor(p.notes[0].tick / BAR) : null;
           const r2 = p ? bandOf(sb).rhythm : null;
-          if (r2 && (st.curL > r2.hi || st.curL < r2.lo) && redo(sb)) st.relevels = (st.relevels || 0) + 1;
+          if (r2 && (st.curL > r2.hi || st.curL < r2.lo) && redo(sb)) {
+            st.relevels = (st.relevels || 0) + 1;
+            // 다시 지은 말이 또 다른 칸에서 시작해 거기서 너무 잘게면 한 번 더 (12-16: 잔잔 칸 앞에서 성기게 → 다시 잘게 → 잔잔에서 시작해 셋잇단이 났다)
+            const p2 = newest();
+            const sb2 = p2 ? Math.floor(p2.notes[0].tick / BAR) : null;
+            const r3 = p2 ? bandOf(sb2).rhythm : null;
+            if (r3 && st.curL > r3.hi && redo(sb2)) st.relevels++;
+          }
         }
         /* 검수 (12-15 저녁, 사용자: "1판 다 짜놓고 검증도 해봐 갑자기 잼 파트너가 급발진하는지"): 판의 리듬 줄거리를 따랐는데도 튀는 말
          *  (리듬은 그대로인데 앞 말보다 확 빽빽 · 쌓는데 확 성김 · 내려놓는데 확 빽빽)이면 그 말을 버리고 두 번까지 다시 짓는다 */
@@ -3422,7 +3429,7 @@
       if (rp.dir === 'up') lo = Math.max(lo, Math.min(prevL, rp.R));
       if (rp.dir === 'down') hi = Math.min(hi, Math.max(prevL, rp.R));
     }
-    if (lo > hi) return Math.max(prevL - d, Math.min(prevL + d, rp.R)); // 폭이 앞 말에서 멀다 (드물다): 앞 말에서 폭 쪽으로
+    if (lo > hi) return prevL > rp.hi ? rp.hi : Math.min(rp.hi, prevL + d); // 폭이 앞 말에서 멀다 (드물다: 긴 16분 말이나 쉼 뒤). 앞 말이 너무 잘게면 폭의 꼭대기로 바로 내려온다 (12-16: 예전엔 앞 말 쪽이 이겨 잔잔에 셋잇단이 났다), 너무 성기게면 예전처럼 한 칸씩 따라 오른다 (급발진 막기)
     const want = Math.max(lo, Math.min(hi, rp.R));
     if (lo === hi || rng() >= 0.15) return want;
     const alt = [want - 1].concat(dropSoon ? [] : [want + 1]).filter((x) => x >= lo && x <= hi);
