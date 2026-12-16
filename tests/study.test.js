@@ -648,5 +648,18 @@ test('23차 기타 솔로처럼: 3도가 늘고 반음 · 온음 걸음은 줄�
   }
   JAM.setStudy(null);
 });
+test('24차 내려 풀리기: 코드가 바뀌는 센 음은 두 박 앞 음보다 아래로 (내려 앉기가 늘고 올라 앉기를 넘는다) · 빠른 곡은 마디 앞 꾸밈이 준다 · 머신은 그대로', () => {
+  const R = ST.upTo('s24').rules.jam;
+  ok(R.chgDown > 0 && R.pickup && R.pickup.bpm && R.vocab && R.vocab.ret, '24차 규칙 (21차 vocab을 품은 채로)');
+  const dir = (logs) => { let dn = 0, up = 0; logs.forEach((log) => log.forEach((p) => { const by = new Map(p.notes.map((x) => [x.tick, x])); p.notes.forEach((x) => { if (mod(x.tick, JAM.TPB)) return; if (!x.ch.tones.some((t) => t.pc === mod(x.midi, 12))) return; const y = by.get(x.tick - 2 * JAM.TPB); const h = by.get(x.tick - JAM.TPB / 2) || by.get(x.tick - JAM.TPB); if (!y || !h || h.ch.symbol === x.ch.symbol) return; if (x.midi < y.midi) dn++; else if (x.midi > y.midi) up++; }); })); return { dn, up, r: dn / Math.max(1, dn + up) }; };
+  const a = dir(perfLogs(ST.upTo('s23').rules.jam, [], null, 16));
+  const b = dir(perfLogs(R, [], null, 16));
+  ok(b.r > a.r + 0.06 && b.dn > b.up, `코드 바뀜 두 박 앞에서 내려 앉기 ${(100 * a.r).toFixed(0)} → ${(100 * b.r).toFixed(0)}% (내려 · 올라 ${b.dn} · ${b.up}, 실제 62 · 30)`);
+  const pk = (logs) => logs.reduce((n, log) => n + log.reduce((m, p) => m + (p.pickups ? p.pickups.length : 0), 0), 0);
+  const p0 = pk(perfLogs(ST.upTo('s23').rules.jam, [], 220));
+  const p1 = pk(perfLogs(R, [], 220));
+  ok(p0 > 10 && p1 < p0 * 0.5, `♩220 마디 앞 꾸밈 ${p0} → ${p1} (실제 ♩210 ~ 250은 마디 첫 박 앞 빠른 음 5.5%)`);
+  ok(pk(perfLogs(null, [], 220)) >= p0 * 0.5, '머신(공부 끔)은 꾸밈을 예전처럼');
+});
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

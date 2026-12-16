@@ -658,6 +658,7 @@
           if (d === 0) s -= weakBefore || e.gap ? COST.repSFree : COST.repS;
           if (changed && d >= 1 && d <= 2 && want == null && i !== leapAt) s += COST.lead * G * (st.far ? -3 : 1); // 코드가 바뀔 때 가까운 음으로 이어 간다 (7도 → 3도)
           if (STUDY && STUDY.leadStrong && (changed || (end && STUDY.leadEnd)) && !weakBefore && !e.gap && want == null && !st.far) s += d <= 2 ? STUDY.leadStrong : d <= 4 ? STUDY.leadStrong * 0.3 : 0; // 공부 2차: 바로 앞 음에서 걸어서 (3차: 말의 끝 음도)
+          if (STUDY && STUDY.chgDown && changed && want == null && d >= 1 && d <= 4) s += (m < prev ? 1 : -1) * STUDY.chgDown; // 공부 24차: 코드가 바뀌는 센 음은 앞 센 음에서 한 칸 · 3도 아래로 (실제는 두 박 앞에서 내려 앉기 62 · 올라 30% ↔ 앱 39 · 54%: 7도 → 3도처럼 내려 풀린다). 뜀은 그대로 두어 음역이 가라앉지 않게
           if (st.far && changed && d >= 3 && d <= 9 && want == null) s += 0.6; // 규칙 '멀리 돌아 앉기': 가까운 타겟음 말고 건너편의 타겟음으로 (3도 ~ 6도 건너)
         }
         if (s > bs) { bs = s; best = m; }
@@ -783,6 +784,7 @@
               if (lastOne) {
                 c += stepCost(Math.abs(T - m), Math.sign(T - m), { dir, leap: ad >= 5 }, true, st, true);
                 if (enterB && Math.abs(T - m) > 2) c += STUDY.enter * (Math.abs(T - m) <= 4 ? 0.6 : 1); // 공부 2차: 코드가 바뀌는 음으로는 걸어서 들어간다
+                if (enterB && STUDY.enterUp && T - m >= 1 && T - m <= 2) c += STUDY.enterUp; // 공부 24차: 코드가 바뀌는 음으로 아래에서 한 칸 올라 들어가기는 덜 (실제 위 106 · 아래 81 ↔ 앱 93 · 171, 목표음 1000번에)
                 if ((p.m - T) * (m - T) < 0 && Math.abs(p.m - T) <= 2 && Math.abs(m - T) <= 2) c -= st.noEncl ? 0 : COST.encl * st.bop; // 감싸기: 위 · 아래에서 번갈아 들어간다
               }
               const key = (m * 3 + dir + 1) * 2 + (ad >= 5 ? 1 : 0);
@@ -2070,7 +2072,7 @@
       for (let i = 0; i < notes.length; i++) {
         const x = notes[i];
         if (!x.strong || mod(x.tick, BAR) !== 0 || !x.ch) continue;
-        if (rng() >= KN.pickup) continue;
+        if (rng() >= KN.pickup * (STUDY && STUDY.pickup && STUDY.pickup.bpm ? lerp(STUDY.pickup.bpm, bpm()) : 1)) continue; // 공부 24차: 빠른 곡일수록 덜 (실제: 마디 첫 박 앞 빠른 음 ♩120 아래 60% · ♩210 넘게 5%)
         const c = at(Math.floor((x.tick - 1) / TPB)); // 꾸밈을 치는 박(타겟 앞 박)의 코드
         const fits = [];
         on.forEach((H) => {
@@ -2085,8 +2087,10 @@
           if (ps < Math.max(st.free + 6, st.now * TPB)) return; // 말의 첫 음 앞: 앞 말이 일찍 끝나 반 박 넘게 비어 있을 때만 (지나간 박이면 못 당긴다)
           fits.push({ H, ms, ps, j0, before: null });
         });
-        if (!fits.length) continue;
-        const f = weighted(rng, fits.map((y) => [y, y.H.w]));
+        const PW = STUDY && STUDY.pickup && STUDY.pickup.w; // 공부 24차: 꾸밈마다 무게 (실제 마디 앞 빠른 음의 모양 비율: 아래에서 올라오는 꾸밈이 많았다)
+        const fw = PW ? fits.filter((y) => (PW[y.H.id] != null ? PW[y.H.id] : y.H.w) > 0) : fits;
+        if (!fw.length) continue;
+        const f = weighted(rng, fw.map((y) => [y, PW && PW[y.H.id] != null ? PW[y.H.id] : y.H.w]));
         const ptag = wdTag(f.H.id); // 마디 앞 꾸밈도 한 덩어리 (손 모양 고치기)
         const pn = f.H.at.map((o, k) => ({ tick: x.tick + o, len: (k + 1 < f.H.at.length ? f.H.at[k + 1] : 0) - o, dt: x.dt + o, midi: f.ms[k], strong: false, kind: kindOf(c.chord, c.key, f.ms[k]), chord: c.chord.symbol, straight: true, ch: c.chord, key: c.key, wd: ptag }));
         if (f.before) f.before.len = Math.max(1, Math.min(f.before.len, f.ps - f.before.tick));
