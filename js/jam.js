@@ -1757,8 +1757,11 @@
   /* 블루노트 (블루지 말투): 약한 음 하나를 블루노트로 바꿔 다음 음으로 반음 풀리게 한다 (rate: 그럴 수 있는 자리마다의 비율).
    *  ♭3 → 3 (메이저 · 도미넌트 코드의 3도 바로 앞) · ♭5 → 5 · ♭5 → 4. 앞 음에서 4반음 안일 때만 (갑자기 뛰지 않게). 말의 처음 · 끝 · 센 자리는 그대로.
    *  예전 솔로 만들기(12-03, docs/solo-maker.md)의 블루스 음계 규칙을 따랐다: 블루노트는 걸음으로 풀리고, 메이저 블루스의 ♭3은 3으로 간다 */
-  function bluesify(notes, rate, rng) {
+  function bluesify(notes, rate, rng, opt = null) {
+    let nBlue = 0;
+    let lastBlue = -99;
     for (let i = 1; i < notes.length - 1; i++) {
+      if (opt && opt.max != null && (nBlue >= opt.max || i - lastBlue < (opt.gap || 1))) continue; // 공부 25차: 말 하나에 몇 번까지 · 몇 음 간격으로 (E D♯ E D♯처럼 줄줄이 붙지 않게)
       const x = notes[i];
       const y = notes[i + 1];
       const p = notes[i - 1];
@@ -1768,11 +1771,15 @@
       let b = null;
       let tag = null;
       if (r === 4 && roleOf(x.ch, y.midi) === 'third') { b = y.midi - 1; tag = '♭3'; } else if (r === 7) { b = y.midi - 1; tag = '♭5'; } else if (r === 5) { b = y.midi + 1; tag = '♭5'; }
+      else if (opt && opt.b7 && r === 9 && x.ch.tones.some((t) => t.semis === 4) && !x.ch.tones.some((t) => t.semis === 10)) { b = y.midi + 1; tag = '♭7'; } // 공부 25차 (스윙 말투): 장코드 위 ♭7 → 6도 (스윙 시대 3.1 ~ 3.5% · 앱 1.2 ~ 1.5%)
+      if (tag && opt && opt[tag === '♭3' ? 'b3' : tag === '♭5' ? 'b5' : 'b7'] != null && rng() >= opt[tag === '♭3' ? 'b3' : tag === '♭5' ? 'b5' : 'b7']) continue; // 갈래마다 몫 (스윙 시대는 ♭5가 비밥 이후보다 적다)
       if (b == null || b === p.midi || Math.abs(b - p.midi) > 4 || b < LO || b > HI || tightOut(b)) continue;
       if (p.kind === 'out' && Math.abs(b - p.midi) !== 1) continue; // 앞 음이 이 음으로 반음 풀리던 스케일 밖 음이면, 블루노트로도 반음으로 풀려야
       if (rng() >= rate) continue;
       x.midi = b;
       x.blue = tag;
+      nBlue++;
+      lastBlue = i;
       x.kind = kindOf(x.ch, x.key, b);
     }
     return notes;
@@ -1990,6 +1997,24 @@
   /*  theme(a, b): 곡의 멜로디(테마) 가운데 [a, b) 틱에서 시작하는 음 [{ tick, len, midi }] (곡이 되풀이되면 바퀴마다 다시 나온다. 없으면 테마 없이 예전 그대로).
    *    말마다 셋 가운데 하나를 뽑는다 (KNOB.themeNear · themeMid): 가깝게 = 그 자리의 테마 프레이즈를 리듬 · 음 그대로 (쉼으로 끊긴 데까지, 네 마디까지),
    *    따라가기 = 리듬은 새로 짓고 음마다 그 자리에서 울리는 테마 음을 겨냥해서 코드에 맞게, 멀게 = 테마를 안 본다. log의 theme: 'near' · 'mid' · 'far' */
+  /* 공부 25차 (스윙 말투): 장코드를 6화음 소리로 (스윙 시대 솔로는 장코드 위에서 6도 10.3% · 장7도 7.4%, 비밥 이후는 8.9 · 10.7%, 앱은 10.4 · 16%).
+   *  잼 파트너가 보는 코드만 바꾼다 (반주 · 화면은 그대로). maj7 · 3화음 → 6 (타겟의 7도 자리가 6도가 된다) */
+  const sixCache = new Map();
+  let SIX_ON = false; // 이 말을 6화음 소리로 짓나 (planNext가 말마다 STUDY.six의 몫으로 정한다)
+  function sixOf(v) {
+    if (!SIX_ON || !v || !v.chord || !['maj7', 'maj'].includes(v.chord.quality)) return v;
+    const ch = v.chord;
+    const k = `${ch.symbol}|${ch.autoTgt ? ch.autoTgt.join(',') : ''}|${ch.compTen || ''}`;
+    let six = sixCache.get(k);
+    if (!six) {
+      six = TH().makeChord(ch.root, '6', { bass: ch.bass || null });
+      if (ch.autoTgt) six.autoTgt = ch.autoTgt;
+      if (ch.compTen) six.compTen = ch.compTen;
+      if (sixCache.size > 200) sixCache.clear();
+      sixCache.set(k, six);
+    }
+    return Object.assign({}, v, { chord: six });
+  }
   function create({ at: atLive, from = 0, bpm = () => 120, rng = Math.random, rrng = null, styles = false, cycle = 0, theme = null, head = null, dials = null, home = null }) {
     let wdSeq = 0; // 습관 덩어리 번호는 잼마다 1부터 (같은 씨앗이면 같은 줄. 박물관 소리 같은 다른 잼이 끼어도 섞이지 않게 잼마다 따로 센다. 앱은 기록할 때 재생 번호를 앞에 붙인다)
     // rrng: 플레이 규칙의 난수 (없으면 규칙을 처음 뽑을 때 주 난수에서 씨앗 하나를 받는다. 켜 둔 규칙이 없으면 주 난수를 하나도 안 쓴다: 예전과 똑같이)
@@ -1997,7 +2022,7 @@
     // 박 → 코드 읽기는 말 하나를 짓는 동안만 기억해 둔다 (같은 박을 여러 번 묻는다. 곡은 치는 중에도 바뀔 수 있어서 말마다 새로 읽는다)
     let memo = new Map();
     let curSlot = null; // 공부 4차: 지금 짓는 말의 자리 { H 머리 마디, S 다음 머리까지 마디 }
-    const at = (b) => { let v = memo.get(b); if (!v) { v = atLive(b); memo.set(b, v); } return v; };
+    const at = (b) => { let v = memo.get(b); if (!v) { v = sixOf(atLive(b)); memo.set(b, v); } return v; };
     // free: 앞 말이 끝나는 틱 (다음 말은 여기서 숨을 쉬고 시작한다)
     const st = { curL: null, lastL: null, curPos: null, barUsed: new Map(), last: null, prev: null, center: MID + Math.round((rng() - 0.5) * 6), queue: [], free: from * TPB, now: from, log: [], id: 0, swing: 0.5, style: null, pi: -1, turn: false, why: null, hand: null, slotH: null, slotS: null, capL: null }; // slotH · slotS: 앞 말의 머리 마디 · 자리 (공부 4차)
     let pendingSnap = null; // 지금 짓는 말의 되감기 자리 (planNext가 적고 finish가 그 말의 기록에 붙인다)
@@ -2132,6 +2157,7 @@
       const fe = songFeel(atLive, Math.round((pi * PERIOD) / TPB), Math.min(PERIOD / TPB, 128), st.swing, bpm());
       const mix = dials ? (dials() || {}).mix : null;
       const w = mix ? { bebop: Math.max(0, mix.bebop || 0), melody: Math.max(0, mix.melody || 0), blues: Math.max(0, mix.blues || 0) } : styleWeights(fe);
+      if (!mix && STUDY && STUDY.styleMul) Object.keys(w).forEach((k) => { if (STUDY.styleMul[k] != null) w[k] *= STUDY.styleMul[k]; }); // 공부 25차: 말투(연주자의 시대)마다 말투 무게
       if (w.bebop + w.melody + w.blues <= 0) w.bebop = 1;
       const keep = !mix && !!st.style && rng() < STYLE_KEEP; // 비율을 정했으면 바퀴마다 그 비율대로 다시 뽑는다
       const s = keep ? st.style : weighted(rng, Object.entries(w));
@@ -2304,6 +2330,7 @@
       pendingSnap = { free: st.free, last: st.last, prev: st.prev, center: st.center, hand: st.hand, lastL: st.lastL, style: st.style, pi: st.pi, turn: st.turn, why: st.why, slotH: st.slotH, slotS: st.slotS };
       const sty = styles ? styleNow() : null;
       KN = dialled(sty ? Object.assign({}, KNOB, sty.knob) : KNOB);
+      SIX_ON = !!(STUDY && STUDY.six) && (STUDY.six === true || rng() < STUDY.six); // 공부 25차: 장코드를 6화음 소리로 (말마다)
       if (STUDY && STUDY.knobMul) { const o = Object.assign({}, KN); Object.keys(STUDY.knobMul).forEach((k) => { if (typeof o[k] === 'number') o[k] *= STUDY.knobMul[k]; }); KN = o; } // 공부 5차: 손잡이에 곱하기 (코드 셀로 달리는 말 덜)
       st.curL = null;
       st.capL = null;
@@ -2379,6 +2406,9 @@
         if (KN.levels && brk) KN = Object.assign({}, KN, { nbMin: st.curL === 4 ? 2 * brk.n : brk.n, push: 0, pushLong: 0 }); // 브레이크는 스톱 마디를 다 덮게
         if (startAt != null || landAt != null) KN = Object.assign({}, KN, { startAt, landAt, riff: 0, push: 0, pushLong: 0, simple: 0 }); // 정한 자리에서 시작하려면 보통 말로
         if (landIf != null && landAt == null) KN = Object.assign({}, KN, { landIf });
+        /* 스톱이 두세 마디 뒤에 오면 (12-16, 사용자: "드럼이랑 베이스가 가끔 브레이크를 거는데 잼 파트너가 엥? 브레이크 왜걸어? 하는 느낌으로 아예 몇마디 가만히 있던적있어"):
+         *  다음 마디만 보던 탓에 스톱 앞에서 시작한 말이 스톱을 모르고 스톱 첫 마디까지 쳐서, 몰아칠 말은 남은 반 마디에 끼거나 밴드가 돌아온 뒤로 밀렸다. 스톱의 1박에 앉고 끝낸다 */
+        if (KN.levels && !brk && landAt == null) for (let k = 2; k <= 4; k++) if (bandOf(hereBar + k).stop) { const t = (hereBar + k) * BAR; if (KN.landIf == null || t < KN.landIf) KN = Object.assign({}, KN, { landIf: t }); break; }
       };
       setup();
       /* 손 자리 고정: 이 말을 짓는 동안만 음역 · 가운데를 박스에 맞춘다. 꽉은 음역이 박스 그대로 (좌우 한 프렛까지),
@@ -2463,7 +2493,7 @@
       const tempo = bpm();
       const P = st.prev;
       // 숨: 앞 말의 끝에서 다음 말의 첫 음까지. 첫 말은 켠 자리에서 한 마디 안에 시작한다
-      const br = P ? breath(rng) : [0, BAR];
+      const br = P ? (P.brkLand ? [3, 18] : breath(rng)) : [0, BAR]; // 브레이크 뒤 밴드가 돌아오는 1박에 앉았으면 쉬지 않고 바로 이어 간다 (12-16: 착지음 하나 뒤 한 마디를 쉬어서 '엥?' 같았다)
       /* 첫 바퀴는 테마 (12-15 밤, 사용자: "뭔노래인지 테마부터 알려주면 더 좋고" → "쳣바퀴에 쳐주는게 좋은것같고"): head 틱 전까지는 테마 프레이즈를 차례로 그대로 치고,
        *  테마가 쉬는 자리는 같이 쉰다 (솔로 말을 끼워 넣지 않는다). 마지막 마디에서 시작하는 테마(다음 바퀴로 들어가는 못갖춘마디)는 머리에서 안 친다 */
       if (theme && head != null && Math.max(st.free, st.now * TPB) < head - BAR) {
@@ -2479,7 +2509,7 @@
         st.free = nx.length ? nx[0].tick : head; // 다음 테마까지 (없으면 머리 끝까지) 쉰다
         return;
       }
-      planSlot(); // 공부 4차: 이 말의 머리 · 자리를 먼저 (통째 릭 · 받는 말도 머리 창 앞에서는 시작하지 않는다: A0)
+      if (!(P && P.brkLand)) planSlot(); // 공부 4차: 이 말의 머리 · 자리를 먼저 (통째 릭 · 받는 말도 머리 창 앞에서는 시작하지 않는다: A0)
       // 테마가 있으면: 가깝게 · 따라가기 · 멀게
       let th = null;
       if (theme) { const x = rng(); th = x < KN.themeNear ? 'near' : x < KN.themeNear + KN.themeMid ? 'mid' : 'far'; }
@@ -2899,7 +2929,10 @@
         if (stA.endUsed) keep.ending = stA.endUsed;
         if (sent) { keep.sent = sent.id; keep.words = stA.words || []; if (stA.used && stA.used.length) { keep.habits = [...new Set(stA.used)]; keep.habit = keep.habits[0]; } }
         if (stA.seqHits) { keep.habits = [...new Set(stA.used)]; keep.habit = keep.habits[0]; } // 시퀀스가 실제로 들어간 말만 (habit: 처음 쓴 것 · habits: 쓴 것 전부)
-        if (sty && sty.blue && !(KN.habitPool && !KN.habitPool.includes('blue'))) bluesify(notes, sty.blue, rng);
+        { // 블루노트: 블루지 말투 + 공부 25차 스윙 말투 (STUDY.blue: 어느 말투든 더한다. ♭5는 덜 · 장코드 위 ♭7 → 6도도)
+          const bR = (sty && sty.blue ? sty.blue : 0) + (STUDY && STUDY.blue ? STUDY.blue.rate : 0);
+          if (bR > 0 && !(KN.habitPool && !KN.habitPool.includes('blue'))) bluesify(notes, Math.min(0.9, bR), rng, STUDY && STUDY.blue);
+        }
         const pks = addPickups(notes); // 22차: 마디 앞 꾸밈
         if (pks.length) keep.pickups = pks;
         const tm = ruleOf('rl_early') || ruleOf('rl_late'); // 21차: 반 박 당겨 · 밀어 치기 (다 지은 말을 통째로 옮긴다)
@@ -3286,6 +3319,7 @@
           notes.length = 0;
           kept.forEach((x) => notes.push(x));
           if (ln) notes.push(ln);
+          if (KN.landAt != null && ln) { ln.len = Math.min(ln.len, 12); keep.brkLand = true; } // 브레이크 착지: 1박에 짧게 앉고 바로 다음 말로
         }
       }
       const capL = st.capL != null ? st.capL : st.curL; // 공부 4차: 잔잔한 칸도 8분 격자로 (st.capL)

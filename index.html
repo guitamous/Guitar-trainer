@@ -179,6 +179,15 @@
             <button type="button" class="btn small" id="jdAuto" aria-pressed="true" title="말투 비율을 곡을 보고 알아서 정해요 (게이지를 움직이면 그 비율대로)">곡 보고 알아서</button>
           </span>
           <!-- 손 자리 고정 (12-12, 사용자: "파트너의 손자리 … 고정할수가 있으려나? … 고정모드하면 내가 드래그해서 자리를 옮길 수있어"). 자유가 아니면 지판의 손 자리 띠를 끌어 옮긴다 -->
+          <!-- 말투 (12-16 밤, 사용자: "재즈마스터하려다가 비밥마스터가 되어버렸네 내가 넣은자료때문에(?)ㅋㅋㅋ 스윙을 줏어와야겠다!!!!" → "딱 원하는거야 1번 설계부터 실행까지 다 시작해줘!!"):
+               연주자 모드가 쌓는 공부 규칙의 갈래 (study.js VOICES). 머신이면 흐리게 (머신은 공부를 안 쓴다) -->
+          <span class="jd-hold" id="jdVoiceWrap">
+            <span class="jd-hold-lab" id="jdVoiceLab" title="연주자 모드에서 잼 파트너가 어느 시대의 말투로 칠지 (머신은 예전 그대로)">말투</span>
+            <span class="seg-btns" id="jdVoice" role="group" aria-labelledby="jdVoiceLab">
+              <button type="button" data-voice="bebop" aria-pressed="true">비밥</button>
+              <button type="button" data-voice="swing" aria-pressed="false">스윙</button>
+            </span>
+          </span>
           <span class="jd-hold" id="jdHoldWrap">
             <span class="jd-hold-lab" id="jdHoldLab" title="잼 파트너를 꺼도 지판에 내 박스 · 폼이 보여요 (혼자 칠 때도)">손 자리</span>
             <!-- 손 자리 네 가지로 줄임 (12-13, 사용자: "손자리를 자유 기준 느슨 꽉 / 박스 6줄폼 5줄폼이 있는데 자유 박스 6줄폼 5줄폼만 으로 압축 … 기준 느슨 꽉을 없애버리는 방향인거야"):

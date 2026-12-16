@@ -7,7 +7,7 @@ const {Song,presets:PR,jam:JAM,arrange:A,study:ST}=globalThis.TT; const mod=(n,m
 const rngOf=(seed)=>()=>{seed|=0;seed=(seed+0x6d2b79f5)|0;let t=Math.imul(seed^(seed>>>15),1|seed);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};
 const KC={pc:0,mode:'major'}; const P=(id)=>[PR.byId(id).text,PR.byId(id).key];
 const SONGS=[['ii-V-I','| Dm7 | G7 | Cmaj7 | Cmaj7 |',KC,140],['blues',...P('blues-bird'),120],['aaba',...P('aaba-standard'),160],['minor16',...P('minor-16'),100],['rhythm',...P('rhythm-changes'),200]];
-const rules = process.env.STUDY==='none'? null : (process.env.STUDYJSON? JSON.parse(process.env.STUDYJSON) : ST.all().rules.jam);
+const rules = process.env.STUDY==='none'? null : (process.env.STUDYJSON? JSON.parse(process.env.STUDYJSON) : ST.all(process.env.VOICE||null).rules.jam);
 const out=[]; const seeds=+(process.env.SEEDS||4);
 for(const [name,text,key,bpm0] of SONGS){ const bpm=+process.env.BPM||bpm0; // BPM=빠르기를 모두 이것으로 (11차: 발라드 빠르기)
   const song=Song.fromProgression({text,key}); const n=song.barSlots(song.barsTotal-1)[1]+1; const chart=[];

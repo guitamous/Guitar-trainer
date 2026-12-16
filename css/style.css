@@ -117,7 +117,7 @@ body.is-playing .play-ico::before { content: "■"; }
 .jam-dials .jd-fat.is-perf { opacity: .55; } /* 연주자 모드의 리듬 칸: 연주자가 정한다 — 흐리게, 손잡이는 저절로 움직인다 (12-15) */
 .jam-dials .jd-fat.is-perf input[type="range"] { cursor: default; }
 .jam-dials.off > :not(#jdTgtWrap):not(#jdRowTitle):not(#jdHoldWrap) { opacity: .45; } /* 타겟음은 지판의 금색 점이기도 해서 잼 파트너를 꺼도 그대로 (12-13) */
-#jdShape.off { opacity: .4; } /* 잼 파트너를 꺼 둔 동안 (12-13): 숨기지 않고 흐리게 */
+#jdShape.off, #jdVoiceWrap.off { opacity: .4; } /* 말투는 연주자 모드에서만 (머신이면 흐리게, 12-16 밤) */ /* 잼 파트너를 꺼 둔 동안 (12-13): 숨기지 않고 흐리게 */
 /* 기록 곡의 테이크 색 (12-12 밤): 바퀴마다 멜로디 박스 색을 게이지와 같은 색으로. 테이크 첫 마디는 왼쪽 줄도 그 색 */
 .tl-bar.tk0 { --tk: 232, 176, 74; } .tl-bar.tk1 { --tk: 111, 195, 178; } .tl-bar.tk2 { --tk: 201, 139, 217; } .tl-bar.tk3 { --tk: 229, 122, 107; }
 .tl-bar.tk4 { --tk: 122, 165, 232; } .tl-bar.tk5 { --tk: 182, 211, 106; } .tl-bar.tk6 { --tk: 232, 143, 180; } .tl-bar.tk7 { --tk: 217, 208, 184; }

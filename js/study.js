@@ -512,21 +512,67 @@
         jam: { chgDown: 1.7, enterUp: 0.3, pickup: { bpm: [[110, 1], [140, 0.65], [180, 0.3], [210, 0.08]], w: { pk_up: 10, pk_down: 22, pk_encl: 5, pk_chrom: 4, pk_arp: 12, pk_turn: 7 } }, vocab: { preT: 0.6, passDown: [[140, 0.3], [190, 0.6]], downOnly: true, ret: 0.6 } }, // 코드가 바뀌는 센 음은 아래로 · 그 음으로 아래에서 한 칸 올라 들어가기는 덜 · 꾸밈은 빠르기따라 · 꾸밈마다 무게 · 반음 끼우기 덤 (23차 vocab 위에)
       },
     },
+    /* 말투 차수 (voice): 고른 말투일 때만 쌓는다 (12-16 밤, 사용자: "이게 비밥노랫말이야? 스윙노랫말이야?" → "재즈마스터하려다가 비밥마스터가 되어버렸네 내가 넣은자료때문에(?)ㅋㅋㅋ 스윙을 줏어와야겠다!!!!" →
+     *  Claude: Weimar에 스윙 시대 솔로가 66개 있다 · 비밥 말투를 지우지 않고 둘을 고르게 → "딱 원하는거야 1번 설계부터 실행까지 다 시작해줘!!").
+     *  deep: 앞 차수의 jam.cost · vocab · knobMul … 안의 값만 덮어쓴다 (통째로 바꾸지 않고) */
+    {
+      id: 's25',
+      name: '25차',
+      voice: 'swing',
+      deep: true,
+      title: '25차 · 스윙 말투 (12-16 밤): 장코드는 6도 소리 · 블루 노트 · 반음 걸음 덜 · 4 · 5도 뜀 더 · 위에서 반음 끼우기 덜 · 같은 무늬 되풀이 덜 · 엇박은 조금 더 늦게',
+      genre: 'swing-era solo (Weimar 4/4 스윙 느낌 솔로를 시대로: SWING 44 ↔ BEBOP · HARDBOP · POSTBOP · COOL 197, ♩100 ~ 260 · 빠르기 두 칸으로 나눠도 같은 쪽)',
+      songs: ['Weimar Jazz Database (ODbL 1.0): 레스터 영 · 콜먼 호킨스 · 벤 웹스터 · 돈 바이어스 · 베니 굿맨 · 베니 카터 · 로이 엘드리지 · 라이오넬 햄프턴 · 디키 웰스 … 솔로의 걸음 · 코드에서의 구실 · 리듬 자리만 (tools/study/wjera.py)'],
+      // 숫자는 느린 쪽(실제 ♩100 ~ 165 · 앱 ♩140) / 빠른 쪽(실제 ♩170 ~ 250 · 앱 ♩200). 앱은 연주자 모드 그대로 (perfdump, 곡 다섯 × 씨앗 8)
+      facts: [
+        { what: '장코드 위 장7도 · 6도 (그 코드 위 음의 몫)', real: '스윙 시대 7.3 · 10.8 / 7.8 · 10.2% (비밥 이후 11.8 · 8.7 / 9.8 · 9.1)', app: '비밥 말투 14.9 · 10.1 / 13.8 · 11.6 → 스윙 말투 10.0 · 12.8 / 10.7 · 13.4% (말의 60%를 6화음으로: 다 바꾸면 6도가 15%까지 넘쳤다)', strength: '강함', used: true },
+        { what: '블루 노트: 장 · 도미넌트 위 ♭3 · ♭5 · 장코드 위 ♭7', real: '스윙 6.4 · 3.0 · 3.1 / 5.5 · 3.4 · 3.5% (비밥 이후 ♭5가 더 많다 4.6 · 4.3)', app: '1.9 · 2.0 · 1.5 / 1.8 · 1.9 · 1.4 → 4.6 · 2.8 · 2.6 / 3.9 · 2.2 · 3.1% (말 하나에 세 번까지 · 세 음 간격: 막지 않으면 E D♯ E D♯처럼 줄줄이 붙었다)', strength: '강함', used: true },
+        { what: '음 사이 걸음: 같은 음 · 반음 · 온음 · 3도 · 4 · 5도 · 6 ~ 7도', real: '스윙 4.2 · 52.6 · 27.9 · 9.3 · 3.0 / 8.2 · 49.4 · 27.5 · 9.9 · 2.0% (비밥 이후 5.9 · 56.5 · 26.1 · 7.8 · 2.0 / 3.7 · 58.5 · 26.8 · 7.4 · 2.0)', app: '3.1 · 58.9 · 25.9 · 8.6 · 0.7 / 3.5 · 64.0 · 24.4 · 6.1 · 0.4 → 4.7 · 52.6 · 25.6 · 10.5 · 4.2 / 6.1 · 56.5 · 25.4 · 8.4 · 1.3% (빠른 곡 걸음은 반쯤만)', strength: '강함', used: true },
+        { what: '박 위 코드톤으로 위 반음 · 아래 반음에서 들어가기', real: '스윙 7.0 · 9.1 / 5.9 · 7.4% (비밥 이후 8.0 · 6.5 / 10.5 · 8.4)', app: '8.9 · 6.4 / 9.1 · 5.4 → 5.3 · 8.2 / 5.7 · 7.5%', strength: '강함', used: true },
+        { what: '같은 3음 무늬(음정 · 간격)를 한 말 안에서 다시', real: '스윙 4.4 · 4.4% (비밥 이후 10.2 · 8.0)', app: '12.9 · 10.3 → 8.1 · 7.1% (앞 마디 리듬 되풀이 · 코드 셀 · 밀고 가기를 덜: 비밥 이후 실제만큼까지만 줄었다)', strength: '강함', used: true },
+        { what: '아르페지오 줄 (3 ~ 5반음 코드톤 걸음이 같은 쪽으로 둘 넘게)', real: '스윙 4.8 · 6.1% (비밥 이후 5.1 · 4.9)', app: '8.6 · 4.7 → 7.0 · 4.5%', strength: '반쯤', used: true },
+        { what: '코드가 바뀔 때 근음 · 5도에 앉음 · 3 · 7도에 앉음', real: '스윙 30.2 · 30.8 / 34.1 · 27.6% (비밥 이후 28.3 · 29.3 / 28.7 · 32.2)', app: '32.2 · 35.8 / 39.4 · 39.8 → 33.0 · 36.3 / 39.8 · 38.1% (가이드톤 덤을 덜: 거의 그대로)', strength: '반쯤', used: true },
+        { what: '엇박 자리 (박 안 둘째 음, 초로)', real: '스윙 0.695 · 0.648 (비밥 이후 0.669 · 0.622): 스윙 시대가 0.026쯤 늦게', app: '7차 표에 0.025를 더함', strength: '반쯤 (재는 법이 7차와 달라 차이만 옮김)', used: true },
+        { what: '생각(IDEA) 갈래: 릭 · 줄(line) · 멜로디', real: '스윙 65 · 21 · 6% (비밥 이후 51 · 32 · 5): 스윙은 짧은 공식(릭), 비밥은 긴 줄', app: '말투 무게: 비밥 ×0.55 · 노래하듯 ×1.25 · 블루지 ×1.5', strength: '반쯤', used: true },
+        { what: '코드가 바뀔 때 앞 음에서 걸어 들어감', real: '스윙 58.2 · 56.0% (비밥 이후 61.4 · 64.3)', app: '72.4 · 77.7 → 71.3 · 77.1% (두 말투 다 실제보다 높다: 엔진 전체의 일, 다음에)', strength: '강함', used: false },
+        { what: '말이 박 머리에서 시작', real: '스윙 31.9 · 46.2% (비밥 이후 26.5 · 38.7)', app: '60.0 · 63.3 → 58.0 · 63.8% (두 말투 다 실제보다 높다: 다음에)', strength: '강함', used: false },
+      ],
+      rules: {
+        jam: {
+          six: 0.6,
+          blue: { rate: 0.9, b3: 1, b5: 0.35, b7: 0.7, max: 3, gap: 3 }, // 말 하나에 세 번까지 · 세 음 간격 (스윙 시대 말 하나 14 ~ 18음에 블루 노트 한두 번)
+          styleMul: { bebop: 0.55, melody: 1.25, blues: 1.5 },
+          cost: { step: 0.5, rep: 0.3, third: 0.38, leap: 0.7, leapNon: 0.95, wide: 0.6, wideNon: 1.0, leapWish: 1.1, leapWide: 2.4, lead: 0.15 },
+          smooth: { rep: 0.6, third: 0.25, leap: 0.75, wide: 1.4 },
+          enter: 1, leadStrong: 1,
+          vocab: { preT: 0.75, passDown: [[140, 0.26], [190, 0.48]] },
+          knobMul: { cellRun: 0.15, push: 0.3, pushLong: 0.3, seq: 0.15, riff: 0.4, arp: 0.6, guide: 0.6 },
+          feel: { off: [[105, 0.595], [140, 0.614], [180, 0.627], [230, 0.598], [290, 0.554]] },
+        },
+      },
+    },
   ]);
   const byId = (id) => BATCHES.find((b) => b.id === id) || null;
   /* 고른 차수까지 쌓은 규칙 (앞 차수의 규칙 위에 뒤 차수가 덮어쓴다). 없는 id면 null */
-  function upTo(id) {
+  function upTo(id, voice = null) {
     const k = BATCHES.findIndex((b) => b.id === id);
     if (k < 0) return null;
     const rules = {};
     const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
-    BATCHES.slice(0, k + 1).forEach((b) => Object.keys(b.rules).forEach((key) => { // 한 겹 깊이까지 합친다 (2차 jam 위에 3차 jam을 더한다)
+    const use = BATCHES.slice(0, k + 1).filter((b) => !b.voice || b.voice === voice); // 말투 차수는 그 말투일 때만 (25차 스윙)
+    use.forEach((b) => Object.keys(b.rules).forEach((key) => { // 한 겹 깊이까지 합친다 (2차 jam 위에 3차 jam을 더한다)
       const v = b.rules[key];
+      if (b.deep && isObj(v) && isObj(rules[key])) { // 말투 차수: 두 겹까지 (jam.cost 안의 값만 덮어쓴다)
+        const m = Object.assign({}, rules[key]);
+        Object.keys(v).forEach((k2) => { m[k2] = isObj(v[k2]) && isObj(m[k2]) ? Object.assign({}, m[k2], v[k2]) : v[k2]; });
+        rules[key] = m;
+        return;
+      }
       const merged = isObj(v) && isObj(rules[key]) ? Object.assign({}, rules[key], v) : v;
       if (isObj(v) && isObj(rules[key]) && isObj(v.byFeel) && isObj(rules[key].byFeel)) merged.byFeel = Object.assign({}, rules[key].byFeel, v.byFeel); // 느낌마다 규칙(11차 발라드 · 12차 보사)은 느낌끼리 합친다
       rules[key] = merged;
     }));
-    return { id, name: BATCHES[k].name, ids: BATCHES.slice(0, k + 1).map((b) => b.id), rules };
+    return { id, name: BATCHES[k].name, ids: use.map((b) => b.id), voice: voice || null, rules };
   }
   // 마디마다 정해진 0 ~ 1 (같은 마디는 몇 번 물어도 같은 값: 드럼 · 컴핑 · 베이스가 같은 답을 듣게)
   function barRand(bar, salt = 0) {
@@ -539,6 +585,11 @@
     const k = batch && batch.rules && batch.rules.fillKeep;
     return k == null || barRand(bar, 11) < k;
   }
-  const all = () => upTo(BATCHES[BATCHES.length - 1].id); // 배운 것 다 (연주자 모드의 양분, 12-15 밤)
-  TT.study = { BATCHES, byId, upTo, all, barRand, keepFill };
+  /* 말투 (12-16 밤): 연주자 모드가 쌓는 규칙의 갈래. 비밥 = 지금까지 배운 것 다 (Weimar 솔로를 시대 없이: 대부분 비밥 이후), 스윙 = 거기에 25차를 덮는다 */
+  const VOICES = Object.freeze([
+    { id: 'bebop', name: '비밥', title: '비밥 말투: 지금까지 배운 것 다 (Weimar 솔로 대부분이 비밥 · 하드밥 · 포스트밥이라 반음 접근 · 긴 8분 줄이 짙어요)' },
+    { id: 'swing', name: '스윙', title: '스윙 말투: 스윙 시대(1930 ~ 40년대) 솔로에서 배운 것을 덮어요. 장코드는 6도 소리 · 블루 노트 · 4 · 5도 뜀 · 반음 접근은 덜 (25차)' },
+  ]);
+  const all = (voice = null) => upTo(BATCHES[BATCHES.length - 1].id, voice === 'bebop' ? null : voice); // 배운 것 다 (연주자 모드의 양분, 12-15 밤) · 말투를 주면 그 말투 차수까지
+  TT.study = { BATCHES, VOICES, byId, upTo, all, barRand, keepFill };
 })(typeof window !== 'undefined' ? window : globalThis);

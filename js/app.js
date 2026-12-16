@@ -57,6 +57,7 @@
     jamSentW: 0, // 게이지 단어 ↔ 문장 (12-13): 0 단어(새 조합) ~ 1 문장(저장한 문장 꺼내 치기)
     jamSentRec: null, // 그 게이지의 추천 칸 값 (문장 수를 따라 옮겨 간다: 게이지가 거기 있었으면 같이)
     takeSlots: null, // 테이크 칸 수 (12-13): null이면 곡 길이로 (4 · 3 · 2), 1~4면 그 수
+    perfVoice: 'bebop', // 말투 (12-16 밤, study.js VOICES): 연주자 모드가 쌓는 공부 규칙의 갈래. 'bebop' 지금까지 배운 것 다 · 'swing' 스윙 시대(25차)를 덮는다
     recoAt: 0, // 잼 파트너가 권할 스탠더드 (12-15 밤): presets.js RECO의 몇째. [좋아]로 치면 다음 곡으로
     shapeFix: {}, // 손 모양 고치기 (12-13): { 손 자리 모양(free · box · 1-1 · 1-2 · both(6줄 · 5줄 폼 공통)): { 습관 열쇠: [[줄, 첫 음에서 몇 프렛], …] } }
     voicePreset: 0, // 기본 원형을 넣은 판 (12-13: 1 = 쉘 · 드롭2 · 드롭3 · 3화음 원형 · 12-14: 2 = 다섯 프렛 벌어지는 자리바꿈을 뺌, voicing.js presets)
@@ -2896,8 +2897,13 @@
     $('jamDials').hidden = !JAM; // 작곡 패널을 열어도 잼 줄은 그대로 (12-13)
     $('jamDials').classList.toggle('off', !S.jam);
     const gone = inTrash('jam-dials'); // 게이지는 휴지통에: [습관 박물관]만 남는다
-    $('jamDials').querySelectorAll(':scope > :not(#jdHoldWrap):not(#jdRecWrap):not(#jdTgtWrap):not(#jdRowTitle):not(#jdSentWrap):not(#jdDenseWrap):not(#jdDenseAuto)').forEach((el) => { el.hidden = gone; }); // 간단 ↔ 복잡은 휴지통에서 꺼냄 (12-13)
+    $('jamDials').querySelectorAll(':scope > :not(#jdHoldWrap):not(#jdVoiceWrap):not(#jdRecWrap):not(#jdTgtWrap):not(#jdRowTitle):not(#jdSentWrap):not(#jdDenseWrap):not(#jdDenseAuto)').forEach((el) => { el.hidden = gone; }); // 간단 ↔ 복잡은 휴지통에서 꺼냄 (12-13)
     $('jdHold').querySelectorAll('[data-hand]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.hand === handNow())));
+    if ($('jdVoice')) { // 말투 (12-16 밤): 연주자 모드에서만 쓴다 (머신이면 흐리게, 숨기지 않는다)
+      const vs = TT.study && TT.study.VOICES ? TT.study.VOICES : [];
+      $('jdVoice').querySelectorAll('[data-voice]').forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.voice === (S.perfVoice === 'swing' ? 'swing' : 'bebop'))); const v = vs.find((x) => x.id === b.dataset.voice); b.title = (v ? v.title : '') + (perfOn() ? '' : ' — 연주자 모드에서만 써요 (머신은 예전 그대로)'); });
+      $('jdVoiceWrap').classList.toggle('off', !perfOn());
+    }
     $('jdShape').classList.toggle('off', S.jamHold === 'free'); // 자유면 흐리게 (숨기면 옆 단추가 밀린다, 12-13)
     $('jdShape').querySelectorAll('[data-shape]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.shape === S.jamHoldShape)));
     holdBand();
@@ -2968,6 +2974,14 @@
   // 손 자리 네 가지 (12-13): 자유 · 박스(= 기준 + 박스) · 6줄 폼 · 5줄 폼(= 느슨 + 폼). 속 값(jamHold · jamHoldShape)은 그대로 쓴다
   const HAND_SET = { free: ['free', null], box: ['guide', 'box'], '1-1': ['loose', '1-1'], '1-2': ['loose', '1-2'] };
   function handNow() { return S.jamHold === 'free' ? 'free' : S.jamHoldShape === 'box' ? 'box' : S.jamHoldShape; }
+  if ($('jdVoice')) $('jdVoice').addEventListener('click', (e) => { // 말투 (12-16 밤): 치는 중이면 미리 지은 말도 한 마디 뒤부터 새 말투로 (prepStep의 jamSig)
+    const b = e.target.closest('[data-voice]');
+    if (!b || b.dataset.voice === (S.perfVoice === 'swing' ? 'swing' : 'bebop')) return;
+    if (e.detail) b.blur();
+    S.perfVoice = b.dataset.voice;
+    save();
+    syncDials();
+  });
   $('jdHold').addEventListener('click', (e) => {
     const b = e.target.closest('[data-hand]');
     if (!b || b.dataset.hand === handNow()) return;
@@ -5373,7 +5387,7 @@
   /* 공부 차수 (12-15 밤, study.js · docs/study.md): 위쪽 [공부 끔 | 1차 …]. 고른 차수의 규칙만 밴드가 쓴다. 치는 중에 바꾸면 다음 박부터 */
   function studyNow() { // 고른 차수까지 쌓은 규칙 (2차 = 1차 + 2차)
     if (!TT.study) return null;
-    if (inTrash('study-seg')) return perfOn() ? TT.study.all() : null; // 칸이 휴지통에 있으면 (12-15 밤 처음 값): 연주자 모드는 배운 것을 다, 머신은 예전 그대로
+    if (inTrash('study-seg')) return perfOn() ? TT.study.all(S.perfVoice === 'swing' ? 'swing' : null) : null; // 칸이 휴지통에 있으면 (12-15 밤 처음 값): 연주자 모드는 배운 것을 다 (말투가 스윙이면 25차까지, 12-16 밤), 머신은 예전 그대로
     return S.study !== 'off' ? TT.study.upTo(S.study) : null;
   }
   // 배운 드럼 규칙을 이 드럼 패턴에 쓰나 (1차는 스윙에서 배워서 재즈 · 발라드 패턴에만)
