@@ -25,7 +25,7 @@ for(const [name,text,key,bpm0] of SONGS){ const bpm=+process.env.BPM||bpm0; // B
     for(let b=0;b<total;b++) ses.notesAt(b,{swing:0.64});
     const chordAt=(beat)=>{const c=chart[mod(beat,W)].chord; return {r:c.rootPc,iv:c.tones.map(t=>t.semis)};};
     ses.log.filter(p=>p.notes[0].tick<total*JAM.TPB).forEach(p=>{
-      out.push({song:name,seed,bpm,role:(pbar(Math.floor(p.notes[0].tick/JAM.TPB/4))||{}).role||null,mode:p.mode||null,level:p.level,why:p.why||null,fin:!!p.fin,notes:p.notes.map(x=>({t:x.tick/JAM.TPB,d:x.len/JAM.TPB,p:x.midi,strong:!!x.strong,kind:x.kind,wd:x.wd?x.wd.id:null,ch:chordAt(Math.floor(x.tick/JAM.TPB))}))});
+      out.push({song:name,seed,bpm,role:(pbar(Math.floor(p.notes[0].tick/JAM.TPB/4))||{}).role||null,mode:p.mode||null,echo:p.echo?p.echo.k:0,motif:!!p.motif,whole:!!p.whole,seq:(p.seq||[]).length,sent:p.sent||null,level:p.level,why:p.why||null,fin:!!p.fin,notes:p.notes.map(x=>({t:x.tick/JAM.TPB,d:x.len/JAM.TPB,p:x.midi,strong:!!x.strong,kind:x.kind,wd:x.wd?x.wd.id:null,ch:chordAt(Math.floor(x.tick/JAM.TPB))}))});
     });
   }
 }
