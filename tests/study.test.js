@@ -385,7 +385,8 @@ test('9차 워킹 베이스: 같은 음 되풀이 · 6도 넘게 뛰기 · 온�
   ok(on.wAbove > off.wAbove + 5 && on.wAbove >= 12, `온음 위에서 들어가기 ${off.wAbove.toFixed(0)} → ${on.wAbove.toFixed(0)}% (실제 21%)`);
   ok(on.b3f > off.b3f + 10, `한 코드 마디 3박의 5도 ${off.b3f.toFixed(0)} → ${on.b3f.toFixed(0)}% (실제 32%)`);
   ok(on.skips >= 0.45 && on.skips <= 1.2, `8분 스킵 마디당 ${on.skips.toFixed(2)} (실제 0.98, ♩150 언저리)`);
-  ok(bassStats(rules, 230).skips < on.skips * 0.5, '빠른 곡은 스킵이 적다');
+  const fast = bassStats(rules, 240).skips; const slow = bassStats(rules, 100).skips;
+  ok(fast < slow && fast > 0.25, `빠른 곡은 스킵이 조금 적다 (14차: 실제 200 ~ 260 BPM 마디당 0.59) ♩100 ${slow.toFixed(2)} · ♩240 ${fast.toFixed(2)}`);
 });
 
 // 10차 컴핑: 판 없이 에너지를 돌려 가며 planBar를 쳐서 센다 (실제 MIDI 113곡과 같은 자: tools/study/compmidi.py)
@@ -461,6 +462,19 @@ test('13차 발라드 · 보사 드럼: 장면만 바뀌는 자리의 필인은 
   ok(bs.scene === 0 && bo.scene > 0 && bs.per100 < bo.per100 - 2, `발라드 판의 필인 100마디에 ${bo.per100.toFixed(1)} → ${bs.per100.toFixed(1)} (장면만 바뀌는 자리 ${bo.scene} → ${bs.scene})`);
   const jo = fills('jazz', null); const js = fills('jazz', sf);
   ok(js.scene > 0 && js.scene < jo.scene, `스윙은 장면 필인을 반쯤 ${jo.scene} → ${js.scene}`);
+});
+test('14차 빠른 스윙: 빠른 곡도 컴핑을 덜 줄이고(실제 마디당 2.3) 길게 누르기는 덜 (실제 6%) · 스윙에만', () => {
+  const { comp: COMP } = globalThis.TT;
+  const rules = ST.all().rules.comp;
+  ok(rules.fastBack && rules.lenFastP != null && rules.feels.includes('swing'), '14차 컴핑 규칙이 10차 위에 한 겹');
+  const rngC = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const stats = (study, bpm) => { const rng = rngC(4); let hits = 0, long = 0, pa = false, pe = false, last = null; for (let bar = 0; bar < 1500; bar++) { const plan = COMP.planBar({ feel: 'swing', density: COMP.densityOf({ feel: 'swing', bpm, energy: 0 }), segs: [{ at: 0, beats: 4, starts: bar % 2 === 0 }], nextChange: bar % 2 === 1, prevAnticipated: pa, prevEmpty: pe, bassOn: true, last, bar, bpm, study }, rng); hits += plan.hits.length; long += plan.hits.filter((h) => h.len >= 2).length; pa = plan.anticipated; pe = plan.empty; last = plan.name; } return { hpb: hits / 1500, long: (100 * long) / hits }; };
+  const no14 = Object.assign({}, rules, { fastBack: 0, lenFastP: null });
+  const a = stats(no14, 240); const b = stats(rules, 240);
+  ok(b.hpb > a.hpb + 0.1, `♩240 컴핑 마디당 ${a.hpb.toFixed(2)} → ${b.hpb.toFixed(2)}`);
+  ok(b.long < a.long, `♩240 길게 누르기 ${a.long.toFixed(1)} → ${b.long.toFixed(1)}%`);
+  const m1 = stats(no14, 140); const m2 = stats(rules, 140);
+  ok(Math.abs(m1.hpb - m2.hpb) < 1e-9, '보통 빠르기는 그대로');
 });
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

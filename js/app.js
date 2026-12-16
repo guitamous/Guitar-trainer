@@ -5486,7 +5486,7 @@
     const plan = COMP.planBar({
       feel, density: Math.max(0.02, Math.min(0.98, dens)), segs, nextChange: !!next && nk !== lastK,
       prevAnticipated: compPrev.anticipated, prevEmpty: compPrev.empty, fillBar, landing, bassOn: !!S.bass, last: compPrev.name, bar: absBar,
-      study: studyComp(), // 10차 컴핑 (연주자 모드 · 스윙: 박 위 조각 · 앞당김 덜 · 조금 더 자주 · 가끔 길게)
+      bpm: S.bpm, study: studyComp(), // 10차 컴핑 · 14차는 빠르기를 본다 // (연주자 모드 · 스윙: 박 위 조각 · 앞당김 덜 · 조금 더 자주 · 가끔 길게)
     }, Math.random);
     if (scn && scn.stop) { // 스톱 타임: 코드가 시작하는 자리에서 짧고 세게 한 번씩 (1박은 밴드가 다 같이)
       plan.hits = segs.filter((sg) => sg.starts || sg.at === 0).map((sg) => ({ at: sg.at, len: 0.35, v: sg.at === 0 ? 0.95 : 0.8, seg: segs.indexOf(sg), next: false, up: false, arp: false, mute: false }));

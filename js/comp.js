@@ -191,7 +191,8 @@
     const F = FEELS[feel];
     const SC = !ctx.study ? null : ctx.study.byFeel && ctx.study.byFeel[feel] ? ctx.study.byFeel[feel] : !ctx.study.feels || ctx.study.feels.includes(feel) ? ctx.study : null; // 10차 규칙 (js/study.js rules.comp: 스윙) · 11차부터 느낌마다 byFeel (발라드), 없으면 예전 그대로
     const segs = ctx.segs && ctx.segs.length ? ctx.segs : [{ at: 0, beats: 4, starts: true }];
-    const d = clamp((ctx.density == null ? 0.45 : ctx.density) + (SC && SC.densAdd ? SC.densAdd : 0), 0, 1);
+    const fastBack = SC && SC.fastBack && ctx.bpm > F.fast ? SC.fastBack * Math.min(0.3, (ctx.bpm - F.fast) / 150) : 0; // 14차: 빠른 곡에서 densityOf가 줄인 몫을 조금 돌려준다 (실제 빠른 스윙 컴핑도 마디당 2.3번, 앱 1.7)
+    const d = clamp((ctx.density == null ? 0.45 : ctx.density) + (SC && SC.densAdd ? SC.densAdd : 0) + fastBack, 0, 1);
     // 쉬는 조각은 베이스가 울릴 때 · 앞 마디를 쉬지 않았을 때 · 착지 · 필인이 아닐 때만, 그리고 코드가 이 마디에서 바뀌지 않을 때만 (코드를 놓치지 않게)
     const newChords = segs.filter((s) => s.starts).length;
     const pool = SC && SC.more && EXTRA[feel] ? PATTERNS[feel].concat(EXTRA[feel]) : PATTERNS[feel];
@@ -250,7 +251,8 @@
     while (hits.length > F.max) { const k = hits.findIndex((h) => !h.add && !h.ant && !h.land && h.at !== 0); if (k < 0) break; hits.splice(k, 1); }
     // 길이: 다음 타격 바로 앞까지만 (펼치기는 다음 타격까지 다 끈다). 10차: 조금 더 길게 (실제 반 박 아래 44% · 1 ~ 2박 16%, 앱 59% · 6%)
     hits.forEach((h, i) => {
-      if (SC && SC.lenMul && rng() < (SC.lenP == null ? 1 : SC.lenP)) h.len *= SC.lenMul; // 짧게 끊는 것과 길게 누르는 것이 섞이게 (몇 개만)
+      const lenP = SC && SC.lenFastP != null && ctx.bpm > F.fast ? SC.lenFastP : SC && SC.lenP != null ? SC.lenP : 1; // 14차: 빠른 곡은 길게 누르기를 덜 (실제 2박 넘게 6%, 앱 16%)
+      if (SC && SC.lenMul && rng() < lenP) h.len *= SC.lenMul; // 짧게 끊는 것과 길게 누르는 것이 섞이게 (몇 개만)
       const nx = hits[i + 1];
       const room = (nx ? nx.at : h.next ? 4.6 : 4.4) - h.at - 0.06;
       h.len = Math.max(0.08, Math.min(h.len, room));
