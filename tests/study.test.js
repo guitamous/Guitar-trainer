@@ -420,5 +420,25 @@ test('10차 컴핑: 박 위가 늘고(실제 화음 타격 63%) 마디 끝 앞�
   ok(Math.abs(bo.hpb - bs.hpb) < 1e-9 && bo.ant === bs.ant, '보사는 그대로 (스윙에서 배운 것)');
 });
 
+test('11차 발라드: 판이 세질수록 베이스가 4분 워킹으로 (실제 39%) · 컴핑은 1박 길게만이 아니라 2 · 4박 · 엇박에도 · 스윙 규칙과 따로', () => {
+  const { band: BAND, theory: TH, comp: COMP } = globalThis.TT;
+  const rules = ST.all().rules;
+  ok(rules.bass.ballad && rules.bass.skips && rules.comp.byFeel && rules.comp.byFeel.ballad && rules.comp.feels, '11차 규칙이 9 · 10차 위에 한 겹으로');
+  const rngB = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const ch = 'Cmaj7 Am7 Dm7 G7'.split(' ').map(TH.parseChord);
+  const walkShare = (study, energy) => { const rng = rngB(5); let w = 0; let prev = null; for (let i = 0; i < 400; i++) { const line = BAND.bassLine({ style: 'ballad', chord: ch[i % 4], beats: 4, next: ch[(i + 1) % 4], key: { pc: 0, mode: 'major' }, prev, rng, study, energy }); if (line.style === 'walk') w++; prev = line.last; } return w / 400; };
+  ok(walkShare(null, 0.8) === 0 && walkShare(rules.bass, 0.8) > 0.6 && walkShare(rules.bass, -0.9) < 0.25, `발라드 워킹: 끔 ${walkShare(null, 0.8)} · 꼭대기 ${walkShare(rules.bass, 0.8).toFixed(2)} · 잔잔 ${walkShare(rules.bass, -0.9).toFixed(2)}`);
+  const beat1 = (study) => { const rng = rngB(9); let h1 = 0, n = 0, pa = false, pe = false, last = null; for (let bar = 0; bar < 1500; bar++) { const plan = COMP.planBar({ feel: 'ballad', density: COMP.densityOf({ feel: 'ballad', bpm: 70, energy: [-0.5, 0.2, 0.7][bar % 3] }), segs: [{ at: 0, beats: 4, starts: bar % 2 === 0 }], nextChange: bar % 2 === 1, prevAnticipated: pa, prevEmpty: pe, bassOn: true, last, bar, study }, rng); plan.hits.forEach((h) => { n++; if (h.at === 0) h1++; }); pa = plan.anticipated; pe = plan.empty; last = plan.name; } return (100 * h1) / n; };
+  const off = beat1(null); const on = beat1(rules.comp);
+  ok(on < off - 8, `발라드 컴핑의 1박 몫 ${off.toFixed(0)} → ${on.toFixed(0)}% (실제 26%)`);
+});
+test('11차 느린 솔로: 80 BPM 아래는 리듬 줄거리를 두 칸 위로 (실제 느린 솔로는 박마다 3음 가까이) · 규칙이 없으면 예전 그대로 (한 칸)', () => {
+  const tab = ST.all().rules.arrange.rhyShift;
+  ok(Array.isArray(tab) && ST.all().rules.arrange.storyMul, '느린 곡 칸 표 · 8차 줄거리 무게도 남는다');
+  ok(A.rhythmBand('calm', 70, tab).lo === 2 && A.rhythmBand('calm', 70).lo === 1 && A.rhythmBand('calm', 88, tab).lo === 1 && A.rhythmBand('calm', 140, tab).lo === 0, '잔잔의 폭: 70 BPM 8분부터 (규칙 없으면 4분부터) · 88은 그대로 · 140은 그대로');
+  const rngA = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const meanR = (rhyShift) => { let sum = 0, n = 0; for (let seed = 1; seed <= 20; seed++) { const p = A.planStory({ start: 0, C: 4, bpm: 70, family: 'ballad', soloOn: true, first: true, rhyShift }, rngA(seed)); p.bars.forEach((B) => { sum += B.R; n++; }); } return sum / n; };
+  ok(meanR(tab) > meanR(null) + 0.3, `70 BPM 판의 평균 리듬 칸 ${meanR(null).toFixed(2)} → ${meanR(tab).toFixed(2)}`);
+});
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

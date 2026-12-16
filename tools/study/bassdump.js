@@ -13,6 +13,8 @@ const SUF = { maj7: 'maj7', '7': '7', m7: 'm7', m7b5: 'm7b5', dim7: 'dim7', '6':
 const songs = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
 const seeds = +(process.argv[4] || 1);
 const study = process.env.STUDY === 'none' ? null : (ST.all().rules.bass || null);
+// 세기: 연주자 모드의 판처럼 잔잔 → 쌓기 → 꼭대기 → 내려놓기를 32마디에 걸쳐 (발라드 워킹 몫 · 스킵이 세기를 본다)
+const ENERGY = (beat) => [-0.55, -0.1, 0.5, 0.8, -0.3][Math.floor(beat / 4 / 8) % 5];
 const out = [];
 for (const s of songs) {
   // 빈 반 마디는 앞 코드 (처음이면 다음 코드)
@@ -34,8 +36,8 @@ for (const s of songs) {
     const ev = [];
     slots.forEach((sl, k) => {
       const nx = slots[k + 1];
-      const line = BAND.bassLine({ style: process.env.STYLE || 'walk', chord: sl.chord, beats: sl.beats, next: nx ? nx.chord : null, key, prev, state, rng, at: sl.beat % 4, swing: 0.64, fill: false, move: 0.5, study });
-      const notes = BAND.ghosts ? BAND.ghosts(line.notes, process.env.STYLE || 'walk', rng, 0, { study, bpm: s.bpm, at: sl.beat % 4 }) : line.notes;
+      const line = BAND.bassLine({ style: process.env.STYLE || 'walk', chord: sl.chord, beats: sl.beats, next: nx ? nx.chord : null, key, prev, state, rng, at: sl.beat % 4, swing: 0.64, fill: false, move: 0.5, study, energy: ENERGY(sl.beat) });
+      const notes = BAND.ghosts ? BAND.ghosts(line.notes, line.style || process.env.STYLE || 'walk', rng, ENERGY(sl.beat), { study, bpm: s.bpm, at: sl.beat % 4 }) : line.notes;
       notes.forEach((n) => ev.push([sl.beat + n.beat, n.midi, Math.round(100 * (n.vel || 0.9)), n.dur]));
       prev = line.last; state = line.state;
     });

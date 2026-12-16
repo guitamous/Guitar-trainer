@@ -207,7 +207,7 @@
     const plan = { story: { id: story.id, name: story.name, short: story.short || story.name }, start, end, len, C, P, MIN, cycles: len / C, parts, bars, next: nextId, nextEntry, exitJump, family: null, first };
     assignScenes(plan, o.family || 'jazz', 0, rng, prev && prev.lastScene ? prev.lastScene : null);
     marks(plan, rng, prev);
-    rhythmPath(plan, { bpm, prev }, rng); // 10) 리듬 줄거리 (12-15 저녁): 기타가 칸마다 칠 리듬
+    rhythmPath(plan, { bpm, prev, rhyShift: o.rhyShift || null }, rng); // 10) 리듬 줄거리 (12-15 저녁): 기타가 칸마다 칠 리듬
     plan.lastI = bars[len - 1].I;
     plan.lastG = bars[len - 1].G;
     // 앞 판의 끝 마디: 이 판의 첫 마디에서 장면이 바뀌거나 한 번에 바뀌면 그 마디가 필인 (앞 판은 이 판보다 먼저 짜여서 몰랐다. 앱은 판이 시작될 때 다음 판을 짜 두니 울리기 전에 고쳐진다)
@@ -227,17 +227,20 @@
    *  - 평평한 구간은 칸마다 조금씩 다르게: 넷에 하나쯤 폭 안의 이웃 칸 */
   const RHY_TOP = (bpm) => (bpm <= 165 ? 4 : bpm <= 215 ? 3 : 2);
   const RHY_SHIFT = (bpm) => (bpm <= 92 ? 1 : 0);
+  // 공부 11차 (발라드 솔로): 느린 곡을 몇 칸 올릴지 표 [[이 빠르기까지, 칸] …] (연주자 모드에서 study.js rules.arrange.rhyShift로 온다. 없으면 RHY_SHIFT)
+  const shiftOf = (bpm, tab) => { if (!tab) return RHY_SHIFT(bpm); const e = tab.find(([b]) => bpm <= b); return e ? e[1] : 0; };
   const RHY_ROLE = { breath: [0, 0, 0], calm: [0, 1, 1], mid: [1, 2, 2], peak: [2, 4, 4] }; // [폭 아래, 위, 바라는 칸] (4는 빠르기의 가장 잘게로 줄인다)
-  function rhythmBand(role, bpm = 120) {
+  function rhythmBand(role, bpm = 120, shTab = null) {
     const top = RHY_TOP(bpm);
-    const sh = RHY_SHIFT(bpm);
+    const sh = shiftOf(bpm, shTab);
     const r = RHY_ROLE[role];
     if (!r) return { lo: 0, hi: top, R: null, top }; // 쌓기 · 내려놓기: 앞뒤 구간을 잇는 길 (rhythmPath가 정한다)
     const hi = Math.min(top, r[1] + sh);
     const lo = Math.min(hi, r[0] + sh);
     return { lo, hi, R: Math.min(hi, r[2] + sh), top };
   }
-  function rhythmPath(plan, { bpm = 120, prev = null } = {}, rng = Math.random) {
+  function rhythmPath(plan, { bpm = 120, prev = null, rhyShift = null } = {}, rng = Math.random) {
+    const band = (role) => rhythmBand(role, bpm, rhyShift);
     const { bars, parts, P } = plan;
     const MIN = plan.MIN || 4;
     const top = RHY_TOP(bpm);
@@ -267,16 +270,16 @@
       const ramp = ROLES[role].ramp;
       if (ramp) {
         const up = ramp === 'up';
-        const nb = rhythmBand(after(pi), bpm);
-        const s = up ? Math.min(cur != null ? cur : rhythmBand('calm', bpm).R, rhythmBand('mid', bpm).R) : cur != null ? cur : top - 1; // 쌓기는 높아야 8분에서 시작한다 (꼭대기로 끝난 판 다음에 쌓기로 시작하는 판: 밴드도 내려왔다가 쌓는다)
-        const e = up ? Math.max(s, top - 1) : Math.min(s, nb.R != null ? nb.R : rhythmBand('calm', bpm).R);
+        const nb = band(after(pi));
+        const s = up ? Math.min(cur != null ? cur : band('calm').R, band('mid').R) : cur != null ? cur : top - 1; // 쌓기는 높아야 8분에서 시작한다 (꼭대기로 끝난 판 다음에 쌓기로 시작하는 판: 밴드도 내려왔다가 쌓는다)
+        const e = up ? Math.max(s, top - 1) : Math.min(s, nb.R != null ? nb.R : band('calm').R);
         run.forEach((sl, j) => {
           const f = (j + 1) / run.length;
           const g = up ? Math.pow(f, 1.5) : 1 - Math.pow(1 - f, 1.5); // 쌓기는 뒤로 갈수록 가파르게 (세기 I와 같은 곡선)
           Object.assign(sl, { lo: 0, hi: top, R: Math.round(s + (e - s) * g), dir: up ? 'up' : 'down' });
         });
       } else {
-        const bd = rhythmBand(role, bpm);
+        const bd = band(role);
         // 꼭대기: 한 칸 아래에서 들어가 가장 잘게로 한 번 오르고, 오르면 그대로 (꼭대기 안에서 셋잇단 ↔ 16분을 오가지 않게). 앞 구간도 꼭대기면(버티기) 처음부터 가장 잘게
         const n = run.length;
         const k0 = role !== 'peak' ? 0 : pi > 0 && parts[pi - 1].role === 'peak' ? 0 : n === 1 ? 0 : rng() < 0.5 ? n - 1 : 1 + Math.floor(rng() * (n - 1));
@@ -298,7 +301,7 @@
     // 3) 잇기: 이웃 칸끼리 한 칸까지(한 번에 바뀌는 경계는 두 칸) · 쌓기는 내려가지 않고 내려놓기는 오르지 않게. 앞에서 뒤로, 뒤에서 앞으로 몇 번
     //    끝에는 다음 판의 첫 구간을 가짜 칸으로 붙여, 이 판의 끝 칸이 다음 판으로 무리 없이 넘어가게 한다 (다음 판은 이 판의 끝 칸에서 잇는다)
     const firstRoles = nextStory ? [nextStory.parts[0]].concat((nextStory.opt || []).includes(0) && nextStory.parts[1] ? [nextStory.parts[1]] : []) : []; // 다음 판이 짧으면 첫 구간을 뺄 수 있다: 둘째 구간도 본다
-    const vb = firstRoles.map((r) => rhythmBand(r, bpm)).filter((b) => b.R != null);
+    const vb = firstRoles.map((r) => band(r)).filter((b) => b.R != null);
     const all = vb.length ? slots.concat([{ lo: Math.min(...vb.map((b) => b.lo)), hi: Math.min(...vb.map((b) => b.hi)), R: Math.min(...vb.map((b) => b.R)), jump: !!plan.exitJump, dir: null, virtual: true }]) : slots;
     const prevR = prev && prev.lastR != null ? prev.lastR : null;
     const dOf = (i) => (all[i].jump ? 2 : 1);

@@ -593,7 +593,10 @@
     let notes = null;
     let used = style;
     if (style === 'two') { notes = walk(fill ? 'walk' : 'two'); if (fill) used = 'walk'; }
-    else if (style === 'ballad') notes = lineBallad(c);
+    else if (style === 'ballad') { // 11차 (발라드 공부, 연주자 모드): 세질수록 4분 워킹으로 (실제 발라드 MIDI 43곡: 4박 워킹 마디 39% · 2분 34%, 앱은 늘 2분)
+      const BW = study && study.ballad ? study.ballad : null;
+      if (BW && beats === 4 && rng() < lerpT(BW.walkP, o.energy || 0)) { notes = walk('walk'); used = 'walk'; } else notes = lineBallad(c);
+    }
     else if (style === 'bossa') notes = lineBossa(c);
     else if (style === 'root') notes = lineRoot(c);
     else if (style === 'rock8') notes = lineRock8(c);
@@ -629,7 +632,7 @@
     // 다음 칸이 옥타브를 마음대로 골라도 되는지: 부기 무늬 그대로 끝났다(접근음·필 없음)
     st.free = !!st.boogie && !fill && notes[notes.length - 1].midi === st.patternLast;
     delete st.patternLast;
-    return { notes, last: notes[notes.length - 1].midi, state: st, fillFrom };
+    return { notes, last: notes[notes.length - 1].midi, state: st, fillFrom, style: used }; // style: 실제로 친 모양 (발라드가 워킹으로 쳤으면 'walk': 데드 노트 · 8분 스킵이 그 모양으로)
   }
 
   /* 어떤 스타일로 칠지. style = 설정 'simple' | 'auto'(드럼 패턴 따라). 드럼 소리를 꺼도 패턴을 따른다

@@ -5291,7 +5291,7 @@
     const L = perf.plans;
     const C = Math.max(1, Math.round(sched.win.wl / 4));
     const fam = SCN ? SCN.familyOf(drumPat) : 'jazz';
-    const make = (pv) => { const p = panRegister(ARR.planStory({ start: pv ? pv.end : Math.max(0, absBar), C, bpm: S.bpm, family: fam, soloOn: jamOn(), prev: pv, first: !pv, once: !!sched.once, storyMul: ((studyNow() || { rules: {} }).rules.arrange || {}).storyMul || null })); p.seq = ++perf.seq; return p; }; // 기록 중이면 기록에도 적는다 (판 묶음 테이크)
+    const make = (pv) => { const p = panRegister(ARR.planStory({ start: pv ? pv.end : Math.max(0, absBar), C, bpm: S.bpm, family: fam, soloOn: jamOn(), prev: pv, first: !pv, once: !!sched.once, storyMul: ((studyNow() || { rules: {} }).rules.arrange || {}).storyMul || null, rhyShift: ((studyNow() || { rules: {} }).rules.arrange || {}).rhyShift || null })); p.seq = ++perf.seq; return p; }; // 기록 중이면 기록에도 적는다 (판 묶음 테이크)
     if (!L.length) L.push(make(null));
     if (absBar < L[0].start) return null;
     while (L[L.length - 1].end <= absBar) L.push(make(L[L.length - 1]));
@@ -5608,9 +5608,9 @@
           swing: drumPat ? DR.swingOf(drumPat, S.drumSwing / 100) : 0.5, fill,
           target: react && s.target ? s.target.midi : null, nextTarget: react && nx && nx.target ? nx.target.midi : null,
           move: react && !s.target && song.filled > 0 ? 0.65 : 0.5,
-          study: studyBass(), // 9차 워킹 베이스 (연주자 모드: 같은 음 · 큰 뜀 · 넓은 음역 · 3박은 5도 쪽 · 접근음 갈래)
+          energy, study: studyBass(), // 9차 워킹 베이스 · 11차 발라드 워킹은 세기(판)를 본다 // (연주자 모드: 같은 음 · 큰 뜀 · 넓은 음역 · 3박은 5도 쪽 · 접근음 갈래)
         });
-        const bnotes = BAND.ghosts ? BAND.ghosts(line.notes, bm === 'two' && !fill ? 'two' : bm, Math.random, energy, { study: studyBass(), bpm: S.bpm, at: info.beatInBar }) : line.notes; // 9차: 8분 스킵 // 데드 노트 (12-14)
+        const bnotes = BAND.ghosts ? BAND.ghosts(line.notes, bm === 'two' && !fill ? 'two' : line.style || bm, Math.random, energy, { study: studyBass(), bpm: S.bpm, at: info.beatInBar }) : line.notes; // 9차: 8분 스킵 · 발라드가 워킹으로 쳤으면 워킹처럼 (11차) // 데드 노트 (12-14)
         const bv = 1 + 0.08 * energy; // 에너지 (12-14)
         bnotes.forEach((q) => { // 사람처럼 (드럼과 같은 설정): 박 ±3ms · 세기 ±5%, 1 · 3박은 아주 조금 세게 (12-14)
           const hm = S.drumHuman ? (Math.random() - 0.5) * 0.006 : 0;

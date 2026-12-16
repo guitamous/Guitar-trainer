@@ -159,6 +159,17 @@
    *  → { name, hits: [{ at, len, v, seg(칸 번호) | next(다음 마디 첫 코드), up, arp, mute }], anticipated, empty } */
   /* 10차 (컴핑 공부, 연주자 모드): 박 위 조각을 더 (실제 스윙 MIDI 113곡의 컴핑은 박 위 55% · 1 · 3박이 가장 많고 2 · 4박도 13%씩, 앱은 2& 24% · 박 위 44%) */
   const EXTRA = Object.freeze({
+    // 11차 (발라드 공부): 1박 길게만이 아니라 2 · 4박 · 엇박에도, 짧게도 (실제 발라드 MIDI 43곡의 화음 타격: 1박 26 · 1& 8 · 2 12 · 2& 7 · 3 18 · 3& 11 · 4 12 · 4& 6%, 앱은 1박 52%)
+    ballad: [
+      P('1 · 3&', 0.35, [[0, 2.3, 0.7], [2.5, 1.4, 0.64]]),
+      P('2 · 4', 0.4, [[1, 0.9, 0.64], [3, 0.9, 0.64]]),
+      P('1& · 3', 0.4, [[0.5, 1.4, 0.66], [2, 1.8, 0.68]]),
+      P('1 · 2 · 3', 0.48, [[0, 0.9, 0.7], [1, 0.45, 0.62], [2, 1.8, 0.66]]),
+      P('1 · 1& · 3', 0.5, [[0, 0.45, 0.7], [0.5, 1.3, 0.64], [2, 1.8, 0.66]]),
+      P('1 · 3 · 4', 0.55, [[0, 1.8, 0.7], [2, 0.9, 0.66], [3, 0.45, 0.62]]),
+      P('1 · 2& · 3&', 0.5, [[0, 1.4, 0.7], [1.5, 0.9, 0.62], [2.5, 1.4, 0.64]]),
+      P('2& · 3&', 0.38, [[1.5, 0.9, 0.64], [2.5, 1.4, 0.66]]),
+    ],
     swing: [
       P('1 · 3 · 4', 0.6, [[0, 0.8, 0.84], [2, 0.8, 0.76], [3, 0.45, 0.72]]),
       P('1 · 2 · 3', 0.62, [[0, 0.6, 0.84], [1, 0.45, 0.7], [2, 0.7, 0.76]]),
@@ -171,7 +182,7 @@
   function planBar(ctx, rng = Math.random) {
     const feel = PATTERNS[ctx.feel] ? ctx.feel : 'swing';
     const F = FEELS[feel];
-    const SC = ctx.study && (!ctx.study.feels || ctx.study.feels.includes(feel)) ? ctx.study : null; // 10차 규칙 (js/study.js rules.comp): 배운 느낌(스윙)에만, 없으면 예전 그대로
+    const SC = !ctx.study ? null : ctx.study.byFeel && ctx.study.byFeel[feel] ? ctx.study.byFeel[feel] : !ctx.study.feels || ctx.study.feels.includes(feel) ? ctx.study : null; // 10차 규칙 (js/study.js rules.comp: 스윙) · 11차부터 느낌마다 byFeel (발라드), 없으면 예전 그대로
     const segs = ctx.segs && ctx.segs.length ? ctx.segs : [{ at: 0, beats: 4, starts: true }];
     const d = clamp((ctx.density == null ? 0.45 : ctx.density) + (SC && SC.densAdd ? SC.densAdd : 0), 0, 1);
     // 쉬는 조각은 베이스가 울릴 때 · 앞 마디를 쉬지 않았을 때 · 착지 · 필인이 아닐 때만, 그리고 코드가 이 마디에서 바뀌지 않을 때만 (코드를 놓치지 않게)
