@@ -599,12 +599,23 @@ test('21차 뜨거운 칸은 16분으로: 연주자 모드의 넷째 리듬 칸�
   const after = sub(R.jam);
   ok(after.n > 100 && before.trip > 0.25 && after.trip < 0.12 && after.six > before.six + 0.15, `넷째 칸의 박: 셋잇단 ${(100 * before.trip).toFixed(0)} → ${(100 * after.trip).toFixed(0)}% · 16분 ${(100 * before.six).toFixed(0)} → ${(100 * after.six).toFixed(0)}% (실제 셋잇단 7 · 16분 33%)`);
   const v20 = vocabStats(perfLogs(ST.upTo('s20').rules.jam));
-  const v21 = vocabStats(perfLogs(R.jam));
+  const v21 = vocabStats(perfLogs(ST.upTo('s21').rules.jam));
   ok(v21.nb < v20.nb, `맴돌기 ${v20.nb.toFixed(0)} → ${v21.nb.toFixed(0)} (넓은 잣대 실제 58)`);
   const plan = A.planStory({ start: 0, C: 8, bpm: 140, family: 'jazz', soloOn: true, first: true, roleBands: R.arrange.roleBands, rhyNames: R.arrange.rhyNames }, rngOf(21));
   ok(!A.rhythmLine || !/셋잇단/.test(A.rhythmLine(plan)), '판에 적는 칸 이름에 셋잇단이 없다');
   JAM.setStudy(null);
   ok(JAM.LEVEL_NAMES[3] === '셋잇단', '머신의 칸 이름은 그대로');
+});
+
+test('22차 릭은 줄 안에: 짧은 통째 릭을 말 가운데에 박고 앞뒤를 이어 한 말로 (다섯 음 아래 말이 줄어든다) · 머신은 그대로', () => {
+  const R = ST.all().rules;
+  ok(R.jam.lickTail && R.jam.lickTail.maxN >= 4, '22차 규칙');
+  const short = (rules) => { let n = 0, s5 = 0, licks = 0, cont = 0; perfLogs(rules).forEach((log) => log.forEach((p) => { if (!p.notes || !p.notes.length) return; n++; if (p.notes.length <= 5) s5++; if (p.lick) { licks++; if (p.notes.length > p.lick.k) cont++; } })); return { s5: s5 / n, licks, cont }; };
+  const before = short(ST.upTo('s21').rules.jam);
+  const after = short(R.jam);
+  ok(after.s5 < before.s5 - 0.03, `다섯 음 아래인 말 ${(100 * before.s5).toFixed(0)} → ${(100 * after.s5).toFixed(0)}% (실제 14%)`);
+  ok(after.licks > 5 && after.cont >= after.licks * 0.8 && before.licks === 0, `릭을 박은 말 ${after.licks} · 앞뒤를 이은 것 ${after.cont}`);
+  ok(perfLogs(null).every((log) => log.every((p) => !p.lick)), '머신(공부 끔)은 릭을 예전처럼 통째로');
 });
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

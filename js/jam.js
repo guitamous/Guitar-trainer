@@ -1922,7 +1922,7 @@
     const N = p.notes;
     const parts = [];
     if (p.gap != null) parts.push(`숨 ${beatsText(p.gap)}`);
-    parts.push(p.ctx ? (KEYLICKS.concat(CLICHES, BORROWS, REL2S).find((x) => x.id === p.ctx) || {}).name || p.mode : p.mode === 'secdom' ? `${(SECDOMS.find((x) => x.id === p.sec) || {}).name || '세컨더리 도미넌트'}${p.rel ? ' · 릴레이티드 투 있음' : ''}` : p.mode === 'final' ? `${(FINALS.find((x) => x.id === p.fin) || {}).name || '마무리'} · 곡의 끝` : p.mode === 'cell' ? `${(CELLS.find((x) => x.id === p.cell) || {}).name || '코드 셀'} · ${WHERE.short}` : p.mode === 'push' ? `패턴 밀고 가기 (${p.push === 'fit' ? '코드에 맞게 옮기며' : p.push === 'shift' ? '코드를 따라 옮기며' : '음까지 그대로'} ${Math.max(2, p.bars - 1)}마디)` : p.mode === 'riff' ? `리프: 같은 리듬을 음 ${new Set(N.filter((x) => x.dt < BAR).map((x) => x.midi)).size}개로 ${p.bars}마디 되풀이`
+    parts.push(p.ctx ? ((KEYLICKS.concat(CLICHES, BORROWS, REL2S).find((x) => x.id === p.ctx) || {}).name || p.mode) + (p.lick ? ' (앞뒤를 이어 한 말로)' : '') : p.mode === 'secdom' ? `${(SECDOMS.find((x) => x.id === p.sec) || {}).name || '세컨더리 도미넌트'}${p.rel ? ' · 릴레이티드 투 있음' : ''}` : p.mode === 'final' ? `${(FINALS.find((x) => x.id === p.fin) || {}).name || '마무리'} · 곡의 끝` : p.mode === 'cell' ? `${(CELLS.find((x) => x.id === p.cell) || {}).name || '코드 셀'} · ${WHERE.short}` : p.mode === 'push' ? `패턴 밀고 가기 (${p.push === 'fit' ? '코드에 맞게 옮기며' : p.push === 'shift' ? '코드를 따라 옮기며' : '음까지 그대로'} ${Math.max(2, p.bars - 1)}마디)` : p.mode === 'riff' ? `리프: 같은 리듬을 음 ${new Set(N.filter((x) => x.dt < BAR).map((x) => x.midi)).size}개로 ${p.bars}마디 되풀이`
       : p.theme === 'near' ? (p.head ? '테마 (첫 바퀴는 곡의 멜로디 그대로)' : '테마 그대로') : p.theme === 'mid' ? '테마를 따라 (리듬은 새로)'
       : p.echo ? `앞 말을 받아 시작 (처음 ${p.echo.k}음${p.echo.shift ? ` · ${Math.abs(p.echo.shift)}반음 ${p.echo.shift > 0 ? '위로' : '아래로'}` : ' · 같은 높이'})` : p.whole ? '앞 말을 받아 답함' : p.motif ? '앞 말의 첫 마디 리듬을 받음' : p.mode === 'melody' ? '노래하는 말 (성기게 · 길게)' : p.theme === 'far' ? '테마에서 멀리 (새 말)' : '새 말');
     if (p.hand) parts.push(`${p.hand.lo}~${p.hand.hi}프렛 자리${p.hand.move ? ` (${Math.abs(p.hand.move)}프렛 ${p.hand.move > 0 ? '올라감' : '내려감'})` : ''}`);
@@ -2450,6 +2450,7 @@
     const A0 = (x) => (curSlot ? Math.max(x, curSlot.floor) : x); // 가장 이른 시작을 자리 머리 창으로
     function planPhrase(sty) {
       memo = new Map();
+      let lickHead = null; // 공부 22차: 짧은 통째 릭을 말 가운데에 박아 앞뒤를 문장으로 (연주자 모드 · STUDY.lickTail)
       if (BOX) { const R = BOX.mode === 'guide' ? 7 : 5; st.center = Math.max(MID - R, Math.min(MID + R, st.center)); } // 박스를 처음 정하거나 옮긴 뒤에도 바로 그 둘레에서 (가운데로 천천히 끌리기를 기다리지 않는다). 기준은 조금 더 멀리까지
       const tempo = bpm();
       const P = st.prev;
@@ -2525,14 +2526,14 @@
         const a = A0(Math.max(st.free + (P ? 6 : 0), st.now * TPB));
         const on = (L) => L.filter((h) => KN.habitPool.includes(h.id));
         const spec = (on(CLICHES).length && clicheSpot(a, on(CLICHES))) || (on(REL2S).length && rel2Spot(a, on(REL2S))) || (on(BORROWS).length && borrowSpot(a, on(BORROWS))) || null;
-        if (spec && rng() < KN.context && emit(spec, sty, P, th)) return;
+        if (spec && rng() < KN.context) { const LT = STUDY && STUDY.lickTail; const pre = LT && spec.notes.length <= LT.maxN && rng() < LT.p ? lickNotes(spec) : null; if (pre && !avoidLick(spec.id, pre)) lickHead = { id: spec.id, notes: pre }; else if (emit(spec, sty, P, th)) return; }
       }
       // 세컨더리 도미넌트: 그 코드의 끝에 맞춰 티 내기 · 넘기기 (꼬리표 II7 …. 그 자리가 곧 올 때)
       if (KN.habitPool && th !== 'mid') {
         const secs = SECDOMS.filter((h) => KN.habitPool.includes(h.id));
         const a = A0(Math.max(st.free + (P ? 6 : 0), st.now * TPB));
         const sp = secs.length ? secSpot(a, secs) : null;
-        if (sp && rng() < KN.secdom && planSec(sp, a, sty, P, th)) return;
+        if (!lickHead && sp && rng() < KN.secdom && planSec(sp, a, sty, P, th)) return;
       }
       // 코드가 빨리 바뀌는 자리: 코드 셀로 달린다 (꼬리표 'short'인 습관. 켜 둔 것이 있을 때)
       if (KN.habitPool && th !== 'mid') {
@@ -2543,13 +2544,13 @@
           while (run.segs.length > 2 && run.end > limB) { const g = run.segs.pop(); run.end = g.beat; }
           if (run.end > limB) run = null;
         }
-        if (run && rng() < KN.cellRun && planCells(run, weighted(rng, cells.map((h) => [h, coolW(h)])), sty, P, th)) return;
+        if (!lickHead && run && rng() < KN.cellRun && planCells(run, weighted(rng, cells.map((h) => [h, coolW(h)])), sty, P, th)) return;
       }
       /* 배운 문장 꺼내 치기 (12-13, 사용자: "문장위주 <----> 낱말위주 … 문장이 많이 쌓였을때는 아는 프레이즈들로 빛이 발휘되는순간이야" · "딱 단어 <-> 문장"):
        *  손 모양 고치기로 저장한 문장(리듬까지 남긴 것)을 게이지(KN.sentW)만큼 꺼내 친다. 세기는 쌓인 문장 수만큼만 (열둘이면 게이지 그대로): 적을 때 같은 것만 되풀이하지 않게.
        *  같은 습관 차례의 문장은 한 가족으로 되풀이 줄이기. 첫 음은 지금 코드에서 그 문장의 도수, 음 차례 · 리듬 · 손 모양은 저장한 그대로 */
       const SP = KN.sents || KN.shapes; // 문장 꾸러미: 어느 손 자리 모양에서 저장했든 멜로디 · 리듬은 다 (12-13, 사용자: "멜로디 자체는 맘에드니까 어느폼이더라도 원하는대로 연주할 수 있게 둘다 예상해서")
-      if (KN.sentW > 0 && SP && th !== 'mid') {
+      if (!lickHead && KN.sentW > 0 && SP && th !== 'mid') {
         const L = Object.keys(SP).filter((k) => k.startsWith('S:') && Array.isArray(SP[k][0]) && SP[k][0].length >= 4 && !keyFind(KN.avoid, baseKey(k)));
         if (L.length && rng() < KN.sentW * Math.min(1, L.length / 12)) {
           const fam = (k) => 'ls:' + k.split('|')[0].slice(2); // 옥타브가 달라도 한 가족
@@ -2600,7 +2601,7 @@
       let plain = true;
       for (let b = hereB; b < hereB + 16 && plain; b++) if (!at(b).chord.tones.every((t) => inKey.has(mod(t.pc, 12)))) plain = false;
       // 18차: 키의 펜타 릭 (평이한 자리 · 메이저 키)
-      if (KN.habitPool && th !== 'mid' && plain && HK.mode === 'major') {
+      if (!lickHead && KN.habitPool && th !== 'mid' && plain && HK.mode === 'major') {
         const kls = KEYLICKS.filter((h) => KN.habitPool.includes(h.id));
         const fresh = kls.some((h) => coolF('id:' + h.id) === 1); // 되풀이 줄이기: 통째 릭을 다 최근에 썼으면 이번에는 건너뛰고 문장으로 짓는다
         if (kls.length && fresh && rng() < KN.keylick) {
@@ -2621,7 +2622,7 @@
             let t = bar - pre;
             const notes = [];
             use.forEach(([semi, l16, art]) => { if (semi != null) notes.push(Object.assign({ tick: t, len: l16 * 3, midi: T + semi }, art || {})); t += l16 * 3; });
-            if (emit({ id: H.id, mode: 'keylick', notes, land: null }, sty, P, th)) return;
+            { const LT = STUDY && STUDY.lickTail; const ks = { id: H.id, mode: 'keylick', notes, land: null }; const pre = LT && notes.length <= LT.maxN && rng() < LT.p ? lickNotes(ks) : null; if (pre && !avoidLick(H.id, pre)) lickHead = { id: H.id, notes: pre }; else if (emit(ks, sty, P, th)) return; }
           }
         }
       }
@@ -2630,11 +2631,11 @@
       let sent = !sents.length ? null : KN.sentForce ? SENTENCES.find((h) => h.id === KN.sentForce) || null : weighted(rng, sents.map((h) => [h, tplW(h)]));
       if (sent && KN.frameP != null && KN.frameP < 1 && !KN.sentForce && rng() >= KN.frameP) sent = null; // 단어 위주: 문장 틀 없이 단어를 자유롭게
       if (sent) hPick = 'sent';
-      const push = !!KN.habitPool && th !== 'mid' && plain && !KN.sentForce && rng() < (same8 ? KN.pushLong : KN.push); // 패턴 밀고 가기 (머신이 알아서 가끔. 평이한 자리에서만)
+      const push = !lickHead && !!KN.habitPool && th !== 'mid' && plain && !KN.sentForce && rng() < (same8 ? KN.pushLong : KN.push); // 패턴 밀고 가기 (머신이 알아서 가끔. 평이한 자리에서만)
       if (push) { hPick = null; sent = null; }
       const hForce = !!hPick && hPick !== 'free';
       if (hForce) KN = Object.assign({}, KN, { thin: -0.3 }); // 습관을 칠 자리가 나오게 음이 많은 마디를 고른다 (planNext가 말이 끝나면 되돌린다)
-      const mode = push ? 'push' : hForce ? 'normal' : roll < KN.riff ? 'riff' : roll < KN.riff + KN.melody ? 'melody' : 'normal';
+      const mode = push ? 'push' : hForce || lickHead ? 'normal' : roll < KN.riff ? 'riff' : roll < KN.riff + KN.melody ? 'melody' : 'normal';
       if (mode === 'riff' && th === 'mid') th = 'far'; // 리프는 제 음 두셋으로 친다: 테마를 따라가지 않는다
       const fast = mode === 'normal' && rng() < KN.double * fastRate(tempo);
       const div = fast ? 2 : 1;
@@ -2669,8 +2670,8 @@
       /* 공부 16차: 앞 말 받기 (연주자 모드. 문장 틀로 짓는 말은 앞 말을 안 넘겨받아서 받는 말이 0%였다). 실제 스윙 솔로(Weimar 255곡, 전문가가 '생각'마다 단 표시)에서 새 말의 18%가 앞 생각을 받아 시작한다.
        *  받는 모양도 실제대로: 앞 말의 처음 몇 음(echo.len)을 옮겨(varShift) 이 말의 처음으로 치고, 마디 안 자리(echo.at) · 길이(echo.short)도 실제 비율로, 그 뒤는 하던 대로 (문장). 받는 말에는 규칙을 얹지 않는다 (그 자체가 변주) */
       const E16 = STUDY && STUDY.echo;
-      const echoOn = !!E16 && !r.motif && !!P && !!P.notes && P.notes.length >= 2 && (mode === 'normal' || mode === 'melody') && th !== 'mid' && (P.echoRun || 0) < 2 && rng() < E16.p;
-      if (echoOn) rules.length = 0;
+      const echoOn = !lickHead && !!E16 && !r.motif && !!P && !!P.notes && P.notes.length >= 2 && (mode === 'normal' || mode === 'melody') && th !== 'mid' && (P.echoRun || 0) < 2 && rng() < E16.p;
+      if (echoOn || lickHead) rules.length = 0;
       /* 놓을 자리: 첫 음이 숨 뒤에 오는 가장 이른 마디.
        * 앞 말을 받는 말과 리프는 마디 안의 자리가 정해져 있다. 숨을 따로 고르지 않고 그 자리가 처음 오는 마디에 놓는다 (숨이 반 박에서 네 박 반 사이가 된다. 받는 말은 앞 말과 같은 자리에서 시작해야 받는 말로 들린다) */
       const fixed = r.motif || mode === 'riff' || mode === 'push';
@@ -2733,10 +2734,25 @@
           echo = { k, shift, follow: byDt, fix: byDt, mid: Math.round(tg.reduce((x, y) => x + y, 0) / k) };
         }
       }
+      let lick = null; // 공부 22차: 짧은 통째 릭을 이 말 가운데 제자리에 (음 · 리듬 그대로), 그 앞은 이끌고 뒤는 하던 대로 잇는다 (실제 연주자는 릭을 줄 안에 넣는다)
+      if (lickHead) {
+        const L0 = lickHead.notes;
+        const t0 = L0[0].tick;
+        const t1 = L0[L0.length - 1].tick;
+        const mot = L0.map((x) => ({ tick: x.tick, len: x.len, dt: (x.tick - o) * div, lenD: x.len * div, straight: !!x.straight, seq: false }));
+        const LT = STUDY.lickTail;
+        const lead = events.filter((e) => e.tick <= t0 - 3 && e.tick >= t0 - (LT.lead || BAR)); // 릭 앞은 이만큼만 이끌고 (실제 말 길이에 맞게)
+        const tail = events.filter((e) => e.tick >= t1 + Math.max(3, Math.min(L0[L0.length - 1].len, 12)) && e.tick <= t1 + (LT.tail || 2 * BAR)); // 뒤는 이만큼만 잇는다
+        if (lead.length) { const z = lead[lead.length - 1]; z.len = Math.max(1, Math.min(z.len, t0 - z.tick)); z.lenD = z.len * div; }
+        if (tail.length) { const z = mot[mot.length - 1]; z.len = Math.max(1, Math.min(z.len, tail[0].tick - t1)); z.lenD = z.len * div; }
+        events = lead.concat(mot, tail);
+        const byDt = new Map(mot.map((e, j) => [e.dt, L0[j].midi]));
+        lick = { id: lickHead.id, k: mot.length, follow: byDt, fix: byDt, ticks: new Set(mot.map((e) => e.tick)), mid: Math.round(L0.reduce((x, y) => x + y.midi, 0) / L0.length) };
+      }
       const frag = applied.some((x) => x.id === 'rl_frag');
       let notes;
       let shape = 'riff';
-      const keep = { masks: r.masks, events: r.events, div, mode, run: r.motif && P ? P.run + 1 : 0, echo: echo ? { k: echo.k, shift: echo.shift } : null, echoRun: echo ? (P.echoRun || 0) + 1 : 0 }; // echoRun: 받는 말이 셋 넘게 잇따르지 않게
+      const keep = { masks: r.masks, events: r.events, div, mode, run: r.motif && P ? P.run + 1 : 0, echo: echo ? { k: echo.k, shift: echo.shift } : null, lick: lick ? { id: lick.id, k: lick.k } : null, ctx: lick ? lick.id : undefined, echoRun: echo ? (P.echoRun || 0) + 1 : 0 }; // echoRun: 받는 말이 셋 넘게 잇따르지 않게
       if (mode === 'push') {
         st.center = Math.max(LO + 7, Math.min(HI - 7, Math.round(st.center + (rng() - 0.5) * 8 + (MID - st.center) * 0.25)));
         const pool = HABITS.filter((h) => KN.habitPool.includes(h.id));
@@ -2788,8 +2804,8 @@
           follow = new Map(src.map((x) => [x.dt, x.midi + shift]));
         }
         // 말마다 가운데 음높이를 조금씩 옮긴다 (가운데로 돌아오려는 힘과 함께). 답하는 말은 앞 말의 가운데에서 옮긴 만큼
-        if (echo && !same) follow = echo.follow; // 공부 16차: 앞 말의 처음을 받는 음 (가운데 높이도 받은 음 둘레로)
-        st.center = Math.max(LO + 7, Math.min(HI - 7, Math.round(same ? P.center + shift : echo ? echo.mid + (MID - echo.mid) * 0.25 : st.center + (rng() - 0.5) * 8 + (MID - st.center) * 0.25)));
+        if ((echo || lick) && !same) follow = (echo || lick).follow; // 공부 16차: 앞 말의 처음을 받는 음 (가운데 높이도 받은 음 둘레로)
+        st.center = Math.max(LO + 7, Math.min(HI - 7, Math.round(same ? P.center + shift : echo || lick ? (echo || lick).mid + (MID - (echo || lick).mid) * 0.25 : st.center + (rng() - 0.5) * 8 + (MID - st.center) * 0.25)));
         if (thFollow) { follow = thFollow; const v = [...thFollow.values()]; st.center = Math.max(LO + 7, Math.min(HI - 7, Math.round(v.reduce((a, b) => a + b, 0) / v.length))); }
         let sh = same ? { shape: P.shape === 'plan' && !P.pts ? 'arch' : P.shape, pts: P.pts, amp: P.amp, trend: P.trend, waves: P.waves, phase: P.phase } // 문장 틀 모양(plan)을 받으면 그 점들도 (12-13: 단어 위주로 틀 없이 답하는 말에서 멈추던 것)
           : events.length >= 12 && rng() < 0.65 ? { shape: 'wavy', trend: weighted(rng, [[1, 50], [0, 30], [-1, 20]]), waves: 1 + rng() * 1.5, phase: rng() * 2 * Math.PI }
@@ -2842,7 +2858,7 @@
         shape = sh.shape;
         const soft = mode === 'melody';
         const seqShift = (1 + Math.floor(rng() * 4)) * (rng() < 0.55 ? -1 : 1);
-        const tight = close || frag || echo ? 5 : thFollow ? 3 : r.seq.length ? 2 : 1; // 조각을 되풀이하는 말: 앞 조각을 거의 그대로 옮긴다 (센 음은 그 자리 코드의 코드톤 가운데 가까운 것으로)
+        const tight = close || frag || echo || lick ? 5 : thFollow ? 3 : r.seq.length ? 2 : 1; // 조각을 되풀이하는 말: 앞 조각을 거의 그대로 옮긴다 (센 음은 그 자리 코드의 코드톤 가운데 가까운 것으로)
         const between = (r, x) => (r ? r[0] + (r[1] - r[0]) * x : x); // 말투가 있으면 그 범위 안에서 (난수를 부르는 차례는 같다)
         const arp = between(sty && sty.arp, rng()) * (soft ? 0.6 : 1);
         const bop = KN.habitPool && !KN.habitPool.includes('appr') ? 0 : Math.min(1.6, between(sty && sty.bop, rng()) * (soft ? 0.3 : 1) * (1 - COST.bopCut * KN.guide) * (KN.bopMul == null ? 1 : KN.bopMul) + (KN.bopAdd || 0));
@@ -2856,9 +2872,10 @@
         const seqTalk = hPick ? hSeq && !thFollow : KN.scaleSeq > 0 && seqPool.length > 0 && !same && !thFollow && events.length >= 5 && rng() < KN.scaleSeq; // 손잡이가 0이면 난수도 안 쓴다 (예전과 똑같이)
         const arpTalk = hPick ? hPick === 'arp' && !thFollow : !seqTalk && !same && !thFollow && events.length >= 4 && rng() < KN.arp;
         keep.arpTalk = arpTalk;
-        const stA = Object.assign({ center: st.center, arp: arpTalk ? 1.1 : arp, arpTalk, bop, seqPool: !seqTalk ? null : hSeq ? HABITS.concat(PEDALS, KN.habitPool.includes('appr') ? CHROMS : []).filter((h) => KN.habitPool.includes(h.id)) : [weighted(rng, seqPool.map((h) => [h, h.w]))], plaster: hSeq || !!sent, quick: tempo > 150, ending: endPick, sentence: sent ? { roleAt: plan.roleAt, first: sent.roles[0], last: sent.roles[sent.roles.length - 1], lastBars, pools: wordPools(KN.habitPool), prefer: sent.prefer || null, cool: null } : null, noOut: !!KN.habitPool && !KN.habitPool.includes('appr'), noEncl: !!KN.habitPool && !KN.habitPool.includes('encl'), last: st.last, follow, seqShift, tight, tg, far, skip, flip, join, fix: echo ? echo.fix : null }, sh);
+        const stA = Object.assign({ center: st.center, arp: arpTalk ? 1.1 : arp, arpTalk, bop, seqPool: !seqTalk ? null : hSeq ? HABITS.concat(PEDALS, KN.habitPool.includes('appr') ? CHROMS : []).filter((h) => KN.habitPool.includes(h.id)) : [weighted(rng, seqPool.map((h) => [h, h.w]))], plaster: hSeq || !!sent, quick: tempo > 150, ending: endPick, sentence: sent ? { roleAt: plan.roleAt, first: sent.roles[0], last: sent.roles[sent.roles.length - 1], lastBars, pools: wordPools(KN.habitPool), prefer: sent.prefer || null, cool: null } : null, noOut: !!KN.habitPool && !KN.habitPool.includes('appr'), noEncl: !!KN.habitPool && !KN.habitPool.includes('encl'), last: st.last, follow, seqShift, tight, tg, far, skip, flip, join, fix: echo ? echo.fix : lick ? lick.fix : null }, sh);
         notes = assign(events, at, stA, rng);
         if (echo) notes.slice(0, echo.k).forEach((x) => { x.echoed = true; }); // 공부 16차: 받은 음 (다시 잇기에서 그대로)
+        if (lick) { const tag = wdTag(lick.id); notes.forEach((x) => { if (lick.ticks.has(x.tick)) { x.echoed = true; x.wd = tag; } }); } // 공부 22차: 박은 릭의 음 (다시 잇기에서 그대로 · 습관 덩어리 밑줄)
         /* 되풀이 줄이기: 다 지은 문장(틀 + 구실마다의 단어)이 창 안에서 똑같이 나왔던 것이면 한 번 다시 짓는다.
          * 다시 지을 때만 같은 틀에서 최근에 그 구실로 쓴 단어를 덜어 낸다 (단어 하나하나는 막지 않는다: 사용자 "로우레벨의 단어들은 반복할 수 있는데") */
         if (sent && KNOB.repeatBars) {
@@ -3024,6 +3041,15 @@
     // 통째로 치는 릭이 이 손 자리 모양에서 기피한 것인가 (릭 전체가 한 습관 덩어리: finish가 붙이는 꼬리표와 같은 열쇠)
     function avoidLick(id, notes) { return !!(KN.avoid && id && notes.length && notes[0].ch && keyFind(KN.avoid, shapeKeyOf(id, notes.map((x) => x.midi), notes[0].ch.rootPc))); }
     function emit(spec, sty, P, th) {
+      const notes = lickNotes(spec);
+      if (!notes) return false;
+      st.center = Math.max(LO + 7, Math.min(HI - 7, Math.round(notes.reduce((p, q) => p + q.midi, 0) / notes.length)));
+      const keep = { masks: [], events: [], div: 1, mode: 'riff', run: 0, center: st.center, ctx: spec.id };
+      if (avoidLick(spec.id, notes)) return false; // 이 손 자리 모양에서 기피한 릭
+      finish(notes, { r: { masks: [], motif: false, whole: false, seq: [], pickup: false }, div: 1, mode: spec.mode, shape: null, keep, sty, P, th: th || null, verbatim: true });
+      return true;
+    }
+    function lickNotes(spec) { // 통째로 칠 릭의 음 (착지 음까지). 못 치면 null (공부 22차: 말 가운데에 박을 때도 이것으로)
       const t00 = spec.notes[0].tick;
       const dt0 = t00 - Math.floor(t00 / BAR) * BAR;
       const notes = spec.notes.map((q) => { const c = contextOf({ tick: q.tick, len: q.len, dt: 0, lenD: q.len }, at); const cc = at(Math.floor(q.tick / TPB)); return { tick: q.tick, len: q.len, dt: dt0 + (q.tick - t00), midi: q.midi, strong: false, kind: kindOf(cc.chord, cc.key, q.midi), chord: cc.chord.symbol, straight: !!spec.straight, ch: cc.chord, key: cc.key, _c: c, slide: q.slide || 0, bend: q.bend || 0, fixPlace: q.fixPlace || null }; }); // 주법은 그 음에 묶여 온 것만 · fixPlace: 배운 문장의 손 모양
@@ -3040,15 +3066,11 @@
         if (land) { land.len = 18; notes.push(land); }
       }
       for (let i = 0; i < notes.length; i++) {
-        if (i && notes[i].tick < notes[i - 1].tick + notes[i - 1].len) return false;
-        if (notes[i].kind === 'out' && !(notes[i + 1] && Math.abs(notes[i + 1].midi - notes[i].midi) === 1)) return false;
+        if (i && notes[i].tick < notes[i - 1].tick + notes[i - 1].len) return null;
+        if (notes[i].kind === 'out' && !(notes[i + 1] && Math.abs(notes[i + 1].midi - notes[i].midi) === 1)) return null;
       }
       notes.forEach((x, i) => { x.strong = (i === 0 || i === notes.length - 1) && ['chord', 'tension'].includes(x.kind); });
-      st.center = Math.max(LO + 7, Math.min(HI - 7, Math.round(notes.reduce((p, q) => p + q.midi, 0) / notes.length)));
-      const keep = { masks: [], events: [], div: 1, mode: 'riff', run: 0, center: st.center, ctx: spec.id };
-      if (avoidLick(spec.id, notes)) return false; // 이 손 자리 모양에서 기피한 릭
-      finish(notes, { r: { masks: [], motif: false, whole: false, seq: [], pickup: false }, div: 1, mode: spec.mode, shape: null, keep, sty, P, th: th || null, verbatim: true });
-      return true;
+      return notes;
     }
     /* a 틱 뒤 한 마디 반 안에서 끝나는(다음 코드로 넘어가는) 세컨더리 도미넌트 → { b0(그 코드가 시작하는 박), b1(다음 코드의 첫 박), chord, key, list(그 차수의 켜 둔 습관) } 또는 null */
     function secSpot(a, secs) {
@@ -3334,7 +3356,7 @@
         recent.set(sig, first.tick);
       }
       if (st.curL != null) st.lastL = st.curL;
-      st.log.push({ snap: pendingSnap, level: st.curL, rhythmName: st.capL != null && st.curL != null && st.capL !== st.curL ? ['잔잔 (8분 · 짧게)', '조금 (8분 · 짧게)'][st.curL] || null : st.curL === 3 && STUDY && STUDY.l3 && STUDY.l3.name && st.rp ? STUDY.l3.name : null, id, bar, bars: Math.floor(lastN.tick / BAR) - bar + 1, gap, sig, masks: r.masks, div, mode, rules: keep.rules || [], flip: !!keep.flip, pickups: keep.pickups || [], sent: keep.sent || null, words: keep.words || [], ctx: keep.ctx || null, sec: keep.sec || null, rel: !!keep.rel, fin: keep.fin || null, cell: keep.cell || null, push: keep.push || null, ending: keep.ending || null, theme: th || null, head: !!keep.head, habit: keep.habit || null, habits: keep.habits || [], arp: !!keep.arpTalk, echo: keep.echo || null, motif: r.motif, whole: r.whole, seq: r.seq, pickup: r.pickup, shape, trend: keep.trend, hand: first.hand, style: sty ? st.style : null, turn: !!sty && st.turn, why: sty && st.turn ? st.why : null, notes });
+      st.log.push({ snap: pendingSnap, level: st.curL, rhythmName: st.capL != null && st.curL != null && st.capL !== st.curL ? ['잔잔 (8분 · 짧게)', '조금 (8분 · 짧게)'][st.curL] || null : st.curL === 3 && STUDY && STUDY.l3 && STUDY.l3.name && st.rp ? STUDY.l3.name : null, id, bar, bars: Math.floor(lastN.tick / BAR) - bar + 1, gap, sig, masks: r.masks, div, mode, rules: keep.rules || [], flip: !!keep.flip, pickups: keep.pickups || [], sent: keep.sent || null, words: keep.words || [], ctx: keep.ctx || null, sec: keep.sec || null, rel: !!keep.rel, fin: keep.fin || null, cell: keep.cell || null, push: keep.push || null, ending: keep.ending || null, theme: th || null, head: !!keep.head, habit: keep.habit || null, habits: keep.habits || [], arp: !!keep.arpTalk, echo: keep.echo || null, lick: keep.lick || null, motif: r.motif, whole: r.whole, seq: r.seq, pickup: r.pickup, shape, trend: keep.trend, hand: first.hand, style: sty ? st.style : null, turn: !!sty && st.turn, why: sty && st.turn ? st.why : null, notes });
       pendingSnap = null; // 한 번 짓기에서 말이 둘 나오면 둘째 말은 되감기 자리가 없다 (첫 말로 함께 되감는다)
       st.turn = false;
       if (st.log.length > 200) st.log.shift();
