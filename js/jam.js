@@ -1511,6 +1511,10 @@
       [{ id: 'auto4', name: `시퀀스 변형 ${HABITS.filter((h) => h.auto).length}가지 (그때그때 섞어서)`, since: '4차 · 12-10', seq: true, auto: true, family: HABITS.filter((h) => h.auto).map((h) => h.id) }])
     .sort((a, b) => (parseInt(a.since, 10) || 0) - (parseInt(b.since, 10) || 0));
   MUSEUM.forEach((h) => { const r = h.sent || h.family ? [] : rolesOf(h.id); if (r.length) h.roleText = r.map((x) => ROLE_NAMES[x]).join(' · '); }); // 박물관 줄에 단어의 구실
+  /* 갈래 (12-16 회사, 사용자: "그냥 보고만 들으면 될것같아 / 각종 단어와 사사로운것들?? 그거는 네가 내부데이터로 분류해서 잘 모아주고 / 나는 이제 전체적인거 들으면서 어떤게 좋다 나쁘다 알려주면되겠어 … 네가 기획한대로 정리해줘!"):
+   *  박물관 단어 탭은 차수(언제 넣었나) 대신 이 갈래로 묶는다. 차수가 스물셋으로 늘고 공부 차수(1 ~ 18차)와 이름까지 겹쳐 묶음이 뜻을 잃었다. since는 데이터에 남긴다 */
+  const MUSEUM_KINDS = [['base', '기본 (그냥 잇기 · 아르페지오 · 감싸기 · 반음 접근 · 블루노트)'], ['seq', '시퀀스'], ['chrom', '반음 길'], ['hold', '길게 끌기 · 페달 톤'], ['end', '끝맺음'], ['pickup', '마디 앞 꾸밈'], ['cell', '코드 셀'], ['fin', '곡의 마무리'], ['sec', '세컨더리 도미넌트'], ['place', '자리 습관 (라인 클리셰 · 빌려 온 코드 · 투 파이브)'], ['keylick', '키의 펜타 릭'], ['swing', '스윙 단어 (실제 연주자들의 공용어)']];
+  MUSEUM.forEach((h) => { h.kind = h.rule ? 'rule' : h.sent ? 'sent' : h.seq ? 'seq' : h.chrom ? 'chrom' : h.pedal || h.id === 'hold_long' ? 'hold' : h.end ? 'end' : h.ctx === 'pickup' ? 'pickup' : h.cell ? 'cell' : h.fin ? 'fin' : h.sec ? 'sec' : h.ctx === 'keylick' ? 'keylick' : h.ctx ? 'place' : h.swing ? 'swing' : 'base'; });
   function demo(id, chord, key) {
     let root = 48 + mod(chord.rootPc, 12);
     while (root < LO) root += 12;
@@ -3507,5 +3511,5 @@
   }
   // 자동: 16마디에 걸쳐 0.5 → 3.5 → 0.5 (잔잔 → 고조 → 잔잔)
   const autoLevelPos = (bar) => { const ph = (((bar % 16) + 16) % 16) / 16; return 0.5 + 3 * (ph < 0.5 ? ph * 2 : (1 - ph) * 2); };
-  TT.jam = { setStudy, feelOf, SWINGW, tokPath, levelBase, LEVEL_NAMES, levelWeights, autoLevelPos, plannedLevel, shapeKeyOf, sentKeyOf, keyFind, looseOf, octKey, baseKey, placeBy, LO, HI, TPB, BAR, KNOB, boxOf, formOf, BOX_MODES, PICKUPS, COST: COST_BASE, STYLES, SENTENCES, ROLE_NAMES, rolesOf, wordPools, planPts, sentenceDemo, RULES, RULE_FAMS, ruleText, ruleDemo, breathe, sparsen, burst, fragment, HABITS, SECDOMS, KEYLICKS, CLICHES, BORROWS, REL2S, demoChords, demoPads, demoLens, FINALS, CHROMS, PEDALS, CELLS, cellNotes, ENDINGS, endingPath, MUSEUM, demo, seqFill, breath, barsOf, fastRate, ornRate, rhythm, riffRhythm, eventsOf, assign, assignRiff, trim, dynamics, layBackOf, songFeel, styleWeights, bluesify, articulate, positionOf, describe, create };
+  TT.jam = { setStudy, feelOf, SWINGW, tokPath, levelBase, LEVEL_NAMES, levelWeights, autoLevelPos, plannedLevel, shapeKeyOf, sentKeyOf, keyFind, looseOf, octKey, baseKey, placeBy, LO, HI, TPB, BAR, KNOB, boxOf, formOf, BOX_MODES, PICKUPS, COST: COST_BASE, STYLES, SENTENCES, ROLE_NAMES, rolesOf, wordPools, planPts, sentenceDemo, RULES, RULE_FAMS, ruleText, ruleDemo, breathe, sparsen, burst, fragment, HABITS, SECDOMS, KEYLICKS, CLICHES, BORROWS, REL2S, demoChords, demoPads, demoLens, FINALS, CHROMS, PEDALS, CELLS, cellNotes, ENDINGS, endingPath, MUSEUM, MUSEUM_KINDS, demo, seqFill, breath, barsOf, fastRate, ornRate, rhythm, riffRhythm, eventsOf, assign, assignRiff, trim, dynamics, layBackOf, songFeel, styleWeights, bluesify, articulate, positionOf, describe, create };
 })(typeof window !== 'undefined' ? window : globalThis);

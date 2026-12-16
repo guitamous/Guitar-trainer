@@ -3101,22 +3101,22 @@
     $('hmAllOff').disabled = onN === 0;
     $('hmAllOn').title = museumTab === 'rules' ? '규칙을 전부 켜요' : museumTab === 'sents' ? '문장 틀을 전부 켜요' : '단어를 전부 켜요';
     $('hmAllOff').title = museumTab === 'rules' ? '규칙을 전부 꺼요 (그다음 하나만 켜서 그 규칙만 얹힌 솔로를 들어요)' : museumTab === 'sents' ? '문장 틀을 전부 꺼요 (다 끄면 문장으로 짓지 않고 예전처럼)' : '단어를 전부 꺼요 (그다음 하나만 켜서 그 단어로 도배된 솔로를 들어요)';
-    const groups = []; // 차수마다 묶어서, 새로 넣은 차수가 맨 위로 (새로 쌓이는 게 먼저 보이게)
-    all.forEach((h) => { const g = groups.find((x) => x.since === h.since); if (g) g.list.push(h); else groups.push({ since: h.since, list: [h] }); });
-    const openNow = new Set([...$('hmList').querySelectorAll('details[open]')].map((x) => x.dataset.since));
-    const first = !$('hmList').querySelector('details');
+    /* 갈래마다 묶는다 (12-16 회사, 사용자: "각종 단어와 사사로운것들?? 그거는 네가 내부데이터로 분류해서 잘 모아주고 … 네가 기획한대로 정리해줘!"). 예전에는 차수(언제 넣었나)로 묶었는데 차수가 스물셋이 되고 공부 차수와 이름이 겹쳐 뜻을 잃었다.
+     * 단어 탭만 갈래 묶음 (처음엔 다 접어 둔다), 문장 틀 · 규칙 탭은 묶음 없이 한 줄에 하나씩 */
+    const groups = museumTab === 'words' ? (JAM.MUSEUM_KINDS || []).map(([k, name]) => ({ k, name, list: all.filter((h) => h.kind === k) })).filter((g) => g.list.length) : [{ k: museumTab, name: null, list: all }];
+    const openNow = new Set([...$('hmList').querySelectorAll('details[open]')].map((x) => x.dataset.kind));
     // 문장 틀 탭: 어떻게 쓰이는지 한 줄 (단어는 칠 때마다 새로 고른다)
     const help = museumTab === 'rules' ? `<p class="hm-sent-help">규칙은 단어를 늘리지 않고 <b>치는 법</b>을 바꿔요. 타겟음은 지키고 앉는 음 · 때 · 음역 · 방향 · 밀도를 흔들어요. 키의 펜타 릭 · 자리 습관처럼 통째로 치는 릭에는 당겨 · 밀어 치기와 옥타브만 얹어요. 누르면 ii–V–I 위에서 같은 말을 그대로 한 번, 규칙대로 한 번 들려줘요.</p>`
       : museumTab === 'sents' ? `<p class="hm-sent-help">문장 틀은 <b>들어가기 · 고조 · 유지 · 맺음</b>의 차례만 정해 둔 조합법이에요. 칠 때마다 그 자리의 구실에 맞는 단어를 [단어] 탭에서 켜 둔 것 가운데서 새로 골라요. 누르면 지금 코드 위에서 그 틀로 지은 말 하나를 들려줘요 (누를 때마다 달라요).</p>` : '';
-    $('hmList').innerHTML = help + groups.reverse().map((g, gi) => { // 차수마다 접는 묶음 (처음 열면 맨 위 차수만 펼쳐 둔다), 한 줄에 하나씩
+    $('hmList').innerHTML = help + groups.map((g) => { // 한 줄에 하나씩
       const rows = g.list.map((h) => {
         const off = can(h) && !habitOn(h);
         return `<div class="hm-item${off ? ' is-off' : ''}"><button type="button" class="btn small" data-hm="${h.id}" title="눌러서 들어 보기">▶ ${esc(h.name)}</button>`
-          + `<span class="hm-since">${h.famText ? `<b class="hm-role" title="규칙의 갈래">${esc(h.famText)}</b> · ` : ''}${h.roleText ? `<b class="hm-role" title="이 단어의 구실 (문장 틀에서 이 자리에 들어가요)">${esc(h.roleText)}</b> · ` : ''}${h.where ? `<b class="hm-where" title="이 습관을 꺼내는 자리 (곡을 분석하지 않고 잴 수 있는 것으로)">${esc(h.where)}</b> · ` : ''}${h.n ? `${h.n}음 묶음 · ` : ''}${esc(h.since)}</span>`
+          + `<span class="hm-since">${[h.famText ? `<b class="hm-role" title="규칙의 갈래">${esc(h.famText)}</b>` : '', h.roleText ? `<b class="hm-role" title="이 단어의 구실 (문장 틀에서 이 자리에 들어가요)">${esc(h.roleText)}</b>` : '', h.where ? `<b class="hm-where" title="이 습관을 꺼내는 자리 (곡을 분석하지 않고 잴 수 있는 것으로)">${esc(h.where)}</b>` : '', h.n ? `${h.n}음 묶음` : ''].filter((x) => x).join(' · ')}</span>` // 언제 넣었나(차수)는 화면에서 뺐다 (데이터의 since는 그대로)
           + (can(h) ? `<label title="잼 파트너가 이 습관을 쓸지"><input type="checkbox" data-hm-on="${h.id}"${off ? '' : ' checked'}> 쓰기</label>` : '<label></label>') + '</div>';
       }).join('');
       const on = g.list.filter((h) => can(h) && habitOn(h)).length;
-      return `<details class="hm-group" data-since="${esc(g.since)}"${(first || museumTab !== 'words' ? gi === 0 || museumTab !== 'words' : openNow.has(g.since)) ? ' open' : ''}><summary>${esc(g.since)} · ${g.list.length}개 (${on}개 씀)</summary>${rows}</details>`;
+      return g.name ? `<details class="hm-group" data-kind="${g.k}"${openNow.has(g.k) ? ' open' : ''}><summary>${esc(g.name)} · ${g.list.length}개 (${on}개 씀)</summary>${rows}</details>` : `<div class="hm-flat">${rows}</div>`;
     }).join('');
   }
   $('jdMuseum').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); $('museumDlg').showModal(); renderMuseum(); });
