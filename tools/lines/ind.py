@@ -1878,3 +1878,103 @@ def intra_rest(solo, cx):
                 c2 += 1
         a1.append(c1); a2.append(c2)
     return {'intra_rests': a1, 'intra_rest_b1': a2, 'has_intra': [int(x > 0) for x in a1]}
+
+
+# ================= 기타 손자리 (검수 fret_fit, 12-17) =================
+OPEN = [40, 45, 50, 55, 59, 64]  # 표준 조율 6번줄 E2 ~ 1번줄 E4
+MAXF = 20
+
+
+def fret_path(ps):
+    """음 높이 목록 → 손 이동이 가장 적은 (줄, 프렛) 길. 4프렛 안(차이 ≤ 3)은 그대로, 넘으면 자리 옮김 1 + 0.1 × 프렛 차이. 개방현은 어디서나 공짜. 줄 건너기 0.05 × 줄 차이."""
+    if not ps:
+        return []
+    cands = [[(s, p - o) for s, o in enumerate(OPEN) if 0 <= p - o <= MAXF] for p in ps]
+    if any(not c for c in cands):  # 기타 음역 밖 음이 있으면 이 말은 재지 않는다
+        return None
+    INF = 1e9
+    prev = [(0.0 + 0.01 * f, None) for (s, f) in cands[0]] if cands[0] else []
+    back = [prev]
+    for k in range(1, len(ps)):
+        cur = []
+        for (s2, f2) in cands[k]:
+            best, arg = INF, None
+            for j, (s1, f1) in enumerate(cands[k - 1]):
+                c0 = back[-1][j][0]
+                if f1 == 0 or f2 == 0:
+                    step = 0.0
+                elif abs(f2 - f1) <= 3:
+                    step = 0.0
+                else:
+                    step = 1.0 + 0.1 * abs(f2 - f1)
+                c = c0 + step + 0.05 * abs(s2 - s1) + 0.01 * f2
+                if c < best:
+                    best, arg = c, j
+            cur.append((best, arg))
+        if not cur:  # 기타 음역 밖 음: 길을 끊고 다시
+            return None
+        back.append(cur)
+    j = min(range(len(back[-1])), key=lambda x: back[-1][x][0]) if back[-1] else None
+    if j is None:
+        return None
+    out = []
+    for k in range(len(ps) - 1, -1, -1):
+        out.append(cands[k][j])
+        j = back[k][j][1]
+    return out[::-1]
+
+
+def guitar_octave(ps):
+    """기타 음역(E2 ~ C6)으로: 말의 가운데가 기타 가운데(G3 ~ A4) 쪽이 되게 옥타브째 옮긴다 (관악기 · 건반 라인)"""
+    if not ps:
+        return 0
+    m = sorted(ps)[len(ps) // 2]
+    sh = 0
+    while m + sh > 76:
+        sh -= 12
+    while m + sh < 52:
+        sh += 12
+    return sh
+
+
+@indicator('fret_note', '기타 줄 · 프렛 (손 이동이 가장 적은 길)', '모양 · 음역', 'note', '모양')
+def fret_note(solo, cx):
+    """말(native)마다 옥타브를 기타 음역으로 맞춘 뒤(g_oct) 표준 조율에서 손 이동이 가장 적은 (줄, 프렛) 길. g_string 0 = 6번줄 … 5 = 1번줄 · g_fret. 기타 음역 밖이 남으면 NULL."""
+    N = solo['notes']
+    gs, gf, go = [None] * len(N), [None] * len(N), [None] * len(N)
+    for a, e in solo['phrases']:
+        ps = [N[i]['p'] for i in range(a, e + 1)]
+        sh = guitar_octave(ps)
+        path = fret_path([p + sh for p in ps])
+        if not path:
+            continue
+        for k, (s, f) in enumerate(path):
+            gs[a + k], gf[a + k], go[a + k] = s, f, sh
+    cx['gfret'] = gf
+    return {'g_string': gs, 'g_fret': gf, 'g_oct': go}
+
+
+@indicator('fret_fit', '기타 손자리에 드나 (자리 옮김 · 프렛 폭)', '모양 · 음역', 'phrase', '모양')
+def fret_fit(solo, cx):
+    """말마다 위 길에서: fret_shifts = 자리를 옮긴 수 (4프렛 손 창 밖 음이 나올 때마다, 개방현 빼고) · fret_span = 개방현 뺀 프렛 폭 · fret_box0 = 한 자리(옮김 없이)로 치는 말인가."""
+    N = solo['notes']
+    gf = cx.get('gfret')
+    sh, sp, b0 = [], [], []
+    for r in cx['prow']:
+        fs = [gf[i] for i in range(r['a'], r['e'] + 1)] if gf else []
+        if not fs or any(f is None for f in fs):
+            sh.append(None); sp.append(None); b0.append(None)
+            continue
+        n, lo = 0, None  # 손 창 [lo, lo+3]: 개방현이 아닌 음이 창 밖이면 자리 옮김, 창을 그 음 쪽 끝으로
+        for f in fs:
+            if not f:
+                continue
+            if lo is None:
+                lo = max(1, f - 1)
+            elif f < lo:
+                n += 1; lo = f
+            elif f > lo + 3:
+                n += 1; lo = f - 3
+        nz = [f for f in fs if f]
+        sh.append(n); sp.append((max(nz) - min(nz)) if nz else 0); b0.append(int(n == 0))
+    return {'fret_shifts': sh, 'fret_span': sp, 'fret_box0': b0}
