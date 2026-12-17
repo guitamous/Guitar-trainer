@@ -30,6 +30,9 @@
   const P_ARP = 0.25;
   const P_B7 = 0.2;
   const ENC_K = 1.6;
+  // 성긴 말의 긴 음 (12-17 저녁): 박 앞으로 당기기 · 텐션에 걸기 (실제 성긴 말의 박 머리 · 코드톤 몫에 맞춤)
+  const P_SPARSE_PUSH = 0.4;
+  const P_SPARSE_TEN = 0.6;
 
   function famOf(chord) {
     const q = chord.quality || '';
@@ -538,6 +541,22 @@
         const tk = TH.toneOf(c.chord, mod(m, 12), c.key);
         return { tick, midi: m, w: words[i] || 'S', ch: c.chord, chord: c.chord.symbol, key: c.key, kind: tk ? tk.kind : 'out', strong: ctx[i].on && words[i] === 'L', on: ctx[i].on };
       });
+      /* 성긴 말 (12-17 저녁): 박마다 1음이 안 되는 말에서는 1박 넘게 버티는 음을 실제처럼 텐션에 걸고 박 앞으로 당겨 놓는다.
+       *  실제 성긴 말: 박 머리 47 · 코드톤 52% ↔ 친구 58 · 65% (긴 음이 늘 박 머리 코드톤이라 반듯하게만 들렸다). 끝 음은 그대로 · 첫 음은 당기지 않는다 */
+      if (notes.length >= 3 && !answer && notes.length / ((notes[notes.length - 1].tick - notes[0].tick) / TPB + 2) < 1) { // 말 길이는 재는 자처럼 끝 음 울림(2박쯤)까지
+        for (let i = 0; i < notes.length - 1; i++) {
+          const x = notes[i];
+          if (notes[i + 1].tick - x.tick < TPB) continue;
+          const c = ctx[i].c;
+          if (i && x.on && x.tick - notes[i - 1].tick >= TPB && rng() < P_SPARSE_PUSH) { x.tick -= 6; x.on = false; x.strong = false; continue; } // 박 앞 8분으로 당겨 (그 박 코드의 음을 미리)
+          if (rng() < P_SPARSE_TEN) {
+            const fam = famOf(c.chord);
+            const cand = [];
+            for (let d = -2; d <= 2; d++) { const m = x.midi + d; if (d && m >= LO && m <= HI && isTen(c, m) && !(fam === 'maj' && mod(m - c.chord.rootPc, 12) === 5) && !(fam === 'dom' && mod(m - c.chord.rootPc, 12) === 5)) cand.push(m); }
+            if (cand.length) { x.midi = cand[Math.floor(rng() * cand.length)]; x.w = 'T'; x.strong = false; const tk = TH.toneOf(c.chord, mod(x.midi, 12), c.key); x.kind = tk ? tk.kind : 'out'; }
+          }
+        }
+      }
       // 뼈대만 (12-17 밤, 들어 보기용 · 주문서 [엔진: 뼈대만]): 지은 말에서 반 마디마다 버팀 점수(박 자리 + 버틴 길이 + 코드톤 + 말 끝)가 가장 큰 음 하나만 남긴다
       //  (tools/lines/skeleton.py의 C와 같은 자). 줄기만 들어 보고 '기초 없이 쌓는' 느낌이 뼈대에서 오는지 꾸밈에서 오는지 가른다
       if (opts.skel && notes.length > 1) {
