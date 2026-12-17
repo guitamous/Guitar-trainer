@@ -279,6 +279,7 @@
   /* 4음 보기 (12-17 밤, four.js): 칸마다 코드톤 한 벌(4개 점). 칸에 고른 모양이 없으면 앞 칸 모양에서 손이 가장 덜 움직이는 모양 (첫 칸은 손 자리 · 5프렛 둘레).
    *  곡 전체를 한 번에 정해 두고 곡 · 손 자리가 바뀌면 다시 */
   const FOUR = TT.four;
+  const sameCells = (x, y) => !!x && !!y && x.cells.length === y.cells.length && x.cells.every((c, i) => c.string === y.cells[i].string && c.fret === y.cells[i].fret);
   let fourCache = { sig: '', list: [] };
   function fourPlan() {
     if (!song || !song.length) return [];
@@ -289,6 +290,16 @@
       const v = song.view(i);
       const shapes = FOUR.shapesOf(v.chord);
       let idx = FOUR.indexOf(shapes, v.shape);
+      if (idx < 0 && i > 0 && list[i - 1].shape) { // 앞 칸 모양에서 열림 0(닫힘)으로 잇기, 0이 없으면 가장 가까운 단계 (12-18, 사용자: "기본은 0에 맞추는게 좋은듯")
+        const opts = FOUR.connect(list[i - 1].shape, v.chord);
+        if (opts.length) {
+          const best = Math.min(...opts.map((o) => Math.abs(o.level)));
+          const lv = opts.filter((o) => Math.abs(o.level) === best).sort((a, b) => b.level - a.level)[0].level; // 같은 거리면 위쪽
+          const same = opts.filter((o) => o.level === lv);
+          const pick = same[FOUR.nearest(same.map((o) => o.shape), list[i - 1].shape)].shape;
+          idx = shapes.findIndex((x) => sameCells(x, pick));
+        }
+      }
       if (idx < 0) idx = FOUR.nearest(shapes, i > 0 && list[i - 1].shape ? list[i - 1].shape : { fret: holdOn() ? S.jamHoldLo + 1.5 : 5 });
       list.push({ shapes, idx, shape: idx >= 0 ? shapes[idx] : null, chosen: !!v.shape && FOUR.indexOf(shapes, v.shape) >= 0 });
     }
@@ -367,6 +378,7 @@
     boardNow = { k, cells: new Set(item.dots.map(cellKey)) }; // 지판 누르기(도수의 길)가 볼 것
     if (S.pathOn) renderPathLine(); // 칸이 바뀌면 도수의 길 글도
     renderFourPick();
+    renderFourLink();
     board.compHand(compBoxOn() ? S.compBoxLo : null); // 가까이의 손 박스 (끌어 옮김)
     compNoteNow(s, sc);
     if (setBoardOpen()) setBoardShow(); // 지판 설정 탭이 열려 있으면 미리 보기도
@@ -1425,6 +1437,66 @@
     e.stopPropagation();
     act();
   }, true);
+  /* 다음 코드 잇기 (12-18, four.js connect): 지금 칸의 4음 모양에서 다음 칸 코드의 모양을 열림 단계로 고른다 (다음 칸에 저장) */
+  const LV_NAMES = { '-4': '옥타브 아래 (도약)', '-3': '더더 내려감', '-2': '더 내려감', '-1': '조금 내려감', 0: '닫힘 (가장 가까운 음)', 1: '조금 열림', 2: '더 열림', 3: '더더 열림', 4: '옥타브 위 (도약)' };
+  $('flLv').innerHTML = Array.from({ length: 2 * FOUR.LINK_MAX + 1 }, (_, i) => i - FOUR.LINK_MAX).map((l) => `<button type="button" data-lv="${l}" aria-pressed="false" title="${LV_NAMES[l]}">${l > 0 ? '+' + l : l}</button>`).join('');
+  function fourLinkInfo() {
+    if (viewNow() !== 'four' || !boardNow || !song || song.length < 2) return null;
+    const s = slotAt(boardNow.k), n = slotAt(nextK(boardNow.k));
+    if (n.i === s.i) return null;
+    const fa = fourAt(s), fb = fourAt(n);
+    if (!fa || !fa.shape) return null;
+    const opts = FOUR.connect(fa.shape, n.chord);
+    const cur = fb && fb.shape ? opts.findIndex((o) => sameCells(o.shape, fb.shape)) : -1;
+    return { s, n, opts, cur, level: cur >= 0 ? opts[cur].level : null };
+  }
+  function renderFourLink() {
+    const f = fourLinkInfo();
+    $('fourLink').classList.toggle('off', !f);
+    $('flTitle').textContent = f ? `다음 ${f.n.chord.symbol} 잇기` : '다음 코드 잇기';
+    $('flLv').querySelectorAll('button').forEach((b) => {
+      const l = Number(b.dataset.lv);
+      const n = f ? f.opts.filter((o) => o.level === l).length : 0;
+      b.disabled = !n;
+      b.setAttribute('aria-pressed', String(!!f && f.level === l));
+      b.title = `${LV_NAMES[l]}${f ? ` · ${n}자리` : ''}`;
+    });
+    if (!f) { $('flNum').textContent = ''; return; }
+    if (f.cur < 0) { $('flNum').textContent = '규칙 밖'; return; }
+    const same = f.opts.filter((o) => o.level === f.level);
+    $('flNum').textContent = `${same.indexOf(f.opts[f.cur]) + 1} / ${same.length}`;
+  }
+  function pickLink(level, step = 0) {
+    const f = fourLinkInfo();
+    if (!f) return;
+    const same = f.opts.filter((o) => o.level === level);
+    if (!same.length) return;
+    const at = f.cur >= 0 ? same.indexOf(f.opts[f.cur]) : -1;
+    const o = at >= 0 && step ? same[mod(at + step, same.length)] : at >= 0 ? same[at] : same[FOUR.nearest(same.map((x) => x.shape), fourAt(f.s).shape)];
+    setFour(f.n.i, o.shape);
+  }
+  /* [ ] · ◀ ▶ = 자리 한 칸씩, 단계 끝에 닿으면 다음 단계로 넘어감 (12-18, 사용자: "[]로 경계를 넘는걸 하라는게 아니고 그 좌우 버튼누른거처럼 한칸만 넘되 경계에 닿으면 넘어가는거야").
+   *  자리는 단계(-4 → +4) · 같은 단계 안에서는 지판 왼쪽부터 한 줄로 늘어서 있다. 맨 끝(−4의 첫 · +4의 끝)에서 멈춘다. Shift+[ ] = 단계를 통째로 한 칸 (없는 단계는 건너뜀) */
+  function stepOpt(d) {
+    const f = fourLinkInfo();
+    if (!f || !f.opts.length) return false;
+    let i = f.cur >= 0 ? f.cur + d : d > 0 ? f.opts.findIndex((o) => o.level >= 0) : f.opts.map((o) => o.level <= 0).lastIndexOf(true);
+    if (i < 0 || i >= f.opts.length) return false;
+    return setFour(f.n.i, f.opts[i].shape);
+  }
+  function stepLink(d) {
+    const f = fourLinkInfo();
+    if (!f || !f.opts.length) return false;
+    const levels = [...new Set(f.opts.map((o) => o.level))].sort((a, b) => a - b);
+    const cur = f.level == null ? 0 : f.level;
+    const to = d > 0 ? levels.find((l) => l > cur) : [...levels].reverse().find((l) => l < cur);
+    if (to == null) return false;
+    pickLink(to);
+    return true;
+  }
+  $('flLv').addEventListener('click', (e) => { const b = e.target.closest('[data-lv]'); if (!b || b.disabled) return; if (e.detail) b.blur(); pickLink(Number(b.dataset.lv)); });
+  $('flPrev').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); stepOpt(-1); });
+  $('flNext').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); stepOpt(1); });
   $('fourPrev').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); stepFour(-1); });
   $('fourNext').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); stepFour(1); });
   const SEMI_DEG = ['R', '♭9', '9', '♭3', '3', '11', '♭5', '5', '♭13', '13', '♭7', '7'];
@@ -2695,7 +2767,12 @@
     }
     /* 코드 칸 옮기기 (12-13, 사용자: "맥에 로직프로에서는 , .  버튼으로 마디를 오가거든?" · "코드 칸 단위로 가자"): , . 한 칸씩 (끝에서 돌지 않는다), Shift+, . 곡의 처음 · 끝 칸.
      *  치는 중이면 그 칸으로 건너뛴다. 한글 자판이어도 되게 e.code로 */
-    if ((e.code === 'BracketLeft' || e.code === 'BracketRight') && viewNow() === 'four') { e.preventDefault(); stepFour(e.code === 'BracketRight' ? 1 : -1); return; } // 4음 모양 바꾸기 (12-17 밤)
+    if ((e.code === 'BracketLeft' || e.code === 'BracketRight') && viewNow() === 'four') { // 4음: 다음 코드 잇기 자리 한 칸씩 (단계 끝에서 넘어감) · Shift면 단계 통째로 (12-18)
+      e.preventDefault();
+      const d = e.code === 'BracketRight' ? 1 : -1;
+      if (e.shiftKey) stepLink(d); else stepOpt(d);
+      return;
+    }
     if (e.code === 'Comma' || e.code === 'Period') {
       if (isEmpty()) return;
       e.preventDefault();

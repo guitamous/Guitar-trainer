@@ -906,6 +906,10 @@ dialog.editor.four-rev { width: calc(100vw - 16px); height: calc(100vh - 16px); 
 .fr-acts { align-items: center; margin: 10px 0 4px; }
 .fr-drop { border-color: var(--alert); color: var(--alert); }
 .fr-count { margin-left: auto; color: var(--muted); font-size: 13px; }
+.four-link { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); }
+.four-link.off { opacity: .35; pointer-events: none; }
+.fl-lv button { min-width: 30px; padding: 5px 6px; font-variant-numeric: tabular-nums; }
+.fl-lv button:disabled { opacity: .3; }
 .four-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); }
 .four-pick.off { opacity: .35; pointer-events: none; }
 .four-num { min-width: 7.5em; text-align: center; }

@@ -147,5 +147,32 @@
     return item.cells.map((c, i) => Object.assign({}, c, { fret: c.fret + f0, n: i + 1 }));
   }
 
-  TT.four = { SPAN, LINE_SPAN, shapesOf, nearest, indexOf, toSaved, FAMS, famOf, keyOf, reviewList, placeForView, octaveList, placePair };
+  /* 두 코드 잇기 (12-18, 사용자: "이제 코드끼리 이어야하는데 / A코드와 B코드에서 최대와 최대거리는 우리 아까 검수한 옥타브 조합으로만 나오면 될것같은데?"):
+   *  A 모양 → B 코드의 모양 가운데 옥타브 잇기 규칙을 지키는 것: B도 5칸 · A와 B 8음이 다 8칸 안 · 잇는 자리에서 줄을 건너뛰지 않음
+   *  (올라가면 A 맨 위 음 → B 맨 아래 음, 내려가면 A 맨 아래 음 → B 맨 위 음). 열림 단계 = A 첫 음에서 가장 가까운 B 코드톤이 0(닫힘), 위로 +1 · 아래로 -1 …
+   *  옥타브(±4단계)까지만 (규칙만으로는 한 옥타브 반까지 나와서) */
+  const LINK_MAX = 4;
+  function connect(a, chordB) {
+    if (!a || !a.cells || !chordB || !chordB.tones) return [];
+    const pcs = new Set(chordB.tones.map((t) => t.pc));
+    const s0 = a.cells[0].midi;
+    let near = null;
+    for (let d = 0; d <= 6 && near == null; d++) { if (pcs.has(mod(s0 - d, 12))) near = s0 - d; else if (pcs.has(mod(s0 + d, 12))) near = s0 + d; }
+    const rung = (m) => { let k = 0; if (m >= near) { for (let p = near; p < m; p++) if (pcs.has(mod(p + 1, 12))) k++; } else { for (let p = near; p > m; p--) if (pcs.has(mod(p - 1, 12))) k--; } return k; };
+    const out = [];
+    shapesOf(chordB).forEach((b) => {
+      const fr = a.cells.concat(b.cells).map((c) => c.fret);
+      if (Math.max(...fr) - Math.min(...fr) > LINE_SPAN) return;
+      const up = b.cells[0].midi >= a.cells[0].midi;
+      const from = up ? a.cells[a.cells.length - 1] : a.cells[0];
+      const to = up ? b.cells[0] : b.cells[b.cells.length - 1];
+      if (Math.abs(from.string - to.string) > 1) return;
+      const level = rung(b.cells[0].midi);
+      if (Math.abs(level) > LINK_MAX) return;
+      out.push({ shape: b, level });
+    });
+    return out.sort((x, y) => x.level - y.level || centerOf(x.shape.cells) - centerOf(y.shape.cells));
+  }
+
+  TT.four = { SPAN, LINE_SPAN, LINK_MAX, connect, shapesOf, nearest, indexOf, toSaved, FAMS, famOf, keyOf, reviewList, placeForView, octaveList, placePair };
 })(typeof window !== 'undefined' ? window : globalThis);
