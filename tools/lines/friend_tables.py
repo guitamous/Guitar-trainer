@@ -51,9 +51,9 @@ def main():
             c = cells.get((sid, bi))
             if c is None:
                 seq.append('-'); continue
-            if '*' in c or c == 'LB':
+            if '*' in c:
                 ok = False; break
-            seq.append(tuple(POS[x] for x in c.split()))
+            seq.append((3, 9) if c == 'LB' else tuple(POS[x] for x in c.split()))  # LB = 늦은 8분 짝 (4:{2,4})
         if not ok or not seq or seq[0] == '-':
             continue
         first[B][P][seq[0]] += 1
@@ -75,9 +75,9 @@ def main():
             c = cells.get((sid, bi))
             if c is None:
                 seq.append('-'); continue
-            if '*' in c or c == 'LB':
+            if '*' in c:
                 ok = False; break
-            seq.append(tuple(POS[x] for x in c.split()))
+            seq.append((3, 9) if c == 'LB' else tuple(POS[x] for x in c.split()))
         if not ok or len(seq) < 2 or seq[0] == '-':
             continue
         for x, y in zip(seq, seq[1:]):
@@ -116,8 +116,18 @@ def main():
         gm = [st.median(v) for v in G.values() if len(v) >= 10]
         allL = sorted(x for v in L.values() for x in v); allG = sorted(x for v in G.values() for x in v)
         q_ = lambda xs, f: xs[int(f * (len(xs) - 1))]
+        # 끝 음 시작 → 다음 말 첫 음 (초): 울림 길이와 상관없이 견줄 수 있는 쉼
+        O = collections.defaultdict(list)
+        qq = ("select p.solo_id, n1.onset_s, n0.onset_s from phrases p join phrases p0 on p0.solo_id=p.solo_id and p0.seg='native' and p0.phrase_id=p.phrase_id-1 "
+              "join notes n1 on n1.solo_id=p.solo_id and n1.i=p.start_i join notes n0 on n0.solo_id=p.solo_id and n0.i=p0.end_i where p.seg='native'")
+        for sid, a1, a0 in db.execute(qq):
+            if band.get(sid) == B:
+                O[perf[sid]].append(a1 - a0)
+        om = [st.median(v) for v in O.values() if len(v) >= 10]
+        allO = sorted(x for v in O.values() for x in v)
         out['breath'][B] = {'len_med': round(st.median(lm), 2), 'len_q10': round(q_(allL, .1), 2), 'len_q90': round(q_(allL, .9), 2),
-                            'gap_med': round(st.median(gm), 2), 'gap_q10': round(q_(allG, .1), 2), 'gap_q90': round(q_(allG, .9), 2), 'performers': len(lm)}
+                            'gap_med': round(st.median(gm), 2), 'gap_q10': round(q_(allG, .1), 2), 'gap_q90': round(q_(allG, .9), 2),
+                            'ogap_med': round(st.median(om), 2), 'ogap_q10': round(q_(allO, .1), 2), 'ogap_q90': round(q_(allO, .9), 2), 'performers': len(lm)}
     js = ('/* 새 잼 파트너 \'코드톤 친구\'의 표: tools/lines/friend_tables.py가 실제 연주(Weimar, 00 STUDY/lines.db)에서 뽑는다 (손으로 고치지 않음).\n'
           ' * rhythm[띠][앞 박 묶음] = [[박 안 음 자리(12칸), 몫] …] · first · last = 말 첫 박 · 끝 박 무늬 · breath[띠] = 말 길이 · 쉼(초). 연주자마다 고르게 센 값 */\n'
           '(function (root) {\n  root.TT = root.TT || {};\n  root.TT.friendData = ' + json.dumps(out, ensure_ascii=False, separators=(',', ':')) + ';\n})(typeof window !== \'undefined\' ? window : globalThis);\n')

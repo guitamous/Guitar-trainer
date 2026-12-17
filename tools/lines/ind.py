@@ -1264,7 +1264,19 @@ def rest_before(solo, cx):
         lb.append(int(v is not None and v >= 2.0))
         hist.append(g)
     cx['gap_s'], cx['long'] = gs, lb
-    return {'gap_before_s': gs, 'gap_before_b': gb, 'onset_gap_before_b': og, 'gap_rel': gr, 'long_breath_before': lb}
+    # 12-17: 끝 음 시작 → 다음 첫 음 (초) 기준의 긴 숨 — 울림(기타 · 앱)이 소리 쉼을 덮어도 같은 자로 (앞 8개 가운데의 2배 넘게)
+    BAND_OGAP = {'slow': 1.43, 'medium': 1.14, 'medium-up': 1.07, 'fast': 0.9, 'up': 0.78}
+    os_, orl, olb = [None], [None], [0]
+    oh = []
+    for k in range(1, len(R)):
+        v = N[R[k]['a']]['onset'] - N[R[k - 1]['e']]['onset']
+        os_.append(v)
+        base = st.median(oh[-8:]) if oh else BAND_OGAP.get(solo['band5'], 1.0)
+        r = v / base if base > 0 else None
+        orl.append(r)
+        olb.append(int(r is not None and r >= 2.0))
+        oh.append(v)
+    return {'gap_before_s': gs, 'gap_before_b': gb, 'onset_gap_before_b': og, 'gap_rel': gr, 'long_breath_before': lb, 'onset_gap_s': os_, 'onset_gap_rel': orl, 'long_breath_onset': olb}
 
 
 @indicator('paragraph', '문단 (번호 · 길이 · 구실)', '앞뒤 · 호흡', 'phrase', '모양')

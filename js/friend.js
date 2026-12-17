@@ -58,11 +58,12 @@
     const isCT = (c, m) => c.chord.tones.some((t) => t.pc === mod(m, 12));
     const zone = (m) => { const d = m - st.center; return d < -8 ? 'vlow' : d < -3 ? 'low' : d <= 3 ? 'mid' : d <= 8 ? 'high' : 'vhigh'; };
     const clampM = (m) => { while (m < LO) m += 12; while (m > HI) m -= 12; return m; };
-    function upProb(m, idx, bias) {
+    function upProb(m, idx, bias, frac) {
       if (idx === 1) return 0.68; // 말의 둘째 음은 위로 (레시피 책 A5)
-      return Math.max(0.1, Math.min(0.9, UP[zone(m)] + (bias || 0)));
+      const arc = frac == null ? 0 : frac < 0.3 ? 0.1 : frac > 0.65 ? -0.12 : 0;
+      return Math.max(0.1, Math.min(0.9, UP[zone(m)] + (bias || 0) + arc));
     }
-    function landing(c, prev, dirUp, end) {
+    function landing(c, prev, dirUp, end, near) {
       const fam = famOf(c.chord);
       const W = end ? END_W : (LAND_W[fam] || null);
       let best = null;
@@ -73,8 +74,9 @@
         let w = W ? (W[semis] != null ? W[semis] : 4) : 10;
         if (prev != null) {
           const d = m - prev;
-          w *= Math.exp(-Math.abs(d) / 5);
-          if (d === 0) w *= 0.35;
+          const ad = Math.abs(d);
+          if (near) w *= Math.exp(-ad / 3) * (ad === 0 ? 0.8 : 1); // 새 말 첫 음: 앞 말 끝 가까이 (실제 가운데 4반음, 같은 음 13%)
+          else w *= ad === 0 ? 0.35 : ad <= 2 ? 0.8 : ad <= 7 ? 1.3 : Math.exp(-(ad - 7) / 3);
           if (d !== 0) w *= (d > 0) === dirUp ? 1.6 : 0.6;
         } else {
           w *= Math.exp(-Math.abs(m - st.center) / 4);
@@ -84,18 +86,20 @@
       }
       return best != null ? best : clampM(prev != null ? prev : st.center);
     }
-    function stepTo(c, prev, up, wantOut) {
+    function stepTo(c, prev, up, wantOut, noCT) {
       for (const s of [1, 2]) {
         const m = prev + (up ? s : -s);
         if (m < LO || m > HI) continue;
+        if (noCT && isCT(c, m)) continue;
         if (wantOut ? !inScale(c, m) : inScale(c, m)) return m;
       }
       return null;
     }
-    function skipTo(c, prev, up, ctOnly) {
+    function skipTo(c, prev, up, ctOnly, noCT) {
       for (let s = 3; s <= 9; s++) {
         const m = prev + (up ? s : -s);
         if (m < LO || m > HI) continue;
+        if (noCT && isCT(c, m)) continue;
         if (ctOnly ? isCT(c, m) : inScale(c, m)) return m;
       }
       return null;
@@ -112,7 +116,6 @@
         if (k === 0) cell = pickL(rng, D.first[band]);
         else if (k === nBeats - 1) cell = pickL(rng, D.last[band]);
         else cell = pickL(rng, (R[prevG] && R[prevG].length ? R[prevG] : R.E));
-        if (k > 0 && k < nBeats - 1 && !cell.length && rng() < 0.4) cell = pickL(rng, R[prevG] && R[prevG].length ? R[prevG] : R.E); // 빈 박은 조금 덜 (칸 밖 · 늦은 8분 박을 뺀 표라 빈 박이 부풀어서)
         if (k === nBeats - 1 && !cell.length) cell = [0];
         cell.forEach((p) => { const t = beat * TPB + p; if (t >= startTick) ticks.push(t); });
         prevG = groupOf(cell);
@@ -126,14 +129,14 @@
       const band = bandOf(B);
       const br = D.breath[band];
       // ① 쉼 (초): 보통 쉼 · 문단 끝이면 긴 숨 · 긴 말 뒤 1.2배 · 0.3초 안에는 안 들어간다
-      let rest = Math.max(0.3, Math.min(3, lognorm(rng, br.gap_med, 0.35)));
-      if (st.longNext) rest *= 2.5;
-      if (st.prevLenB >= 12) rest *= 1.2;
+      let rest = Math.max(0.35, Math.min(4, lognorm(rng, (br.ogap_med || br.gap_med + 0.3) * 0.95, 0.32)));
+      if (st.longNext) rest *= 2.3; // 문단 끝: 긴 숨 (보통 쉼의 2.5배쯤)
+      if (st.prevLenB >= 12) rest *= 1.15;
       const first = st.log.length === 0;
       let startTick = first ? st.free : Math.round(st.free + (rest / spb) * TPB);
-      // 4마디 묶음의 4째 마디 앞쪽에 걸리면 반쯤은 그 마디 3박까지 쉬고 못갖춘으로
+      // 4마디 묶음의 4째 마디 앞쪽에 걸리면 가끔 그 마디 3박까지 쉬고 못갖춘으로 (1박 반 넘게 밀지는 않는다)
       const bar = Math.floor(startTick / BAR);
-      if (!first && mod(bar, 4) === 3 && mod(startTick, BAR) < 2 * TPB && rng() < 0.5) startTick = bar * BAR + 2 * TPB;
+      if (!first && mod(bar, 4) === 3 && mod(startTick, BAR) >= TPB / 2 && mod(startTick, BAR) < 2 * TPB && rng() < 0.3) startTick = bar * BAR + 2 * TPB;
       // ② 말 길이 (초): 짧은 말은 무리 짓고, 문단 끝 말은 조금 길게
       const paraLast = st.para + 1 >= st.paraTarget;
       let lenS = Math.max(0.6, Math.min(8, lognorm(rng, br.len_med, 0.5)));
@@ -172,7 +175,7 @@
         let w;
         if (i === 0) {
           const base = answer ? clampM(st.prevPhrase.first + shift) : (st.last != null ? st.last : st.center);
-          m = landing(c, base, answer ? shift > 0 : rng() < 0.55, false); // 새 말 첫 음은 앞 말 끝보다 조금 위로 (실제 +0.8반음)
+          m = landing(c, base, answer ? shift > 0 : rng() < 0.55, false, !answer); // 새 말 첫 음은 앞 말 끝 가까이, 조금 위로 (실제 +0.8반음)
           w = 'L';
         } else if (answer && shape && i - 1 < shape.length) {
           m = clampM(prev + shape[i - 1]);
@@ -180,18 +183,19 @@
           w = 'R';
         } else {
           // 걸음이 이어지면 내려가던 쪽 .67 · 올라가던 쪽 .58로 잇고, 아니면 지금 높이로 (레시피 책 A4)
-          const upDir = lastDir !== 0 && (prevW === 'S' || prevW === 'C') ? (lastDir < 0 ? rng() >= 0.67 : rng() < 0.58) : rng() < upProb(prev, i, bias);
+          const upDir = lastDir !== 0 && (prevW === 'S' || prevW === 'C') ? (lastDir < 0 ? rng() >= 0.67 : rng() < 0.58) : rng() < upProb(prev, i, bias, i / Math.max(1, ticks.length - 1));
           if (on) {
             const fam = famOf(c.chord);
-            let pct = (P_CT[fam] || 0.5) * 0.7; // 박 머리 음이 실제보다 많은 리듬이라(칸 밖 · 늦은 8분 박을 뺀 표) 착지는 덜
+            let pct = P_CT[fam] || 0.5;
             if (end) pct = Math.min(0.85, pct * 1.24);
-            if (prevW === 'C' || rng() < pct) {
-              const dirUp = prevW === 'C' ? lastDir > 0 : upDir;
-              m = landing(c, prev, dirUp, end);
+            const res = prevW === 'C' && rng() < 0.65; // 반음 뒤 박 머리는 같은 쪽으로 풀어 앉는다 (실제 61 ~ 67%)
+            if (res || rng() < pct) {
+              m = landing(c, prev, res ? lastDir > 0 : upDir, end);
               w = 'L';
             } else {
-              const k = pickW(rng, { S: 0.5, C: 0.3, T: 0.2 });
-              m = k === 'S' ? stepTo(c, prev, upDir, false) : k === 'C' ? stepTo(c, prev, upDir, true) : skipTo(c, prev, upDir, false);
+              const k = pickW(rng, { S: 0.5, C: 0.3, T: 0.2 }); // 코드톤 아닌 박 머리 (실제: S .40 · C .31 · T · O .24)
+              m = k === 'S' ? stepTo(c, prev, upDir, false, true) : k === 'C' ? stepTo(c, prev, upDir, true) : skipTo(c, prev, upDir, false, true);
+              if (m == null) m = stepTo(c, prev, !upDir, false, true);
               w = m == null ? 'L' : k;
               if (m == null) m = landing(c, prev, upDir, end);
             }
@@ -221,7 +225,7 @@
       notes.forEach((x, i) => {
         const nx = notes[i + 1];
         if (nx) x.len = Math.max(2, Math.min(nx.tick - x.tick, 24));
-        else x.len = mod(x.tick, TPB) ? TPB + 6 + Math.floor(rng() * 7) : 8 + Math.floor(rng() * 10); // 끝 음: 박 뒤면 다음 박을 넘어 끈다
+        else x.len = mod(x.tick, TPB) ? TPB + 3 + Math.floor(rng() * 7) : 18 + Math.floor(rng() * 13); // 끝 음: 기타처럼 울려 둔다 (박 뒤면 다음 박을 넘어 당겨 앉아 끈다). 다음 말이 오면 끊긴다
         const db = (i === 0 ? 0.7 : 0) + (i === notes.length - 1 ? -1.9 : 0) + (mod(x.tick, TPB) === 6 ? -0.5 : 0);
         x.vel = Math.max(0.6, Math.min(0.95, 0.8 * Math.pow(10, db / 20) + (rng() - 0.5) * 0.04));
         x.art = 0.92;
@@ -243,7 +247,7 @@
       st.log.push({ snap, id, level, rhythmName: '코드톤 친구', mode: answer ? 'answer' : 'friend', gap: first ? null : (firstN.tick - snap.free) / TPB, bar: Math.floor(firstN.tick / BAR),
         notes, hand: firstN.hand || null, words: notes.map((x) => x.w), echo: answer ? { k: notes.length, shift } : null, rules: [], pickups: [] });
       // 다음 말을 위해
-      st.free = lastN.tick + Math.min(lastN.len, 10); // 쉼은 끝 음을 친 뒤 한 박 안쪽부터 (실제 관악기는 끝 음을 짧게 끊는다. 울림은 그대로 다음 음까지)
+      st.free = lastN.tick; // 쉼은 끝 음 시작에서 센다 (실제 '끝 음 시작 → 다음 말 첫 음' 시간으로)
       st.last = lastN.midi;
       st.prevLenB = lenB;
       st.prevShortS = lenB * spb < 2;
