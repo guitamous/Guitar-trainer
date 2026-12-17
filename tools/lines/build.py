@@ -1,12 +1,13 @@
 """레시피 공부: 지표 표 짓기 (docs/lines.md).
   python -I -X utf8 tools/lines/build.py [--db <wjazzd.db>] [--out "00 STUDY/lines.db"] [--limit N]
+  python -I -X utf8 tools/lines/build.py --app "00 STUDY/app.json" --run app --out "00 STUDY/app.db"   (앱 연주: tools/lines/appdump.js가 만든 JSON)
 Weimar 솔로마다 canon.py로 한 꼴을 만들고 ind.py에 등록된 지표를 차례로 계산해 SQLite에 쓴다 (00 STUDY/는 git에 안 올림).
 표: solos · spans · beats · notes · phrases(seg native · aseg) · paragraphs · units(seg path · idea · cross) · indicators(지표 목록).
 지표를 더하면 이 파일을 다시 돌린다 (몇 분). 집 컴퓨터도 git pull 뒤 같은 명령이면 같은 표가 나온다.
 """
 import sys, os, sqlite3, time, json, collections, argparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import wj, canon, ind
+import wj, canon, ind, appload
 
 LATE_BEAT = {'landing_rate'}   # 뼈대 낱말 뒤에
 LATE_SOLO = {'breath_ratio'}   # 말 · 박 지표 뒤에
@@ -97,13 +98,13 @@ def compute(solo):
 def base_rows(solo, sid):
     N, B, SP = solo['notes'], solo['beats'], solo['spans']
     m = solo['meta']
-    srow = {'solo_id': sid, 'run_id': solo['run_id'], 'src': solo['src'], 'melid': solo.get('melid'), 'n_notes': len(N), 'n_beats': len(B), 'n_phrases': len(solo['phrases']),
+    srow = {'solo_id': sid, 'run_id': solo['run_id'], 'src': solo['src'], 'melid': solo.get('melid'), 'song': solo.get('song'), 'seed': solo.get('seed'), 'n_notes': len(N), 'n_beats': len(B), 'n_phrases': len(solo['phrases']),
             'chorus_count': solo['chorus_count'], 'style': m.get('style'), 'avgtempo': m.get('avgtempo'), 'key_raw': solo.get('key_raw')}
     sp = [{'solo_id': sid, 'span_id': s['id'], 'start_bi': s['start_bi'], 'end_bi': s['end_bi'], 'chord_raw': s['chord_raw'] or None,
            'sroot': (s['chord'] or {}).get('root') if s['chord'] and not s['chord'].get('nc') else None,
            'squal': (s['chord'] or {}).get('qual') if s['chord'] and not s['chord'].get('nc') else None, 'sfamily': s['family']} for s in SP]
     bt = [{'solo_id': sid, 'bi': b['i'], 'onset_s': b['onset'], 'bar': b['bar'], 'beat': b['beat'], 'bass_pitch': b['bass']} for b in B]
-    nt = [{'solo_id': sid, 'i': n['idx'], 'eventid': n.get('eventid'), 'onset_s': n['onset'], 'dur_s': n['duration'], 'pitch': n['p'], 'bi': n['bi'], 'bar': n['bar'], 'beat': n['beat'],
+    nt = [{**{k: n[k] for k in ('app_kind', 'app_wd', 'app_strong', 'app_mode', 'app_role', 'app_phrase') if k in n}, 'solo_id': sid, 'i': n['idx'], 'eventid': n.get('eventid'), 'onset_s': n['onset'], 'dur_s': n['duration'], 'pitch': n['p'], 'bi': n['bi'], 'bar': n['bar'], 'beat': n['beat'],
            'period': n['period'], 'division': n['division'], 'tatum': n['tatum'], 'pos_nom': n['pos_nom'], 'pos_felt': n['pos_felt'], 't': n['t'], 'beatdur_s': n['beatdur_s'],
            'loud_med': n.get('loud_med'), 'loud_max': n.get('loud_max'), 'f0_mod': n.get('f0_mod'), 'f0_range': n.get('f0_range'),
            'phrase_id': n['phrase_id'], 'idea_id': n['idea_id'], 'aseg_id': n.get('aseg_id'), 'span_id': n['span_id']} for n in N]
@@ -154,17 +155,25 @@ def main():
     ap.add_argument('--db', default=wj.DB_DEFAULT)
     ap.add_argument('--out', default='00 STUDY/lines.db')
     ap.add_argument('--limit', type=int, default=0)
+    ap.add_argument('--app', default=None)
+    ap.add_argument('--run', default='app')
     a = ap.parse_args()
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
-    src = wj.open_db(a.db)
     W = Writer(a.out)
-    ids = wj.solo_ids(src)
+    if a.app:  # 앱 연주: 곡 · 씨앗마다 솔로 하나 (solo_id = 1000000 + 차례)
+        app_solos = appload.load(a.app, a.run)
+        ids = list(range(len(app_solos)))
+        get = lambda k, x: (app_solos[x], 1000000 + x)
+    else:
+        src = wj.open_db(a.db)
+        ids = wj.solo_ids(src)
+        get = lambda k, x: (canon.canon_weimar(src, x), x)
     if a.limit:
         ids = ids[:a.limit]
     t0 = time.time()
     nn = 0
     for k, melid in enumerate(ids):
-        solo = canon.canon_weimar(src, melid)
+        solo, melid = get(k, melid)
         res = compute(solo)
         srow, sp, bt, nt = base_rows(solo, melid)
         srow.update({c: v for c, v in res['solo'].items()})
