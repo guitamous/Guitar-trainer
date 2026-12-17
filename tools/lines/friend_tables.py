@@ -3,7 +3,7 @@
 - 리듬 사슬: 빠르기 띠(band5)마다 P(박 무늬 | 앞 박 묶음), 말 첫 박 · 끝 박 무늬. 박 무늬 = 한 박 안 음 자리(12칸: 1=0 · e=3 · t2=4 · &=6 · t3=8 · a=9), '-' = 말 안 빈 박.
   칸 밖 자리('*')는 음의 실제 자리를 12칸으로 반올림 · 늦은 8분 짝(LB)은 e · a. 연주자마다 무게를 고르게 (한 연주자의 몫이 너무 크지 않게).
 - 숨: 빠르기 띠마다 말 길이 · 쉼(초)의 연주자 가운데값 · 10 · 90%.
-- 묶음 (12-17 저녁, groups.py): 기본은 코드에 달라붙는 연주(inside) · 전체(all)는 groups.all로 같이. 엔진의 숫자(박 머리 코드톤 확률 · 착지 · 끝 음 · 도미넌트 색 · 둘러싸기 · 성긴 말 · 새 말 첫 음)도 묶음에서 (extras).
+- 묶음 (12-17 저녁, groups.py): 기본은 스윙 · 쿨 (12-17 밤, 비밥 갈래를 뺌. 그 전 저녁에는 코드에 달라붙는 연주 inside) · 전체(all)는 groups.all로 같이. 엔진의 숫자(박 머리 코드톤 확률 · 착지 · 끝 음 · 도미넌트 색 · 둘러싸기 · 성긴 말 · 새 말 첫 음)도 묶음에서 (extras).
 레시피 책 v0 (docs/lines-book-v0.md) 4-D 리듬 · 4-E 숨.
 """
 import sys, os, json, sqlite3, collections, statistics as st, argparse
@@ -185,8 +185,8 @@ def extras(db, perf, out):
         j = job.get((sid, sp))
         if f == 'dom' and j in ('V→I', 'V→i', 'V→V'):
             alt[j][P]['alt' if tc == 'ALT' else 'no'] += 1
-    out['pct'] = {f: round(pbal(v).get('ct', 0), 3) for f, v in onct.items() if f in ('maj', 'min', 'dom', 'hdim', 'dim', 'sus', 'aug')}
-    out['landW'] = {f: {str(k): round(100 * x, 1) for k, x in sorted(pbal(v).items(), key=lambda kv: -kv[1]) if x >= 0.03} for f, v in land.items() if f in ('maj', 'min', 'dom', 'hdim', 'dim', 'sus', 'aug')}
+    out['pct'] = {f: round(pbal(v)['ct'], 3) for f, v in onct.items() if f in ('maj', 'min', 'dom', 'hdim', 'dim', 'sus', 'aug') and 'ct' in pbal(v)}  # 자료가 모자란 코드 종류는 비워 둔다 (엔진이 기본값)
+    out['landW'] = {f: {str(k): round(100 * x, 1) for k, x in sorted(pbal(v).items(), key=lambda kv: -kv[1]) if x >= 0.03} for f, v in land.items() if f in ('maj', 'min', 'dom', 'hdim', 'dim', 'sus', 'aug') and pbal(v)}
     altp = {j: pbal(v).get('alt', 0) for j, v in alt.items()}
     # 친구에서 잰 비: V→I 얼터드 색 45% → 얼터드 음 21% (0.47배) · V→i 단조 색 늘 → 25% · 사슬 35% → 0.47배
     out['color'] = {'major': round(min(0.9, altp.get('V→I', 0.2) / 0.47), 3), 'chain': round(min(0.9, altp.get('V→V', 0.16) / 0.47), 3),
@@ -234,7 +234,7 @@ def extras(db, perf, out):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--db', default='00 STUDY/lines.db')
-    ap.add_argument('--groups', default='inside,all')
+    ap.add_argument('--groups', default='swingcool,all')
     a = ap.parse_args()
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from groups import solos_of
@@ -252,7 +252,7 @@ def main():
     out = res[names[0]]
     out['groups'] = {g: res[g] for g in names[1:]}
     js = ('/* 새 잼 파트너 \'코드톤 친구\'의 표: tools/lines/friend_tables.py가 실제 연주(Weimar, 00 STUDY/lines.db)에서 뽑는다 (손으로 고치지 않음).\n'
-          ' * 맨 위 = 기본 묶음 (inside = 코드톤 몫 위 3분의 1, tools/lines/groups.py) · groups = 다른 묶음 (all = 나누지 않은 전체).\n'
+          ' * 맨 위 = 기본 묶음 (swingcool = 스윙 · 쿨, tools/lines/groups.py) · groups = 다른 묶음 (all = 나누지 않은 전체).\n'
           ' * rhythm[띠][앞 박 묶음] = [[박 안 음 자리(12칸), 몫] …] · first · last = 말 첫 박 · 끝 박 무늬 · breath[띠] = 말 길이 · 쉼(초) · paths = 착지 사이 길 ·\n'
           ' * pct · landW · endW · endPara · color · encK · sparse · jump = 엔진이 쓰는 숫자 (extras). 연주자마다 고르게 센 값 */\n'
           '(function (root) {\n  root.TT = root.TT || {};\n  root.TT.friendData = ' + json.dumps(out, ensure_ascii=False, separators=(',', ':')) + ';\n})(typeof window !== \'undefined\' ? window : globalThis);\n')

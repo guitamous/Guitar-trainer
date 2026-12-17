@@ -73,6 +73,11 @@
     const SP_TEN = D.sparse ? D.sparse.ten : P_SPARSE_TEN;
     const JUMP = D.jump || null;
     const JUMP_UP = D.jumpUp || 0.5;
+    /* 우주 끄기 (12-17 밤, 기본 켬 · opts.space = true면 예전처럼): 뼈대부터 잡으려고 멀리 나가는 것을 막는다.
+     *  사용자: "스윙에서의 반음 정도는 경과음으로 얼렁얼렁 지나가잖아 근데 비밥은 엄청난 노트로 우주를 열심히 왔다갔다하는것같애 / 꼭 스케일안에 음만 써야한다는건 절대 아닌데 진짜 뼈대부터 잘 잡아보자"
+     *  ① 도미넌트 얼터드 색 없음 (믹솔리디안 · 단조로 풀리는 V는 그 단조의 b9 · b13만) ② 바깥으로 뛰는 낱말(O) 없음 ③ 코드톤 밖으로 나가면 늦어도 두 음 안에 코드톤으로 돌아온다.
+     *  지나가는 음 · 반음 접근 · 텐션(9 · 11 · 13)은 그대로 (그것까지 없애면 아르페지오 연습곡이 된다) */
+    const SPACE = !!opts.space;
     const FL = TT.flowData || null;
     const TH = TT.theory;
     const JAM = TT.jam;
@@ -106,9 +111,9 @@
         const nf = famOf(nx);
         const h = hash(s0);
         if (d === 5 || d === 11) {
-          if (nf === 'min' || nf === 'hdim') col = hash(s0 + 7777) < COLOR.minor ? (h < COLOR.minor9 ? 'minorDom9' : 'minorDom') : null;
-          else if (nf === 'maj') col = h < COLOR.major ? 'alt' : null;
-          else if (nf === 'dom') col = h < COLOR.chain ? 'alt' : null;
+          if (nf === 'min' || nf === 'hdim') col = hash(s0 + 7777) < COLOR.minor ? (SPACE && h < COLOR.minor9 ? 'minorDom9' : 'minorDom') : null;
+          else if (nf === 'maj') col = SPACE && h < COLOR.major ? 'alt' : null;
+          else if (nf === 'dom') col = SPACE && h < COLOR.chain ? 'alt' : null;
         }
       }
       if (colorCache.size > 512) colorCache.clear();
@@ -235,6 +240,7 @@
         else if (typ === 'C') { const x = prev + (up ? 1 : -1); m = x >= LO && x <= HI && !(onb && isCT(c, x)) ? x : null; }
         else if (typ === 'A') m = onb ? null : skipTo(c, prev, up, true);
         else if (typ === 'T') m = tenSkip(c, prev, up);
+        else if (typ === 'O' && !SPACE) return null; // 우주 끄기: 바깥으로 뛰는 길은 안 쓴다
         else if (typ === 'O') { for (let s = 3; s <= 6 && m == null; s++) { const x = prev + (up ? s : -s); if (x >= LO && x <= HI && !inScale(c, x)) m = x; } }
         else if (typ === 'H') m = prev;
         if (m == null) return null;
@@ -546,6 +552,16 @@
           if (lastPath && !isCT(cb, path[path.length - 1])) words[b] = 'T'; // 텐션으로 맺은 끝 음은 착지가 아니다
           prevSeg = { k, toks, pitches: path.slice() };
           a = b;
+        }
+      }
+      // 우주 끄기 ③: 코드톤 밖 음이 셋째로 이어지려 하면 그 음을 가장 가까운 코드톤으로 (늦어도 두 음 안에 돌아오기)
+      if (!SPACE) {
+        let run = 0;
+        for (let i = 0; i < n; i++) {
+          if (pitches[i] == null) continue;
+          if (isCT(ctx[i].c, pitches[i])) { run = 0; continue; }
+          run++;
+          if (run >= 3) { pitches[i] = snapCT(ctx[i].c, pitches[i], i > 0 && pitches[i] >= pitches[i - 1]); words[i] = ctx[i].on ? 'L' : 'A'; run = 0; }
         }
       }
       st.center = cenBase;

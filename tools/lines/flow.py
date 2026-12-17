@@ -11,10 +11,10 @@ import sys, os, json, sqlite3, collections, statistics as st
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-def weimar_rows(db):
+def weimar_rows(db, keep=None):
     c = sqlite3.connect('file:' + db + '?mode=ro', uri=True)
     solos = {s: {'band': b, 'cc': cc, 'form': form, 'bars': fb} for s, b, cc, feel, era, form, fb in
-             c.execute('select solo_id, tempo_band5, chorus_count, feel, era, form_type, form_bars from solos') if feel == 'SWING' and era != 'free'}
+             c.execute('select solo_id, tempo_band5, chorus_count, feel, era, form_type, form_bars from solos') if feel == 'SWING' and era != 'free' and (keep is None or s in keep)}
     by = collections.defaultdict(list)
     for r in c.execute('select solo_id, bi, bar, beat, beat_onsets, in_breath, chorus_id, bar_in_chorus, phase4, phase8 from beats where bar >= 0'):
         if r[0] in solos:
@@ -39,8 +39,8 @@ def rel_table(solos, by, key, what='n'):
     return {k: (round(st.median(v), 2), len(v)) for k, v in sorted(acc.items(), key=lambda kv: (str(type(kv[0])), kv[0]))}
 
 
-def weimar(db):
-    solos, by = weimar_rows(db)
+def weimar(db, keep=None):
+    solos, by = weimar_rows(db, keep)
     out = {}
     print(f'솔로 {len(by)}')
     out['phase8_dens'] = rel_table(solos, by, lambda x, R, s: x['p8'])
@@ -169,20 +169,26 @@ def jump_table(db):
     return [[lo, hi, round(acc[i] / tot, 3)] for i, (lo, hi) in enumerate(edges)], round(st.median(ups), 3)
 
 
-def make_js(db, folder=None, catalog=None):
-    W = weimar(db)
+def make_js(db, folder=None, catalog=None, group='swingcool'):
+    sys.path.insert(0, HERE)
+    from groups import solos_of
+    keep, _ = solos_of(db, group)
+    W = weimar(db, keep)
+    Wall = weimar(db) if keep is not None else W
     seq = lambda tab, n: [tab[k][0] if k in tab else 1.0 for k in range(n)]
-    b12 = {int(k.split(':')[1]): v for k, v in W['bar_of_chorus_dens'].items() if k.startswith('12:') and int(k.split(':')[1]) < 12}
+    b12 = {int(k.split(':')[1]): v for k, v in W['bar_of_chorus_dens'].items() if k.startswith('12:') and int(k.split(':')[1]) < 12 and v[1] >= 15}
+    if len(b12) < 12:  # 묶음에 블루스 솔로가 모자라면 블루스 12마디만 전체에서
+        b12 = {int(k.split(':')[1]): v for k, v in Wall['bar_of_chorus_dens'].items() if k.startswith('12:') and int(k.split(':')[1]) < 12}
     jt, upj = jump_table(db)
     out = {'phase8': seq(W['phase8_dens'], 8), 'phase8Rest': seq(W['phase8_rest'], 8), 'blues12': seq(b12, 12),
-           'opening': [W['opening_dens']['bar1-2'][0], W['opening_dens']['bar3-4'][0]], 'jump': jt, 'jumpUp': upj}
+           'opening': [W['opening_dens']['bar1-2'][0], W['opening_dens']['bar3-4'][0]], 'jump': jt, 'jumpUp': upj, 'group': group, 'solos': len(keep) if keep is not None else None}
     if folder and catalog:
         D = drums(folder, catalog)
         out['fill'] = D['fill'][0]
         out['crashAfterFill'] = D['crash (after fill)'][0]
     js = ('/* 리듬 흐름 · 말 사이 자리 옮김 표: tools/lines/flow.py js가 실제 연주(Weimar, 00 STUDY/lines.db)와 편곡 MIDI 드럼에서 뽑는다 (손으로 고치지 않음).\n'
           ' * phase8 = 8마디 안 마디마다 빽빽함 (솔로 평균 = 1) · phase8Rest = 숨 박 몫 · blues12 = 블루스 12마디 · opening = 솔로 첫 1 ~ 2 · 3 ~ 4마디 · fill = 드럼 필인 마디 · crashAfterFill = 필인 뒤 크래시 마디 ·\n'
-          ' * jump = 새 말 첫 음이 앞 말 끝 음에서 옮겨 가는 반음 [아래, 위, 몫] · jumpUp = 위로 옮기는 몫 */\n'
+          ' * jump = 새 말 첫 음이 앞 말 끝 음에서 옮겨 가는 반음 [아래, 위, 몫] · jumpUp = 위로 옮기는 몫 · group = 흐름을 뽑은 묶음 (12-17 밤부터 스윙 · 쿨) */\n'
           '(function (root) {\n  root.TT = root.TT || {};\n  root.TT.flowData = ' + json.dumps(out, ensure_ascii=False, separators=(',', ':')) + ';\n})(typeof window !== \'undefined\' ? window : globalThis);\n')
     open(os.path.join(HERE, '..', '..', 'js', 'flowdata.js'), 'w', encoding='utf-8', newline='\r\n').write(js)
     print('js/flowdata.js', out)
