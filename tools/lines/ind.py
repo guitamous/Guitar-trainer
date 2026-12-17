@@ -1978,3 +1978,18 @@ def fret_fit(solo, cx):
         nz = [f for f in fs if f]
         sh.append(n); sp.append((max(nz) - min(nz)) if nz else 0); b0.append(int(n == 0))
     return {'fret_shifts': sh, 'fret_span': sp, 'fret_box0': b0}
+
+
+@indicator('idea_note', '음이 든 전문가 생각 단위 (테마 · 인용 · 릭 · 라인 …)', '앞뒤 · 호흡', 'note', '모양')
+def idea_note(solo, cx):
+    """검수 theme_ref: 음이 든 IDEA 단위의 큰 갈래 idea_main_n (lick · line · melody · rhythm · expressive · fragment · theme · quote · void …) · 줄 모양 idea_sub_n (line_d 내려가는 줄 · line_a 올라가는 줄 · line_w 물결 …) · idea_ref_n = 앞 단위를 받은 것(되풀이 · 옮김)인가 · idea_pos_n = 단위 안 몇째 음. Weimar만 (앱 · MIDI는 비어 있다)."""
+    N = solo['notes']
+    mm, sb, rf, ps = [None] * len(N), [None] * len(N), [None] * len(N), [None] * len(N)
+    for s, e, v in solo['ideas']:
+        p = parse_idea(v)
+        if p is None:
+            continue
+        void, glued, dist, mod, main, typ = p
+        for k, i in enumerate(range(s, min(e, len(N) - 1) + 1)):
+            mm[i], sb[i], rf[i], ps[i] = main, typ, int(dist > 0), k
+    return {'idea_main_n': mm, 'idea_sub_n': sb, 'idea_ref_n': rf, 'idea_pos_n': ps}

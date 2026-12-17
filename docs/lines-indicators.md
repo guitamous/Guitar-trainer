@@ -81,6 +81,7 @@
 | **전문가 생각 단위 (IDEA)** `idea_unit` | unit · 모양 | - | 15414개 · 615가지 | IDEA 단위마다: 값 그대로(key) · 큰 갈래 · 이어 붙임(~) · 앞 단위 거리 · 꾸밈(* 바꿈 · + 위로 · - 아래로 · = 그대로) · 일부러 쉰 뒤(void). |
 | **뒤에 오는 말 (결과)** `next_words` | note · 모양 | `next_tok1`, `next_tok2`, `next_land_rel` | `next_tok1` 100% (S- 17% · S+ 16% · L- 10%)<br>`next_tok2` 100% (S- 16% · S+ 15% · > 12%)<br>`next_land_rel` 79% (1 28% · 5 25% · b7 15%) | 검수: '전 후 어떤 노랫말'의 뒤쪽. next_tok1 · next_tok2 = 같은 말 안 뒤 두 음의 뼈대 낱말 ('>' 없음) · next_land_rel = 다음 착지의 도수. |
 | **말 안 작은 숨** `intra_rest` | phrase · 모양 | `intra_rests`, `intra_rest_b1`, `has_intra` | `intra_rests` 100% (0 96% · 1 3% · 2 1%)<br>`intra_rest_b1` 100% (0 94% · 1 5% · 2 1%)<br>`has_intra` 100% (0 96% · 1 4%) | 검수: 말 안의 쉼. intra_rests = 소리 쉼 ≥ max(0.5박, 0.3초)인 자리 수 · intra_rest_b1 = 다음 음까지 1박 넘게 빈 자리 수 · has_intra = 하나라도. |
+| **음이 든 전문가 생각 단위 (테마 · 인용 · 릭 · 라인 …)** `idea_note` | note · 모양 | `idea_main_n`, `idea_sub_n`, `idea_ref_n`, `idea_pos_n` | `idea_main_n` 100% (line 50% · lick 36% · melody 6%)<br>`idea_sub_n` 100% (평균 0.00)<br>`idea_ref_n` 100% (0 83% · 1 17%) | 검수 theme_ref: 음이 든 IDEA 단위의 큰 갈래 idea_main_n (lick · line · melody · rhythm · expressive · fragment · theme · quote · void …) · 줄 모양 idea_sub_n (line_d 내려가는 줄 · line_a 올라가는 줄 · line_w 물결 …) · idea_ref_n = 앞 단위를 받은 것(되풀이 · 옮김)인가 · idea_pos_n = 단위 안 몇째 음. Weimar만 (앱 · MIDI는 비어 있다). |
 
 ## 모양 · 음역
 
