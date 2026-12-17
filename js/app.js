@@ -60,7 +60,7 @@
     perfJam: 'with', // 주문서의 잼 파트너 (12-16 밤): 'with' 같이 · 'none' 반주만 (밴드만, 내가 솔로)
     perfBpmReco: true, perfBpm: 120, // 주문서의 빠르기 (12-16 밤): 추천(곡에 맞는 빠르기) · 직접 정한 값. [시작]하면 이 빠르기가 기준 템포 (perfBase)
     perfHead: true, perfStory: 'auto', perfHeat: 0, // 주문서 (12-16 밤): 첫 바퀴는 테마 · 첫 판의 줄거리('auto' 맡기기 · arch · build · hot · waves) · 세기(-1 잔잔하게 · 0 보통 · 1 뜨겁게)
-    perfEngine: 'jam', // 잼 파트너 엔진 (12-17): 'jam' 지금 엔진 · 'friend' 새 1판 '코드톤 친구' (js/friend.js, 레시피 책에서 숨 · 리듬 · 착지만)
+    perfEngine: 'jam', // 잼 파트너 엔진 (12-17): 'jam' 지금 엔진 · 'friend' 새 엔진 '코드톤 친구' (js/friend.js) · 'skel' 코드톤 친구의 뼈대만 (들어 보기용, 12-17 밤)
     perfVoice: 'bebop', // 말투 (12-16 밤, study.js VOICES): 연주자 모드가 쌓는 공부 규칙의 갈래. 'bebop' 지금까지 배운 것 다 · 'swing' 스윙 시대(25차)를 덮는다 · 'mix' 섞기 (말마다 둘 중 하나)
     recoAt: 0, // 잼 파트너가 권할 스탠더드 (12-15 밤): presets.js RECO의 몇째. [좋아]로 치면 다음 곡으로
     shapeFix: {}, // 손 모양 고치기 (12-13): { 손 자리 모양(free · box · 1-1 · 1-2 · both(6줄 · 5줄 폼 공통)): { 습관 열쇠: [[줄, 첫 음에서 몇 프렛], …] } }
@@ -2926,10 +2926,10 @@
     const none = S.perfJam === 'none';
     $('odJam').querySelectorAll('[data-jam]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.jam === 'none') === none)));
     $('odJamHint').textContent = none ? '밴드만 쳐요 (내가 솔로). 솔로가 없는 판이라 스톱 타임 · 기타 나서기 없이, 컴핑은 비켜 주지 않고 꽉' : '잼 파트너가 솔로하고 밴드가 받쳐요. 치는 중에 [잼 파트너]로 끄고 켤 수 있어요 (지은 것은 그대로)';
-    const fr = S.perfEngine === 'friend' && !!TT.friend;
-    seg('odEngine', [['jam', '지금', '지금까지의 잼 파트너'], ['friend', '코드톤 친구 (새것)', '레시피 책으로 새로 짓는 잼 파트너 1판']], fr ? 'friend' : 'jam', 'engine');
+    const fr = (S.perfEngine === 'friend' || S.perfEngine === 'skel') && !!TT.friend;
+    seg('odEngine', [['jam', '지금', '지금까지의 잼 파트너'], ['friend', '코드톤 친구 (새것)', '레시피 책으로 새로 짓는 잼 파트너'], ['skel', '뼈대만', '코드톤 친구가 지은 말에서 반 마디마다 뼈대 음 하나만 (줄기가 들리는지 들어 보기용)']], fr ? S.perfEngine : 'jam', 'engine');
     $('odEngine').classList.toggle('off', none || !TT.friend);
-    $('odEngineHint').textContent = fr ? '새 엔진 3판: 숨 · 리듬 사슬 · 착지 먼저 · 판 따르기(리듬 단계 · 음역 · 밴드와 같이 앉기 · 스톱 브레이크) · 끝맺음 · 새 낱말 셋 · 첫 바퀴 테마 (말투는 아직 안 따라요)' : '지금까지의 잼 파트너 (말투 · 테마 · 배운 것 다)';
+    $('odEngineHint').textContent = S.perfEngine === 'skel' && fr ? '들어 보기용: 코드톤 친구가 지은 말에서 반 마디마다 뼈대 음 하나만 쳐요 (줄기가 들리는지 · 기초 없이 쌓는 느낌이 뼈대에서 오는지 보려고)' : fr ? '새 엔진 3판: 숨 · 리듬 사슬 · 착지 먼저 · 판 따르기(리듬 단계 · 음역 · 밴드와 같이 앉기 · 스톱 브레이크) · 끝맺음 · 새 낱말 셋 · 첫 바퀴 테마 (말투는 아직 안 따라요)' : '지금까지의 잼 파트너 (말투 · 테마 · 배운 것 다)';
     $('odVoice').classList.toggle('off', none || fr);
     $('odHead').classList.toggle('off', none);
     const vs = TT.study && TT.study.VOICES ? TT.study.VOICES : [{ id: 'bebop', name: '비밥', title: '' }];
@@ -2960,7 +2960,7 @@
     $('odGo').focus({ preventScroll: true });
   }
   $('odJam').addEventListener('click', (e) => { const b = e.target.closest('[data-jam]'); if (!b) return; S.perfJam = b.dataset.jam === 'none' ? 'none' : 'with'; save(); renderOrder(); });
-  $('odEngine').addEventListener('click', (e) => { const b = e.target.closest('[data-engine]'); if (!b) return; S.perfEngine = b.dataset.engine === 'friend' ? 'friend' : 'jam'; jamSes = null; save(); renderOrder(); });
+  $('odEngine').addEventListener('click', (e) => { const b = e.target.closest('[data-engine]'); if (!b) return; S.perfEngine = ['friend', 'skel'].includes(b.dataset.engine) ? b.dataset.engine : 'jam'; jamSes = null; save(); renderOrder(); });
   $('odVoice').addEventListener('click', (e) => { const b = e.target.closest('[data-voice]'); if (!b) return; S.perfVoice = b.dataset.voice; save(); renderOrder(); });
   $('odHead').addEventListener('click', (e) => { const b = e.target.closest('[data-head]'); if (!b) return; S.perfHead = b.dataset.head === '1'; save(); renderOrder(); });
   $('odStory').addEventListener('click', (e) => { const b = e.target.closest('[data-story]'); if (!b) return; S.perfStory = b.dataset.story; save(); renderOrder(); });
@@ -5162,6 +5162,7 @@
       return { chord: perfOn() ? perfChord(compChordFor(s)) : compChordFor(s), key: s.key, start: info.beatInSlot === 0, beatInBar: info.beatInBar,
         stop: !!sc && sc.stop, land: info.beatInBar === 0 && (pb ? !!pb.land : !!sc && sc.inBlock === 0 && sc.change), shift: sc ? sc.scene.jam || 0 : 0, compShift: cb == null ? 0 : cb >= 4 ? -0.4 : cb === 0 ? 0.4 : 0,
         lift: pb ? pb.lift : 0,
+        fill: pb ? !!pb.fill : false, // 드럼이 필인을 치는 마디 (12-17 밤: 코드톤 친구가 비켜 준다)
         rhythm: pb ? pb.rhythm : null, // 연주자: 판이 정한 리듬 줄거리 (12-15 저녁, arrange.js rhythmPath). 있으면 잼 파트너가 주사위 대신 그것을 친다
         autoPos: (() => { const c = condAt(bar); return c ? 2 + 1.5 * c.G : null; })() }; // 자동이면 리듬 칸 자리 = 지휘가 정한 기타의 세기 (12-15). 연주자 모드는 늘 판의 기타 세기
     };
@@ -5181,7 +5182,7 @@
       for (let c = Math.floor(a / C); c <= Math.floor(b / C); c++) T.forEach((x) => { const t = c * C + x.tick - w0; if (x.tick >= w0 && x.tick < w0 + C && t >= a && t < b) out.push({ tick: t, len: x.len, midi: x.midi }); });
       return out;
     };
-    if (perfOn() && S.perfEngine === 'friend' && window.TT.friend) return window.TT.friend.create({ at, from, bpm: () => genBpm(), cycle: sched.win.wl, theme, head, dials: jamDials, home: () => song.key }); // 새 엔진 '코드톤 친구' (12-17). 첫 바퀴 테마는 친구가 jam.js에 맡긴다 (3판)
+    if (perfOn() && (S.perfEngine === 'friend' || S.perfEngine === 'skel') && window.TT.friend) return window.TT.friend.create({ at, from, bpm: () => genBpm(), cycle: sched.win.wl, theme, head, dials: jamDials, home: () => song.key, skel: S.perfEngine === 'skel' }); // 새 엔진 '코드톤 친구' (12-17). 첫 바퀴 테마는 친구가 jam.js에 맡긴다 (3판)
     return JAM.create({ at, from, bpm: () => genBpm(), styles: S.jamStyles, cycle: sched.win.wl, theme, head, dials: jamDials, home: () => song.key }); // 말투는 곡 한 바퀴마다 다시 생각한다. 게이지는 말마다 읽는다
   }
   let starting = false;

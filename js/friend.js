@@ -56,6 +56,7 @@
   function create(opts) {
     const { at, bpm, cycle } = opts;
     const D = TT.friendData;
+    const FL = TT.flowData || null;
     const TH = TT.theory;
     const JAM = TT.jam;
     const rng = rngOf(opts.seed != null ? opts.seed : (Math.random() * 1e9) | 0);
@@ -65,6 +66,7 @@
     const HEAD = opts.theme && opts.head != null && JAM && opts.head - BAR > st.free ? opts.head - BAR : null;
     const J = HEAD != null ? JAM.create({ at, from: opts.from || 0, bpm, cycle, theme: opts.theme, head: opts.head, dials: opts.dials || null, home: opts.home || null }) : null;
     if (J) { st.free = HEAD; st.id = 100000; }
+    st.start = st.free; // 솔로를 시작한 틱 (흐름: 첫머리는 성기게)
     // 텐션 양념 (레시피 책 C1): 도미넌트는 어디로 가느냐로 색을 정한다 — 코드 한 번마다 같은 색 (난수 대신 코드가 시작한 박으로 정해 되감아도 같다)
     //  단조로 풀림: b9 · b13 (+ 셋에 하나 #9) / 장조로 풀림: 45%는 얼터드(b9 #9 #11 b13) · 나머지 믹솔리디안 / 도미넌트 사슬: 35% 얼터드
     //  실제 음의 몫: V→I 얼터드 20 · 자연 텐션 19% · V→i 얼터드 28 · 자연 11%
@@ -247,6 +249,21 @@
     }
     const H0bias = (m) => (m > st.center + 6 ? -1 : m < st.center - 6 ? 1 : 0); // 첫 음이 너무 높거나 낮으면 계획을 가운데 쪽으로
     // 리듬: 시작 틱부터 nBeats박의 음 자리 (틱) — 리듬 사슬 표. o.endOn: 끝 박은 박 머리 한 음 (밴드와 같이 앉기) · o.startOn: 첫 박 머리부터 · o.lvl: 리듬 단계를 정해서
+    // 흐름 (12-17 밤, tools/lines/flow.py → js/flowdata.js): 솔로 첫머리는 성기게 (첫 1 ~ 2마디 0.69 · 3 ~ 4마디 0.85배) · 8마디(블루스는 12마디) 안 자리마다 빽빽함 (8마디: 첫 마디 0.91 → 여섯째 1.12 → 마지막 0.94) ·
+    //  드럼 필인 마디는 비켜 주기 (편곡 MIDI 36곡: 0.86배)
+    const barIn = (beat) => Math.floor((cycle ? mod(beat, cycle) : beat) / 4); // 곡(재생 창) 안 몇째 마디
+    function flowAt(beat) {
+      if (!FL) return 1;
+      let f = 1;
+      const sb = Math.floor((beat * TPB - st.start) / BAR);
+      if (sb >= 0 && sb < 4 && FL.opening) f *= FL.opening[sb < 2 ? 0 : 1];
+      const bi = barIn(beat);
+      f *= cycle === 48 && FL.blues12 ? FL.blues12[bi % 12] : FL.phase8[bi % 8];
+      const x = at(beat);
+      if (x && x.fill && FL.fill) f *= FL.fill;
+      return f;
+    }
+    const tiltF = (list, f) => (Math.abs(f - 1) < 0.01 ? list : list.map(([cell, p]) => [cell, p * Math.pow(f, (cell.length - 1.5) * 1.5)])); // 빽빽함 f배: 음이 많은 무늬 쪽으로 (f < 1이면 빈 박 · 4분 쪽으로)
     function rhythm(startTick, nBeats, band, o) {
       o = o || {};
       const R = D.rhythm[band];
@@ -256,11 +273,12 @@
       for (let k = 0; k < nBeats; k++) {
         const beat = b0 + k;
         const L = o.lvl != null ? o.lvl : levelAt(beat);
+        const fl = o.lvl != null ? 1 : flowAt(beat); // 브레이크는 흐름 대신 한 단 빽빽하게
         let cell;
         if (k === nBeats - 1 && o.endOn) cell = [0];
-        else if (k === 0) { const F = o.startOn ? D.first[band].filter(([c]) => c.length && c[0] === 0) : D.first[band]; cell = F.length ? pickL(rng, tilt(F, L)) : [0]; }
+        else if (k === 0) { const F = o.startOn ? D.first[band].filter(([c]) => c.length && c[0] === 0) : D.first[band]; cell = F.length ? pickL(rng, tiltF(tilt(F, L), fl)) : [0]; }
         else if (k === nBeats - 1) cell = pickL(rng, D.last[band]);
-        else cell = pickL(rng, tilt(R[prevG] && R[prevG].length ? R[prevG] : R.E, L));
+        else cell = pickL(rng, tiltF(tilt(R[prevG] && R[prevG].length ? R[prevG] : R.E, L), fl));
         if (k === nBeats - 1 && !cell.length) cell = [0];
         cell.forEach((p) => { const t = beat * TPB + p; if (t >= startTick) ticks.push(t); });
         prevG = groupOf(cell);
@@ -294,9 +312,12 @@
         else {
           // 밴드가 같이 들어오는 1박 (장면 · 구간이 바뀌는 자리)이 한 마디 안쪽에 있으면 거기서 같이 들어간다
           for (let b = sb; b * TPB - startTick <= BAR; b++) if (b * TPB >= startTick && landAt(b)) { if (rng() < 0.75) { startTick = b * TPB; startOn = true; rules.push({ id: '밴드와 같이 들어가기' }); } break; }
-          // 4마디 묶음의 4째 마디 앞쪽에 걸리면 가끔 그 마디 3박까지 쉬고 못갖춘으로 (1박 반 넘게 밀지는 않는다)
+          // 숨 자리: 8마디 안 4째 · 8째 마디(블루스는 4 · 8 · 12째) 앞쪽에 걸리면 가끔 그 마디 3박까지 쉬고 못갖춘으로 (1박 반 넘게 밀지는 않는다)
+          //  실제 숨 박 몫: 8마디의 8째 24 · 4 · 5째 19 · 2 · 6째 12% (flow.py)
           const bar = Math.floor(startTick / BAR);
-          if (!startOn && !first && mod(bar, 4) === 3 && mod(startTick, BAR) >= TPB / 2 && mod(startTick, BAR) < 2 * TPB && rng() < 0.3) startTick = bar * BAR + 2 * TPB;
+          const bi8 = barIn(Math.floor(startTick / TPB));
+          const pDelay = cycle === 48 ? ({ 3: 0.2, 7: 0.2, 11: 0.4 })[bi8 % 12] : ({ 3: 0.25, 7: 0.4 })[bi8 % 8];
+          if (!startOn && !first && pDelay && mod(startTick, BAR) >= TPB / 2 && mod(startTick, BAR) < 2 * TPB && rng() < pDelay) startTick = bar * BAR + 2 * TPB;
         }
       }
       // ② 말 길이 (초): 짧은 말은 무리 짓고, 문단 끝 말 · 새 문단 첫 말은 조금 길게
@@ -384,8 +405,20 @@
          *  내려오기 45% (앞이 꼭대기, 끝은 7반음 아래) · 활 30% (앞 1/4에서 3반음 올라 끝은 5반음 아래) · 올라가기 25% (끝이 5반음 위). 문단 끝 말은 더 내려앉는다 */
         const r0 = rng();
         let shape = paraLast ? (r0 < 0.6 ? 'down' : 'arch') : r0 < 0.45 ? 'down' : r0 < 0.75 ? 'arch' : 'up';
-        const startH = st.last != null ? st.last + (st.center - st.last) * 0.12 * Math.abs(lift) : st.center; // 판이 음역을 올리고 내릴 때만 가운데 쪽으로 (늘 끌면 첫 음이 가운데에 몰린다: 59 ↔ 실제 38%)
-        pitches[0] = landing(ctx[0].c, startH, rng() < (shape === 'down' ? 0.6 : shape === 'up' ? 0.3 : 0.5), false, true);
+        // 새 말의 첫 음 (12-17 밤, 뼈대 공부): 앞 말 끝에서 실제만큼 옮겨 새 자리에서 연다 (flowdata.js jump: 8반음 넘게 26%)
+        //  2 · 3판 친구는 앞 말 끝 가까이에서만 열어서(8반음 넘게 4%) 말이 새로 시작하지 않고 한 줄을 끊어 놓은 것처럼 들렸다
+        const upP = shape === 'down' ? 0.6 : shape === 'up' ? 0.3 : 0.5;
+        if (st.last != null && FL && FL.jump) {
+          const [jlo, jhi] = pickL(rng, FL.jump.map(([lo, hi, w]) => [[lo, hi], w]));
+          const j = jlo + Math.floor(rng() * (jhi - jlo + 1));
+          const upJ = rng() < (st.last > st.center + 6 ? 0.25 : st.last < st.center - 6 ? 0.75 : (upP + (FL.jumpUp || 0.5)) / 2); // 높으면 아래로 · 낮으면 위로 (판이 음역을 올리면 가운데가 올라 있다)
+          let T = st.last + (upJ ? j : -j);
+          if (T > HI - 2 || T < LO + 2) T = st.last + (upJ ? -j : j);
+          T = Math.max(LO + 2, Math.min(HI - 2, T));
+          pitches[0] = j === 0 && isCT(ctx[0].c, st.last) ? st.last : snapCT(ctx[0].c, T, upJ);
+        } else {
+          pitches[0] = landing(ctx[0].c, st.last != null ? st.last : st.center, rng() < upP, false, true);
+        }
         words[0] = 'L';
         if (shape === 'up' && pitches[0] > st.center + 5) shape = 'down';
         else if (shape === 'down' && pitches[0] < st.center - 6) shape = 'up';
@@ -499,12 +532,26 @@
       }
       st.center = cenBase;
       const shortEnd = endShort;
-      const notes = ticks.map((tick, i) => {
+      let notes = ticks.map((tick, i) => {
         const c = ctx[i].c;
         const m = clampM(pitches[i]);
         const tk = TH.toneOf(c.chord, mod(m, 12), c.key);
         return { tick, midi: m, w: words[i] || 'S', ch: c.chord, chord: c.chord.symbol, key: c.key, kind: tk ? tk.kind : 'out', strong: ctx[i].on && words[i] === 'L', on: ctx[i].on };
       });
+      // 뼈대만 (12-17 밤, 들어 보기용 · 주문서 [엔진: 뼈대만]): 지은 말에서 반 마디마다 버팀 점수(박 자리 + 버틴 길이 + 코드톤 + 말 끝)가 가장 큰 음 하나만 남긴다
+      //  (tools/lines/skeleton.py의 C와 같은 자). 줄기만 들어 보고 '기초 없이 쌓는' 느낌이 뼈대에서 오는지 꾸밈에서 오는지 가른다
+      if (opts.skel && notes.length > 1) {
+        const groups = new Map();
+        notes.forEach((x, i) => {
+          const ioi = i + 1 < notes.length ? (notes[i + 1].tick - x.tick) / TPB : 2;
+          const k = mod(x.tick, BAR);
+          const met = k === 0 ? 3 : k === 2 * TPB ? 2.5 : !mod(k, TPB) ? 2 : mod(k, TPB) === 6 ? 1 : 0.5;
+          const sc = met + 1.5 * Math.min(2, ioi) + (isCT(ctx[i].c, x.midi) ? 1.5 : 0) + (i === notes.length - 1 ? 1 : 0);
+          const g = Math.floor(x.tick / (2 * TPB));
+          if (!groups.has(g) || groups.get(g).sc < sc) groups.set(g, { x, sc });
+        });
+        notes = [...groups.values()].map((v) => v.x).sort((p, q) => p.tick - q.tick);
+      }
       // 길이 · 세기
       notes.forEach((x, i) => {
         const nx = notes[i + 1];
@@ -528,7 +575,7 @@
       const lenB = (lastN.tick + lastN.len - firstN.tick) / TPB;
       const groups = new Set(notes.map((x) => mod(x.tick, TPB)));
       const level = [...groups].some((k) => k === 3 || k === 9) ? 4 : [...groups].some((k) => k === 4 || k === 8) ? 3 : notes.length / Math.max(1, lenB) > 1.2 ? 2 : 1;
-      st.log.push({ snap, id, level, rhythmName: '코드톤 친구', mode: answer ? 'answer' : 'friend', gap: first ? null : (firstN.tick - snap.free) / TPB, bar: Math.floor(firstN.tick / BAR),
+      st.log.push({ snap, id, level, rhythmName: opts.skel ? '코드톤 친구 · 뼈대만' : '코드톤 친구', mode: answer ? 'answer' : 'friend', gap: first ? null : (firstN.tick - snap.free) / TPB, bar: Math.floor(firstN.tick / BAR),
         notes, hand: firstN.hand || null, words: notes.map((x) => x.w), echo: answer ? { k: notes.length, shift } : null, rules, pickups: [] });
       // 다음 말을 위해
       st.free = lastN.tick; // 쉼은 끝 음 시작에서 센다 (실제 '끝 음 시작 → 다음 말 첫 음' 시간으로)

@@ -1,6 +1,6 @@
 // 새 잼 파트너 1판 '코드톤 친구' (js/friend.js, 12-17, docs/lines.md · 레시피 책 5장 1 ~ 3단계)
 const path = require('path');
-['theory', 'fretboard', 'presets', 'lines', 'draft', 'song', 'licks', 'jamdata', 'jam', 'frienddata', 'friend'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
+['theory', 'fretboard', 'presets', 'lines', 'draft', 'song', 'licks', 'jamdata', 'jam', 'frienddata', 'flowdata', 'friend'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
 const { Song, friend: F, presets: PR } = globalThis.TT;
 let pass = 0;
 let fail = 0;
@@ -101,6 +101,26 @@ test('첫 바퀴 테마: 머리 마지막 마디 전까지는 테마 그대로 (
   ses.prepare(128, 500);
   const after = ses.log.filter((p) => p.id > 100000 && p.notes[0].tick < 128 * 12).map((p) => p.notes.map((x) => x.midi + '@' + x.tick).join(' ')).join('|');
   ok(after.length && before.startsWith(after.slice(0, 200)), '되감고 다시 지어도 같은 친구 줄');
+});
+test('뼈대만: 반 마디에 음 하나 · 새 말은 실제만큼 자리를 옮겨 연다 · 첫머리는 성기게', () => {
+  const chart = chartOf(PR.byId('aaba-standard').text);
+  const W = chart.length;
+  const mk = (skel, seed) => { const ses = F.create({ at: (b) => chart[mod(b, W)], from: 0, bpm: () => 160, cycle: W, seed, skel }); for (let b = 0; b < 384; b++) ses.notesAt(b, { swing: 0.64 }); return ses; };
+  const sk = mk(true, 9);
+  const halves = new Map();
+  sk.log.forEach((p) => p.notes.forEach((x) => { const k = p.id + ':' + Math.floor(x.tick / 24); halves.set(k, (halves.get(k) || 0) + 1); }));
+  ok([...halves.values()].every((v) => v === 1) && sk.log[0].rhythmName.includes('뼈대만'), '반 마디에 하나');
+  let far = 0;
+  let n = 0;
+  let open = 0;
+  let mid = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const L = mk(false, seed).log;
+    L.forEach((p, i) => { if (i && p.mode === 'friend') { n++; if (Math.abs(p.notes[0].midi - L[i - 1].notes[L[i - 1].notes.length - 1].midi) >= 8) far++; } });
+    L.forEach((p) => p.notes.forEach((x) => { const bar = Math.floor(x.tick / 48); if (bar < 2) open++; else if (bar >= 8 && bar < 72) mid++; }));
+  }
+  ok(far / n > 0.15 && far / n < 0.4, '8반음 넘게 옮겨 여는 말 ' + (100 * far / n).toFixed(0) + '% (실제 26)');
+  ok(open / 12 < mid / 64, '첫 두 마디가 더 성김 ' + (open / 12).toFixed(1) + ' ↔ ' + (mid / 64).toFixed(1));
 });
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);
