@@ -48,6 +48,7 @@ node tests/voicing.test.js
 node tests/comp.test.js
 node tests/study.test.js
 node tests/arrange.test.js
+node tests/friend.test.js
 ```
 - 화면은 크롬 헤드리스로 확인해요. 작은 HTML에 앱을 iframe으로 띄우고 단추를 눌러 본 뒤 `--dump-dom`으로 결과를 읽거나 `--screenshot`으로 찍어요 (`--allow-file-access-from-files` 필요).
 - 재생 중 모습을 보려면 오디오 시계가 가야 해요. 헤드리스에서는 안 가니까, 앱을 `srcdoc`으로 넣으면서 `AudioContext`의 `currentTime`을 `performance.now()`로, `requestAnimationFrame`을 `setTimeout`으로 바꿔 끼워요.
@@ -63,6 +64,7 @@ node tests/arrange.test.js
   - 박물관(설정 창의 잼 칸 → [습관 박물관])의 단어 탭은 갈래 12묶음(`MUSEUM_KINDS`: 기본 · 시퀀스 · 반음 길 · 길게 끌기 · 끝맺음 · 마디 앞 꾸밈 · 코드 셀 · 곡의 마무리 · 세컨더리 도미넌트 · 자리 습관 · 키의 펜타 릭 · 스윙 단어)으로 묶어 보여요 (12-16). '몇 차 · 날짜'(`since`)는 데이터에만 남기고 화면에는 안 보여요 (공부 차수와 헷갈려서).
   - 리듬은 `js/jamdata.js`(실제 재즈 솔로에서 센 표)에서 와요. `tools/wjazzd-jam.js`가 만들고 손으로 고치지 않아요. 연주자 모드는 모든 마디로 센 `swingAll` 표를 써요 (17차, 머신은 8분 칸뿐인 마디로 센 `swing`).
   - 들어 보고 고치는 숫자는 `js/jam.js`의 `KNOB`(말투를 껐을 때)과 `STYLES`(말투마다)예요. 사용자의 말을 `docs/jam.md` '손잡이' · '말투' 표로 옮겨요.
+- `js/friend.js`: 새 잼 파트너 1판 '코드톤 친구' (12-17, 레시피 책 [docs/lines-book-v0.md](docs/lines-book-v0.md) 5장 1 ~ 3단계: 숨 · 리듬 사슬 · 코드톤 착지). 주문서 [엔진: 지금 | 코드톤 친구]로 고름 (`S.perfEngine`, 앱 `jamNew`). 앱이 부르는 꼴은 jam.js와 같다. 표는 `js/frienddata.js` (`tools/lines/friend_tables.py`가 실제 연주에서 뽑음, 손으로 고치지 않음). 실제와 견주기: `ENGINE=friend node tools/lines/appdump.js` → `build.py --app` → `compare.py`.
 - `js/voicing.js`: 컴핑 · 코드 보이싱 (12-13). 보이싱 = 줄마다 코드의 몇 도 (C maj7 기준으로 찍음 → 다른 코드 종류는 역할을 따라 저절로), 놓을 자리 · 자리바꿈 · 곡 전체 보이스 리딩(가까이 = 손 박스) · 기본 원형(`presets`: 쉘 · 드롭2 · 드롭3 · 3화음, 텐션 자리는 `fillMap` 규칙). 화면은 `app.js`의 `voice…` · `comp…`, 기획은 `docs/comping.md`.
 - `js/progmaker.js`: 진행 돌리기 (복잡성 0~4로 진행 · 키 · 빠르기 · 드럼을 지어 곡으로 연다. 기능 뼈대 + 단계별 장난). 화면은 `app.js`의 `roll…`, 기획은 `docs/roadmap.md` §11.
 - `js/scene.js`: 밴드 머리 (12-14 밤): 블록(8마디)마다 드럼 · 베이스 · 컴핑이 같이 보는 장면(투필 · 워킹 · 하이햇 컴핑 · 라이드 벨 · 탐 · 워킹 보사 · 하프타임 · 스톱 타임 …). 드럼은 `drums.js` `sceneHits`, 앱은 `bandScene`. 지휘(`conductStep`, 12-15): 잼 파트너 리듬 칸이 [자동]이면 모두가 같이 보는 세기 (틀은 드럼, 짧은 호흡은 잼 파트너가 앞서 끌기), 앱은 `condAt`. 기획은 `docs/band.md` '13'.

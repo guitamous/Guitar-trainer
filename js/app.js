@@ -60,6 +60,7 @@
     perfJam: 'with', // 주문서의 잼 파트너 (12-16 밤): 'with' 같이 · 'none' 반주만 (밴드만, 내가 솔로)
     perfBpmReco: true, perfBpm: 120, // 주문서의 빠르기 (12-16 밤): 추천(곡에 맞는 빠르기) · 직접 정한 값. [시작]하면 이 빠르기가 기준 템포 (perfBase)
     perfHead: true, perfStory: 'auto', perfHeat: 0, // 주문서 (12-16 밤): 첫 바퀴는 테마 · 첫 판의 줄거리('auto' 맡기기 · arch · build · hot · waves) · 세기(-1 잔잔하게 · 0 보통 · 1 뜨겁게)
+    perfEngine: 'jam', // 잼 파트너 엔진 (12-17): 'jam' 지금 엔진 · 'friend' 새 1판 '코드톤 친구' (js/friend.js, 레시피 책에서 숨 · 리듬 · 착지만)
     perfVoice: 'bebop', // 말투 (12-16 밤, study.js VOICES): 연주자 모드가 쌓는 공부 규칙의 갈래. 'bebop' 지금까지 배운 것 다 · 'swing' 스윙 시대(25차)를 덮는다 · 'mix' 섞기 (말마다 둘 중 하나)
     recoAt: 0, // 잼 파트너가 권할 스탠더드 (12-15 밤): presets.js RECO의 몇째. [좋아]로 치면 다음 곡으로
     shapeFix: {}, // 손 모양 고치기 (12-13): { 손 자리 모양(free · box · 1-1 · 1-2 · both(6줄 · 5줄 폼 공통)): { 습관 열쇠: [[줄, 첫 음에서 몇 프렛], …] } }
@@ -2925,7 +2926,11 @@
     const none = S.perfJam === 'none';
     $('odJam').querySelectorAll('[data-jam]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.jam === 'none') === none)));
     $('odJamHint').textContent = none ? '밴드만 쳐요 (내가 솔로). 솔로가 없는 판이라 스톱 타임 · 기타 나서기 없이, 컴핑은 비켜 주지 않고 꽉' : '잼 파트너가 솔로하고 밴드가 받쳐요. 치는 중에 [잼 파트너]로 끄고 켤 수 있어요 (지은 것은 그대로)';
-    $('odVoice').classList.toggle('off', none);
+    const fr = S.perfEngine === 'friend' && !!TT.friend;
+    seg('odEngine', [['jam', '지금', '지금까지의 잼 파트너'], ['friend', '코드톤 친구 (새것)', '레시피 책으로 새로 짓는 잼 파트너 1판']], fr ? 'friend' : 'jam', 'engine');
+    $('odEngine').classList.toggle('off', none || !TT.friend);
+    $('odEngineHint').textContent = fr ? '새 1판: 숨(말 · 쉼을 초로, 4째 마디 숨, 받는 말) · 리듬 사슬 · 코드톤 착지만. 텐션 · 낱말 · 테마는 아직 없어요 (말투도 아직 안 따라요)' : '지금까지의 잼 파트너 (말투 · 테마 · 배운 것 다)';
+    $('odVoice').classList.toggle('off', none || fr);
     $('odHead').classList.toggle('off', none);
     const vs = TT.study && TT.study.VOICES ? TT.study.VOICES : [{ id: 'bebop', name: '비밥', title: '' }];
     seg('odVoice', vs.map((v) => [v.id, v.name, v.title]), ['swing', 'mix'].includes(S.perfVoice) ? S.perfVoice : 'bebop', 'voice');
@@ -2955,6 +2960,7 @@
     $('odGo').focus({ preventScroll: true });
   }
   $('odJam').addEventListener('click', (e) => { const b = e.target.closest('[data-jam]'); if (!b) return; S.perfJam = b.dataset.jam === 'none' ? 'none' : 'with'; save(); renderOrder(); });
+  $('odEngine').addEventListener('click', (e) => { const b = e.target.closest('[data-engine]'); if (!b) return; S.perfEngine = b.dataset.engine === 'friend' ? 'friend' : 'jam'; jamSes = null; save(); renderOrder(); });
   $('odVoice').addEventListener('click', (e) => { const b = e.target.closest('[data-voice]'); if (!b) return; S.perfVoice = b.dataset.voice; save(); renderOrder(); });
   $('odHead').addEventListener('click', (e) => { const b = e.target.closest('[data-head]'); if (!b) return; S.perfHead = b.dataset.head === '1'; save(); renderOrder(); });
   $('odStory').addEventListener('click', (e) => { const b = e.target.closest('[data-story]'); if (!b) return; S.perfStory = b.dataset.story; save(); renderOrder(); });
@@ -5175,6 +5181,7 @@
       for (let c = Math.floor(a / C); c <= Math.floor(b / C); c++) T.forEach((x) => { const t = c * C + x.tick - w0; if (x.tick >= w0 && x.tick < w0 + C && t >= a && t < b) out.push({ tick: t, len: x.len, midi: x.midi }); });
       return out;
     };
+    if (perfOn() && S.perfEngine === 'friend' && window.TT.friend) return window.TT.friend.create({ at, from, bpm: () => genBpm(), cycle: sched.win.wl, dials: jamDials, home: () => song.key }); // 새 1판 '코드톤 친구' (12-17)
     return JAM.create({ at, from, bpm: () => genBpm(), styles: S.jamStyles, cycle: sched.win.wl, theme, head, dials: jamDials, home: () => song.key }); // 말투는 곡 한 바퀴마다 다시 생각한다. 게이지는 말마다 읽는다
   }
   let starting = false;
