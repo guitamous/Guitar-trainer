@@ -8,10 +8,12 @@
  *  - 곡마다 그루브(템포·드럼 설정)를 들고 다닌다: groove = { bpm, drums, click, drumPattern, drumSwing, drumFill, drumComp, drumHuman, drumCustom? }
  *    되돌리기에는 들어가지 않는다 (코드·목표음만)
  *  - 내 곡은 이 브라우저에 (예전 '내 라인'은 처음 한 번 곡으로 옮긴다)
- *  - 솔로 잇기 (2026-12-03, solo.js): 칸에 solo = { p, a, r, x, v } (예비 동작 · 착지 · 리듬 · 앞당김 · 몇 번째 모양).
- *    그 칸 목표음에서 다음 목표음까지 잇는 방법. 목표음을 지우면 같이 지운다(다른 자리로 바꿔 찍으면 그대로). 곡 JSON에는 칸마다 o
- *  - 멜로디 (2026-12-10 밤, 프리 모드의 [멜로디 찍기]): tune = { bars: [마디마다 음 글], places: [마디마다 누른 자리] }. 아래 cleanTune.
- *    마디를 지우거나 끼우면 같은 마디를 따라가고, 조옮김하면 같이 옮긴다. 곡 JSON의 tune, 되돌리기에도 들어간다
+ *  - 코드마다 스케일 (12-17 밤, scales.js): 칸에 scale(스케일 id). 비면 앱이 정한 기본. 곡 JSON에는 칸마다 sc.
+ *  - 칸마다 4음 모양 (12-17 밤, four.js): 칸에 shape([[줄, 프렛] …]), 곡 JSON에는 칸마다 sh. 근음을 바꾸면 비운다.
+ *  - 칸마다 타겟 자리는 예전부터 있던 목표음(target, JSON t)을 쓴다: 12-17 밤 도수의 길에서 지판을 눌러 찍는다 (한 코드에 하나).
+ *    근음을 바꾸면 비운다 (코드 종류만 바꾸면 그대로: 새 코드와 부딪히는 스케일은 앱이 기본으로 그린다)
+ *  - 12-17 밤에 지운 것 (멜로디 찍기 · 잼 파트너 · 솔로 기능을 지우며): 멜로디(tune) · 스탠더드 표시(std) · 솔로 잇기(칸의 o) · 솔로 계획(plan) ·
+ *    앱이 고른 도수로 찍은 목표음 표시(ta) · 목표음 먼저 코드 붙이기 · 진행 불러오기. 예전 곡 JSON에 있으면 읽을 때 버린다
  */
 (function (root) {
   'use strict';
@@ -24,12 +26,6 @@
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const samePlace = (a, b) => !!a && !!b && a.string === b.string && a.fret === b.fret;
   const copyPlace = (p) => (p ? { string: p.string, fret: p.fret } : null);
-  // 솔로 잇기: solo.js가 아는 값만 (모르는 값 · solo.js가 없으면 버린다)
-  const cleanSolo = (o) => (o && TT.solo ? TT.solo.cleanPick(o) : null);
-  // 잇기: 조합 { p, a, r, x, v } 또는 고정 잇기 { f, id } (클리셰 라인을 놓은 잇기, solo.js cleanFixed)
-  const copySolo = (o) => (!o ? null : o.k === 'run' ? { k: 'run', tl: o.tl, mat: o.mat, rh: o.rh, sq: o.sq, dir: o.dir } : o.f ? Object.assign({ f: o.f.map((e) => e.slice()), id: o.id || null }, Number.isInteger(o.n) ? { n: o.n } : {}) : { p: o.p, a: o.a, r: o.r, x: o.x ? 1 : 0, v: o.v | 0 });
-  const sameSolo = (a, b) => (!a && !b) || (!!a && !!b && (a.f || b.f || a.k || b.k ? JSON.stringify(copySolo(a)) === JSON.stringify(copySolo(b))
-    : a.p === b.p && a.a === b.a && a.r === b.r && !!a.x === !!b.x && (a.v | 0) === (b.v | 0)));
 
   // 같은 줄에서 반음 수만큼 옮긴 자리 (프렛을 벗어나면 가까운 다른 줄, 지판 밖이면 옥타브를 바꿔서)
   // 조옮김 반음 수 → 목표음을 옮길 반음 수 (가까운 쪽 −5~+5. 트라이톤은 출발 키의 으뜸음이 C~F면 아래로, G♭~B면 위로)
@@ -50,46 +46,9 @@
     if (f >= 0 && f <= FB().MAX_FRET) return { string: p.string, fret: f };
     return LN().closestPlace(m, p);
   }
-  /* 곡의 멜로디 (2026-12-10 밤): 사용자: "메인 멜로디 작성해 놓고 테마와 가깝게 치기와 멀게 치기를 섞어서 재밌게 노는 거야"
-   *  (그 놀이는 나중에 잼 파트너에 붙인다. 먼저 사용자가 지판으로 멜로디를 찍어 곡에 적어 두는 것부터: app.js의 tune…)
-   *  tune = { bars: [마디마다 음 글], places: [마디마다 [[줄, 프렛] | null, …]] } 또는 null (음이 하나도 없으면 null)
-   *   - 음 글은 학습 모드의 라인 글과 같다 (licks.js parseNotes): 음이름옥타브:길이(16분 칸 수: 8분 2 · 4분 4), 쉼표 r:길이,
-   *     앞 마디에서 이어 끄는 음은 ~음:길이, 셋잇단 3(음 음 음):4. 마디마다 16칸. 예: 'C5:6 B4:2 A4:4 G4:4'
-   *   - places: 그 마디에서 시작하는 음마다 지판을 누른 자리 (글로 고친 음은 null: 앱이 자리를 고른다)
-   *  마디 수는 늘 곡의 마디 수와 같다 (모자라면 쉼표 마디 'r:16'). 마디를 지우거나 끼우면 같은 마디(객체)를 따라간다 (syncTune) */
-  const REST_BAR = 'r:16';
-  const TUNE_LO = 40; // E2: 6번줄 개방 (licks.js LO와 같다)
-  const TUNE_HI = 79; // G5: 1번줄 15프렛
-  const LETTER = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-  const NOTE_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
-  const NOTE_RE = /(^|[\s|~(])([A-G](?:#|b|♯|♭)?-?\d)(?=[:\s)])/g; // 글 속 음이름 (licks.js shiftText와 같다)
-  const HAS_NOTE = /(^|[\s(])[A-G](?:#|b|♯|♭)?-?\d(?=[:\s)])/; // 새로 치는 음이 있는 마디 (이어 끄는 ~음은 빼고)
-  function midiOfName(nm) {
-    const m = /^([A-G])(#|b|♯|♭)?(-?\d)$/.exec(nm);
-    if (!m) return null;
-    return (Number(m[3]) + 1) * 12 + LETTER[m[1]] + (m[2] === '#' || m[2] === '♯' ? 1 : m[2] === 'b' || m[2] === '♭' ? -1 : 0);
-  }
-  const nameOfMidi = (m) => NOTE_NAMES[mod(m, 12)] + (Math.floor(m / 12) - 1);
-  const tuneMidis = (t) => { const out = []; t.bars.forEach((b) => b.replace(NOTE_RE, (m0, pre, nm) => { out.push(midiOfName(nm)); return m0; })); return out.filter((m) => m != null); };
-  const shiftNames = (text, d) => text.replace(NOTE_RE, (m0, pre, nm) => { const m = midiOfName(nm); return m == null ? m0 : pre + nameOfMidi(m + d); });
-  // 멜로디 다듬기: nBars마디로 맞추고(모자라면 쉼표 마디), 자리는 지판 안의 것만. 음이 하나도 없으면 null
-  function cleanTune(t, nBars) {
-    if (!t || typeof t !== 'object' || !Array.isArray(t.bars)) return null;
-    const n = Number.isInteger(nBars) ? nBars : t.bars.length;
-    const bars = [];
-    const places = [];
-    for (let i = 0; i < n; i++) {
-      const b = t.bars[i];
-      bars.push(typeof b === 'string' && b.trim() ? b.replace(/\s+/g, ' ').trim().slice(0, 400) : REST_BAR);
-      const row = Array.isArray(t.places) && Array.isArray(t.places[i]) ? t.places[i] : [];
-      places.push(row.slice(0, 64).map((x) => (Array.isArray(x) && LN().validPlace({ string: x[0], fret: x[1] }) ? [x[0], x[1]] : null)));
-    }
-    return bars.some((b) => HAS_NOTE.test(b)) ? { bars, places } : null;
-  }
-  // tAuto: 솔로 전체가 고른 도수로 찍은 목표음 (다시 만들 때 새 도수로 바꾼다. 지판에서 직접 찍으면 false)
-  const slotOfChord = (ch, beats, target = null, solo = null, tAuto = false) => ({
+  const slotOfChord = (ch, beats, target = null) => ({
     root: { letter: ch.root.letter, acc: ch.root.acc }, quality: ch.quality, beats,
-    tail: ch.tail, bass: ch.bass, autoQ: false, target: copyPlace(target), solo: copySolo(solo), tAuto: !!target && !!tAuto,
+    tail: ch.tail, bass: ch.bass, autoQ: false, target: copyPlace(target),
   });
 
   class Song extends Draft {
@@ -99,119 +58,16 @@
       this.groove = null;    // 템포·드럼 (app이 정하고 읽는다)
       this.anchor = Object.assign({}, LN().DEFAULT_ANCHOR);
       this._keyCache = { sig: '', keys: [] };
-      this.soloPlan = null;  // 솔로 전체의 계획 (solo.js cleanPlan: 길이 · 형식 · 프레이즈 · 잠금 · 프레이즈마다 바꾼 것)
-      this.tune = null;      // 이 곡의 멜로디 (cleanTune)
-      this.std = null;       // 스탠더드에서 시작한 곡이면 그 id (presets.js, 12-15 밤): 이 컴퓨터에 테마가 있으면 잼 파트너가 친다. 멜로디는 곡에 안 넣는다 (저작권)
     }
     /* 되돌리기에는 곡 이름과 '내 곡에 저장한 곡인가'도 넣는다: 내 곡을 불러오거나 새 곡을 시작한 뒤 되돌리면
      * 내용만 앞 곡으로 돌아가고 이름은 불러온 곡으로 남아서, 저장(Ctrl+S)하면 불러온 곡을 앞 곡 내용으로 덮어썼다 */
     // 지판 기준 자리(anchor: 다음 목표음 · 목표음 도우미가 가까운 자리를 찾는 곳)도 같이: 되돌린 목표음 자리에서 이어 가지 않게
-    // 곡의 표(sid: app이 곡을 새로 시작하거나 불러올 때 붙인다)도 같이: 불러오기 너머로 되돌린 곡의 솔로를 저장할 때 다른 곡의 라인을 고치지 않게
-    _state() { return Object.assign(super._state(), { name: this.name, saved: !!this.saved, anchor: copyPlace(this.anchor), sid: this.sid, plan: this.soloPlan ? clone(this.soloPlan) : null, tune: this.tune ? clone(this.tune) : null, std: this.std || null }); }
-    /* 솔로 전체의 계획은 마디 번호로 잠금 · 프레이즈마다 바꾼 것을 적는다. 계획을 둘 때의 마디들(_planBars)을 같이 두고,
-     * 마디를 지우거나 끼우거나 옮기면(syncPlan) 같은 마디(객체)가 간 자리로 번호를 옮긴다. 없어진 마디의 것은 버린다 (덮어쓴 마디도).
-     * 곡이 비면 계획도 없앤다. 글로 고치기(setText)는 칸 자리대로 목표음을 남기니까 계획도 자리대로 (Song.setText) */
-    get soloPlan() { return this._plan || null; }
-    set soloPlan(p) { this._plan = p || null; this._planBars = this.bars ? this.bars.slice() : []; }
-    syncPlan() {
-      const pb = this._planBars || [];
-      if (pb.length === this.bars.length && pb.every((b, i) => b === this.bars[i])) return false;
-      const p = this._plan;
-      if (p && !this.bars.length) this._plan = null;
-      else if (p) {
-        const to = (b) => (pb[b] ? this.bars.indexOf(pb[b]) : -1);
-        const locks = [...new Set((p.locks || []).map(to).filter((b) => b >= 0))].sort((x, y) => x - y);
-        const over = {};
-        Object.keys(p.over || {}).forEach((k) => { const nb = to(Number(k)); if (nb >= 0) over[nb] = p.over[k]; });
-        const licks = (p.licks || []).map((l) => Object.assign({}, l, { a: to(l.a) })).filter((l) => l.a >= 0);
-        this._plan = Object.assign({}, p, { locks, over, licks });
-      }
-      this._planBars = this.bars.slice();
-      return true;
-    }
+    _state() { return Object.assign(super._state(), { name: this.name, saved: !!this.saved, anchor: copyPlace(this.anchor) }); }
     _load(st) {
       super._load(st);
       if ('name' in st) this.name = st.name;
       if ('saved' in st) this.saved = st.saved;
       if (st.anchor) this.anchor = copyPlace(st.anchor);
-      if ('sid' in st) this.sid = st.sid;
-      if ('plan' in st) this.soloPlan = st.plan ? clone(st.plan) : null;
-      if ('tune' in st) this.tune = st.tune ? clone(st.tune) : null;
-      if ('std' in st) this.std = st.std || null;
-    }
-
-    /* ---------- 멜로디 (cleanTune) ----------
-     * 마디마다 글 · 자리로 적는다. 두었을 때의 마디들(_tuneBars)을 같이 두고, 마디를 지우거나 끼우면 같은 마디(객체)의 멜로디가 그 자리로 간다.
-     * 바꿔 끼운 마디(박 나누기 · 덮어쓰기는 마디를 새로 만든다)는 앞뒤 남은 마디 사이의 빈칸 수가 그대로면 자리대로 둔다.
-     * 곡을 통째로 새로 만들었으면(글로 고치기) 자리대로. 새로 생긴 마디는 쉼표 마디. 앞 마디가 바뀌어 이어 끌 음이 없어진 ~음은 새로 치는 음으로 */
-    get tune() { this.syncTune(); return this._tune; }
-    set tune(t) { this._tune = cleanTune(t, this.bars ? this.bars.length : 0); this._tuneBars = this.bars ? this.bars.slice() : []; }
-    syncTune() {
-      const old = this._tuneBars || [];
-      const now = this.bars || [];
-      if (old.length === now.length && old.every((b, i) => b === now[i])) return false;
-      this._tuneBars = now.slice();
-      const t = this._tune;
-      if (!t) return false;
-      const n = now.length;
-      const at = now.map((b) => old.indexOf(b)); // 새 마디 → 옛 마디 번호 (없으면 -1)
-      if (!at.some((x) => x >= 0)) at.forEach((x, i) => { at[i] = i < old.length ? i : -1; });
-      else {
-        for (let i = 0; i < n;) {
-          if (at[i] >= 0) { i++; continue; }
-          let j = i;
-          while (j < n && at[j] < 0) j++;
-          const p = i > 0 ? at[i - 1] : -1;
-          const q = j < n ? at[j] : old.length;
-          if (q - p - 1 === j - i) for (let k = i; k < j; k++) at[k] = p + 1 + (k - i);
-          i = j;
-        }
-      }
-      const bars = [];
-      const places = [];
-      at.forEach((o, i) => {
-        if (o < 0 || o >= t.bars.length) { bars.push(REST_BAR); places.push([]); return; }
-        let b = t.bars[o];
-        const row = (t.places[o] || []).slice();
-        if (/^~/.test(b) && !(i > 0 && at[i - 1] === o - 1)) { b = b.replace(/^~/, ''); row.unshift(null); }
-        bars.push(b);
-        places.push(row);
-      });
-      this._tune = cleanTune({ bars, places }, n);
-      return true;
-    }
-    // 멜로디 바꾸기 (되돌리기 한 번). t: { bars, places } 또는 null. 바뀌었으면 true
-    //  record: false면 되돌리기에 안 남긴다 (박자 경계를 끄는 동안 미리 보기: 놓을 때 한 번만 남긴다)
-    setTune(t, { record = true } = {}) {
-      const next = cleanTune(t, this.bars.length);
-      if (JSON.stringify(next) === JSON.stringify(this.tune)) return false;
-      if (record) this._record();
-      this.tune = next;
-      return true;
-    }
-    // 멜로디를 d반음 옮긴다 (지판 밖으로 나가는 음이 생기면 옥타브째 반대쪽으로). 누른 자리도 같이. 되돌리기 기록은 부르는 쪽이
-    _shiftTune(d) {
-      const t = this.tune;
-      if (!t || !d) return;
-      const ms = tuneMidis(t);
-      const lo = Math.min(...ms);
-      const hi = Math.max(...ms);
-      const ok = [d, d - 12, d + 12].filter((x) => lo + x >= TUNE_LO && hi + x <= TUNE_HI).sort((a, b) => Math.abs(a) - Math.abs(b) || a - b);
-      const sh = ok.length ? ok[0] : d;
-      const place = (p) => { const q = shiftPlace({ string: p[0], fret: p[1] }, sh); return q ? [q.string, q.fret] : null; };
-      this._tune = { bars: t.bars.map((b) => shiftNames(b, sh)), places: t.places.map((row) => row.map((p) => (p ? place(p) : null))) };
-    }
-
-    // 여러 가지를 한 번에 고치기 (되돌리기 한 번): fn 안의 고치기는 되돌리기를 따로 쌓지 않는다. 아무것도 안 바뀌었으면 false (쌓은 것도 뺀다)
-    batch(fn) {
-      const before = JSON.stringify(this._state());
-      const redo = this.redoStack.slice();
-      this._record();
-      this._record = () => {};
-      let r;
-      try { r = fn(); } finally { delete this._record; }
-      if (JSON.stringify(this._state()) === before) { this.undoStack.pop(); this.redoStack = redo; return false; }
-      return r === undefined ? true : r;
     }
 
     // ---------- 칸 번호 ----------
@@ -259,6 +115,7 @@
         i: k, loop: 0, baseIndex: k, beats: x.s.beats, bar: x.bar, barInLoop: x.bar, slotInBar: x.slot,
         chord, baseChord: chord, changed: false, key: this.localKey(k),
         target: t ? { string: t.string, fret: t.fret, midi, pc: mod(midi, 12) } : null,
+        scale: x.s.scale || null, shape: Array.isArray(x.s.shape) ? x.s.shape.map((c) => c.slice()) : null,
       };
     }
     get filled() { return this._flat().filter((x) => x.s.target).length; }
@@ -287,69 +144,27 @@
       const x = this._flat()[i];
       if (!x || samePlace(x.s.target, place)) return false;
       this._record();
-      const midi = (p) => (p ? TT.fretboard.midiAt(p.string, p.fret) : null);
-      if (x.s.solo && x.s.solo.f && midi(x.s.target) !== midi(place)) x.s.solo = null; // 클리셰(고정) 잇기는 그 음에서만: 음높이가 바뀌면 뺀다
       x.s.target = copyPlace(place);
-      x.s.tAuto = false;
       this.anchor = copyPlace(place);
       return true;
     }
-    // 목표음을 지우면 그 칸에서 시작하는 솔로 잇기도 지운다 (잇기는 A에서 시작한다: 나중에 새로 찍은 목표음에 옛 잇기가 살아나지 않게)
     clearTarget(i) {
       const x = this._flat()[i];
       if (!x || !x.s.target) return false;
       this._record();
       x.s.target = null;
-      x.s.solo = null;
-      x.s.tAuto = false;
       return true;
     }
     clearAll() { return this.clearTargets(0, this.bars.length - 1) > 0; }
-    // 여러 칸의 목표음을 한 번에 (되돌리기 한 번): list = [{ i, place }]. 바꾼 칸 수. auto: 고른 도수로 앱이 찍은 것
-    setTargets(list, { auto = false } = {}) {
+    // 여러 칸의 목표음을 한 번에 (되돌리기 한 번): list = [{ i, place }]. 바꾼 칸 수
+    setTargets(list) {
       const f = this._flat();
-      const ok = (list || []).filter((x) => x && f[x.i] && LN().validPlace(x.place) && (!samePlace(f[x.i].s.target, x.place) || !!f[x.i].s.tAuto !== !!auto));
+      const ok = (list || []).filter((x) => x && f[x.i] && LN().validPlace(x.place) && !samePlace(f[x.i].s.target, x.place));
       if (!ok.length) return 0;
       this._record();
-      ok.forEach((x) => { f[x.i].s.target = copyPlace(x.place); f[x.i].s.tAuto = !!auto; });
+      ok.forEach((x) => { f[x.i].s.target = copyPlace(x.place); });
       this.anchor = copyPlace(ok[ok.length - 1].place);
       return ok.length;
-    }
-
-    // ---------- 솔로 잇기 ----------
-    soloOf(i) { const x = this._flat()[i]; return x && x.s.solo ? copySolo(x.s.solo) : null; }
-    get soloCount() { return this._flat().filter((x) => x.s.solo).length; }
-    // 칸 i의 잇기를 정한다 (null이면 비운다). 바뀌었으면 true (되돌리기 한 번)
-    setSolo(i, pick) {
-      const x = this._flat()[i];
-      const o = pick == null ? null : cleanSolo(pick);
-      if (!x || (pick != null && !o) || sameSolo(x.s.solo, o)) return false;
-      this._record();
-      x.s.solo = o;
-      return true;
-    }
-    // 여러 칸 한 번에 (되돌리기 한 번): list = [{ i, pick | null }]. 바꾼 칸 수
-    setSolos(list) {
-      const f = this._flat();
-      const ch = [];
-      (list || []).forEach((y) => {
-        if (!y || !f[y.i]) return;
-        const o = y.pick == null ? null : cleanSolo(y.pick);
-        if ((y.pick != null && !o) || sameSolo(f[y.i].s.solo, o)) return;
-        ch.push({ s: f[y.i].s, o });
-      });
-      if (!ch.length) return 0;
-      this._record();
-      ch.forEach((y) => { y.s.solo = y.o; });
-      return ch.length;
-    }
-    // 모두 비우기. 비운 칸 수
-    clearSolos() {
-      const has = this._flat().filter((x) => x.s.solo);
-      if (!has.length) return 0;
-      this._record();
-      has.forEach((x) => { x.s.solo = null; });
-      return has.length;
     }
 
     // ---------- 초안 동작에 목표음 지키기 ----------
@@ -359,35 +174,56 @@
       if (this.justFilled) { const p = this._positions(); pos = p[Math.min(p.length - 1, this._index() + 1)]; }
       const was = pos.bar < this.bars.length ? this.bars[pos.bar][pos.slot] : null;
       const old = was ? was.target || null : null;
-      const oldSolo = was ? was.solo || null : null;
-      const oldAuto = !!(was && was.tAuto);
       super.setRoot(spell);
       const s = this.slot;
-      if (s) { s.target = copyPlace(old); s.solo = copySolo(oldSolo); s.tAuto = !!old && oldAuto; }
+      if (s) { s.target = copyPlace(old); delete s.scale; delete s.shape; } // 새 코드: 스케일 · 4음 모양은 비운다
       return true;
     }
+    // 칸 i의 4음 모양 (12-17 밤, four.js: [[줄, 프렛] …], null이면 앱이 고른다). 바뀌었으면 true (되돌리기 한 번)
+    setSlotShape(i, cells) {
+      const x = this._flat()[i];
+      if (!x) return false;
+      const v = Array.isArray(cells) && cells.every((c) => Array.isArray(c) && LN().validPlace({ string: c[0], fret: c[1] })) ? cells.map((c) => [c[0], c[1]]) : null;
+      if (JSON.stringify(x.s.shape || null) === JSON.stringify(v)) return false;
+      this._record();
+      if (v) x.s.shape = v; else delete x.s.shape;
+      return true;
+    }
+    /* 칸 i의 스케일 (null이면 앱이 정한 기본). 바뀌었으면 true (되돌리기 한 번).
+     *  tens: 코드에 적을 텐션 ['♭9', '♭13'] (12-17 밤: 스케일을 고르면 코드도 G7(♭9,♭13)으로). 주면 코드의 괄호 텐션을 그것으로 바꾼다 (빈 배열이면 뺀다) */
+    setSlotScale(i, id, tens = null) {
+      const x = this._flat()[i];
+      const v = id && TT.scales && TT.scales.byId(id) ? id : null;
+      if (!x) return false;
+      let tail = x.s.tail;
+      if (Array.isArray(tens)) {
+        const ch = this.chord(x.s);
+        const [head, bass] = ch.ascii.split('/');
+        const base = head.replace(/\(.*\)$/, '');
+        const t = tens.map((d) => String(d).replace(/♭/g, 'b').replace(/♯/g, '#')).join(',');
+        const nc = TH().parseChord(`${base}${t ? `(${t})` : ''}${bass ? '/' + bass : ''}`);
+        if (nc && nc.quality === ch.quality) tail = nc.tail;
+      }
+      if ((x.s.scale || null) === v && tail === x.s.tail) return false;
+      this._record();
+      if (v) x.s.scale = v; else delete x.s.scale;
+      x.s.tail = tail;
+      return true;
+    }
+
     // 박 나누기: 늘어난 칸은 목표음 없이
     setPattern(pattern) {
       const bar = this.bars[this.cur.bar];
       const old = bar ? bar.length : 0;
       if (!super.setPattern(pattern)) return false;
-      this.bars[this.cur.bar].forEach((s, i) => { if (i >= old) { s.target = null; s.solo = null; s.tAuto = false; } });
+      this.bars[this.cur.bar].forEach((s, i) => { if (i >= old) s.target = null; });
       return true;
     }
-    // 글로 바꾸기: 칸 순서대로 목표음 · 솔로 잇기를 그대로 (칸이 줄면 뒤쪽은 버린다)
+    // 글로 바꾸기: 칸 순서대로 목표음을 그대로 (칸이 줄면 뒤쪽은 버린다)
     setText(text) {
-      const keep = this._flat().map((x) => ({ t: copyPlace(x.s.target), o: copySolo(x.s.solo), a: !!x.s.tAuto }));
-      this.syncPlan();
-      const keepT = this.tune; // 멜로디도 마디 자리대로
+      const keep = this._flat().map((x) => copyPlace(x.s.target));
       const r = super.setText(text);
-      if (r.ok && !r.same) {
-        this._flat().forEach((x, i) => { x.s.target = keep[i] ? keep[i].t : null; x.s.solo = keep[i] ? keep[i].o : null; x.s.tAuto = !!(keep[i] && keep[i].t && keep[i].a); });
-        const p = this._plan; // 계획도 자리대로 (새 길이 밖의 잠금 · 바꾼 것은 버린다)
-        const n = this.bars.length;
-        if (p) this._plan = n ? Object.assign({}, p, { locks: p.locks.filter((b) => b < n), over: Object.fromEntries(Object.entries(p.over || {}).filter(([k]) => Number(k) < n)), licks: (p.licks || []).filter((l) => l.a < n) }) : null;
-        this._planBars = this.bars.slice();
-        this.tune = keepT;
-      }
+      if (r.ok && !r.same) this._flat().forEach((x, i) => { x.s.target = keep[i] || null; });
       return r;
     }
     /* 곡 전체 조옮김 (코드와 목표음 같이). 목표음은 가까운 쪽으로 (−5~+5반음).
@@ -399,88 +235,15 @@
       const sh = nearShift(fromPc, semis);
       this.lastShift = sh;
       this.bars.forEach((bar) => bar.forEach((s) => { s.target = shiftPlace(s.target, sh); }));
-      this._shiftTune(sh); // 멜로디도 같은 쪽으로
       return true;
-    }
-    // 진행을 가져와서 시작 (목표음 없이. 되돌리기로 돌아갈 수 있다)
-    loadProgression({ text, key, name }) {
-      const r = this.load({ text, key, name });
-      if (r.ok) { this.melody = null; this.soloPlan = null; this.tune = null; this.std = null; } // 다른 곡: 앞 곡의 솔로 계획 · 멜로디를 가져오지 않는다 (스탠더드면 app이 std를 다시 붙인다)
-      return r;
     }
     // 새 빈 곡 (키는 그대로)
     reset(name = '') {
       if (!this.bars.length && !name) return false;
       this._record();
       this.bars = [];
-      this.melody = null;
-      this.soloPlan = null;
-      this.tune = null;
-      this.std = null;
       this.name = name;
       this.cur = { bar: 0, slot: 0 };
-      this.justFilled = false;
-      return true;
-    }
-
-    // ---------- 목표음 먼저 → 코드 ----------
-    // 끝에 한 마디(4박) 붙이기: 코드와 목표음. 고른 칸은 다시 끝 자리 (다음 음을 바로 찍게)
-    appendChord(chord, target = null) {
-      if (!chord) return false;
-      this._record();
-      this.bars.push([slotOfChord(chord, 4, target)]);
-      this.cur = { bar: this.bars.length, slot: 0 };
-      this.justFilled = false;
-      if (target) this.anchor = copyPlace(target);
-      return true;
-    }
-    // 끝에 여러 마디를 한 번에 (세트로 붙이기): list = [{ chord, target, beats(4 또는 2, 없으면 4) }].
-    //  박을 더해 4가 되는 곳마다 마디를 나눈다 (2·2면 한 마디에 두 칸). 되돌리기 한 번에 다 돌아간다
-    appendChords(list) {
-      if (!list || !list.length || list.some((x) => !x || !x.chord)) return false;
-      const bars = [];
-      let fill = 4;
-      for (const x of list) {
-        const b = x.beats || 4;
-        if (fill === 4) { bars.push([]); fill = 0; }
-        if (fill + b > 4) return false;
-        bars[bars.length - 1].push(slotOfChord(x.chord, b, x.target || null));
-        fill += b;
-      }
-      if (fill !== 4) return false;
-      this._record();
-      bars.forEach((bar) => this.bars.push(bar));
-      this.cur = { bar: this.bars.length, slot: 0 };
-      this.justFilled = false;
-      const last = list.slice().reverse().find((x) => x.target);
-      if (last) this.anchor = copyPlace(last.target);
-      return true;
-    }
-    // 칸 i의 코드만 바꾸기 (박·목표음은 그대로): 같은 음을 다른 코드로 들어 보기
-    setSlotChord(i, chord) {
-      const x = this._flat()[i];
-      if (!x || !chord || this.chord(x.s).ascii === chord.ascii) return false;
-      this._record();
-      this.bars[x.bar][x.slot] = slotOfChord(chord, x.s.beats, x.s.target, x.s.solo, x.s.tAuto);
-      return true;
-    }
-
-    // 앱이 고른 도수로 찍은 목표음(tAuto) 지우기: 솔로 전체를 새 도수로 다시 만들 때. keep(마디)가 참인 마디(잠근 프레이즈)는 그대로. 지운 칸 수
-    clearAutoTargets(keep = () => false) {
-      const f = this._flat().filter((x, i) => x.s.tAuto && x.s.target && !keep(x.bar, i));
-      if (!f.length) return 0;
-      this._record();
-      f.forEach((x) => { x.s.target = null; x.s.solo = null; x.s.tAuto = false; });
-      return f.length;
-    }
-    // 곡 길이를 len마디로 (솔로 전체의 길이): 앞에서부터 되풀이해 늘리거나 뒤를 자른다. 늘린 마디는 코드 · 목표음까지 복사, 잇기는 비운다
-    repeatTo(len) {
-      const n = this.bars.length;
-      if (!n || !Number.isInteger(len) || len < 1 || len === n) return false;
-      this._record();
-      if (len < n) this.bars = this.bars.slice(0, len);
-      else for (let b = n; b < len; b++) this.bars.push(this.bars[b % n].map((s) => Object.assign(clone(s), { solo: null })));
-      this.cur = { bar: Math.min(this.cur.bar, this.bars.length - 1), slot: 0 }; // 끝 자리(코드 붙이기)가 아니라 마지막 마디로 (솔로 탭에는 끝 자리가 없다)
       this.justFilled = false;
       return true;
     }
@@ -536,7 +299,7 @@
       for (let bi = sp[0]; bi <= sp[1]; bi++) this.bars[bi].forEach((s) => { if (s.target) n++; });
       if (!n) return 0;
       this._record();
-      for (let bi = sp[0]; bi <= sp[1]; bi++) this.bars[bi].forEach((s) => { s.target = null; s.solo = null; s.tAuto = false; });
+      for (let bi = sp[0]; bi <= sp[1]; bi++) this.bars[bi].forEach((s) => { s.target = null; });
       return n;
     }
     // 마디 a~b만 반음 단위로 옮기기 (코드와 목표음). 곡의 키는 그대로
@@ -567,14 +330,11 @@
         saved: !!this.saved,
         bars: this.bars.map((bar) => bar.map((s) => {
           const e = { c: this.chord(s).ascii, b: s.beats, t: s.target ? [s.target.string, s.target.fret] : null };
-          if (s.solo) e.o = copySolo(s.solo); // 솔로 잇기 (있을 때만)
-          if (s.tAuto && s.target) e.ta = 1; // 고른 도수로 앱이 찍은 목표음
+          if (s.scale) e.sc = s.scale; // 고른 스케일 (있을 때만)
+          if (s.shape) e.sh = s.shape.map((c) => c.slice()); // 4음 모양 (있을 때만)
           return e;
         })),
       };
-      if (this.soloPlan) out.plan = clone(this.soloPlan); // 솔로 전체의 계획 (있을 때만)
-      if (this.tune) out.tune = clone(this.tune); // 이 곡의 멜로디 (있을 때만)
-      if (this.std) out.std = this.std; // 스탠더드 id (있을 때만. 테마는 곡에 안 넣는다)
       return out;
     }
     // 읽을 수 있는 곡인가: 마디마다 칸 1~4개, 칸은 { c: 코드 글, b: 1~4 정수 박 }, 박을 더하면 4.
@@ -593,11 +353,11 @@
       song.bars = d.bars.map((bar) => bar.map((s) => {
         const t = Array.isArray(s.t) ? { string: s.t[0], fret: s.t[1] } : null;
         const ok = LN().validPlace(t);
-        return slotOfChord(TH().parseChord(s.c), s.b, ok ? t : null, ok ? cleanSolo(s.o) : null, ok && s.ta === 1); // 잇기는 목표음이 있는 칸에만
+        const slot = slotOfChord(TH().parseChord(s.c), s.b, ok ? t : null);
+        if (typeof s.sc === 'string' && TT.scales && TT.scales.byId(s.sc)) slot.scale = s.sc;
+        if (Array.isArray(s.sh) && s.sh.length <= 6 && s.sh.every((c) => Array.isArray(c) && LN().validPlace({ string: c[0], fret: c[1] }))) slot.shape = s.sh.map((c) => [c[0], c[1]]);
+        return slot;
       }));
-      song.soloPlan = d.plan && TT.solo ? TT.solo.cleanPlan(d.plan) : null; // 마디 다음에 (계획의 마디 번호가 이 마디들과 짝)
-      song.tune = d.tune || null; // 이 곡의 멜로디 (마디 다음에: 마디 수에 맞춘다)
-      song.std = typeof d.std === 'string' && /^[a-z0-9-]{1,40}$/.test(d.std) ? d.std : null; // 스탠더드 id
       const last = song._flat().reverse().find((x) => x.s.target);
       if (last) song.anchor = copyPlace(last.s.target);
       return song;

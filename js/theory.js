@@ -1,6 +1,6 @@
 /*
  * theory.js — 화성 모듈
- *  - 음이름 표기(도수 규칙), 코드 기호 해석, 코드톤 계산, 진행 프리셋
+ *  - 음이름 표기(도수 규칙), 코드 기호 해석, 코드톤 계산, 키 · 도수
  *  - "이 코드에서 어떤 음이 목표음 후보가 되는가"까지만 안다. 지판과 점수는 모른다.
  */
 (function (root) {
@@ -364,25 +364,6 @@
     return { slots, barCount: bars.length, errors };
   }
 
-  /* 진행 프리셋. 마디마다 [도수, 변화(+1=♯/-1=♭), 코드 종류]
-   * 마이너 진행의 도수는 같은 으뜸음 메이저 스케일 기준 (C 마이너의 ii = D) */
-  const PRESETS = [
-    { id: 'ii-v-i', name: 'ii–V–I (메이저)', short: 'ii–V–I', mode: 'major',
-      bars: [[[2, 0, 'm7']], [[5, 0, '7']], [[1, 0, 'maj7']], [[1, 0, 'maj7']]] },
-    { id: 'ii-v-i-minor', name: 'ii–V–i (마이너)', short: 'ii–V–i', mode: 'minor',
-      bars: [[[2, 0, 'm7b5']], [[5, 0, '7']], [[1, 0, 'm7']], [[1, 0, 'm7']]] },
-    { id: 'i-vi-ii-v', name: 'I–vi–ii–V', short: 'I–vi–ii–V', mode: 'major',
-      bars: [[[1, 0, 'maj7']], [[6, 0, 'm7']], [[2, 0, 'm7']], [[5, 0, '7']]] },
-    { id: 'iii-vi-ii-v-i', name: 'iii–VI7–ii–V–I (2박씩)', short: 'iii–VI7–ii–V–I', mode: 'major',
-      bars: [[[3, 0, 'm7'], [6, 0, '7']], [[2, 0, 'm7'], [5, 0, '7']], [[1, 0, 'maj7']], [[1, 0, 'maj7']]] },
-    { id: 'jazz-blues', name: '재즈 블루스 12마디', short: '재즈 블루스', mode: 'major',
-      bars: [
-        [[1, 0, '7']], [[4, 0, '7']], [[1, 0, '7']], [[5, 0, 'm7'], [1, 0, '7']],
-        [[4, 0, '7']], [[4, 1, 'dim7']], [[1, 0, '7']], [[6, 0, '7']],
-        [[2, 0, 'm7']], [[5, 0, '7']], [[1, 0, '7'], [6, 0, '7']], [[2, 0, 'm7'], [5, 0, '7']],
-      ] },
-  ];
-
   function keyTonic(pc, mode) {
     return parseName((mode === 'minor' ? MINOR_KEY_NAMES : MAJOR_KEY_NAMES)[mod(pc, 12)]);
   }
@@ -390,19 +371,6 @@
     const letter = LETTERS[(LETTERS.indexOf(tonic.letter) + degree - 1) % 7];
     const pc = mod(pcOf(tonic) + MAJOR_OFFSETS[degree - 1] + alt, 12);
     return { letter, acc: mod(pc - LETTER_PC[letter] + 6, 12) - 6 };
-  }
-  function buildPreset(presetId, keyPc) {
-    const preset = PRESETS.find((p) => p.id === presetId) || PRESETS[0];
-    const tonic = keyTonic(keyPc, preset.mode);
-    const slots = [];
-    preset.bars.forEach((bar, bi) => {
-      const beats = BEAT_SPLIT[bar.length];
-      bar.forEach(([degree, alt, quality], i) => {
-        slots.push({ chord: makeChord(degreeRoot(tonic, degree, alt), quality), beats: beats[i], bar: bi });
-      });
-    });
-    const keyName = spellText(tonic) + (preset.mode === 'minor' ? 'm' : '');
-    return { slots, barCount: preset.bars.length, errors: [], preset, keyName, label: `${keyName} ${preset.short}` };
   }
   // 한 마디 → 글. 코드 수로 나눈 기본 박(BEAT_SPLIT)과 다르면 '/'로 박을 적는다 (3·1박 → "Dm7 / / G7")
   function barText(items) {
@@ -823,11 +791,11 @@
   }
 
   TT.theory = {
-    LETTERS, LETTER_PC, MAJOR_KEY_NAMES, MINOR_KEY_NAMES, QUALITIES, PRESETS, BEAT_SPLIT, SCALES, DEGREE_BY_SEMIS,
+    LETTERS, LETTER_PC, MAJOR_KEY_NAMES, MINOR_KEY_NAMES, QUALITIES, BEAT_SPLIT, SCALES, DEGREE_BY_SEMIS,
     mod, pcOf, spellText, pretty, simplify, simplifyRoot, makeChord, parseQuality, readQuality, parseChord, readChord,
-    splitTokens, parseProgression, buildPreset, progressionText, barText, keyTonic, keyName, degreeRoot, keyScale,
+    splitTokens, parseProgression, progressionText, barText, keyTonic, keyName, degreeRoot, keyScale,
     transposeSpell, transposeRoot, transposeChord, transposeText, romanOf, diatonicQuality, chordScale,
-    spellInKey, rootSpellFor, keyChordScale, tensionsOf, chordsWithGuideTone, chordsWithTone, chordCategory, CATEGORY,
+    spellInKey, rootSpellFor, keyChordScale, spellInterval, tensionsOf, chordsWithGuideTone, chordsWithTone, chordCategory, CATEGORY,
     TONE_ROWS, TONE_FORMS, toneOf, readNote, flatIfSubV,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

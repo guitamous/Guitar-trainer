@@ -153,7 +153,7 @@
         const r = DOT_R[d.kind] || 8;
         const text = d.label != null && d.kind !== 'scale' ? `<text x="${x}" y="${r1(y + (d.kind === 'target' ? 3.9 : 3.5))}">${esc(d.label)}</text>` : '';
         const small = d.kind === 'scale' && d.label != null ? `<text class="sm" x="${x}" y="${r1(y + 2.8)}">${esc(d.label)}</text>` : '';
-        out.push(`<g class="dot ${d.kind}${d.guide ? ' g' : ''}"><circle cx="${x}" cy="${y}" r="${r}"/>${text}${small}</g>`);
+        out.push(`<g class="dot ${d.kind}${d.guide ? ' g' : ''}${d.cls ? ' ' + d.cls : ''}"><circle cx="${x}" cy="${y}" r="${r}"/>${text}${small}</g>`); // cls: 더 붙일 표시 ('gsel' 고르는 중에 안 고른 가이드톤, 12-17 밤)
       });
       // 다음 코드 타겟 고리. 아래에 점이 없는 자리(지금 스케일 밖)는 고리 안에 그 음의 도수를 적는다
       rings.forEach((g) => {
@@ -179,7 +179,8 @@
         return `<g class="pearl${cls}${land ? ' land' : ''}"><circle class="halo" cx="${x}" cy="${y}" r="32"/><circle class="body" cx="${x}" cy="${y}" r="16.5"/><text x="${x}" y="${r1(y + 4.6)}">${esc(p.label || '')}</text></g>`;
       };
       twins.forEach((t) => out.push(pearlMarkup(t, ' twin')));
-      if (from) out.push(`<circle class="from" cx="${r1(xOf(from.fret))}" cy="${yOf(from.string)}" r="16"/>`);
+      if (from && from.label != null) out.push(`<g class="from-pearl"><circle cx="${r1(xOf(from.fret))}" cy="${yOf(from.string)}" r="14.5"/><text x="${r1(xOf(from.fret))}" y="${r1(yOf(from.string) + 4)}">${esc(from.label)}</text></g>`); // 글이 있으면 앞 칸 타겟을 금색 점선 고리 + 그 코드의 도수 (12-17 밤 도수의 길)
+      else if (from) out.push(`<circle class="from" cx="${r1(xOf(from.fret))}" cy="${yOf(from.string)}" r="16"/>`);
       if (next) {
         const same = pearl && next.string === pearl.string && next.fret === pearl.fret;
         const x = r1(xOf(next.fret)), y = yOf(next.string);

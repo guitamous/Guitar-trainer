@@ -1,9 +1,9 @@
 /* 핵심 테스트 — 실행: node tests/core.test.js
  *  - 이론(코드 읽기·조옮김·키 기준 스케일), 지판, 진행 편집 초안, 드럼머신: v1에서 옮긴 테스트
- *  - 진행 라이브러리(presets.js), 타겟 라인(lines.js), 프리 모드 도우미: v2 테스트 */
+ *  - 타겟 라인(lines.js), 곡(song.js), 반주 밴드: v2 테스트 */
 'use strict';
 const path = require('path');
-for (const f of ['theory', 'fretboard', 'draft', 'drums', 'presets', 'lines', 'song', 'harmony', 'band', 'shapes', 'trash']) require(path.join(__dirname, '..', 'js', f + '.js'));
+for (const f of ['theory', 'fretboard', 'draft', 'drums', 'lines', 'song', 'band', 'trash']) require(path.join(__dirname, '..', 'js', f + '.js'));
 const { theory: TH, fretboard: FB, Draft } = globalThis.TT;
 let pass = 0;
 let fail = 0;
@@ -17,6 +17,36 @@ function eq(actual, expected, msg) {
 }
 function ok(cond, msg) { if (!cond) throw new Error(msg || '조건 불만족'); }
 const names = (chord) => chord.tones.map((t) => t.name);
+/* 테스트용 진행 목록 (앱의 내장 진행은 12-17에 뺐다. 마디마다 [도수, 변화(+1=♯/-1=♭), 코드 종류],
+ * 마이너 진행의 도수는 같은 으뜸음 메이저 스케일 기준: C 마이너의 ii = D) */
+const PRESETS = [
+  { id: 'ii-v-i', short: 'ii–V–I', mode: 'major',
+    bars: [[[2, 0, 'm7']], [[5, 0, '7']], [[1, 0, 'maj7']], [[1, 0, 'maj7']]] },
+  { id: 'ii-v-i-minor', short: 'ii–V–i', mode: 'minor',
+    bars: [[[2, 0, 'm7b5']], [[5, 0, '7']], [[1, 0, 'm7']], [[1, 0, 'm7']]] },
+  { id: 'i-vi-ii-v', short: 'I–vi–ii–V', mode: 'major',
+    bars: [[[1, 0, 'maj7']], [[6, 0, 'm7']], [[2, 0, 'm7']], [[5, 0, '7']]] },
+  { id: 'iii-vi-ii-v-i', short: 'iii–VI7–ii–V–I', mode: 'major',
+    bars: [[[3, 0, 'm7'], [6, 0, '7']], [[2, 0, 'm7'], [5, 0, '7']], [[1, 0, 'maj7']], [[1, 0, 'maj7']]] },
+  { id: 'jazz-blues', short: '재즈 블루스', mode: 'major',
+    bars: [
+      [[1, 0, '7']], [[4, 0, '7']], [[1, 0, '7']], [[5, 0, 'm7'], [1, 0, '7']],
+      [[4, 0, '7']], [[4, 1, 'dim7']], [[1, 0, '7']], [[6, 0, '7']],
+      [[2, 0, 'm7']], [[5, 0, '7']], [[1, 0, '7'], [6, 0, '7']], [[2, 0, 'm7'], [5, 0, '7']],
+    ] },
+];
+function buildPreset(presetId, keyPc) {
+  const preset = PRESETS.find((p) => p.id === presetId) || PRESETS[0];
+  const tonic = TH.keyTonic(keyPc, preset.mode);
+  const slots = [];
+  preset.bars.forEach((bar, bi) => {
+    const beats = TH.BEAT_SPLIT[bar.length];
+    bar.forEach(([degree, alt, quality], i) => {
+      slots.push({ chord: TH.makeChord(TH.degreeRoot(tonic, degree, alt), quality), beats: beats[i], bar: bi });
+    });
+  });
+  return { slots, barCount: preset.bars.length, preset };
+}
 console.log('지판');
 test('F음 위치: 1-1, 2-6, 3-10은 F4, 4-3은 F3', () => {
   eq([FB.midiAt(1, 1), FB.midiAt(2, 6), FB.midiAt(3, 10), FB.midiAt(4, 3)], [65, 65, 65, 53]);
@@ -105,13 +135,13 @@ test('조옮김: 글자 간격까지 옮겨서 맞게 적음 (C→E♭, F 블루
   const C = { pc: 0, mode: 'major' };
   eq(TH.transposeText('| Dm7 G7 | Cmaj7 | A#dim7 | Bbmaj7 | F#m7b5 |', C, { pc: 3, mode: 'major' }),
     '| Fm7 Bb7 | Ebmaj7 | C#dim7 | Dbmaj7 | Am7b5 |');
-  eq(TH.transposeText(TH.progressionText(TH.buildPreset('jazz-blues', 5).slots), { pc: 5, mode: 'major' }, { pc: 6, mode: 'major' }),
-    TH.progressionText(TH.buildPreset('jazz-blues', 6).slots));
+  eq(TH.transposeText(TH.progressionText(buildPreset('jazz-blues', 5).slots), { pc: 5, mode: 'major' }, { pc: 6, mode: 'major' }),
+    TH.progressionText(buildPreset('jazz-blues', 6).slots));
 });
 test('도수 표기와 키에 맞는 코드 종류', () => {
   const F = { pc: 5, mode: 'major' };
-  eq(TH.buildPreset('jazz-blues', 5).slots.slice(0, 8).map((s) => TH.romanOf(s.chord, F)), ['I7', 'IV7', 'I7', 'v7', 'I7', 'IV7', '♯iv°7', 'I7']);
-  eq(TH.buildPreset('ii-v-i-minor', 0).slots.map((s) => TH.romanOf(s.chord, { pc: 0, mode: 'minor' })), ['iiø7', 'V7', 'i7', 'i7']);
+  eq(buildPreset('jazz-blues', 5).slots.slice(0, 8).map((s) => TH.romanOf(s.chord, F)), ['I7', 'IV7', 'I7', 'v7', 'I7', 'IV7', '♯iv°7', 'I7']);
+  eq(buildPreset('ii-v-i-minor', 0).slots.map((s) => TH.romanOf(s.chord, { pc: 0, mode: 'minor' })), ['iiø7', 'V7', 'i7', 'i7']);
   const C = { pc: 0, mode: 'major' };
   eq([0, 2, 4, 5, 7, 9, 11, 1, 10].map((pc) => TH.diatonicQuality(pc, C)), ['maj7', 'm7', 'm7', 'maj7', '7', 'm7', 'm7b5', '7', '7']);
   eq(TH.keyScale({ pc: 3, mode: 'major' }).map((s) => TH.spellText(s)), ['E♭', 'F', 'G', 'A♭', 'B♭', 'C', 'D']);
@@ -127,20 +157,20 @@ test('직접 입력 진행', () => {
 
 console.log('프리셋');
 test('C ii–V–I, C 마이너 ii–V–i', () => {
-  eq(TH.buildPreset('ii-v-i', 0).slots.map((s) => s.chord.symbol), ['Dm7', 'G7', 'Cmaj7', 'Cmaj7']);
-  eq(TH.buildPreset('ii-v-i-minor', 0).slots.map((s) => s.chord.symbol), ['Dm7♭5', 'G7', 'Cm7', 'Cm7']);
+  eq(buildPreset('ii-v-i', 0).slots.map((s) => s.chord.symbol), ['Dm7', 'G7', 'Cmaj7', 'Cmaj7']);
+  eq(buildPreset('ii-v-i-minor', 0).slots.map((s) => s.chord.symbol), ['Dm7♭5', 'G7', 'Cm7', 'Cm7']);
 });
 test('F 재즈 블루스', () => {
-  eq(TH.buildPreset('jazz-blues', 5).slots.map((s) => s.chord.symbol),
+  eq(buildPreset('jazz-blues', 5).slots.map((s) => s.chord.symbol),
     ['F7', 'B♭7', 'F7', 'Cm7', 'F7', 'B♭7', 'Bdim7', 'F7', 'D7', 'Gm7', 'C7', 'F7', 'D7', 'Gm7', 'C7']);
 });
 test('G♭ 블루스의 IV는 C♭7 대신 B7', () => {
-  eq(TH.buildPreset('jazz-blues', 6).slots[1].chord.symbol, 'B7');
+  eq(buildPreset('jazz-blues', 6).slots[1].chord.symbol, 'B7');
 });
 test('프리셋 → 텍스트 → 다시 읽기', () => {
-  for (const p of TH.PRESETS) {
+  for (const p of PRESETS) {
     for (let key = 0; key < 12; key++) {
-      const a = TH.buildPreset(p.id, key);
+      const a = buildPreset(p.id, key);
       const b = TH.parseProgression(TH.progressionText(a.slots));
       eq(b.errors, [], `${p.id} ${key}`);
       eq(b.slots.map((s) => s.chord.symbol), a.slots.map((s) => s.chord.symbol), `${p.id} ${key}`);
@@ -148,7 +178,7 @@ test('프리셋 → 텍스트 → 다시 읽기', () => {
   }
 });
 
-const iiVI = TH.buildPreset('ii-v-i', 0).slots;
+const iiVI = buildPreset('ii-v-i', 0).slots;
 const rule = (tones, motions, extra = {}) => ({ params: Object.assign({ mode: 'rule', ruleTones: tones, ruleMotions: motions }, extra) });
 console.log('코드 스케일');
 const scaleOf = (a, b) => TH.chordScale(TH.parseChord(a), b ? TH.parseChord(b) : null);
@@ -208,10 +238,10 @@ test('빌려온 코드는 반대 조에서 (C 키 Fm7 → F 도리안, D♭7 →
   eq(kscale('C#dim7').tones.map((t) => t.name), ['C♯', 'D', 'E', 'F', 'G', 'A', 'B♭'], 'vii°7/ii');
 });
 test('모든 프리셋·키: 키 기준 스케일은 음이 겹치지 않고 코드톤을 다 품음', () => {
-  for (const p of TH.PRESETS) {
+  for (const p of PRESETS) {
     for (let k = 0; k < 12; k++) {
       const key = { pc: k, mode: p.mode };
-      TH.buildPreset(p.id, k).slots.forEach((s) => {
+      buildPreset(p.id, k).slots.forEach((s) => {
         const sc = TH.keyChordScale(s.chord, key);
         eq(new Set(sc.tones.map((t) => t.pc)).size, sc.tones.length, `${p.id} ${k} ${s.chord.symbol}`);
         ok(s.chord.tones.every((t) => sc.tones.some((x) => x.pc === t.pc && x.kind === 'chord')), `${p.id} ${k} ${s.chord.symbol} 코드톤`);
@@ -374,15 +404,15 @@ test('글 입력: 틀리면 초안은 그대로, 맞으면 바뀜. 같은 내용
   d.setText('Em7 A7 Dm7 G7');
   eq(d.toText(), '| Em7 | A7 | Dm7 | G7 |');
 });
-test('프리셋 불러오기: 기준 키의 으뜸음으로, 마이너 프리셋이면 마이너 키', () => {
+test('불러오기: 글과 키를 그대로 (F 마이너 ii–V–i)', () => {
   const d = new Draft({ key: { pc: 5, mode: 'major' } });
-  d.loadPreset('ii-v-i-minor');
-  eq([d.toText(), d.key, d.name], ['| Gm7b5 | C7 | Fm7 | Fm7 |', { pc: 5, mode: 'minor' }, 'ii–V–i (마이너)']);
+  d.load({ text: '| Gm7b5 | C7 | Fm7 | Fm7 |', key: { pc: 5, mode: 'minor' } });
+  eq([d.toText(), d.key], ['| Gm7b5 | C7 | Fm7 | Fm7 |', { pc: 5, mode: 'minor' }]);
 });
 test('모든 프리셋·키: 초안 ↔ 글이 그대로 오감', () => {
-  for (const p of TH.PRESETS) {
+  for (const p of PRESETS) {
     for (let key = 0; key < 12; key++) {
-      const text = TH.progressionText(TH.buildPreset(p.id, key).slots);
+      const text = TH.progressionText(buildPreset(p.id, key).slots);
       eq(Draft.fromText(text, { pc: key, mode: p.mode }).draft.toText(), text, `${p.id} ${key}`);
     }
   }
@@ -413,8 +443,8 @@ test('조옮김을 오가도 이름이 망가지지 않음 (C♯°7·D♯°7·F�
   d.transpose(-1);
   d.transpose(1);
   eq(d.toText(), text, '편집 창 ♭·♯ 반음');
-  const gb = TH.progressionText(TH.buildPreset('jazz-blues', 6).slots);
-  eq(TH.transposeText(gb, { pc: 6, mode: 'major' }, { pc: 5, mode: 'major' }), TH.progressionText(TH.buildPreset('jazz-blues', 5).slots), 'G♭ → F 블루스 = F 블루스 프리셋');
+  const gb = TH.progressionText(buildPreset('jazz-blues', 6).slots);
+  eq(TH.transposeText(gb, { pc: 6, mode: 'major' }, { pc: 5, mode: 'major' }), TH.progressionText(buildPreset('jazz-blues', 5).slots), 'G♭ → F 블루스 = F 블루스 프리셋');
   eq(TH.transposeText('| C#m7 | Cdim7 |', { pc: 1, mode: 'minor' }, { pc: 2, mode: 'minor' }), '| Dm7 | C#dim7 |', 'D 마이너의 vii°7은 C♯°7');
 });
 test('코드 기호: 6·sus에 5도 변화음은 오류, CMadd9·CM#11은 메이저, :||:는 마디줄, 쉼표만 있는 마디는 오류', () => {
@@ -448,33 +478,6 @@ test('반주 베이스: C/E처럼 베이스음을 적으면 1박은 그 음', ()
   eq([bn(TH.parseChord('C/E')).root % 12, bn(TH.parseChord('C/E')).fifth % 12, bn(TH.parseChord('C')).root % 12], [4, 7, 0]);
 });
 console.log('1차 보완 (이론·편집 점검)');
-test('편집 초안이 멜로디를 들고 다닌다: 조옮김·칸 지우기·마디 복제·박 나누기·되돌리기·불러오기', () => {
-  const d = Draft.fromText('| Cmaj7 | Em7 | D7 | Am7 |', KC).draft;
-  d.melody = ['C', 'G', 'A', 'C'];
-  d.transpose(2);
-  eq([d.toText(), d.melody], ['| Dmaj7 | F#m7 | E7 | Bm7 |', ['D', 'A', 'B', 'D']], '조옮김');
-  d.undo();
-  eq(d.melody, ['C', 'G', 'A', 'C'], '되돌리기');
-  d.select(1, 0);
-  d.duplicateBar();
-  eq(d.melody, ['C', 'G', 'G', 'A', 'C'], '마디 복제');
-  d.deleteSlot();
-  eq(d.melody, ['C', 'G', 'A', 'C'], '칸 지우기');
-  d.select(2, 0);
-  d.setPattern([2, 2]);
-  eq([d.toText(), d.melody], ['| Cmaj7 | Em7 | D7 D7 | Am7 |', ['C', 'G', 'A', 'A', 'C']], '박 나누기');
-  d.select(4, 0);
-  d.setRoot({ letter: 'D', acc: 0 });
-  eq(d.melody.length, 6, '끝에 새 마디: 앞 음을 이어서');
-  d.clear();
-  eq(d.melody, null, '모두 지우기');
-  d.undo();
-  eq(d.melody.length, 6, '되돌리면 멜로디도');
-  d.load({ text: '| Dm7 | G7 |', key: KC, melody: ['F', 'F'] });
-  eq(d.melody, ['F', 'F'], '불러온 진행의 멜로디');
-  d.loadPreset('ii-v-i');
-  eq(d.melody, null, '프리셋에는 멜로디 없음');
-});
 test('마이너 키의 이끎음은 이끎음 글자로 적힌 것만 키 안 (A 마이너 Dm7♭5·Fm6은 키 밖, E7·G♯°7은 키 안)', () => {
   const A = { pc: 9, mode: 'minor' };
   eq(['Dm7b5', 'Fm6', 'E7', 'G#dim7', 'Bm7b5', 'Am7'].map((x) => TH.chordCategory(TH.parseChord(x), A).id), ['other', 'other', 'diatonic', 'diatonic', 'diatonic', 'diatonic']);
@@ -493,11 +496,11 @@ test('조옮김을 오가도 트라이톤 대리는 ♭ 이름 (G♭7·D♭7), �
 
 console.log('1차 보완 (견고함 점검)');
 test('조옮김: 프리셋을 어느 키에서 어느 키로 옮겨도 그 키로 만든 프리셋과 같다 (5개 × 12 × 12)', () => {
-  for (const p of TH.PRESETS) {
+  for (const p of PRESETS) {
     for (let k1 = 0; k1 < 12; k1++) {
-      const a = TH.progressionText(TH.buildPreset(p.id, k1).slots);
+      const a = TH.progressionText(buildPreset(p.id, k1).slots);
       for (let k2 = 0; k2 < 12; k2++) {
-        eq(TH.transposeText(a, { pc: k1, mode: p.mode }, { pc: k2, mode: p.mode }), TH.progressionText(TH.buildPreset(p.id, k2).slots), `${p.id} ${k1}→${k2}`);
+        eq(TH.transposeText(a, { pc: k1, mode: p.mode }, { pc: k2, mode: p.mode }), TH.progressionText(buildPreset(p.id, k2).slots), `${p.id} ${k1}→${k2}`);
       }
     }
   }
@@ -614,7 +617,29 @@ test('패턴 다듬기·내 패턴: 모르는 값은 고치고, 같은 이름은
 });
 
 // ===================== v2 =====================
-const PR = globalThis.TT.presets;
+/* 시험 재료 진행 (12-17 밤: 앱의 내장 진행 · 곡 목록(presets.js)은 지웠다. 타겟 라인 · 베이스 시험의 재료로 글만 남긴다) */
+const FIX = Object.fromEntries([
+  ['ii-v-i', '| Dm7 | G7 | Cmaj7 | Cmaj7 |', 0],
+  ['secondary', '| Cmaj7 | A7 | Dm7 | B7 | Em7 | C7 | Fmaj7 | D7 | G7 | E7 | Am7 | G7 |', 0],
+  ['iii-vi-ii-v-i', '| Em7 A7 | Dm7 G7 | Cmaj7 | Cmaj7 |', 0],
+  ['turn-vi7', '| Cmaj7 A7 | Dm7 G7 |', 0],
+  ['turn-dim', '| Cmaj7 C#dim7 | Dm7 D#dim7 | Em7 A7 | Dm7 G7 |', 0],
+  ['cliche-minor', '| Cm | CmMaj7 | Cm7 | Cm6 | Dm7b5 | G7 | Cm | G7 |', 0, 'minor'],
+  ['blues-basic', '| F7 | Bb7 | F7 | F7 | Bb7 | Bb7 | F7 | F7 | C7 | Bb7 | F7 | C7 |', 5],
+  ['jazz-blues', '| F7 | Bb7 | F7 | Cm7 F7 | Bb7 | Bdim7 | F7 | D7 | Gm7 | C7 | F7 D7 | Gm7 C7 |', 5],
+  ['blues-bird', '| Fmaj7 | Em7b5 A7 | Dm7 G7 | Cm7 F7 | Bb7 | Bbm7 Eb7 | Am7 D7 | Abm7 Db7 | Gm7 | C7 | Fmaj7 D7 | Gm7 C7 |', 5],
+  ['rhythm-changes', '| Bb6 G7 | Cm7 F7 | Bb6 G7 | Cm7 F7 | Fm7 Bb7 | Ebmaj7 Ab7 | Bb6 G7 | Cm7 F7 | Bb6 G7 | Cm7 F7 | Bb6 G7 | Cm7 F7 | Fm7 Bb7 | Ebmaj7 Ab7 | Cm7 F7 | Bb6 | D7 | D7 | G7 | G7 | C7 | C7 | F7 | F7 | Bb6 G7 | Cm7 F7 | Bb6 G7 | Cm7 F7 | Fm7 Bb7 | Ebmaj7 Ab7 | Cm7 F7 | Bb6 |', 10],
+  ['bossa', '| Cmaj7 | Cmaj7 | D7 | D7 | Dm7 | G7 | Em7 A7 | Dm7 G7 |', 0],
+  ['ballad', '| Cmaj7 | Bm7b5 E7 | Am7 D7 | Dm7 G7 | Em7 A7 | Dm7 G7 | Cmaj7 A7 | Dm7 G7 |', 0],
+  ['pop-1564', '| C | G | Am | F |', 0],
+  ['pop-1645', '| C | Am | F | G |', 0],
+].map(([id, text, pc, mode = 'major']) => [id, { id, name: id, text, key: { pc, mode } }]));
+const PR = {
+  LIST: Object.values(FIX),
+  byId: (id) => FIX[id] || null,
+  keyOf: (p, pc) => ({ pc: (((pc == null ? p.key.pc : pc) % 12) + 12) % 12, mode: p.key.mode }),
+  textIn: (p, pc) => { const key = PR.keyOf(p, pc); const base = TH.progressionText(TH.parseProgression(p.text).slots); return key.pc === p.key.pc ? base : TH.transposeText(base, p.key, key); },
+};
 const LN = globalThis.TT.lines;
 /* 12-11에 진행 목록에서 지운 연습용 진행 (사용자와 하나씩 보며 뺐다. 지우기 전 모습은 커밋 8ae5973).
  *  키를 여러 번 바꾸는 진행이라 조옮김 이름 맞추기 · 잠깐 다른 키 · 베이스 테스트의 재료로 좋아서, 글만 여기 남긴다 */
@@ -630,104 +655,7 @@ const preset = (id) => PR.byId(id) || OLD[id] || null;
 const KEY_C = { pc: 0, mode: 'major' };
 const parse = (t) => TH.parseProgression(t);
 const sig = (t) => parse(t).slots.map((s) => `${s.chord.rootPc}${s.chord.quality}.${s.beats}`).join(' ');
-const mism = (t) => { const s = parse(t).slots; return s.filter((x, i) => s.length > 1 && PR.edgeBad(x.chord, s[(i + 1) % s.length].chord)).length; };
 
-console.log('진행 라이브러리 (presets.js)');
-{
-  const PRL = globalThis.TT.presets;
-  test('레벨: 내장 진행마다 레벨이 딱 하나 (1~9), 레벨마다 진행이 있다', () => {
-    const all = PRL.LEVEL_LIST.flatMap(([, ids]) => ids);
-    eq(all.filter((id) => !PRL.byId(id)), [], '없는 진행');
-    eq(all.filter((id, i) => all.indexOf(id) !== i), [], '두 번 나온 진행');
-    eq(PRL.LIST.filter((p) => !PRL.levelOf(p)).map((p) => p.id), [], '레벨 없는 진행');
-    eq(PRL.LEVELS.map((l) => PRL.LIST.filter((p) => PRL.levelOf(p) === l.n).length), [2, 5, 2, 2, 2, 9, 2, 10, 11]); // 12-15 밤: 스탠더드 7곡은 곡 형식(9) // 9: 연습 테스트 곡 (12-08). 12-11: 다이어토닉 · 도미넌트 순환 · 12키 · 온음씩 내려가기 · 연습 테스트 곡을 목록에서 뺐다
-  });
-  test('레벨별 차례: 레벨 순서, 레벨 안은 쉬운 것부터 (1은 원코드, 3은 ii–V–I, 7은 도리안 뱀프부터)', () => {
-    const lv = PRL.byLevel();
-    ok(lv.every((p, i) => !i || PRL.levelOf(lv[i - 1]) <= PRL.levelOf(p)));
-    eq([lv[0].id, lv.find((p) => PRL.levelOf(p) === 3).id, lv.find((p) => PRL.levelOf(p) === 6).id, lv.find((p) => PRL.levelOf(p) === 7).id], ['dom-vamp', 'ii-v-i', 'blues-basic', 'dorian-vamp']);
-  });
-  test('태그: 레벨 → 장르 → 리듬 차례. 장르는 묶음·드럼에서, 리듬은 드럼이 있을 때만', () => {
-    const t = (id) => PRL.tagsOf(PRL.byId(id)).map((x) => `${x.group}:${x.id}`).join(' ');
-    eq(t('jazz-blues'), 'level:6 genre:blues rhythm:swing');
-    eq(t('ii-v-i'), 'level:3 genre:practice');
-    eq(t('bossa-minor'), 'level:5 genre:bossa rhythm:bossa');
-    eq(t('ballad'), 'level:6 genre:ballad rhythm:ballad');
-    eq(t('rock-mixo'), 'level:2 genre:pop rhythm:rock8', 'I–♭VII–IV 록은 레벨 2 (2026-12-01)');
-    eq(PRL.usedTags('rhythm').map((x) => x.id), ['swing', 'shuffle', 'bossa', 'ballad', 'rock8']);
-  });
-  test('거르기와 찾기: 재즈+스윙 7개(스윙 스탠더드 넷 + 재즈 형식 셋), 레벨 2는 팝 5개(록 포함), "셔플"로 찾고 "레벨 3"으로는 안 찾는다(고르기 창에 레벨이 없다)', () => {
-    eq(PRL.LIST.filter((p) => PRL.matches(p, { genre: 'jazz', rhythm: 'swing' })).map((p) => p.id), ['autumn-leaves', 'fly-me', 'all-the-things', 'a-train', 'rhythm-changes', 'aaba-standard', 'minor-16']);
-    eq(PRL.LIST.filter((p) => PRL.matches(p, { level: '2' })).length, 5);
-    eq(PRL.LIST.filter((p) => PRL.matches(p, { level: null, genre: null })).length, PRL.LIST.length);
-    eq(PRL.search('레벨 3').length, 0);
-    eq(PRL.search('세컨더리').map((p) => p.id), ['secondary'], '레벨 이름으로만 걸리던 진행(기본 블루스 등)은 안 나온다');
-    eq(PRL.search('셔플').map((p) => p.id), ['blues-basic']);
-  });
-}
-test('휴지통 (trash.js): 숨겨 둔 기능마다 id · 이름 · 있던 자리 · 무엇 · 코드 자리 · 날짜 · 까닭이 있고 id가 겹치지 않는다', () => {
-  const T = globalThis.TT.trash;
-  eq(new Set(T.LIST.map((x) => x.id)).size, T.LIST.length, 'id');
-  T.LIST.forEach((x) => ok(/^[a-z][a-z0-9-]*$/.test(x.id) && x.name && x.where && x.what && x.code && /^\d{4}-\d{2}-\d{2}$/.test(x.since) && x.why, x.id));
-  ok(T.byId('shape-box') && T.byId('jam-dials') && !T.byId('nope'));
-  ok(!T.byId('orn') && !T.byId('learn-mode') && !T.byId('drill-all') && !T.byId('now-big'), '12-11에 코드째 지운 것은 목록에도 없다');
-});
-test('내장 진행: id가 겹치지 않고, 모두 묶음이 있고, 연습용·음악용 둘 다 넉넉히', () => {
-  eq(new Set(PR.LIST.map((p) => p.id)).size, PR.LIST.length);
-  ok(PR.LIST.every((p) => PR.GROUPS.some((g) => g.id === p.group) && p.desc && p.name), '묶음·설명·이름');
-  ok(PR.inCat('practice').length >= 20, '연습용 ' + PR.inCat('practice').length);
-  ok(PR.inCat('music').length >= 12, '음악용 ' + PR.inCat('music').length);
-  eq(PR.GROUPS.filter((g) => !PR.LIST.some((p) => p.group === g.id)).map((g) => g.id), [], '빈 묶음 없음 (12-11에 다이아토닉 순환 둘은 묶음째 지웠다)');
-});
-test('내장 진행: 모두 읽히고 12키로 옮겨도 읽힌다 (겹변화표·C♭·F♭·E♯·B♯ 근음 없음, 코드 모양 같음)', () => {
-  PR.LIST.forEach((p) => {
-    eq(parse(p.text).errors, [], p.id);
-    const base = parse(PR.textIn(p, p.key.pc)).slots.map((s) => `${TH.mod(s.chord.rootPc - p.key.pc, 12)}${s.chord.quality}.${s.beats}`).join(' ');
-    for (let pc = 0; pc < 12; pc++) {
-      const r = parse(PR.textIn(p, pc));
-      eq(r.errors, [], `${p.id} ${pc}`);
-      eq(r.slots.map((s) => `${TH.mod(s.chord.rootPc - pc, 12)}${s.chord.quality}.${s.beats}`).join(' '), base, `${p.id} ${pc} 모양`);
-      r.slots.forEach((s) => {
-        ok(Math.abs(s.chord.root.acc) <= 1 && !['Cb', 'Fb', 'E#', 'B#'].includes(TH.spellText(s.chord.root, false)), `${p.id} ${pc} ${s.chord.ascii}`);
-      });
-    }
-  });
-});
-test('키를 여러 번 바꾸는 진행: 12키로 옮겨도 이웃 코드 글자가 기본 키처럼 맞는다 (C♯m7 G♭7 | B 같은 어긋남 없음)', () => {
-  ['ii-v-12keys', 'ii-v-whole-down', 'ii-v-chain', 'ii-v-minor-chain', 'ii-v-chromatic', 'thirds-ii-v', 'thirds-cycle', 'dom-cycle', 'secondary'].forEach((id) => {
-    const p = preset(id);
-    const m0 = mism(PR.textIn(p, p.key.pc));
-    for (let pc = 0; pc < 12; pc++) ok(mism(PR.textIn(p, pc)) <= m0, `${id} ${pc}: ${mism(PR.textIn(p, pc))} > ${m0}`);
-  });
-});
-test('12키 ii–V–I을 G로: …| E♭m7 A♭7 | D♭maj7 | G♯m7 C♯7 | F♯maj7 | C♯m7 F♯7 | Bmaj7 |…', () => {
-  const t = PR.textIn(preset('ii-v-12keys'), 7);
-  ok(t.includes('| Ebm7 Ab7 | Dbmaj7 | G#m7 C#7 | F#maj7 | C#m7 F#7 | Bmaj7 |'), t);
-  ok(t.startsWith('| Am7 D7 | Gmaj7 |'), t);
-});
-test('12 도미넌트 순환은 이름을 한 번만 바꾼다 (D♭7 → F♯7: G♭7의 F♭을 피해서)', () => {
-  eq(PR.textIn(preset('dom-cycle'), 0), '| E7 | A7 | D7 | G7 | C7 | F7 | Bb7 | Eb7 | Ab7 | Db7 | F#7 | B7 |');
-  ok(mism(PR.textIn(preset('dom-cycle'), 5)) <= 1, '어딘가 한 번 바뀌거나, 맞는 이름이 어색한 곳에서 바뀐다');
-});
-test('예전 프리셋 5개(id 그대로)는 예전과 같은 코드 (12키)', () => {
-  ['ii-v-i', 'ii-v-i-minor', 'i-vi-ii-v', 'iii-vi-ii-v-i', 'jazz-blues'].forEach((id) => {
-    for (let pc = 0; pc < 12; pc++) eq(sig(PR.textIn(preset(id), pc)), sig(TH.progressionText(TH.buildPreset(id, pc).slots)), `${id} ${pc}`);
-  });
-});
-test('찾기: 이름·설명·코드 글에서, 대시·띄어쓰기 무시', () => {
-  ok(PR.search('ii-v').some((p) => p.id === 'ii-v-i'), 'ii-v');
-  ok(PR.search('ii–V').length === PR.search('ii-v').length, '대시');
-  ok(PR.search('블루스').every((p) => /블루스/.test(p.name + p.desc + PR.groupOf(p).name)), '블루스');
-  ok(PR.search('Db7').some((p) => p.id === 'ii-subv-i'), 'Db7');
-  eq(PR.search('없는진행이름').length, 0);
-  eq(PR.search('').length, PR.LIST.length);
-});
-test('편집 창 초안으로 읽어 다시 적어도 내장 진행 글이 같다 (손대지 않은 진행으로 남는다)', () => {
-  PR.LIST.forEach((p) => [p.key.pc, 7, 1].forEach((pc) => {
-    const t = PR.textIn(p, pc);
-    eq(Draft.fromText(t, PR.keyOf(p, pc), p.name).draft.toText(), t, `${p.id} ${pc}`);
-  }));
-});
 
 console.log('타겟 라인 (lines.js)');
 const lineOf = (id, loops = 1, pc = null) => {
@@ -878,6 +806,14 @@ test('조옮김 C → G: 목표음은 5반음 아래로(가까운 쪽), 같은 �
   eq(LN.toneOf(G.slot(0).chord, G.slot(0).target.pc, G.key).label, 'b3', 'Am7의 ♭3 = C');
   const back = LN.transposeData(d, { pc: 7, mode: 'major' }, KEY_C);
   eq(back.cells[0].t, [2, 6], '되돌아오면 같은 자리');
+});
+
+console.log('휴지통 (trash.js)');
+test('휴지통: 항목마다 id · 이름 · 있던 자리 · 무엇 · 코드 자리 · 날짜 · 까닭, id는 겹치지 않는다 (12-17 밤에 비웠다)', () => {
+  const T = globalThis.TT.trash;
+  eq(new Set(T.LIST.map((x) => x.id)).size, T.LIST.length, 'id');
+  T.LIST.forEach((x) => ok(/^[a-z][a-z0-9-]*$/.test(x.id) && x.name && x.where && x.what && x.code && /^\d{4}-\d{2}-\d{2}$/.test(x.since) && x.why, x.id));
+  ok(!T.byId('shape-box') && !T.byId('jam-dials') && !T.byId('nope'), '12-17 밤에 담긴 것을 코드째 지웠다');
 });
 
 console.log('프리 모드 도우미');
@@ -1065,16 +1001,6 @@ test('라인 바꾸기(replace): 저장한 라인을 불러와도 되돌리기�
   eq([L.loops, show(L)], [1, mine]);
   ok(!L.replace(lineOf('jazz-blues', 1).toJSON()), '칸 수가 다르면 안 바꾼다');
 });
-test('찾기 별칭: 투파이브·251·2-5, 턴어라운드 1625 (12-11: ii–V 12키는 목록에서 뺐다)', () => {
-  ['투파이브', '251', '2-5', '2-5-1'].forEach((q) => ok(PR.search(q).some((p) => p.id === 'ii-v-i'), q));
-  ok(PR.search('1625').some((p) => p.id === 'i-vi-ii-v'), '1625');
-  ok(PR.search('콜트레인').some((p) => p.id === 'thirds-cycle'), '콜트레인');
-});
-test('캐논 진행은 자리바꿈 코드로 적어 베이스가 한 칸씩 내려간다', () => {
-  const sl = parse(PR.textIn(PR.byId('pop-canon'), 0)).slots;
-  eq(sl.map((x) => x.chord.bass ? TH.spellText(x.chord.bass, false) : TH.spellText(x.chord.root, false)), ['C', 'B', 'A', 'G', 'F', 'E', 'F', 'G']);
-  eq(LN.guideTones(sl[1].chord).map((t) => t.name), ['B'], 'G/B도 타겟은 G 코드의 3도');
-});
 
 console.log('작곡 모드 곡 (song.js)');
 {
@@ -1156,49 +1082,6 @@ console.log('작곡 모드 곡 (song.js)');
   /* 멜로디 (12-10 밤, 프리 모드의 [멜로디 찍기]): 곡에 붙는 마디마다 음 글 + 누른 자리 */
   const TUNE = { bars: ['D4:4 C4:4 A3:8', 'B3:16', '~B3:4 r:4 G3:8'], places: [[[2, 3], [2, 1], [3, 2]], [[2, 0]], [[3, 0]]] }; // 자리는 그 음높이 (2번줄 3프렛 = D4)
   const mkTune = () => { const g = mk('| Dm7 | G7 | Cmaj7 | A7 |'); ok(g.setTune(TUNE), '적었다'); return g; };
-  test('멜로디(tune): 적고 저장 → 읽기 그대로 · 마디 수는 곡에 맞춘다(모자라면 쉼표 마디) · 같은 것을 또 적으면 안 바뀜 · 음이 없으면 없음 · 다른 진행을 불러오면 지운다', () => {
-    const g = mkTune();
-    eq(g.tune.bars, ['D4:4 C4:4 A3:8', 'B3:16', '~B3:4 r:4 G3:8', 'r:16'], '네 마디로');
-    eq(g.tune.places[3], [], '쉼표 마디는 자리가 없다');
-    ok(!g.setTune(g.tune), '같으면 안 바뀐다 (되돌리기 기록도 안 남는다)');
-    const h = Song.fromJSON(JSON.parse(JSON.stringify(g.toJSON())));
-    eq(h.tune, g.tune, '저장 → 읽기');
-    ok(g.setTune({ bars: ['r:16', 'r:8 r:8'], places: [] }) && g.tune === null && !('tune' in g.toJSON()), '음이 없으면 null, 저장에도 없다');
-    const k = mkTune();
-    k.setTune({ bars: TUNE.bars, places: [[[2, 3], [9, 1], 'x'], null, [[3, 0]]] });
-    eq(k.tune.places.slice(0, 2), [[[2, 3], null, null], []], '지판 밖 자리 · 깨진 자리는 null');
-    k.loadProgression({ text: '| C | F |', key: KC });
-    eq(k.tune, null, '다른 진행을 불러오면 멜로디도 새로');
-  });
-  test('멜로디: 조옮김하면 목표음처럼 가까운 쪽으로 같이 (누른 자리도) · 지판 밖(G5 위)으로 나가면 옥타브째 반대쪽 · 되돌리기', () => {
-    const g = mkTune();
-    g.transpose(5); // C → F: 위로 5
-    eq(g.tune.bars.slice(0, 3), ['G4:4 F4:4 D4:8', 'E4:16', '~E4:4 r:4 C4:8']);
-    eq(g.tune.places.slice(0, 3), [[[2, 8], [2, 6], [3, 7]], [[2, 5]], [[3, 5]]], '누른 자리도 같은 줄에서 5프렛 위');
-    ok(g.undo());
-    eq(g.tune, mkTune().tune, '되돌리면 처음');
-    const hi = mk('| C | G |');
-    hi.setTune({ bars: ['E5:4 G5:4 r:8'], places: [[[1, 12], [1, 15]]] });
-    hi.transpose(2); // C → D: 위로 2면 G5 → A5 (지판 밖) → 옥타브째 아래로 (아래로 10)
-    eq(hi.tune.bars[0], 'Gb4:4 A4:4 r:8', '옥타브째 아래로');
-    eq(hi.tune.places[0], [[1, 2], [1, 5]], '자리도 그 음높이 (1번줄 2 · 5프렛)');
-  });
-  test('멜로디: 마디를 지우면 같은 마디를 따라간다 (앞 마디가 없어져 이어 끌 음이 없으면 새로 치는 음으로) · 박 나누기 · 글로 고치기는 자리대로 · 마디 복제는 쉼표 마디 · 되돌리기', () => {
-    let g = mkTune();
-    g.select(1, 0); g.deleteBar();
-    eq(g.tune.bars, ['D4:4 C4:4 A3:8', 'B3:4 r:4 G3:8', 'r:16'], '2마디를 지우면 3마디가 올라오고 ~B3은 새로 친다');
-    eq(g.tune.places[1], [null, [3, 0]], '새로 치는 음은 자리 없음');
-    ok(g.undo());
-    eq(g.tune, mkTune().tune, '되돌리면 그대로');
-    g = mkTune(); g.select(2, 0); g.setPattern([2, 2]);
-    eq(g.tune.bars, mkTune().tune.bars, '박 나누기(마디를 새로 만든다)는 자리대로');
-    g = mkTune(); g.setText('| Dm7 | G7 | Cmaj7 | A7 | Dm7 G7 |');
-    eq(g.tune.bars, mkTune().tune.bars.concat(['r:16']), '글로 고쳐 마디가 늘면 뒤에 쉼표 마디');
-    g = mkTune(); g.setText('| Dm7 | G7 |');
-    eq(g.tune.bars, ['D4:4 C4:4 A3:8', 'B3:16'], '줄면 뒤를 버린다');
-    g = mkTune(); g.select(0, 0); g.duplicateBar();
-    eq(g.tune.bars.slice(0, 3), ['D4:4 C4:4 A3:8', 'r:16', 'B3:16'], '복제한 마디는 쉼표 (멜로디는 따라 복제하지 않는다)');
-  });
   test('저장 → 읽기 그대로, 글로 바꿔도 칸 순서대로 목표음 유지', () => {
     const g = mk('| Dm7 G7(b9) | Cmaj7/E |');
     g.name = '연습';
@@ -1225,22 +1108,6 @@ console.log('작곡 모드 곡 (song.js)');
   });
 }
 
-console.log('목표음 먼저 → 코드');
-test('F의 코드 후보 (C 키): 키 안·세컨더리·대리, 코드톤 먼저, 어보이드는 빠짐', () => {
-  const { harmony: H, Song } = globalThis.TT;
-  const KC = { pc: 0, mode: 'major' };
-  const c = H.candidates(5, KC);
-  const pick = (sym) => c.find((x) => x.chord.symbol === sym);
-  eq([pick('Fmaj7').tone.degree, pick('Dm7').tone.degree, pick('G7').tone.degree, pick('E♭7').tone.degree], ['R', '♭3', '♭7', '9']);
-  ok(!pick('Cmaj7') && !pick('Am7'), 'C 위의 F(11), Am7 위의 F(♭13)는 어보이드');
-  ok(c.findIndex((x) => x.role === 'tension') > c.findIndex((x) => x.chord.symbol === 'G7'), '코드톤 먼저');
-  const g = new Song({ key: KC });
-  ok(g.appendChord(TH.parseChord('Dm7'), { string: 1, fret: 1 }));
-  eq([g.length, g.curIndex, g.view(0).target.pc], [1, 1, 5], '붙이고 끝 자리로');
-  ok(g.setSlotChord(0, TH.parseChord('G7')));
-  eq([g.view(0).chord.symbol, g.view(0).target.fret], ['G7', 1], '코드만 바꾸고 목표음 그대로');
-});
-
 console.log('펜타토닉');
 test('코드에 맞춘 펜타: 메이저·마이너·m7♭5·프리지안 도미넌트·sus', () => {
   const { lines: L } = globalThis.TT;
@@ -1254,261 +1121,11 @@ test('코드에 맞춘 펜타: 메이저·마이너·m7♭5·프리지안 도미
   eq(p('Csus4'), 'C D F G A');
 });
 
-console.log('코드 점수 (harmony.js)');
-{
-  const { harmony: H, Song } = globalThis.TT;
-  const KC = { pc: 0, mode: 'major' };
-  const KA = { pc: 9, mode: 'minor' };
-  const it = (s, k = KC) => H.classify(TH.parseChord(s), k);
-  // 4마디 프레이즈의 bar번째 마디(0부터) 1박에 한 마디짜리 코드. 목표음 없이 흐름·자리만 (검증 기준 1~4·6·11·12)
-  const ctx = (k, prev, bar, x = {}) => Object.assign({
-    key: k, prev: prev ? it(prev, k) : null, next: null, s: H.strength(bar), sNext: H.strength(bar + 1), sNext2: H.strength(bar + 2),
-    lastBar: bar % 4 === 3, nextLastBar: (bar + 1) % 4 === 3,
-  }, x);
-  const sc = (ch, k, prev, bar, x) => H.rate(it(ch, k), ctx(k, prev, bar, x)).total;
-  const best = (k, prev, bar, level) => H.vocab(k).filter((v) => v.level <= level)
-    .map((v) => [v.chord.symbol, H.rate(v, ctx(k, prev, bar)).total]).sort((a, b) => b[1] - a[1]);
-  test('어휘 4단계 (C 키): I·IV·V / 키 안 / 세컨더리 + 키 밖 ii / 대리', () => {
-    const lv = (l) => H.vocab(KC).filter((v) => v.level === l).map((v) => v.chord.symbol).join(' ');
-    eq(lv(0), 'Cmaj7 Fmaj7 G7');
-    eq(lv(1), 'Dm7 Em7 Am7 Bm7♭5');
-    eq(lv(2), 'A7 B7 C7 D7 E7 Em7♭5 F♯m7♭5 Gm7', '키 밖 ii는 A7·B7·C7 앞의 것만 (D7 앞 Am7, E7 앞 Bm7♭5는 키 안)');
-    eq(lv(3), 'D♭7 E♭7 F7 G♭7 A♭7 B♭7');
-  });
-  test('곡의 코드를 어휘로 읽기: 3화음·6화음은 같은 자리의 4화음, 없는 건 other', () => {
-    eq([it('G').keyV, it('D').kind, it('Am').kind, it('C6').tonic, it('G7sus4').keyV], [true, 'secondary', 'diatonic', true, true]);
-    eq([it('F#dim7').kind, it('Fm6').kind, it('Bb7').kind], ['other', 'other', 'subV']);
-  });
-  test('기준 1: 앞이 G7이면 Cmaj7 > Am7 > Fmaj7 (해결 > 거짓마침 > 역행)', () => {
-    for (let b = 0; b < 4; b++) ok(sc('Cmaj7', KC, 'G7', b) > sc('Am7', KC, 'G7', b) && sc('Am7', KC, 'G7', b) > sc('Fmaj7', KC, 'G7', b), `${b + 1}마디`);
-  });
-  test('기준 2: 앞이 Dm7이면 키 안 코드 가운데 G7이 가장 높다 (프레이즈 첫 마디 빼고)', () => {
-    for (let b = 1; b < 4; b++) { const t = best(KC, 'Dm7', b, 1); ok(t[0][0] === 'G7' && t[0][1] > t[1][1], `${b + 1}마디 ${t.slice(0, 2)}`); }
-  });
-  test('기준 3: 앞이 A7이면 Dm7이 가장 높고, 첫 마디가 아니면 D7 > Cmaj7', () => {
-    for (let b = 0; b < 4; b++) {
-      const t = best(KC, 'A7', b, 3);
-      ok(t[0][0] === 'Dm7', `${b + 1}마디 ${t.slice(0, 2)}`);
-      if (b) ok(sc('D7', KC, 'A7', b) > sc('Cmaj7', KC, 'A7', b), `${b + 1}마디 D7 > Cmaj7`);
-    }
-  });
-  test('기준 4: A7은 둘째·넷째 마디 > 셋째 마디 > 프레이즈 첫 마디', () => {
-    const v = [0, 1, 2, 3].map((b) => sc('A7', KC, 'Cmaj7', b));
-    ok(v[1] > v[2] && v[3] > v[2] && v[2] > v[0], v.join(' '));
-  });
-  test('기준 6: 곡의 첫 칸에서는 Cmaj7이 가장 높다', () => {
-    eq(best(KC, null, 0, 3)[0][0], 'Cmaj7');
-  });
-  test('기준 7: 단계를 올리면 후보가 늘기만 한다 (I·IV·V 단계는 I·IV·V만)', () => {
-    for (let pc = 0; pc < 12; pc++) {
-      const at = (l) => H.candidates(pc, KC).filter((x) => x.level <= l).map((x) => x.chord.ascii);
-      ok(at(0).every((a) => ['Cmaj7', 'Fmaj7', 'G7'].includes(a)), `음 ${pc}`);
-      for (let l = 1; l < 4; l++) ok(at(l - 1).every((a) => at(l).includes(a)), `음 ${pc} 단계 ${l}`);
-    }
-  });
-  test('기준 11: 가운데 칸을 바꿀 때 뒤가 Dm7이면 A7·E♭7이 뒤가 Cmaj7일 때보다 높다', () => {
-    for (const ch of ['A7', 'Eb7']) for (const b of [1, 3]) {
-      ok(sc(ch, KC, 'Cmaj7', b, { next: it('Dm7') }) > sc(ch, KC, 'Cmaj7', b, { next: it('Cmaj7') }), `${ch} ${b + 1}마디`);
-    }
-  });
-  test('기준 12: A 마이너에서도 (Bm7♭5 다음 E7, E7 다음 Am7 > Fmaj7 > Dm7)', () => {
-    for (let b = 0; b < 4; b++) {
-      if (b) { const t = best(KA, 'Bm7b5', b, 1); ok(t[0][0] === 'E7' && t[0][1] > t[1][1], `${b + 1}마디 ${t.slice(0, 2)}`); }
-      ok(sc('Am7', KA, 'E7', b) > sc('Fmaj7', KA, 'E7', b) && sc('Fmaj7', KA, 'E7', b) > sc('Dm7', KA, 'E7', b), `${b + 1}마디`);
-    }
-  });
-  test('목표음 역할과 색: 같은 자리면 3도(가이드톤) > 근음, G7 다음 E는 Cmaj7 연두·A7 보라', () => {
-    const c = (pc) => H.candidates(pc, KC);
-    const one = (pc, sym) => c(pc).find((x) => x.chord.symbol === sym);
-    const x = ctx(KC, 'Cmaj7', 1);
-    ok(H.rate(one(1, 'A7'), x).total > H.rate(one(9, 'A7'), x).total, 'C♯(3) > A(R)');
-    const y = ctx(KC, 'G7', 2);
-    eq([H.rate(one(4, 'Cmaj7'), y).tier, H.rate(one(4, 'A7'), y).tier], ['common', 'rare']);
-    ok(H.rate(one(4, 'Cmaj7'), y).reasons[0] === 'G7의 해결', H.rate(one(4, 'Cmaj7'), y).reasons.join(' / '));
-  });
-  test('백도어: B♭7 다음 Cmaj7은 풀린 것으로 (SubV/vi로만 읽어 감점하지 않는다)', () => {
-    eq(H.flow(it('Bb7'), it('Cmaj7'), KC)[0], [H.W.resolve, 'B♭7에서 백도어로 I']);
-    eq(H.flow(it('Bb7'), it('Am7'), KC)[0][0], H.W.resolve, 'SubV/vi로도 풀린다');
-  });
-  test('기준 13: 같은 입력이면 같은 결과 · 곡에서 상황 읽기 (끝 자리, 가운데 칸)', () => {
-    const g = new Song({ key: KC });
-    g.appendChord(TH.parseChord('Cmaj7'), { string: 2, fret: 1 });
-    g.appendChord(TH.parseChord('A7'), { string: 2, fret: 2 });
-    g.appendChord(TH.parseChord('Dm7'), { string: 2, fret: 3 });
-    const end = H.context(g, g.length);
-    eq([end.prev.chord.symbol, end.next, end.s, end.sNext], ['Dm7', null, 1, 3], '끝 자리 = 4마디째');
-    const mid = H.context(g, 1);
-    eq([mid.prev.chord.symbol, mid.next.chord.symbol, mid.s, mid.sNext, mid.nextTone.degree], ['Cmaj7', 'Dm7', 1, 2, 'R']);
-    const a7 = H.candidates(1, KC).find((x) => x.chord.symbol === 'A7');
-    eq(H.rate(a7, mid), H.rate(a7, mid));
-  });
-}
-
-console.log('진행 전체 · 세트 (harmony.js)');
-{
-  const { harmony: H, Song } = globalThis.TT;
-  const KC = { pc: 0, mode: 'major' };
-  const song = (syms) => { const g = new Song({ key: KC }); syms.forEach((c) => g.appendChord(TH.parseChord(c), null)); return g; };
-  const ranked = (g, lv = 2) => { const ctx = H.context(g, g.length); return H.vocab(KC).filter((v) => v.level <= lv).map((v) => [v.chord.symbol, H.rate(v, ctx)]).sort((a, b) => b[1].total - a[1].total); };
-  const rowsOf = (pcs, g, level) => H.progressions(pcs, g, { level }).rows.map((r) => r.chords.map((c) => c.chord.symbol).join(' '));
-  test('같은 왕복을 또 하면 감점: C G C 다음의 G7에 이유가 붙고, C G C G C 다음엔 G7이 연두에서 내려온다', () => {
-    const r4 = ranked(song(['Cmaj7', 'G7', 'Cmaj7']));
-    const g7 = r4.find((x) => x[0] === 'G7')[1];
-    ok(g7.reasons.some((t) => /같은 왕복/.test(t)), g7.reasons.join(' / '));
-    const r6 = ranked(song(['Cmaj7', 'G7', 'Cmaj7', 'G7', 'Cmaj7']));
-    eq(r6[0][0], 'Fmaj7', '6마디 1등');
-    eq([r6[0][1].tier, r6.find((x) => x[0] === 'G7')[1].tier], ['common', 'plain']);
-  });
-  test('프레이즈 흐름: 둘째 마디에 서브도미넌트가 아직 없으면 IV·ii 가산, 이미 있으면 없음', () => {
-    const r = ranked(song(['Cmaj7'])).find((x) => x[0] === 'Fmaj7')[1];
-    ok(r.reasons.includes('프레이즈에 아직 서브도미넌트가 없음'), r.reasons.join(' / '));
-    const q = ranked(song(['Dm7', 'Cmaj7'])).find((x) => x[0] === 'Fmaj7')[1];
-    ok(!q.reasons.includes('프레이즈에 아직 서브도미넌트가 없음'), q.reasons.join(' / '));
-  });
-  test('기준 8: 빈 곡에 F · F · E → Dm7 G7 Cmaj7이 위 3줄 안 (키 안 단계 이상)', () => {
-    for (const lv of [1, 2, 3]) { const rows = rowsOf([5, 5, 4], new Song({ key: KC }), lv); ok(rows.slice(0, 3).includes('Dm7 G7 Cmaj7'), `단계 ${lv}: ${rows.slice(0, 3).join(' / ')}`); }
-  });
-  test('기준 9: Cmaj7 다음에 C♯ · D → A7 Dm7이 위 3줄 안 (세컨더리 단계 이상)', () => {
-    for (const lv of [2, 3]) { const rows = rowsOf([1, 2], song(['Cmaj7']), lv); ok(rows.slice(0, 3).includes('A7 Dm7'), `단계 ${lv}: ${rows.slice(0, 3).join(' / ')}`); }
-  });
-  test('기준 10: 세트의 마지막 칸이 도미넌트여도 풀리지 않음 감점이 없다', () => {
-    const res = H.progressions([5, 11], new Song({ key: KC }), { level: 3 });
-    res.rows.forEach((r) => ok(!r.rates[r.rates.length - 1].parts.some((p) => /풀리지 않음/.test(p[1])) || !r.chords[0].dom, r.chords.map((c) => c.chord.symbol).join(' ')));
-  });
-  test('세트: 줄은 서로 절반 이상 다르고, 같은 입력이면 같은 결과, 음 넷 대리까지도 빠르다', () => {
-    const g = new Song({ key: KC });
-    const a = H.progressions([5, 5, 4, 0], g, { level: 3 });
-    const b = H.progressions([5, 5, 4, 0], g, { level: 3 });
-    eq(a.rows.map((r) => r.score), b.rows.map((r) => r.score));
-    eq(a.rows.length, 8);
-    a.rows.forEach((x, i) => a.rows.slice(0, i).forEach((y) => ok(x.chords.filter((c, q) => c.chord.ascii !== y.chords[q].chord.ascii).length >= 2, '두 칸 이상 다름')));
-    const t0 = Date.now(); H.progressions([4, 1, 2, 11], song(['Cmaj7']), { level: 3 }); ok(Date.now() - t0 < 1500, `${Date.now() - t0}ms`);
-    const none = H.progressions([6], new Song({ key: KC }), { level: 0 });
-    eq([none.rows.length, none.empty], [0, 0], 'I·IV·V 단계에 F♯이 들어가는 코드는 없다');
-  });
-  test('세트로 붙이기: 여러 마디를 목표음과 같이, 되돌리기 한 번에', () => {
-    const g = song(['Cmaj7']);
-    ok(g.appendChords([{ chord: TH.parseChord('Dm7'), target: { string: 1, fret: 1 } }, { chord: TH.parseChord('G7'), target: { string: 1, fret: 1 } }]));
-    eq([g.toText().trim(), g.view(2).target.pc, g.curIndex], ['| Cmaj7 | Dm7 | G7 |', 5, 3]);
-    ok(g.undo());
-    eq(g.toText().trim(), '| Cmaj7 |');
-  });
-}
-
-console.log('코드 점수 다듬기 (2026-12-01): 키 안 흐름 표 · 반복 감점');
-{
-  const { harmony: H, Song } = globalThis.TT;
-  const KC = { pc: 0, mode: 'major' };
-  const KA = { pc: 9, mode: 'minor' };
-  const it = (x, k = KC) => H.classify(TH.parseChord(x), k);
-  const mk = (syms, k = KC) => { const g = new Song({ key: k }); syms.forEach((c) => g.appendChord(TH.parseChord(c), null)); return g; };
-  const ranked = (g, lv = 2) => { const ctx = H.context(g, g.length); return H.vocab(g.key).filter((v) => v.level <= lv).map((v) => [v.chord.symbol, H.rate(v, ctx)]).sort((a, b) => b[1].total - a[1].total); };
-  const chordOf = (k, symbol) => H.vocab(k).find((v) => v.chord.symbol === symbol).chord;
-  const rngOf = (seed) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  test('V 다음: 거짓마침 Am7(vi)이 Em7(iii)보다 높다 (예전에는 3도 아래 가산이 겹쳐 Em7이 연두였다)', () => {
-    for (const pre of [['Dm7', 'G7'], ['Cmaj7', 'G7'], ['Cmaj7', 'Am7', 'Dm7', 'G7']]) {
-      const r = ranked(mk(pre));
-      const at = (x) => r.findIndex((y) => y[0] === x);
-      ok(at('Cmaj7') === 0 && at('Am7') < at('Em7'), pre.join(' ') + ': ' + r.slice(0, 4).map((x) => x[0]).join(' '));
-      ok(r.find((y) => y[0] === 'Em7')[1].tier !== 'common', 'Em7은 연두가 아니다');
-    }
-  });
-  test('키 안 흐름 표: iii → vi(5도 아래)는 연두, vii → I은 이끎음, ii → I은 변격 마침이 아니다, IV → I은 변격, A 마이너 ♭VII → i', () => {
-    const em = ranked(mk(['Em7'])).find((y) => y[0] === 'Am7')[1];
-    eq(em.tier, 'common', em.reasons.join(' / '));
-    ok(H.flow(it('Bm7b5'), it('Cmaj7'), KC).some((p) => /이끎음/.test(p[1])), 'vii → I');
-    ok(!H.flow(it('Dm7'), it('Cmaj7'), KC).some((p) => /변격/.test(p[1])), 'ii → I');
-    ok(H.flow(it('Fmaj7'), it('Cmaj7'), KC).some((p) => /변격/.test(p[1])), 'IV → I');
-    ok(H.flow(it('G7', KA), it('Am7', KA), KA).some((p) => /♭VII → i/.test(p[1])), 'A 마이너 ♭VII → i');
-  });
-  test('1등만 따라 16마디: 두 코드 왕복(A–B–A–B)도, 앞 프레이즈 그대로 되풀이도 없다 · 코드 5개 이상 (C 메이저·A 마이너)', () => {
-    for (const k of [KC, KA]) {
-      const g = new Song({ key: k });
-      while (g.length < 16) g.appendChord(chordOf(k, ranked(g)[0][0]), null);
-      const cs = g.toSlots().map((x) => x.chord.ascii);
-      const line = k.mode + ': ' + cs.join(' ');
-      for (let i = 3; i < cs.length; i++) ok(!(cs[i] === cs[i - 2] && cs[i - 1] === cs[i - 3] && cs[i] !== cs[i - 1]), i + ' ' + line);
-      for (let p = 4; p < 16; p += 4) ok(cs.slice(p, p + 4).join() !== cs.slice(p - 4, p).join(), '프레이즈 ' + (p / 4 + 1) + ' ' + line);
-      ok(new Set(cs).size >= 5, line);
-    }
-  });
-  test('연두만 골라 16마디 (보이는 6개 가운데 무작위, 200곡): 연두가 없는 자리는 1% 아래, A–B–A–B는 곡당 0.5번 아래, 곡당 코드 5.2개 이상', () => {
-    let steps = 0, none = 0, abab = 0, distinct = 0;
-    for (let seed = 1; seed <= 200; seed++) {
-      const rng = rngOf(seed);
-      const g = new Song({ key: KC });
-      while (g.length < 16) {
-        const shown = ranked(g).slice(0, 6);
-        const green = shown.filter((x) => x[1].tier === 'common');
-        steps++;
-        if (!green.length) none++;
-        const pool = green.length ? green : shown.slice(0, 1);
-        g.appendChord(chordOf(KC, pool[Math.floor(rng() * pool.length)][0]), null);
-      }
-      const cs = g.toSlots().map((x) => x.chord.ascii);
-      for (let i = 3; i < cs.length; i++) if (cs[i] === cs[i - 2] && cs[i - 1] === cs[i - 3] && cs[i] !== cs[i - 1]) abab++;
-      distinct += new Set(cs).size;
-    }
-    ok(none / steps < 0.01, '연두 없음 ' + none + '/' + steps);
-    ok(abab / 200 < 0.5, 'A–B–A–B ' + abab);
-    ok(distinct / 200 >= 5.2, '곡당 다른 코드 ' + distinct / 200);
-  });
-  test('이유에 가감 기호: C G C 다음 G7은 − 같은 왕복, Dm7 G7 다음 Cmaj7은 + G7의 해결, 빈 곡 첫 칸은 앞 코드가 없다고 적는다', () => {
-    const g7 = ranked(mk(['Cmaj7', 'G7', 'Cmaj7'])).find((y) => y[0] === 'G7')[1];
-    ok(g7.signed.some((x) => x.v < 0 && /같은 왕복/.test(x.t)), JSON.stringify(g7.signed));
-    const c = ranked(mk(['Dm7', 'G7'])).find((y) => y[0] === 'Cmaj7')[1];
-    ok(c.signed[0].v > 0 && c.signed[0].t === 'G7의 해결', JSON.stringify(c.signed));
-    const first = ranked(new Song({ key: KC })).find((y) => y[0] === 'Dm7')[1];
-    ok(/첫 코드/.test(first.reasons[0]), first.reasons.join(' / '));
-  });
-  test('앞 프레이즈를 그대로 되풀이하면 감점 (둘째 칸부터, 셋 앞 프레이즈까지)', () => {
-    const r = ranked(mk(['Cmaj7', 'Am7', 'Dm7', 'G7', 'Cmaj7'])).find((y) => y[0] === 'Am7')[1];
-    ok(r.parts.some((p) => /프레이즈를 그대로 되풀이/.test(p[1])), JSON.stringify(r.parts));
-    const q = ranked(mk(['Cmaj7', 'Am7', 'Dm7', 'G7', 'Cmaj7', 'Fmaj7', 'Dm7', 'G7', 'Cmaj7'])).find((y) => y[0] === 'Am7')[1];
-    ok(q.parts.some((p) => /2프레이즈 앞/.test(p[1])), JSON.stringify(q.parts));
-  });
-  test('같은 코드를 이어 가면(V를 두 마디) 자리 가산을 다시 주지 않는다', () => {
-    const r = ranked(mk(['Cmaj7', 'Dm7', 'G7'])).find((y) => y[0] === 'G7')[1];
-    ok(!r.parts.some((p) => /약한 자리|반마침/.test(p[1])), JSON.stringify(r.parts));
-  });
-}
-
-console.log('한 마디에 두 음 · 풀리지 않은 도미넌트');
-{
-  const { harmony: H, Song } = globalThis.TT;
-  const KC = { pc: 0, mode: 'major' };
-  const song = (syms) => { const g = new Song({ key: KC }); syms.forEach((c) => g.appendChord(TH.parseChord(c), null)); return g; };
-  test('기준 5: 한 마디를 2·2로 나누면 Dm7 G7 순서가 G7 Dm7 순서보다 높다 (마디 1~4)', () => {
-    for (let b = 0; b < 4; b++) {
-      const g = song(['Cmaj7', 'Cmaj7', 'Cmaj7', 'Cmaj7'].slice(0, b));
-      const all = H.progressions([5, 5], g, { level: 1, beats: [2, 2], keepAll: true }).all;
-      const sc = (a, c) => all.find((r) => r.chords[0].chord.symbol === a && r.chords[1].chord.symbol === c).score;
-      ok(sc('Dm7', 'G7') > sc('G7', 'Dm7'), `${b + 1}마디 ${sc('Dm7', 'G7')} > ${sc('G7', 'Dm7')}`);
-    }
-  });
-  test('2·2 다음 마디: F · F · E를 F·F 한 마디 + E 한 마디로 → Dm7 G7 | Cmaj7이 1등', () => {
-    const res = H.progressions([5, 5, 4], song(['Cmaj7']), { level: 2, beats: [2, 2, 4] });
-    eq(res.rows[0].chords.map((c) => c.chord.symbol).join(' '), 'Dm7 G7 Cmaj7');
-    eq(res.beats, [2, 2, 4]);
-  });
-  test('박 수를 받아 붙이기: 2·2는 한 마디에 두 칸, 4박을 못 채우면 붙이지 않는다', () => {
-    const g = song(['Cmaj7']);
-    const c = (s) => TH.parseChord(s);
-    ok(!g.appendChords([{ chord: c('Dm7'), beats: 2 }]), '2박만으로는 마디가 안 찬다');
-    ok(g.appendChords([{ chord: c('Dm7'), beats: 2 }, { chord: c('G7'), beats: 2 }, { chord: c('Cmaj7') }]));
-    eq(g.toText().trim(), '| Cmaj7 | Dm7 G7 | Cmaj7 |');
-    eq(g.bars.map((b) => b.map((x) => x.beats).join('·')).join(' '), '4 2·2 4');
-  });
-  test('풀리지 않은 도미넌트: A7 → Cmaj7은 표시, A7 → Dm7·A7 → D7·B♭7 → Cmaj7(백도어)·키의 V7은 표시 없음', () => {
-    eq(H.unresolved(song(['A7', 'Cmaj7'])).map((x) => x.i), [0]);
-    eq(H.unresolved(song(['A7', 'Dm7', 'A7', 'D7', 'G7', 'Am7', 'Bb7', 'Cmaj7'])).map((x) => x.i), []);
-    eq(H.unresolved(song(['E7', 'E7', 'Fmaj7'])).map((x) => x.i), [1], '같은 코드를 이어 가는 건 아직 안 끝난 것');
-  });
-}
 
 console.log('반주 밴드: 워킹 베이스 (band.js)');
 {
-  const { band: B, lines: L, presets: P } = globalThis.TT;
+  const { band: B, lines: L } = globalThis.TT;
+  const P = PR;
   const rngOf = (seed) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const pcm = (m) => ((m % 12) + 12) % 12;
   const run = (id, seed, mode = 'walk', loops = 2) => {
@@ -1740,144 +1357,6 @@ console.log('반주 밴드: 워킹 베이스 (band.js)');
   });
 }
 
-console.log('모양 상자 (shapes.js)');
-{
-  const SH = globalThis.TT.shapes;
-  const C = { pc: 0, mode: 'major' }, Am = { pc: 9, mode: 'minor' };
-  const NM = ['도', '도♯', '레', '레♯', '미', '파', '파♯', '솔', '솔♯', '라', '라♯', '시'];
-  // 상자 → '6:도8 레10 | 5:미7 파8 솔10 | 4:라7 시9' (굵은 줄부터)
-  const txt = (b) => [6, 5, 4, 3, 2, 1].map((s) => b.cells.filter((c) => c.string === s)).filter((cs) => cs.length)
-    .map((cs) => `${cs[0].string}:${cs.map((c) => NM[c.pc] + c.fret).join(' ')}`).join(' | ');
-  const one = (o) => SH.boxesFor(Object.assign({ range: '1' }, o));
-  const first = (o) => txt(one(o).boxes[0]);
-  test('메이저 1번: 1도 줄 6·5·4·3번줄 (4·3번줄은 3번→2번줄에서 한 칸 밀림)', () => {
-    eq(first({ key: C, shape: '1', string: 6 }), '6:도8 레10 | 5:미7 파8 솔10 | 4:라7 시9');
-    eq(first({ key: C, shape: '1', string: 5 }), '5:도3 레5 | 4:미2 파3 솔5 | 3:라2 시4');
-    eq(first({ key: C, shape: '1', string: 4 }), '4:도10 레12 | 3:미9 파10 솔12 | 2:라10 시12');
-    eq(first({ key: C, shape: '1', string: 3 }), '3:도5 레7 | 2:미5 파6 솔8 | 1:라5 시7');
-  });
-  test('한 옥타브: 1도가 처음, 7도가 끝. 상자 밑 시(6번줄 7)와 위 도(4번줄 10)는 상자 밖', () => {
-    const b = one({ key: C, shape: '1', string: 6 }).boxes[0];
-    ok(!b.cells.some((c) => c.string === 6 && c.fret === 7) && !b.cells.some((c) => c.string === 4 && c.fret === 10));
-    eq(b.cells.map((c) => c.degree), [1, 2, 3, 4, 5, 6, 7]);
-    eq(b.root, { string: 6, fret: 8, midi: 48 });
-  });
-  test('메이저 2번: 4번줄 도부터 1번줄 시까지 (C 7~10) · 5번줄은 개방 자리 · 6번줄은 3번줄 시가 4프렛', () => {
-    eq(first({ key: C, shape: '2', string: 4 }), '4:도10 | 3:레7 미9 파10 | 2:솔8 라10 | 1:시7');
-    eq(first({ key: C, shape: '2', string: 5 }), '5:도3 | 4:레0 미2 파3 | 3:솔0 라2 | 2:시0');
-    eq(first({ key: C, shape: '2', string: 6 }), '6:도8 | 5:레5 미7 파8 | 4:솔5 라7 | 3:시4');
-  });
-  test('마이너 모양: A 1번 6번줄 5 · 2번 4번줄 7 (3번줄 시가 4프렛) · 계열을 바꾸면 관계조 1도에', () => {
-    eq(first({ key: Am, shape: '1', string: 6 }), '6:라5 시7 도8 | 5:레5 미7 파8 | 4:솔5');
-    eq(first({ key: Am, shape: '2', string: 4 }), '4:라7 | 3:시4 도5 레7 | 2:미5 파6 솔8');
-    eq(first({ key: C, shape: '1', family: 'minor', string: 6 }), '6:라5 시7 도8 | 5:레5 미7 파8 | 4:솔5');
-    eq(first({ key: Am, shape: '1', family: 'major', string: 6 }), '6:도8 레10 | 5:미7 파8 솔10 | 4:라7 시9');
-    eq([SH.familyOf(C, 'auto'), SH.familyOf(Am, 'auto'), SH.familyOf(C, 'minor')], ['major', 'minor', 'minor']);
-  });
-  test('자리: 상자가 다 들어가는 가장 낮은 곳 (F는 1프렛 개방현 그대로, E는 12프렛, E 마이너는 개방 자리)', () => {
-    eq(first({ key: { pc: 5, mode: 'major' }, shape: '1', string: 6 }), '6:파1 솔3 | 5:라0 라♯1 도3 | 4:레0 미2');
-    eq(one({ key: { pc: 4, mode: 'major' }, shape: '1', string: 6 }).boxes[0].root.fret, 12);
-    eq(one({ key: { pc: 4, mode: 'minor' }, shape: '1', string: 6 }).boxes[0].root.fret, 0);
-  });
-  test('2옥타브: 위 옥타브 1도에서 같은 모양 하나 더 (1번은 두 줄 위, 2번은 세 줄 위)', () => {
-    const r = SH.boxesFor({ key: C, shape: '1', string: 6, range: '2' });
-    eq(r.boxes.map(txt), ['6:도8 레10 | 5:미7 파8 솔10 | 4:라7 시9', '4:도10 레12 | 3:미9 파10 솔12 | 2:라10 시12']);
-    const r2 = SH.boxesFor({ key: C, shape: '2', string: 6, range: '2' });
-    eq(r2.boxes.map((b) => `${b.root.string}-${b.root.fret}${b.full ? '' : ' 잘림'}`), ['6-8', '3-5 잘림']);
-  });
-  test('제한 없음: 1번 6번줄 = a형(6·4·2번줄), 5번줄 = b형(5·3·1번줄), 1도마다 · 잘린 상자 포함', () => {
-    const roots = (o) => SH.boxesFor(Object.assign({ key: C, range: 'all' }, o)).boxes.map((b) => `${b.root.string}-${b.root.fret}${b.full ? '' : '*'}`);
-    eq(roots({ shape: '1', string: 6 }), ['6-8', '4-10', '2-1*', '2-13*']);
-    eq(roots({ shape: '1', string: 5 }), ['5-3', '5-15*', '3-5', '1-8*']);
-    eq(roots({ shape: '2', string: 4 }), ['4-10', '1-8*']);
-  });
-  test('1+2: 1번부터 2번과 번갈아 두 상자 (C 6번줄이면 7~10프렛, A 마이너면 5~8프렛에 3번줄 4)', () => {
-    eq(SH.boxesFor({ key: C, shape: '12', string: 6 }).boxes.map(txt), ['6:도8 레10 | 5:미7 파8 솔10 | 4:라7 시9', '4:도10 | 3:레7 미9 파10 | 2:솔8 라10 | 1:시7']);
-    eq(SH.boxesFor({ key: Am, shape: '12', string: 6 }).boxes.map(txt), ['6:라5 시7 도8 | 5:레5 미7 파8 | 4:솔5', '4:라7 | 3:시4 도5 레7 | 2:미5 파6 솔8']);
-    eq([SH.boxesFor({ key: C, shape: '12', string: 6, range: '1' }).range, SH.boxesFor({ key: C, shape: '12', string: 6, range: '2' }).range], ['pair', 'pair']);
-  });
-  test('2+1: 2번부터 1번과 번갈아 (C 6번줄이면 2번이 6번줄 8, 1번이 3번줄 5 → 4~8프렛 자리)', () => {
-    eq(SH.boxesFor({ key: C, shape: '21', string: 6, range: '2' }).boxes.map(txt), ['6:도8 | 5:레5 미7 파8 | 4:솔5 라7 | 3:시4', '3:도5 레7 | 2:미5 파6 솔8 | 1:라5 시7']);
-    eq(SH.stringsFor('21', 'major'), [6, 5, 4]);
-    const r = SH.boxesFor({ key: C, shape: '21', string: 3 });
-    eq([r.asked, r.string], [3, 4]);
-  });
-  test('제한 없음이면 줄이 남는 데까지 번갈아: 1+2+1 · 2+1+2 (마지막은 잘림), 5번줄은 1도마다', () => {
-    const seq = (o) => SH.boxesFor(Object.assign({ key: C, range: 'all' }, o)).boxes.map((b) => `${b.shape}@${b.root.string}-${b.root.fret}${b.full ? '' : '*'}`).join(' ');
-    eq(seq({ shape: '12', string: 6 }), '1@6-8 2@4-10 1@1-8*');
-    eq(seq({ shape: '21', string: 6 }), '2@6-8 1@3-5 2@1-8*');
-    eq(seq({ shape: '21', string: 5 }), '2@5-3 1@2-1* 2@5-15 1@2-13*');
-    eq(SH.boxesFor({ key: C, shape: '12', string: 6, range: 'all' }).range, 'chain');
-  });
-  test('1도 줄: 상자가 다 들어가는 줄만 (메이저 2번은 6·5·4번줄). 안 들어가는 줄을 고르면 가장 가까운 줄로', () => {
-    eq([SH.stringsFor('1', 'major'), SH.stringsFor('2', 'major'), SH.stringsFor('2', 'minor'), SH.stringsFor('12', 'major')], [[6, 5, 4, 3], [6, 5, 4], [6, 5, 4, 3], [6, 5, 4, 3]]);
-    const r = SH.boxesFor({ key: C, shape: '2', string: 3 });
-    eq([r.asked, r.string, r.boxes[0].root.string], [3, 4, 4]);
-    eq(SH.boxesFor({ key: C, shape: 'off' }), null);
-  });
-  test('키 밖 음은 같은 글자 키 음 칸에서 한 칸 옆 (C♯ 6-9, D♯ 6-11, E♭ 5-6, G♯ 5-11, A♭ 4-6, B♭ 4-8)', () => {
-    const b = one({ key: C, shape: '1', string: 6 }).boxes[0];
-    const at = (name) => { const sp = { letter: name[0], acc: name[1] === '#' ? 1 : name[1] === 'b' ? -1 : 0 }; const c = SH.cellOf(b, TH.LETTER_PC[sp.letter] + sp.acc, sp); return `${c.string}-${c.fret}${c.bend > 0 ? '↑' : c.bend < 0 ? '↓' : ''}`; };
-    eq(['C#', 'Db', 'D#', 'Eb', 'F#', 'G#', 'Ab', 'Bb'].map(at), ['6-9↑', '6-9↓', '6-11↑', '5-6↓', '5-9↑', '5-11↑', '4-6↓', '4-8↓']);
-    eq(SH.cellOf(b, 4), { string: 5, fret: 7, degree: 3, bend: 0 });
-  });
-  test('키 밖 음은 같은 음높이 두 자리를 다: C 1번 D♯ 6-11·5-6, C♯은 6-9 하나, A 마이너 1번 G♯은 4-6 하나 (옥타브 안만)', () => {
-    const F = globalThis.TT.fretboard;
-    const at = (b, pc) => SH.cellsOf(b, pc).map((c) => `${c.string}-${c.fret}${c.bend > 0 ? '↑' : c.bend < 0 ? '↓' : ''}`);
-    const c1 = one({ key: C, shape: '1', string: 6 }).boxes[0];
-    eq(at(c1, 3), ['6-11↑', '5-6↓']);
-    eq(at(c1, 1), ['6-9↑']);
-    eq(at(c1, 8), ['5-11↑', '4-6↓']);
-    eq(at(c1, 4), ['5-7']); // 키 음은 그 칸 하나
-    const same = SH.cellsOf(c1, 3).map((c) => F.midiAt(c.string, c.fret));
-    eq(same[0], same[1]); // 두 자리는 같은 음높이
-    const c2 = one({ key: C, shape: '2', string: 4 }).boxes[0];
-    eq(at(c2, 1), ['4-11↑', '3-6↓']);
-    eq(at(c2, 6), ['3-11↑', '2-7↓']);
-    const am1 = one({ key: Am, shape: '1', string: 6 }).boxes[0];
-    eq(at(am1, 8), ['4-6↑']); // 위 옥타브 라(2-10)는 상자 밖이라 그 −1(2-9)은 안 쓴다
-    eq(at(am1, 1), ['6-9↑', '5-4↓']);
-  });
-  test('옥타브 안 자리가 16프렛에 걸릴 때만 1도 바로 아래: E 마이너 2번 4번줄 14의 D♯은 4번줄 13', () => {
-    const em2 = one({ key: { pc: 4, mode: 'minor' }, shape: '2', string: 4 }).boxes[0];
-    eq([em2.root.string, em2.root.fret], [4, 14]);
-    eq(SH.cellsOf(em2, 3), [{ string: 4, fret: 13, degree: 1, bend: -1 }]);
-    eq(SH.cellOf(em2, 3, { letter: 'D', acc: 1 }), { string: 4, fret: 13, degree: 1, bend: -1 });
-    const em2five = one({ key: { pc: 4, mode: 'minor' }, shape: '2', string: 5 }).boxes[0]; // 5번줄 7프렛: 16프렛에 안 걸리면 원래대로 7도(레) 칸 +1
-    eq(SH.cellsOf(em2five, 3).map((c) => `${c.string}-${c.fret}`), ['3-8']);
-  });
-  test('잘린 상자에서 빠진 키 음은 옆 칸에서 빌려 오지 않는다 (2번줄 도1 상자에 시는 없음)', () => {
-    const cut = SH.boxesFor({ key: C, shape: '1', string: 6, range: 'all' }).boxes.find((b) => b.root.string === 2 && b.root.fret === 1);
-    eq(SH.cellOf(cut, 11), null);
-    eq(SH.cellOf(cut, 4), { string: 1, fret: 0, degree: 3, bend: 0 });
-  });
-  test('키 도수 이름: C 키 F♯ ♯4 · G♭ ♭5 · B♭ ♭7, A 마이너 C ♭3 · G ♭7 · G♯ 7, 표기를 모르면 키에 맞는 이름', () => {
-    const sp = (n) => ({ letter: n[0], acc: n[1] === '#' ? 1 : n[1] === 'b' ? -1 : 0 });
-    const lab = (n, key) => SH.degreeLabel(TH.LETTER_PC[n[0]] + sp(n).acc, sp(n), key);
-    eq(['C', 'E', 'F#', 'Gb', 'Bb', 'B'].map((n) => lab(n, C)), ['1', '3', '♯4', '♭5', '♭7', '7']);
-    eq(['A', 'C', 'E', 'G', 'G#'].map((n) => lab(n, Am)), ['1', '♭3', '5', '♭7', '7']);
-    eq([SH.degreeLabel(6, null, C), SH.degreeLabel(1, null, C)], ['♯4', '♭2']);
-    eq(SH.degreeLabel(11, { letter: 'C', acc: -1 }, { pc: 6, mode: 'major' }), '4'); // G♭ 키의 C♭
-  });
-  test('12키 × 메이저·마이너 × 모양 × 1도 줄: 다 들어간 상자는 7음이 한 번씩, 0~15프렛, 12음 모두 한 자리', () => {
-    let n = 0;
-    for (let pc = 0; pc < 12; pc++) ['major', 'minor'].forEach((mode) => ['1', '2'].forEach((shape) => SH.stringsFor(shape, mode).forEach((string) => {
-      const r = SH.boxesFor({ key: { pc, mode }, shape, string, range: '1' });
-      const b = r.boxes[0];
-      ok(b && b.full, `${pc} ${mode} ${shape} ${string}`);
-      eq(new Set(b.cells.map((c) => c.pc)).size, 7);
-      ok(b.cells.every((c) => c.fret >= 0 && c.fret <= 15));
-      for (let q = 0; q < 12; q++) {
-        ok(SH.cellOf(b, q), `${pc} ${mode} ${shape} ${string} 음 ${q}`);
-        const all = SH.cellsOf(b, q);
-        ok(all.length >= 1 && all.length <= 2 && all.every((c) => c.fret >= 0 && c.fret <= 15), `${pc} ${mode} ${shape} ${string} 음 ${q} 자리들`);
-        ok(new Set(all.map((c) => globalThis.TT.fretboard.midiAt(c.string, c.fret))).size === 1, `${pc} ${mode} ${shape} ${string} 음 ${q} 같은 음높이`);
-      }
-      n++;
-    })));
-    eq(n, 12 * (4 + 3 + 4 + 4));
-  });
-}
 
 console.log('점검에서 찾은 문제 (2026-12-01)');
 {
@@ -1962,22 +1441,6 @@ console.log('점검에서 찾은 문제 (2026-12-01)');
     } finally { delete globalThis.localStorage; }
   });
 
-  test('코드 읽기: E♭maj7은 SubV/ii가 아니고, Csus4는 I(토닉), 3화음 G·Gsus4는 V7', () => {
-    const cl = (x) => HA.classify(parse(x), C);
-    eq([cl('Ebmaj7').kind, cl('Ebmaj7').dom], ['other', false]);
-    eq([cl('Csus4').label, cl('Csus4').tonic, cl('Csus4').dom], ['Imaj7', true, false]);
-    eq([cl('G').label, cl('G').dom, cl('Gsus4').label], ['V7', true, 'V7']);
-    eq([cl('Cmaj7').tonic, cl('C6').tonic], [true, true]);
-  });
-
-  test('흐름: 3화음 Em → A7도 ii–V, B♭(3화음) → C도 백도어', () => {
-    const fl = (a, b) => HA.flow(HA.classify(parse(a), C), HA.classify(parse(b), C), C).map((p) => p[1]);
-    ok(fl('Em', 'A7').some((t) => t.includes('ii–V')), 'Em → A7');
-    ok(fl('Dm', 'G7').some((t) => t.includes('ii–V')), 'Dm → G7');
-    ok(fl('Bb', 'C').some((t) => t.includes('백도어')), 'B♭ → C');
-    ok(fl('Bb7', 'Cmaj7').some((t) => t.includes('백도어')), 'B♭7 → Cmaj7');
-    ok(!fl('Ebmaj7', 'Dm7').some((t) => t.includes('해결')), 'E♭maj7 → Dm7은 해결이 아니다');
-  });
 
   test('백도어 ii–V(Fm7 B♭7 → Cmaj7)는 키를 옮기지 않는다 · 보통 ii–V–I(Gm7 C7 → Fmaj7)는 F로', () => {
     const lk = (prog) => LN.localKeys(prog.map(parse), C).map((x) => x.pc + ':' + x.mode);
@@ -1985,19 +1448,6 @@ console.log('점검에서 찾은 문제 (2026-12-01)');
     eq(lk(['Cmaj7', 'Gm7', 'C7', 'Fmaj7']).slice(1), ['5:major', '5:major', '5:major']);
   });
 
-  test('키 도수 이름: G♭ 키는 C♭이 4·G가 ♯1, G♯ 마이너는 F𝄪(G) 자리가 7·A가 ♭2', () => {
-    const Gb = { pc: 6, mode: 'major' };
-    const Gsm = { pc: 8, mode: 'minor' };
-    const dl = (x, k) => { const c = parse(x); return SH.degreeLabel(c.rootPc, c.root, k); };
-    eq(['Gb', 'Ab', 'Bb', 'Cb', 'Db', 'Eb', 'F', 'G', 'D'].map((x) => dl(x, Gb)), ['1', '2', '3', '4', '5', '6', '7', '♯1', '♯5']);
-    eq(['G#', 'A#', 'B', 'C#', 'D#', 'E', 'F#', 'G', 'A', 'D'].map((x) => dl(x, Gsm)), ['1', '2', '♭3', '4', '5', '♭6', '♭7', '7', '♭2', '♭5']);
-    eq(SH.degreeLabel(11, null, Gb), '4', '표기를 모르면 키에 맞는 이름');
-  });
-
-  test('재즈 블루스를 C로: 경과 디미니시는 F♯dim7 (G♭dim7이 아니다)', () => {
-    ok(PR.textIn(PR.byId('jazz-blues'), 0).includes('| F#dim7 |'), PR.textIn(PR.byId('jazz-blues'), 0));
-    ok(!PR.edgeBad(parse('F#dim7'), parse('C7')), 'F♯dim7 → C7은 어색하지 않다');
-  });
 
   test('베이스: 한 칸 안에서 같은 음을 연달아 치지 않는다 · 근음이 바뀌는 마디 경계도 (워킹·투필·발라드, 필인 포함)', () => {
     const rngOf = (seed) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -2042,7 +1492,8 @@ console.log('점검에서 찾은 문제 (2026-12-01)');
 
 console.log('점검 뒤 정리 (2026-12-01): 블루스 IV7 · 3박 칸 베이스');
 {
-  const { presets: PRX, band: BX } = globalThis.TT;
+  const { band: BX } = globalThis.TT;
+  const PRX = PR;
   const pcm = (m) => ((m % 12) + 12) % 12;
   const rngOf = (seed) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   test('블루스(I7·IV7이 다 있는 진행)의 IV7은 믹솔리디안: 기본·재즈·버드 블루스 (F·C), 블루스가 아니면 IV7은 리디안 도미넌트', () => {
@@ -2087,44 +1538,6 @@ console.log('점검 뒤 정리 (2026-12-01): 블루스 IV7 · 3박 칸 베이스
   });
 }
 
-console.log('음 글 (licks.js: 멜로디 찍기의 멜로디를 글로)');
-{
-  require(path.join(__dirname, '..', 'js', 'licks.js'));
-  const LKX = globalThis.TT.licks;
-  test('글 읽기: 이름옥타브:16분 칸 수, 쉼표, 붙임줄(~)은 앞 음을 이어서 · 마디마다 16칸', () => {
-    eq([LKX.midiOfName('C4'), LKX.midiOfName('Bb3'), LKX.midiOfName('C#5'), LKX.midiOfName('Cb5'), LKX.midiOfName('H4')], [60, 58, 73, 71, null]);
-    const r = LKX.parseNotes('r:4 G4:2 E4:2 r:6 C5:2 | ~C5:4 A4:12');
-    eq(r.errors, []);
-    eq(r.notes.map((n) => [n.bar, n.at, n.len, n.midi]), [[0, 4, 2, 67], [0, 6, 2, 64], [0, 14, 6, 72], [1, 4, 12, 69]]);
-    ok(LKX.parseNotes('C4:8 | D4:16').errors.length === 1, '1마디가 8칸');
-    ok(LKX.parseNotes('C4:14 ~D4:2').errors.length === 1, '다른 음은 이어 끌 수 없다');
-  });
-  test('셋잇단: 박 머리에서 3(음 음 음):4 · 8, 음은 16분 칸의 3분의 1 자리 · 차례 ↔ 글 그대로 · 박 머리가 아니면 틀림', () => {
-    const r = LKX.parseNotes('3(C4 r E4):4 r:4 3(G4 A4 B4):8');
-    eq(r.errors, []);
-    eq(r.notes.map((n) => [n.at, Math.round(n.len * 3), n.midi, n.tri.k]), [[0, 4, 60, 0], [4 / 3 * 2, 4, 64, 2], [8, 8, 67, 0], [8 + 8 / 3, 8, 69, 1], [8 + 16 / 3, 8, 71, 2]].map(([a, l, m, k]) => [Math.round(a * 3) / 3, l, m, k]));
-    const ev = LKX.eventsOf(r.notes);
-    eq(ev, [{ tri: [60, null, 64], len: 4 }, { midi: null, len: 4 }, { tri: [67, 69, 71], len: 8 }]);
-    eq(LKX.textOf(ev, 1), '3(C4 r E4):4 r:4 3(G4 A4 B4):8');
-    ok(LKX.parseNotes('r:2 3(C4 D4 E4):4 r:10').errors.length === 1, '박 머리가 아니면 틀림');
-  });
-  test('차례 ↔ 글 (마디를 넘는 음은 붙임줄로 나누고 남는 칸은 쉼표, 다시 읽으면 같은 차례)', () => {
-    const ev = [{ midi: 62, len: 2 }, { midi: null, len: 4 }, { midi: 65, len: 12 }, { midi: 69, len: 3 }];
-    const txt = LKX.textOf(ev, 3);
-    eq(txt, 'D4:2 r:4 F4:10 | ~F4:2 A4:3 r:11 | r:16');
-    const r = LKX.parseNotes(txt);
-    eq(r.errors, []);
-    eq(LKX.eventsOf(r.notes), ev);
-    eq(LKX.textOf([{ midi: 60, len: 40 }], 2), 'C4:16 | ~C4:16', '넘치는 건 버린다');
-    eq(LKX.textOf([], 2), 'r:16 | r:16');
-    eq([LKX.nameOf(60), LKX.nameOf(61), LKX.nameOf(70), LKX.nameOf(40), LKX.nameOf(79)], ['C4', 'Db4', 'Bb4', 'E2', 'G5']);
-  });
-  test('박자: 스윙이면 8분 뒷박이 드럼과 같이 늦다 (0.64박), 16분은 그 사이', () => {
-    const r3 = (x) => Math.round(x * 1000) / 1000;
-    eq([LKX.beatTime(0, 0.64), LKX.beatTime(2, 0.64), LKX.beatTime(4, 0.64), LKX.beatTime(6, 0.64), LKX.beatTime(2)].map(r3), [0, 0.64, 1, 1.64, 0.5]);
-    eq([LKX.subTime(1, 0.6), LKX.subTime(3, 0.6)], [0.3, 0.8]);
-  });
-}
 
 console.log('백업 (backup.js): 내보내기 · 가져오기');
 {

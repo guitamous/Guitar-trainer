@@ -4,8 +4,7 @@
  *  - 단추 입력: 근음 단추는 고른 칸에 쓴다. 방금 근음으로 채운 칸에서 또 누르면 다음 칸으로(끝이면 새 마디를 붙여서) 넘어가 쓴다.
  *    근음만 누르면 키에 맞는 4화음이 먼저 들어가서, C 키 ii–V–I은 D·G·C·C 네 번이면 된다
  *  - 글 입력과 오간다 (toText / setText). 되돌리기·다시
- *  - melody: 탐구에서 만든 멜로디(코드 칸마다 음이름 하나, 'C#' 식)를 함께 들고 다닌다. 조옮김하면 같이 옮기고,
- *    칸을 지우거나 복제하면 같이 지우고 복제한다. 되돌리기에도 들어간다
+ *  - 칸마다 들고 다니던 멜로디(melody) · 프리셋 불러오기(loadPreset)는 12-17 밤에 지웠다 (그 멜로디를 만들던 탐구 · 진행 목록을 지우며)
  */
 (function (root) {
   'use strict';
@@ -29,7 +28,6 @@
       this.lastQuality = 'maj7';    // autoQuality를 끄면 이 종류로
       this.undoStack = [];
       this.redoStack = [];
-      this.melody = null;           // 코드 칸마다 음이름 하나 또는 null
     }
 
     // ---------- 만들기 ----------
@@ -63,11 +61,8 @@
     toText() { return this.bars.length ? TH().progressionText(this.toSlots()) : ''; }
 
     // ---------- 되돌리기 (이름은 빼고 마디·칸·키) ----------
-    _state() { return clone({ bars: this.bars, cur: this.cur, key: this.key, melody: this.melody }); }
-    _load(st) { this.bars = st.bars; this.cur = st.cur; this.key = st.key; this.melody = st.melody || null; this.justFilled = false; }
-    // 멜로디: 칸 번호(앞에서부터 센) 다루기. 멜로디가 칸 수와 안 맞으면 손대지 않는다 (적용할 때 빠진다)
-    _slotIndex(bar, slot) { let n = 0; for (let b = 0; b < bar; b++) n += this.bars[b].length; return n + slot; }
-    _melodyOk() { return Array.isArray(this.melody) && this.melody.length === this.bars.reduce((n, b) => n + b.length, 0); }
+    _state() { return clone({ bars: this.bars, cur: this.cur, key: this.key }); }
+    _load(st) { this.bars = st.bars; this.cur = st.cur; this.key = st.key; this.justFilled = false; }
     _record() {
       this.undoStack.push(this._state());
       if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
@@ -121,10 +116,8 @@
       }
       const s = { root: { letter: spell.letter, acc: spell.acc || 0 }, quality: this._quality(spell), beats: 4, tail: null, bass: null, autoQ: this.autoQuality };
       if (this.atEnd) {
-        const ok = this._melodyOk();
         this.bars.push([s]);
         this.cur = { bar: this.bars.length - 1, slot: 0 };
-        if (ok && this.melody.length) this.melody.push(this.melody[this.melody.length - 1]);
       } else {
         s.beats = this.slot.beats;
         this.bars[this.cur.bar][this.cur.slot] = s;
@@ -165,11 +158,6 @@
       if (!bar || pattern.reduce((a, b) => a + b, 0) !== 4) return false;
       this._record();
       const old = bar.length;
-      if (this._melodyOk()) {
-        const at = this._slotIndex(this.cur.bar, 0);
-        const notes = this.melody.slice(at, at + old);
-        this.melody.splice(at, old, ...pattern.map((_, i) => notes[Math.min(i, old - 1)]));
-      }
       this.bars[this.cur.bar] = pattern.map((beats, i) => Object.assign(clone(bar[Math.min(i, old - 1)]), { beats }));
       this.cur.slot = pattern.length > old ? old : Math.min(this.cur.slot, pattern.length - 1);
       this.justFilled = false;
@@ -179,10 +167,6 @@
       const bar = this.bars[this.cur.bar];
       if (!bar) return false;
       this._record();
-      if (this._melodyOk()) {
-        const at = this._slotIndex(this.cur.bar, 0);
-        this.melody.splice(at + bar.length, 0, ...this.melody.slice(at, at + bar.length));
-      }
       this.bars.splice(this.cur.bar + 1, 0, clone(bar));
       this.cur = { bar: this.cur.bar + 1, slot: 0 };
       this.justFilled = false;
@@ -193,7 +177,6 @@
       const fromEnd = this.atEnd;
       const bi = fromEnd ? this.bars.length - 1 : this.cur.bar;
       this._record();
-      if (this._melodyOk()) this.melody.splice(this._slotIndex(bi, 0), this.bars[bi].length);
       this.bars.splice(bi, 1);
       this.cur = fromEnd ? { bar: this.bars.length, slot: 0 } : { bar: Math.min(bi, this.bars.length), slot: 0 };
       this.justFilled = false;
@@ -207,7 +190,6 @@
       this._record();
       const bi = this.cur.bar;
       const bar = this.bars[bi];
-      if (this._melodyOk()) this.melody.splice(this._slotIndex(bi, this.cur.slot), 1);
       if (bar.length === 1) {
         this.bars.splice(bi, 1);
         this.cur = bi > 0 ? { bar: bi - 1, slot: this.bars[bi - 1].length - 1 } : { bar: 0, slot: 0 };
@@ -225,7 +207,6 @@
       if (!this.bars.length) return false;
       this._record();
       this.bars = [];
-      this.melody = null;
       this.cur = { bar: 0, slot: 0 };
       this.justFilled = false;
       return true;
@@ -256,9 +237,6 @@
         if (ch.root.letter !== TH().simplifyRoot(s.root).letter) s.root = { letter: ch.root.letter, acc: ch.root.acc };
         if (s.bass) s.bass = TH().transposeSpell(s.bass, this.key, to);
       }));
-      if (Array.isArray(this.melody)) {
-        this.melody = this.melody.map((n) => { const sp = TH().readNote(n); return sp ? TH().spellText(TH().transposeSpell(sp, this.key, to), false) : n; });
-      }
       this.key = to;
     }
 
@@ -274,27 +252,15 @@
       return { ok: true };
     }
     // 저장한 진행·편집한 진행 불러오기 (그 키로)
-    load({ text, key, name, melody }) {
+    load({ text, key, name }) {
       const r = TH().parseProgression(text);
       if (r.errors.length) return { errors: r.errors };
       this._record();
       this.key = normKey(key);
       this.bars = Draft.fromSlots(r.slots, this.key).bars;
-      this.melody = Array.isArray(melody) && melody.length === r.slots.length ? melody.slice() : null;
       this.name = name || this.name;
       this.select(0, 0);
       return { ok: true };
-    }
-    // 프리셋 불러오기: 지금 기준 키의 으뜸음으로 (마이너 프리셋이면 마이너 키로)
-    loadPreset(id) {
-      const b = TH().buildPreset(id, this.key.pc);
-      this._record();
-      this.melody = null;
-      this.key = { pc: this.key.pc, mode: b.preset.mode };
-      this.bars = Draft.fromSlots(b.slots, this.key).bars;
-      this.name = b.preset.name;
-      this.select(0, 0);
-      return b.preset;
     }
   }
 

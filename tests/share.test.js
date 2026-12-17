@@ -1,8 +1,10 @@
 /* share.js 단위 테스트 — node tests/share.test.js (곡 링크: 줄이기 · 되돌리기 · 깨진 링크) */
 'use strict';
 const path = require('path');
-['theory', 'fretboard', 'presets', 'lines', 'licks', 'draft', 'song', 'share'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
-const { share: SH, Song, presets: PR } = globalThis.TT;
+['theory', 'fretboard', 'lines', 'draft', 'song', 'share'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
+const { share: SH, Song } = globalThis.TT;
+// 리듬 체인지 B♭ 32마디 (앱의 내장 진행은 12-17에 뺐다)
+const RHYTHM_CHANGES = '| Bb6 G7 | Cm7 F7 | Bb6 G7 | Cm7 F7 | Fm7 Bb7 | Ebmaj7 Ab7 | Bb6 G7 | Cm7 F7 | Bb6 G7 | Cm7 F7 | Bb6 G7 | Cm7 F7 | Fm7 Bb7 | Ebmaj7 Ab7 | Cm7 F7 | Bb6 | D7 | D7 | G7 | G7 | C7 | C7 | F7 | F7 | Bb6 G7 | Cm7 F7 | Bb6 G7 | Cm7 F7 | Fm7 Bb7 | Ebmaj7 Ab7 | Cm7 F7 | Bb6 |';
 
 let pass = 0;
 let fail = 0;
@@ -29,7 +31,7 @@ function ok(c, msg) { if (!c) throw new Error(msg || '조건 불만족'); }
     eq([g.name, g.filled, g.toText()], ['ii–V–I 솔로 연습', 3, song.toText()]);
   });
   await test('긴 곡(리듬 체인지 32마디, 칸마다 목표음)도 링크가 짧다 (3000자 안)', async () => {
-    const rc = Song.fromProgression({ text: PR.textIn(PR.byId('rhythm-changes'), 10), key: { pc: 10, mode: 'major' }, name: 'rc' });
+    const rc = Song.fromProgression({ text: RHYTHM_CHANGES, key: { pc: 10, mode: 'major' }, name: 'rc' });
     const n = rc.length;
     rc.setTargets(Array.from({ length: n }, (_, i) => ({ i, place: { string: 2, fret: 3 + (i % 5) } })));
     const url = await SH.songLink(rc.toJSON(), 'https://g.test/');
@@ -65,29 +67,16 @@ function ok(c, msg) { if (!c) throw new Error(msg || '조건 불만족'); }
     ok(d && Song.fromJSON(d) === null);
   });
 
-  await test('멜로디(12-10 밤, 프리 모드의 [멜로디 찍기])도 링크에 같이 간다: 마디마다 음 글 · 누른 자리 그대로', async () => {
-    const g = Song.fromProgression({ text: '| Dm7 | G7 | Cmaj7 | Cmaj7 |', key: C, name: '멜로디 시험' });
-    ok(g.setTune({ bars: ['D4:4 F4:4 A4:4 C5:4', 'B4:12 G4:4', 'E4:16'], places: [[[3, 7], [3, 10], [2, 10], [2, 13]], [[2, 12], [2, 8]], [[1, 0]]] }));
-    const url = await SH.songLink(g.toJSON(), 'x');
-    const back = Song.fromJSON(await SH.songFromHash(url.slice(url.indexOf('#'))));
-    eq(back.tune, g.tune);
-  });
-
-  await test('캡처 받기 도구(12-12, tools/capture-link.js · docs/capture.md): Claude가 읽은 줄 · 프렛 → 확인 표(키와 코드에서의 도수) · 멜로디를 담은 곡의 링크 → 그대로 읽힌다 · 틀린 것은 링크 없이 까닭만', async () => {
-    const CL = require(path.join(__dirname, '..', 'tools', 'capture-link.js'));
-    const read = { name: '캡처 시험', key: 'E', mode: 'major', bpm: 80, chords: ['E7', 'A7 E7'], bars: [[['r', 1], [4, 8, 1], [4, 9, 2], [3, 9, 4], ['r', 8]], [['3', [[3, 9], null, [2, 7]], 4], [1, 0, 4], ['r', 8]]] };
-    const r = CL.build(read);
-    eq(r.errors, []);
-    ok(r.rows[0].includes('4번줄 8프렛 Bb3 (키 ♭5 · E7의 ♭5)') && r.rows[0].includes('3번줄 9프렛 E4 (키 1 · E7의 1)'), r.rows[0]);
-    ok(r.rows[1].includes('셋잇단') && r.rows[1].includes('2번줄 7프렛 Gb4 (키 2 · A7의 6)'), r.rows[1]);
-    const url = await CL.link(r.song);
-    ok(url.startsWith('https://guitamous.github.io/Guitar-trainer/#song=z'), url.slice(0, 60));
+  await test('예전 링크에 든 멜로디(tune) · 스탠더드(std) · 솔로 계획(plan) · 칸의 솔로 잇기(o) · 자동 목표음 표시(ta)는 12-17 밤에 지운 것: 읽을 때 버리고 곡은 그대로', async () => {
+    const old = JSON.parse(JSON.stringify(data));
+    old.tune = { bars: ['D4:4 F4:4 A4:4 C5:4', 'B4:12 G4:4', 'E4:16', 'r:16'], places: [[[3, 7], [3, 10], [2, 10], [2, 13]], [[2, 12], [2, 8]], [[1, 0]], []] };
+    old.std = 'autumn';
+    old.plan = { a: 0, b: 3, style: 'bebop' };
+    old.bars.forEach((bar) => bar.forEach((c) => { c.o = 1; c.ta = 1; }));
+    const url = await SH.songLink(old, 'https://g.test/');
     const g = Song.fromJSON(await SH.songFromHash(url.slice(url.indexOf('#'))));
-    eq(g.tune.bars, ['r:1 Bb3:1 B3:2 E4:4 r:8', '3(E4 r Gb4):4 E4:4 r:8']);
-    eq(g.tune.places, [[[4, 8], [4, 9], [3, 9]], [[3, 9], [2, 7], [1, 0]]]);
-    eq([g.name, g.groove.bpm, g.key.pc], ['캡처 시험', 80, 4]);
-    const bad = CL.build({ key: 'E', chords: ['E7'], bars: [[[7, 3, 4], [1, 20, 4], [2, 3, 4]]] });
-    ok(!bad.song && bad.errors.some((x) => x.includes('7번줄')) && bad.errors.some((x) => x.includes('20프렛')) && bad.errors.some((x) => x.includes('합치면')), bad.errors.join(' / '));
+    ok(g, '읽힌다');
+    eq(g.toJSON(), data);
   });
 
   console.log(`\n${pass}개 통과, ${fail}개 실패`);
