@@ -10,15 +10,17 @@ CAT = {
     'notes': ['word', 'tok', 'wsub', 'slot', 'slot3', 'beat_pos', 'tone_class', 'chord_rel', 'approach', 'land_rel', 'iv_prev_b', 'reg_zone', 'prev_move', 'move_next', 'len_class',
               'sync', 'rest_after', 'rest_ioi', 'ph_pos', 'btc_b', 'since_b', 'art_class'],
     'phrases': ['start_pos', 'start_slot3', 'pickup', 'start_vs_change', 'start_phase4', 'end_pos', 'end_slot', 'end_rel', 'end_tc', 'end_job', 'end_vs_change', 'end_phase4',
-                'arc_drift', 'arc_peak_q', 'zone_start', 'zone_end', 'short', 'long_breath_before', 'para_role', 'has_intra'],
+                'arc_drift', 'arc_peak_q', 'zone_start', 'zone_end', 'short', 'long_breath_before', 'para_role', 'has_intra', 'fret_box0'],
     'beats': ['beat_class', 'beat_cell', 'sub_group', 'change_arrival', 'anticipated_pc', 'land_beat', 'in_breath', 'win_level', 'win_change'],
     'units': ['key'],
+    'spans': ['has3', 'has7', 'has37'],
 }
 NUM = {
     'notes': ['dur_beats', 'ioi_b', 'iv_prev', 'run_len', 'ph_elapsed_b'],
-    'phrases': ['n_notes', 'len_s', 'len_b', 'gap_before_s', 'gap_before_b', 'onset_gap_before_b', 'gap_rel', 'range_st', 'start_jump', 'para_len', 'intra_rests', 'start_run'],
+    'phrases': ['n_notes', 'len_s', 'len_b', 'gap_before_s', 'gap_before_b', 'onset_gap_before_b', 'gap_rel', 'range_st', 'start_jump', 'para_len', 'intra_rests', 'start_run', 'fret_span', 'fret_shifts'],
     'beats': ['dens_w2', 'nps2s', 'bar_range', 'bar2_range', 'win_dens', 'win_pitch_move', 'rest_elapsed_b'],
     'spans': ['span_notes'],
+    'units': ['reuse_gap', 'reuse_gap_s', 'recent10'],
 }
 
 
