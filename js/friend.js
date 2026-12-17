@@ -75,7 +75,7 @@
         if (prev != null) {
           const d = m - prev;
           const ad = Math.abs(d);
-          if (near) w *= Math.exp(-ad / 3) * (ad === 0 ? 0.8 : 1); // 새 말 첫 음: 앞 말 끝 가까이 (실제 가운데 4반음, 같은 음 13%)
+          if (near) w *= Math.exp(-ad / 4) * (ad === 0 ? 0.4 : 1); // 새 말 첫 음: 앞 말 끝 가까이 (실제 가운데 4반음, 같은 음 13%)
           else w *= ad === 0 ? 0.35 : ad <= 2 ? 0.8 : ad <= 7 ? 1.3 : Math.exp(-(ad - 7) / 3);
           if (d !== 0) w *= (d > 0) === dirUp ? 1.6 : 0.6;
         } else {
@@ -104,6 +104,61 @@
       }
       return null;
     }
+    // 2판: 길(낱말 차례)을 실제 음으로. 끝 낱말은 착지 (L- = 위에서 · L+ = 아래에서 가장 가까운 코드톤, L0 = 같은 음)
+    function nearestCT(c, prev, up) {
+      for (let s = 1; s <= 7; s++) { const m = prev + (up ? s : -s); if (m >= LO && m <= HI && isCT(c, m)) return m; }
+      return null;
+    }
+    const LAND_DIST = (d) => (d <= 2 ? 0.45 : d <= 4 ? 0.33 : d <= 7 ? 0.15 : 0.07);
+    function landCT(c, prev, up) {
+      const cand = [];
+      for (let s = 1; s <= 9; s++) { const m = prev + (up ? s : -s); if (m >= LO && m <= HI && isCT(c, m)) cand.push([m, LAND_DIST(s)]); }
+      return cand.length ? pickL(rng, cand) : null;
+    }
+    function realize(toks, p0, a, ctx, cb) {
+      const out = [];
+      let prev = p0;
+      for (let j = 0; j < toks.length; j++) {
+        const t = toks[j];
+        const typ = t[0];
+        const d = t.slice(1);
+        const up = d === '+';
+        const last = j === toks.length - 1;
+        const c = last ? cb : ctx[a + 1 + j].c;
+        let m = null;
+        const onb = !last && ctx[a + 1 + j].on; // 박 머리에 오는 길 가운데 음은 코드톤이 아니다 (실제 낱말: 박 머리 코드톤 = 착지)
+        if (last) m = d === '0' ? (isCT(c, prev) ? prev : null) : landCT(c, prev, up);
+        else if (typ === 'S' || typ === 'R') m = stepTo(c, prev, up, false, onb);
+        else if (typ === 'C') { const x = prev + (up ? 1 : -1); m = x >= LO && x <= HI && !(onb && isCT(c, x)) ? x : null; }
+        else if (typ === 'A') m = onb ? null : skipTo(c, prev, up, true);
+        else if (typ === 'T') m = skipTo(c, prev, up, false, true);
+        else if (typ === 'O') { for (let s = 3; s <= 6 && m == null; s++) { const x = prev + (up ? s : -s); if (x >= LO && x <= HI && !inScale(c, x)) m = x; } }
+        else if (typ === 'H') m = prev;
+        if (m == null) return null;
+        out.push(m);
+        prev = m;
+      }
+      return out;
+    }
+    // 사이 음이 많은 긴 길: 계획한 높이 쪽으로 스케일 걸음(가끔 반음 · 코드톤 건너뛰기)으로 가다 가장 가까운 코드톤에 앉는다
+    function longFill(p0, a, b, ctx, cb, goal) {
+      const out = [];
+      let prev = p0;
+      for (let i = a + 1; i < b; i++) {
+        const c = ctx[i].c;
+        const up = Math.abs(goal - prev) <= 1 ? rng() < 0.5 : goal > prev;
+        const k = pickW(rng, { S: 0.65, C: 0.2, A: 0.15 });
+        let m = k === 'S' ? stepTo(c, prev, up, false) : k === 'C' ? (prev + (up ? 1 : -1)) : skipTo(c, prev, up, true);
+        if (m == null || m < LO || m > HI) m = stepTo(c, prev, !up, false);
+        if (m == null) m = prev;
+        out.push(m);
+        prev = m;
+      }
+      const up = goal >= prev;
+      out.push(landCT(cb, prev, up) || landCT(cb, prev, !up) || prev);
+      return out;
+    }
+    const H0bias = (m) => (m > st.center + 6 ? -1 : m < st.center - 6 ? 1 : 0); // 첫 음이 너무 높거나 낮으면 계획을 가운데 쪽으로
     // 리듬: 시작 틱부터 nBeats박의 음 자리 (틱) — 리듬 사슬 표
     function rhythm(startTick, nBeats, band) {
       const R = D.rhythm[band];
@@ -156,70 +211,92 @@
         ticks = rhythm(startTick, nBeats, band);
       }
       if (!ticks.length) ticks = [Math.ceil(startTick / TPB) * TPB];
-      // ③ 음 높이
+      // ③ 음 높이 (2판, 12-17): 착지(가는 곳)를 먼저 정하고, 착지 사이는 실제 연주자들이 쓰는 길로 채운다
+      //  사용자 (1판을 듣고): "그냥 중구난방인것같은데?" · "뭔말을 하고싶은거야? 같은 느낌이었어" → 한 음씩 앞으로만 고르던 것을 목적지가 있는 줄로
       const afterLong = st.longNext;
       if (afterLong) st.center = Math.min(66, st.center + 2); // 긴 숨 뒤 새 문단은 조금 높게 연다
-      const bias = paraLast ? -0.08 : 0; // 문단 끝 말은 내려앉는 쪽으로
-      const notes = [];
-      let prevW = null;
-      let prev = null;
-      let lastDir = 0;
-      const shape = answer ? st.prevPhrase.ivs : null;
+      const n = ticks.length;
+      const ctx = ticks.map((tick) => { const beat = Math.floor(tick / TPB); return { beat, on: mod(tick, TPB) === 0, c: chordAt(beat) }; });
+      const pitches = new Array(n).fill(null);
+      const words = new Array(n).fill(null);
       const shift = answer ? (rng() < 0.5 ? 1 : -1) * (2 + Math.floor(rng() * 2)) : 0;
-      ticks.forEach((tick, i) => {
-        const beat = Math.floor(tick / TPB);
-        const on = mod(tick, TPB) === 0;
-        const c = chordAt(beat);
-        const end = i === ticks.length - 1;
-        let m;
-        let w;
-        if (i === 0) {
-          const base = answer ? clampM(st.prevPhrase.first + shift) : (st.last != null ? st.last : st.center);
-          m = landing(c, base, answer ? shift > 0 : rng() < 0.55, false, !answer); // 새 말 첫 음은 앞 말 끝 가까이, 조금 위로 (실제 +0.8반음)
-          w = 'L';
-        } else if (answer && shape && i - 1 < shape.length) {
-          m = clampM(prev + shape[i - 1]);
-          if (on && !isCT(c, m)) m = landing(c, m, shape[i - 1] >= 0, end);
-          w = 'R';
-        } else {
-          // 걸음이 이어지면 내려가던 쪽 .67 · 올라가던 쪽 .58로 잇고, 아니면 지금 높이로 (레시피 책 A4)
-          const upDir = lastDir !== 0 && (prevW === 'S' || prevW === 'C') ? (lastDir < 0 ? rng() >= 0.67 : rng() < 0.58) : rng() < upProb(prev, i, bias, i / Math.max(1, ticks.length - 1));
-          if (on) {
-            const fam = famOf(c.chord);
-            let pct = P_CT[fam] || 0.5;
-            if (end) pct = Math.min(0.85, pct * 1.24);
-            const res = prevW === 'C' && rng() < 0.65; // 반음 뒤 박 머리는 같은 쪽으로 풀어 앉는다 (실제 61 ~ 67%)
-            if (res || rng() < pct) {
-              m = landing(c, prev, res ? lastDir > 0 : upDir, end);
-              w = 'L';
-            } else {
-              const k = pickW(rng, { S: 0.5, C: 0.3, T: 0.2 }); // 코드톤 아닌 박 머리 (실제: S .40 · C .31 · T · O .24)
-              m = k === 'S' ? stepTo(c, prev, upDir, false, true) : k === 'C' ? stepTo(c, prev, upDir, true) : skipTo(c, prev, upDir, false, true);
-              if (m == null) m = stepTo(c, prev, !upDir, false, true);
-              w = m == null ? 'L' : k;
-              if (m == null) m = landing(c, prev, upDir, end);
-            }
-          } else if (end && rng() < 0.35 && beat + 1 >= 0) {
-            const c2 = chordAt(beat + 1); // 박 뒤 끝 음: 다음 박 코드톤으로 당겨 앉아 끈다
-            m = landing(c2, prev, upDir, true);
-            w = 'L';
-          } else {
-            const k = pickW(rng, NEXT[prevW] || NEXT.S);
-            if (k === 'H') m = prev;
-            else if (k === 'S') m = stepTo(c, prev, upDir, false);
-            else if (k === 'C') m = stepTo(c, prev, upDir, true);
-            else m = skipTo(c, prev, upDir, true);
-            w = k;
-            if (m == null) { m = stepTo(c, prev, !upDir, false); w = 'S'; }
-            if (m == null) { m = prev; w = 'H'; }
-          }
+      if (answer) { // 받는 말: 앞 말의 모양을 2 ~ 3반음 옮겨 (박 머리는 그 코드의 코드톤으로 다시 앉힌다)
+        const P0 = st.prevPhrase;
+        pitches[0] = landing(ctx[0].c, clampM(P0.first + shift), shift > 0, false, true);
+        words[0] = 'L';
+        for (let i = 1; i < n; i++) {
+          const iv = P0.ivs[i - 1] != null ? P0.ivs[i - 1] : 0;
+          let m = clampM(pitches[i - 1] + iv);
+          if (ctx[i].on && !isCT(ctx[i].c, m)) m = landing(ctx[i].c, m, iv >= 0, i === n - 1);
+          pitches[i] = m;
+          words[i] = 'R';
         }
-        m = clampM(m);
-        lastDir = prev == null ? 0 : Math.sign(m - prev) || lastDir;
-        prev = m;
-        prevW = w;
+      } else {
+        // 착지 자리: 박 머리 음 가운데 코드 종류마다의 확률로 · 말 끝 음은 늘 착지 (박 뒤 끝 음은 다음 박 코드로 당겨 앉기)
+        const land = [];
+        for (let i = 1; i < n; i++) {
+          if (i === n - 1) { land.push(i); continue; }
+          if (ctx[i].on && rng() < (P_CT[famOf(ctx[i].c.chord)] || 0.5)) land.push(i);
+        }
+        // 사이 음이 12개를 넘을 때만 가운데쯤 박 머리 하나를 착지로 (실제도 착지 없이 7음 넘게 달리는 긴 줄이 10%쯤: 느린 곡 30% · 빠른 곡 5%)
+        for (let guard = 0; guard < 8; guard++) {
+          let a0 = 0;
+          let added = false;
+          for (let j = 0; j < land.length; j++) {
+            const b0 = land[j];
+            if (b0 - a0 - 1 > 12) {
+              const mid = (a0 + b0) / 2;
+              let pick = -1;
+              for (let i = a0 + 1; i < b0; i++) if (ctx[i].on && (pick < 0 || Math.abs(i - mid) < Math.abs(pick - mid))) pick = i;
+              if (pick > 0) { land.splice(j, 0, pick); added = true; break; }
+            }
+            a0 = b0;
+          }
+          if (!added) break;
+        }
+        // 말의 높이 계획: 첫 음 → 앞 1/5에서 2반음 위 → 끝에서 3반음 아래 (실제: 꼭대기는 앞 1/5, 끝은 가운데보다 1.8반음 아래)
+        const startH = st.last != null ? st.last : st.center;
+        pitches[0] = landing(ctx[0].c, startH, rng() < 0.55, false, true);
+        words[0] = 'L';
+        const H0 = pitches[0] + (H0bias(pitches[0]));
+        const lower = paraLast ? 2 : 0; // 문단 끝 말은 더 내려앉는다
+        const goalAt = (f) => (f < 0.2 ? H0 + 10 * f : H0 + 2 - ((5 + lower) * (f - 0.2)) / 0.8);
+        let a = 0;
+        for (const b of land) {
+          const k = b - a - 1;
+          const lastPath = b === n - 1;
+          const push = lastPath && !ctx[b].on; // 박 뒤 끝 음: 다음 박 코드톤으로 당겨 앉아 끈다
+          const cb = push ? chordAt(ctx[b].beat + 1) : ctx[b].c;
+          const chg = cb.chord.symbol !== ctx[a].c.chord.symbol ? 1 : 0;
+          const goal = goalAt(b / Math.max(1, n - 1));
+          let path = null;
+          let toks = null;
+          if (k <= 6) {
+            const table = (lastPath && D.paths_last && D.paths_last[String(k)]) || D.paths[k + ':' + chg] || D.paths[k + ':0'] || [];
+            const cands = [];
+            table.forEach(([tk, share]) => {
+              if (tk.some((t) => t.includes('·') || t[0] === 'N')) return;
+              const r = realize(tk, pitches[a], a, ctx, cb);
+              if (!r) return;
+              const e = r[r.length - 1];
+              cands.push([[r, tk], share * Math.exp(-Math.abs(e - goal) / 6) * (e > HI - 2 || e < LO + 2 ? 0.2 : 1)]); // 높이 계획은 살짝만 (세게 묶으면 제자리 길만 뽑힌다)
+            });
+            if (cands.length) { const got = pickL(rng, cands); path = got[0]; toks = got[1]; }
+          }
+          if (!path) { // 긴 줄: 높이 계획에서 말 안 높낮이 쪽으로 더 멀리 (스케일로 달려가 앉는다)
+            const far = k > 6 ? goal + (goal >= pitches[a] ? 1 : -1) * Math.min(7, Math.round(k * 0.8)) : goal;
+            path = longFill(pitches[a], a, b, ctx, cb, Math.max(LO + 3, Math.min(HI - 3, far)));
+            toks = path.map((x, j) => (j === path.length - 1 ? 'L' : 'S'));
+          }
+          for (let j = 0; j < path.length; j++) { pitches[a + 1 + j] = path[j]; words[a + 1 + j] = toks[j][0]; }
+          a = b;
+        }
+      }
+      const notes = ticks.map((tick, i) => {
+        const c = ctx[i].c;
+        const m = clampM(pitches[i]);
         const tk = TH.toneOf(c.chord, mod(m, 12), c.key);
-        notes.push({ tick, midi: m, w, ch: c.chord, chord: c.chord.symbol, key: c.key, kind: tk ? tk.kind : 'out', strong: on && w === 'L', on });
+        return { tick, midi: m, w: words[i] || 'S', ch: c.chord, chord: c.chord.symbol, key: c.key, kind: tk ? tk.kind : 'out', strong: ctx[i].on && words[i] === 'L', on: ctx[i].on };
       });
       // 길이 · 세기
       notes.forEach((x, i) => {

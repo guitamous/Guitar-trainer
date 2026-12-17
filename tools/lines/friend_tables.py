@@ -128,6 +128,29 @@ def main():
         out['breath'][B] = {'len_med': round(st.median(lm), 2), 'len_q10': round(q_(allL, .1), 2), 'len_q90': round(q_(allL, .9), 2),
                             'gap_med': round(st.median(gm), 2), 'gap_q10': round(q_(allG, .1), 2), 'gap_q90': round(q_(allG, .9), 2),
                             'ogap_med': round(st.median(om), 2), 'ogap_q10': round(q_(allO, .1), 2), 'ogap_q90': round(q_(allO, .9), 2), 'performers': len(lm)}
+    # 착지 사이 길 사전 (2판): 사이 음 수 k(0 ~ 6) × 코드가 바뀌나(chg)마다 길(낱말 차례, 끝은 착지) · 연주자마다 고르게. 말 끝 길은 따로 (last)
+    P = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
+    PL = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
+    for sid, key, nb, chg, last in db.execute("select solo_id, key, n_between, chg, last_in_phrase from units where seg='path' and n_between <= 6"):
+        if sid not in band or key.startswith('long') or ' N' in (' ' + key):
+            continue
+        P[f'{nb}:{chg}'][perf[sid]][key] += 1
+        if last:
+            PL[str(nb)][perf[sid]][key] += 1
+    def bal(byperf, top=16, min_n=5):
+        acc = collections.Counter(); k = 0
+        for p, c in byperf.items():
+            n = sum(c.values())
+            if n < min_n:
+                continue
+            k += 1
+            for x, v in c.items():
+                acc[x] += v / n
+        items = acc.most_common(top)
+        tot = sum(v for _, v in items) or 1
+        return [[x.split(), round(v / tot, 4)] for x, v in items]
+    out['paths'] = {k: bal(v) for k, v in P.items()}
+    out['paths_last'] = {k: bal(v, min_n=3) for k, v in PL.items()}
     js = ('/* 새 잼 파트너 \'코드톤 친구\'의 표: tools/lines/friend_tables.py가 실제 연주(Weimar, 00 STUDY/lines.db)에서 뽑는다 (손으로 고치지 않음).\n'
           ' * rhythm[띠][앞 박 묶음] = [[박 안 음 자리(12칸), 몫] …] · first · last = 말 첫 박 · 끝 박 무늬 · breath[띠] = 말 길이 · 쉼(초). 연주자마다 고르게 센 값 */\n'
           '(function (root) {\n  root.TT = root.TT || {};\n  root.TT.friendData = ' + json.dumps(out, ensure_ascii=False, separators=(',', ':')) + ';\n})(typeof window !== \'undefined\' ? window : globalThis);\n')
