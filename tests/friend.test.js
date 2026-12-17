@@ -71,7 +71,9 @@ test('박 머리 착지는 그 코드의 코드톤 · 말의 끝 음은 코드�
       if (x.w !== 'L' || x.tick % 12) return;
       n++;
       const c = chart[mod(Math.floor(x.tick / 12), chart.length)].chord;
-      if (!c.tones.some((t) => t.pc === mod(x.midi, 12))) bad++;
+      const s = mod(x.midi - c.rootPc, 12);
+      const maj = ['maj7', '6', 'maj', 'maj9', '69', 'maj7#5'].includes(c.quality) || c.quality === '';
+      if (!c.tones.some((t) => t.pc === mod(x.midi, 12)) && !(maj && (s === 9 || s === 11)) && !(c.quality === 'm' && s === 10)) bad++; // 재는 자와 같은 코드톤 (장 계열 6 · 7도, 단3화음 b7)
     }));
   }
   ok(n > 200 && bad / n < 0.02, `박 머리 착지 ${n} · 코드톤 아님 ${bad}`);

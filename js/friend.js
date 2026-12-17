@@ -53,9 +53,40 @@
     const JAM = TT.jam;
     const rng = rngOf(opts.seed != null ? opts.seed : (Math.random() * 1e9) | 0);
     const st = { free: (opts.from || 0) * TPB, queue: [], log: [], id: 0, last: null, center: 62, para: 0, paraTarget: 8, prevShortS: false, prevLenB: 0, prevPhrase: null, hand: null, longNext: false };
-    const chordAt = (beat) => at(beat);
-    const inScale = (c, m) => { const t = TH.toneOf(c.chord, mod(m, 12), c.key); return !!t && t.kind !== 'out'; };
-    const isCT = (c, m) => c.chord.tones.some((t) => t.pc === mod(m, 12));
+    // 3단계 (텐션 양념, 레시피 책 C1): 도미넌트는 어디로 가느냐로 색을 정한다 — 코드 한 번마다 같은 색 (난수 대신 코드가 시작한 박으로 정해 되감아도 같다)
+    //  단조로 풀림: b9 · b13 (+ 셋에 하나 #9) / 장조로 풀림: 45%는 얼터드(b9 #9 #11 b13) · 나머지 믹솔리디안 / 도미넌트 사슬: 35% 얼터드
+    //  실제 음의 몫: V→I 얼터드 20 · 자연 텐션 19% · V→i 얼터드 28 · 자연 11%
+    const seed0 = (opts.seed != null ? opts.seed : 1) % 9973;
+    const hash = (x) => { const v = Math.sin((x + 1) * 12.9898 + seed0 * 78.233) * 43758.5453; return v - Math.floor(v); };
+    const SETS = { alt: new Set([0, 1, 3, 4, 6, 8, 10]), minorDom: new Set([0, 1, 4, 5, 7, 8, 10]), minorDom9: new Set([0, 1, 3, 4, 5, 7, 8, 10]) };
+    const colorCache = new Map();
+    function colorAt(beat) {
+      if (colorCache.has(beat)) return colorCache.get(beat);
+      const x = at(beat);
+      let col = null;
+      if (x && x.chord && famOf(x.chord) === 'dom') {
+        const sym = x.chord.symbol;
+        let s0 = beat;
+        while (s0 > beat - 16 && at(s0 - 1).chord.symbol === sym) s0--;
+        let e0 = beat;
+        while (e0 < beat + 16 && at(e0 + 1).chord.symbol === sym) e0++;
+        const nx = at(e0 + 1).chord;
+        const d = mod(nx.rootPc - x.chord.rootPc, 12);
+        const nf = famOf(nx);
+        const h = hash(s0);
+        if (d === 5 || d === 11) {
+          if (nf === 'min' || nf === 'hdim') col = h < 0.35 ? 'minorDom9' : 'minorDom';
+          else if (nf === 'maj') col = h < 0.45 ? 'alt' : null;
+          else if (nf === 'dom') col = h < 0.35 ? 'alt' : null;
+        }
+      }
+      if (colorCache.size > 512) colorCache.clear();
+      colorCache.set(beat, col);
+      return col;
+    }
+    const chordAt = (beat) => { const x = at(beat); const col = colorAt(beat); return col ? Object.assign({}, x, { color: col }) : x; };
+    const inScale = (c, m) => { if (c.color) return SETS[c.color].has(mod(m - c.chord.rootPc, 12)); const t = TH.toneOf(c.chord, mod(m, 12), c.key); return !!t && t.kind !== 'out'; }; // 색을 정한 도미넌트는 그 색의 음계로
+    const isCT = (c, m) => { const s = mod(m - c.chord.rootPc, 12); if (c.chord.tones.some((t) => t.pc === mod(m, 12))) return true; const f = famOf(c.chord); return (f === 'maj' && (s === 9 || s === 11)) || (c.chord.quality === 'm' && s === 10); }; // 재는 자와 같게: 장 계열은 6 · 7도, 단3화음은 b7도 코드톤
     const zone = (m) => { const d = m - st.center; return d < -8 ? 'vlow' : d < -3 ? 'low' : d <= 3 ? 'mid' : d <= 8 ? 'high' : 'vhigh'; };
     const clampM = (m) => { while (m < LO) m += 12; while (m > HI) m -= 12; return m; };
     function upProb(m, idx, bias, frac) {
@@ -109,7 +140,7 @@
       for (let s = 1; s <= 7; s++) { const m = prev + (up ? s : -s); if (m >= LO && m <= HI && isCT(c, m)) return m; }
       return null;
     }
-    const LAND_DIST = (d) => (d <= 2 ? 0.45 : d <= 4 ? 0.33 : d <= 7 ? 0.15 : 0.07);
+    const LAND_DIST = (d) => (d <= 2 ? 0.42 : d <= 4 ? 0.38 : d <= 7 ? 0.14 : 0.06); // 착지로 들어가는 걸음: 한 칸 · 3도가 대부분, 크게 뛰어 앉기는 가끔 (실제 접근: 걸음 29 · 코드톤 건너 26 · 뜀 6%)
     function landCT(c, prev, up) {
       const cand = [];
       for (let s = 1; s <= 9; s++) { const m = prev + (up ? s : -s); if (m >= LO && m <= HI && isCT(c, m)) cand.push([m, LAND_DIST(s)]); }
@@ -147,9 +178,11 @@
       for (let i = a + 1; i < b; i++) {
         const c = ctx[i].c;
         const up = Math.abs(goal - prev) <= 1 ? rng() < 0.5 : goal > prev;
-        const k = pickW(rng, { S: 0.65, C: 0.2, A: 0.15 });
-        let m = k === 'S' ? stepTo(c, prev, up, false) : k === 'C' ? (prev + (up ? 1 : -1)) : skipTo(c, prev, up, true);
-        if (m == null || m < LO || m > HI) m = stepTo(c, prev, !up, false);
+        const onb = ctx[i].on;
+        const k = pickW(rng, onb ? { S: 0.7, C: 0.3 } : { S: 0.65, C: 0.2, A: 0.15 });
+        let m = k === 'S' ? stepTo(c, prev, up, false, onb) : k === 'C' ? (prev + (up ? 1 : -1)) : skipTo(c, prev, up, true);
+        if (m != null && onb && isCT(c, m)) m = stepTo(c, prev, up, false, true);
+        if (m == null || m < LO || m > HI) m = stepTo(c, prev, !up, false, onb);
         if (m == null) m = prev;
         out.push(m);
         prev = m;
@@ -199,7 +232,7 @@
       if (paraLast) lenS *= 1.1;
       const nBeats = Math.max(1, Math.round((lenS * 1.15) / spb)); // 끝 박이 한 음이라 말이 조금 짧아지는 만큼
       // 받는 말: 앞 말이 짧았으면 29%는 앞 말의 리듬 · 모양을 옮겨 친다
-      const answer = st.prevShortS && st.prevPhrase && rng() < 0.29;
+      const answer = !!st.prevPhrase && rng() < (st.prevShortS ? 0.29 : 0.11); // 앞 말 받기: 짧은 말 뒤 29% · 그 밖 11% (실제 말 시작의 19%가 앞 말을 받는다)
       let ticks;
       if (answer) {
         const P = st.prevPhrase;
@@ -216,6 +249,7 @@
       const afterLong = st.longNext;
       if (afterLong) st.center = Math.min(66, st.center + 2); // 긴 숨 뒤 새 문단은 조금 높게 연다
       const n = ticks.length;
+      let endShort = false;
       const ctx = ticks.map((tick) => { const beat = Math.floor(tick / TPB); return { beat, on: mod(tick, TPB) === 0, c: chordAt(beat) }; });
       const pitches = new Array(n).fill(null);
       const words = new Array(n).fill(null);
@@ -236,7 +270,7 @@
         const land = [];
         for (let i = 1; i < n; i++) {
           if (i === n - 1) { land.push(i); continue; }
-          if (ctx[i].on && rng() < (P_CT[famOf(ctx[i].c.chord)] || 0.5)) land.push(i);
+          if (ctx[i].on && rng() < (P_CT[famOf(ctx[i].c.chord)] || 0.5) * 0.78) land.push(i); // 리듬 표가 실제보다 박 머리 음이 많아서(40 ↔ 31%) 그만큼 덜 (재 보면 박 머리 착지가 실제 몫에 가깝게)
         }
         // 사이 음이 12개를 넘을 때만 가운데쯤 박 머리 하나를 착지로 (실제도 착지 없이 7음 넘게 달리는 긴 줄이 10%쯤: 느린 곡 30% · 빠른 곡 5%)
         for (let guard = 0; guard < 8; guard++) {
@@ -262,16 +296,27 @@
         const lower = paraLast ? 2 : 0; // 문단 끝 말은 더 내려앉는다
         const goalAt = (f) => (f < 0.2 ? H0 + 10 * f : H0 + 2 - ((5 + lower) * (f - 0.2)) / 0.8);
         let a = 0;
+        let prevSeg = null;
+        endShort = false;
         for (const b of land) {
           const k = b - a - 1;
           const lastPath = b === n - 1;
-          const push = lastPath && !ctx[b].on; // 박 뒤 끝 음: 다음 박 코드톤으로 당겨 앉아 끈다
+          const push = lastPath && !ctx[b].on && rng() < 0.35; // 박 뒤 끝 음: 35%는 다음 박 코드톤으로 당겨 앉아 끈다 (실제 박 뒤 마지막 음의 35%)
+          if (lastPath && !ctx[b].on && !push) endShort = true;
           const cb = push ? chordAt(ctx[b].beat + 1) : ctx[b].c;
           const chg = cb.chord.symbol !== ctx[a].c.chord.symbol ? 1 : 0;
           const goal = goalAt(b / Math.max(1, n - 1));
           let path = null;
           let toks = null;
-          if (k <= 6) {
+          if (k >= 2 && k <= 3 && prevSeg && prevSeg.k === k && rng() < 0.22) { // 시퀀스: 앞 조각의 모양을 한 칸 · 3도 아래(2/3) 또는 위로 (실제 1000음에 23번, 내림 2/3)
+            const down = rng() < 0.67;
+            const sh = (down ? -1 : 1) * (rng() < 0.6 ? 2 : 3);
+            const cand = prevSeg.pitches.map((p) => clampM(p + sh));
+            const e = cand[cand.length - 1];
+            const okSeq = isCT(cb, e) && Math.abs(cand[0] - pitches[a]) <= 4;
+            if (okSeq) { path = cand; toks = cand.map((x, j) => (j === cand.length - 1 ? 'L' : 'Q')); }
+          }
+          if (!path && k <= 6) {
             const table = (lastPath && D.paths_last && D.paths_last[String(k)]) || D.paths[k + ':' + chg] || D.paths[k + ':0'] || [];
             const cands = [];
             table.forEach(([tk, share]) => {
@@ -279,7 +324,8 @@
               const r = realize(tk, pitches[a], a, ctx, cb);
               if (!r) return;
               const e = r[r.length - 1];
-              cands.push([[r, tk], share * Math.exp(-Math.abs(e - goal) / 6) * (e > HI - 2 || e < LO + 2 ? 0.2 : 1)]); // 높이 계획은 살짝만 (세게 묶으면 제자리 길만 뽑힌다)
+              const same = prevSeg && prevSeg.k === k && prevSeg.toks && prevSeg.toks.join(' ') === tk.join(' ') ? (k === 0 ? 0.35 : k === 1 ? 0.6 : 1) : 1; // 바로 앞과 같은 길은 덜
+              cands.push([[r, tk], same * share * Math.exp(-Math.abs(e - goal) / 6) * (e > HI - 2 || e < LO + 2 ? 0.2 : 1)]); // 높이 계획은 살짝만 (세게 묶으면 제자리 길만 뽑힌다)
             });
             if (cands.length) { const got = pickL(rng, cands); path = got[0]; toks = got[1]; }
           }
@@ -289,9 +335,11 @@
             toks = path.map((x, j) => (j === path.length - 1 ? 'L' : 'S'));
           }
           for (let j = 0; j < path.length; j++) { pitches[a + 1 + j] = path[j]; words[a + 1 + j] = toks[j][0]; }
+          prevSeg = { k, toks, pitches: path.slice() };
           a = b;
         }
       }
+      const shortEnd = endShort;
       const notes = ticks.map((tick, i) => {
         const c = ctx[i].c;
         const m = clampM(pitches[i]);
@@ -302,7 +350,7 @@
       notes.forEach((x, i) => {
         const nx = notes[i + 1];
         if (nx) x.len = Math.max(2, Math.min(nx.tick - x.tick, 24));
-        else x.len = mod(x.tick, TPB) ? TPB + 3 + Math.floor(rng() * 7) : 18 + Math.floor(rng() * 13); // 끝 음: 기타처럼 울려 둔다 (박 뒤면 다음 박을 넘어 당겨 앉아 끈다). 다음 말이 오면 끊긴다
+        else x.len = !mod(x.tick, TPB) ? 18 + Math.floor(rng() * 13) : shortEnd ? Math.max(2, TPB - mod(x.tick, TPB) - 1) : TPB + 3 + Math.floor(rng() * 7); // 끝 음: 박 머리면 기타처럼 울려 두고, 박 뒤면 당겨 앉을 때만 다음 박을 넘어 끈다
         const db = (i === 0 ? 0.7 : 0) + (i === notes.length - 1 ? -1.9 : 0) + (mod(x.tick, TPB) === 6 ? -0.5 : 0);
         x.vel = Math.max(0.6, Math.min(0.95, 0.8 * Math.pow(10, db / 20) + (rng() - 0.5) * 0.04));
         x.art = 0.92;

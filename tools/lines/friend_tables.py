@@ -137,7 +137,7 @@ def main():
         P[f'{nb}:{chg}'][perf[sid]][key] += 1
         if last:
             PL[str(nb)][perf[sid]][key] += 1
-    def bal(byperf, top=16, min_n=5):
+    def bal(byperf, top=40, min_n=5):
         acc = collections.Counter(); k = 0
         for p, c in byperf.items():
             n = sum(c.values())
