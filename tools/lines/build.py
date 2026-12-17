@@ -7,7 +7,7 @@ Weimar 솔로마다 canon.py로 한 꼴을 만들고 ind.py에 등록된 지표�
 """
 import sys, os, sqlite3, time, json, collections, argparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import wj, canon, ind, appload
+import wj, canon, ind, appload, midiload
 
 LATE_BEAT = {'landing_rate'}   # 뼈대 낱말 뒤에
 LATE_SOLO = {'breath_ratio'}   # 말 · 박 지표 뒤에
@@ -99,7 +99,7 @@ def base_rows(solo, sid):
     N, B, SP = solo['notes'], solo['beats'], solo['spans']
     m = solo['meta']
     srow = {'solo_id': sid, 'run_id': solo['run_id'], 'src': solo['src'], 'melid': solo.get('melid'), 'song': solo.get('song'), 'seed': solo.get('seed'), 'n_notes': len(N), 'n_beats': len(B), 'n_phrases': len(solo['phrases']),
-            'chorus_count': solo['chorus_count'], 'style': m.get('style'), 'avgtempo': m.get('avgtempo'), 'key_raw': solo.get('key_raw')}
+            'chorus_count': solo['chorus_count'], 'style': m.get('style'), 'avgtempo': m.get('avgtempo'), 'key_raw': solo.get('key_raw'), 'poly': m.get('poly')}
     sp = [{'solo_id': sid, 'span_id': s['id'], 'start_bi': s['start_bi'], 'end_bi': s['end_bi'], 'chord_raw': s['chord_raw'] or None,
            'sroot': (s['chord'] or {}).get('root') if s['chord'] and not s['chord'].get('nc') else None,
            'squal': (s['chord'] or {}).get('qual') if s['chord'] and not s['chord'].get('nc') else None, 'sfamily': s['family']} for s in SP]
@@ -157,10 +157,16 @@ def main():
     ap.add_argument('--limit', type=int, default=0)
     ap.add_argument('--app', default=None)
     ap.add_argument('--run', default='app')
+    ap.add_argument('--midi', default=None)
+    ap.add_argument('--catalog', default=None)
     a = ap.parse_args()
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     W = Writer(a.out)
-    if a.app:  # 앱 연주: 곡 · 씨앗마다 솔로 하나 (solo_id = 1000000 + 차례)
+    if a.midi:  # 편곡 MIDI 솔로 트랙 (기타 쪽 확인용, solo_id = 2000000 + 차례)
+        app_solos = midiload.load(a.midi, a.catalog, a.run)
+        ids = list(range(len(app_solos)))
+        get = lambda k, x: (app_solos[x], 2000000 + x)
+    elif a.app:  # 앱 연주: 곡 · 씨앗마다 솔로 하나 (solo_id = 1000000 + 차례)
         app_solos = appload.load(a.app, a.run)
         ids = list(range(len(app_solos)))
         get = lambda k, x: (app_solos[x], 1000000 + x)
