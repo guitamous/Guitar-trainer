@@ -4,7 +4,7 @@
 - 실제 분포는 연주자마다 고르게 (그 칸에서 사건이 30개 넘는 연주자의 분포를 평균). 앱은 칸마다 모은 것.
 - 갈래 열은 TVD(두 분포의 차이 합의 절반, 0 ~ 1), 숫자 열은 가운데 값 · 10 · 90%.
 """
-import sqlite3, argparse, collections, statistics as st
+import sys, os, sqlite3, argparse, collections, statistics as st
 
 CAT = {
     'notes': ['word', 'tok', 'wsub', 'slot', 'slot3', 'beat_pos', 'tone_class', 'chord_rel', 'approach', 'land_rel', 'iv_prev_b', 'reg_zone', 'prev_move', 'move_next', 'len_class',
@@ -31,10 +31,11 @@ def strata_app(app):
     return out
 
 
-def strata_real(real):
+def strata_real(real, keep=None):
+    """keep: 묶음(groups.py)의 솔로 번호 모음. 묶음으로 견줄 때는 시대를 거르지 않는다 (묶음이 말투를 정한다: 달라붙는 쪽은 스윙 시대 연주자가 많다)"""
     out = {}
     for sid, band, ton, feel, era, perf in real.execute('select solo_id, tempo_band5, tonality_type, feel, era, performer from solos'):
-        if feel != 'SWING' or era not in ('bebop', 'mainstream', 'modern'):
+        if feel != 'SWING' or (era not in ('bebop', 'mainstream', 'modern') if keep is None else (era == 'free' or sid not in keep)):
             continue
         out[sid] = ((band, ton == 'BLUES'), perf)
     return out
@@ -121,11 +122,15 @@ def main():
     ap.add_argument('--app', default='00 STUDY/app.db')
     ap.add_argument('--real', default='00 STUDY/lines.db')
     ap.add_argument('--top', type=int, default=40)
+    ap.add_argument('--group', default='all', help='견줄 실제 묶음 (groups.py: inside · middle · outside · all)')
     a = ap.parse_args()
     app = sqlite3.connect('file:' + a.app + '?mode=ro', uri=True)
     real = sqlite3.connect('file:' + a.real + '?mode=ro', uri=True)
-    sa, sr = strata_app(app), strata_real(real)
-    print(f'앱 솔로 {len(sa)} · 견준 실제 솔로 {len(sr)} (SWING · bebop 이후, 앱 곡과 같은 빠르기 띠 · 블루스 여부)\n')
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from groups import solos_of
+    keep, _ = solos_of(real, a.group)
+    sa, sr = strata_app(app), strata_real(real, keep)
+    print(f'앱 솔로 {len(sa)} · 견준 실제 솔로 {len(sr)} (SWING · {"bebop 이후" if keep is None else "묶음 " + a.group}, 앱 곡과 같은 빠르기 띠 · 블루스 여부)\n')
     res = []
     for t, cols in CAT.items():
         for c in cols:

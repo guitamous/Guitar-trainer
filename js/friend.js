@@ -15,6 +15,7 @@
   const mod = (a, n) => ((a % n) + n) % n;
   const BANDS = [[90, 'slow'], [130, 'medium'], [170, 'medium-up'], [230, 'fast'], [1e9, 'up']];
   const bandOf = (bpm) => BANDS.find(([lim]) => bpm < lim)[1];
+  // 아래 손 숫자들은 표(js/frienddata.js의 pct · landW · endW · endPara · color · encK · sparse · jump)가 없을 때만 쓴다 (12-17 저녁부터 묶음마다 도구가 뽑음)
   // 박 머리 코드톤 확률 (레시피 책 A2)
   const P_CT = { maj: 0.68, min: 0.53, dom: 0.52, hdim: 0.48, sus: 0.38, dim: 0.35, aug: 0.5 };
   // 착지 도수 무게 (근음에서 반음, 레시피 책 C2: 착지의 도수)
@@ -58,7 +59,20 @@
 
   function create(opts) {
     const { at, bpm, cycle } = opts;
-    const D = TT.friendData;
+    // 묶음 (12-17 저녁, tools/lines/groups.py): 기본은 코드에 달라붙는 연주(inside, 코드톤 몫 위 3분의 1) · opts.group = 'all'이면 나누지 않은 전체
+    //  사용자: "일단은 달라붙는 연주로 기초를 잡아야 맞는지 틀린지 좀 들을것같기도?" — 엔진의 숫자도 다 그 묶음에서 (friend_tables.py extras)
+    const D0 = TT.friendData;
+    const D = (opts.group && D0.groups && D0.groups[opts.group]) || D0;
+    const PCT = D.pct || P_CT;
+    const LANDW = D.landW || LAND_W;
+    const ENDW = D.endW || END_W;
+    const ENDP = D.endPara || END_PARA;
+    const COLOR = D.color || { major: 0.45, chain: 0.35, minor: 1, minor9: 0.35 };
+    const ENCK = D.encK || ENC_K;
+    const SP_PUSH = D.sparse ? D.sparse.push : P_SPARSE_PUSH;
+    const SP_TEN = D.sparse ? D.sparse.ten : P_SPARSE_TEN;
+    const JUMP = D.jump || null;
+    const JUMP_UP = D.jumpUp || 0.5;
     const FL = TT.flowData || null;
     const TH = TT.theory;
     const JAM = TT.jam;
@@ -92,9 +106,9 @@
         const nf = famOf(nx);
         const h = hash(s0);
         if (d === 5 || d === 11) {
-          if (nf === 'min' || nf === 'hdim') col = h < 0.35 ? 'minorDom9' : 'minorDom';
-          else if (nf === 'maj') col = h < 0.45 ? 'alt' : null;
-          else if (nf === 'dom') col = h < 0.35 ? 'alt' : null;
+          if (nf === 'min' || nf === 'hdim') col = hash(s0 + 7777) < COLOR.minor ? (h < COLOR.minor9 ? 'minorDom9' : 'minorDom') : null;
+          else if (nf === 'maj') col = h < COLOR.major ? 'alt' : null;
+          else if (nf === 'dom') col = h < COLOR.chain ? 'alt' : null;
         }
       }
       if (colorCache.size > 512) colorCache.clear();
@@ -131,7 +145,7 @@
     const clampM = (m) => { while (m < LO) m += 12; while (m > HI) m -= 12; return m; };
     function landing(c, prev, dirUp, end, near) {
       const fam = famOf(c.chord);
-      const W = end ? END_W : (LAND_W[fam] || null);
+      const W = end ? ENDW : (LANDW[fam] || null);
       let best = null;
       let bw = -1;
       for (let m = LO; m <= HI; m++) {
@@ -376,7 +390,7 @@
         for (let i = 1; i < n; i++) {
           const iv = P0.ivs[i - 1] != null ? P0.ivs[i - 1] : 0;
           let m = clampM(pitches[i - 1] + iv);
-          if (ctx[i].on && !isCT(ctx[i].c, m)) m = i === n - 1 ? landEnd(ctx[i].c, pitches[i - 1], iv >= 0, END_W) : snapCT(ctx[i].c, m, iv >= 0);
+          if (ctx[i].on && !isCT(ctx[i].c, m)) m = i === n - 1 ? landEnd(ctx[i].c, pitches[i - 1], iv >= 0, ENDW) : snapCT(ctx[i].c, m, iv >= 0);
           pitches[i] = m;
           words[i] = 'R';
         }
@@ -385,7 +399,7 @@
         const land = [];
         for (let i = 1; i < n; i++) {
           if (i === n - 1) { land.push(i); continue; }
-          if (ctx[i].on && rng() < (P_CT[famOf(ctx[i].c.chord)] || 0.5) * 0.78) land.push(i); // 말 끝 음이 늘 착지라 그만큼 덜 (재 보면 박 머리 착지가 실제 몫에 가깝게)
+          if (ctx[i].on && rng() < (PCT[famOf(ctx[i].c.chord)] || 0.5) * 0.78) land.push(i); // 말 끝 음이 늘 착지라 그만큼 덜 (재 보면 박 머리 착지가 실제 몫에 가깝게)
         }
         // 사이 음이 12개를 넘을 때만 가운데쯤 박 머리 하나를 착지로 (실제도 착지 없이 7음 넘게 달리는 긴 줄이 10%쯤: 느린 곡 30% · 빠른 곡 5%)
         for (let guard = 0; guard < 8; guard++) {
@@ -411,10 +425,11 @@
         // 새 말의 첫 음 (12-17 밤, 뼈대 공부): 앞 말 끝에서 실제만큼 옮겨 새 자리에서 연다 (flowdata.js jump: 8반음 넘게 26%)
         //  2 · 3판 친구는 앞 말 끝 가까이에서만 열어서(8반음 넘게 4%) 말이 새로 시작하지 않고 한 줄을 끊어 놓은 것처럼 들렸다
         const upP = shape === 'down' ? 0.6 : shape === 'up' ? 0.3 : 0.5;
-        if (st.last != null && FL && FL.jump) {
-          const [jlo, jhi] = pickL(rng, FL.jump.map(([lo, hi, w]) => [[lo, hi], w]));
+        const jt = JUMP || (FL && FL.jump);
+        if (st.last != null && jt) {
+          const [jlo, jhi] = pickL(rng, jt.map(([lo, hi, w]) => [[lo, hi], w]));
           const j = jlo + Math.floor(rng() * (jhi - jlo + 1));
-          const upJ = rng() < (st.last > st.center + 6 ? 0.25 : st.last < st.center - 6 ? 0.75 : (upP + (FL.jumpUp || 0.5)) / 2); // 높으면 아래로 · 낮으면 위로 (판이 음역을 올리면 가운데가 올라 있다)
+          const upJ = rng() < (st.last > st.center + 6 ? 0.25 : st.last < st.center - 6 ? 0.75 : (upP + (JUMP ? JUMP_UP : (FL && FL.jumpUp) || 0.5)) / 2); // 높으면 아래로 · 낮으면 위로 (판이 음역을 올리면 가운데가 올라 있다)
           let T = st.last + (upJ ? j : -j);
           if (T > HI - 2 || T < LO + 2) T = st.last + (upJ ? -j : j);
           T = Math.max(LO + 2, Math.min(HI - 2, T));
@@ -506,7 +521,7 @@
           // 말 끝 음 (3판): 끝 음 표로 다시 (1 · 5도 먼저, 텐션 9 · 11도도 가끔 · 문단 끝 말은 으뜸음 쪽으로)
           if (lastPath) {
             const pre = path.length >= 2 ? path[path.length - 2] : pitches[a];
-            path[path.length - 1] = landEnd(cb, pre, path[path.length - 1] >= pre, paraLast ? END_PARA : END_W);
+            path[path.length - 1] = landEnd(cb, pre, path[path.length - 1] >= pre, paraLast ? ENDP : ENDW);
           }
           // 둘러싸기 착지 (레시피 책 4-F #1): 착지 앞 두 음이 목표를 위 · 아래로 감싼다 — 앞에 두 음이 있는 착지의 10.4%: 1 · 3박 + 코드 바뀜 16% · 1 · 3박 10% · 2 · 4박 8% (느린 곡 0.7배)
           //  모양: 위에서 먼저 62% (음계 한 칸 위 → 반음 아래 = 장 근음의 +2, −1 · 도미넌트 3도의 +1, −1) · 아래에서 먼저 (−1 · −2 → 음계 한 칸 위)
@@ -514,7 +529,7 @@
             const bb = mod(ctx[b].beat, 4);
             let pe = bb === 0 || bb === 2 ? (chg ? 0.16 : 0.1) : 0.08;
             if (band === 'slow') pe *= 0.7;
-            if (rng() < pe * ENC_K) {
+            if (rng() < pe * ENCK) {
               const T = path[path.length - 1];
               const c2 = ctx[b - 2].c;
               const c1 = ctx[b - 1].c;
@@ -548,8 +563,8 @@
           const x = notes[i];
           if (notes[i + 1].tick - x.tick < TPB) continue;
           const c = ctx[i].c;
-          if (i && x.on && x.tick - notes[i - 1].tick >= TPB && rng() < P_SPARSE_PUSH) { x.tick -= 6; x.on = false; x.strong = false; continue; } // 박 앞 8분으로 당겨 (그 박 코드의 음을 미리)
-          if (rng() < P_SPARSE_TEN) {
+          if (i && x.on && x.tick - notes[i - 1].tick >= TPB && rng() < SP_PUSH) { x.tick -= 6; x.on = false; x.strong = false; continue; } // 박 앞 8분으로 당겨 (그 박 코드의 음을 미리)
+          if (rng() < SP_TEN) {
             const fam = famOf(c.chord);
             const cand = [];
             for (let d = -2; d <= 2; d++) { const m = x.midi + d; if (d && m >= LO && m <= HI && isTen(c, m) && !(fam === 'maj' && mod(m - c.chord.rootPc, 12) === 5) && !(fam === 'dom' && mod(m - c.chord.rootPc, 12) === 5)) cand.push(m); }
