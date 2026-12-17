@@ -2929,7 +2929,7 @@
     const fr = S.perfEngine === 'friend' && !!TT.friend;
     seg('odEngine', [['jam', '지금', '지금까지의 잼 파트너'], ['friend', '코드톤 친구 (새것)', '레시피 책으로 새로 짓는 잼 파트너 1판']], fr ? 'friend' : 'jam', 'engine');
     $('odEngine').classList.toggle('off', none || !TT.friend);
-    $('odEngineHint').textContent = fr ? '새 1판: 숨(말 · 쉼을 초로, 4째 마디 숨, 받는 말) · 리듬 사슬 · 코드톤 착지만. 텐션 · 낱말 · 테마는 아직 없어요 (말투도 아직 안 따라요)' : '지금까지의 잼 파트너 (말투 · 테마 · 배운 것 다)';
+    $('odEngineHint').textContent = fr ? '새 엔진 3판: 숨 · 리듬 사슬 · 착지 먼저 · 판 따르기(리듬 단계 · 음역 · 밴드와 같이 앉기 · 스톱 브레이크) · 끝맺음 · 새 낱말 셋 · 첫 바퀴 테마 (말투는 아직 안 따라요)' : '지금까지의 잼 파트너 (말투 · 테마 · 배운 것 다)';
     $('odVoice').classList.toggle('off', none || fr);
     $('odHead').classList.toggle('off', none);
     const vs = TT.study && TT.study.VOICES ? TT.study.VOICES : [{ id: 'bebop', name: '비밥', title: '' }];
@@ -5181,7 +5181,7 @@
       for (let c = Math.floor(a / C); c <= Math.floor(b / C); c++) T.forEach((x) => { const t = c * C + x.tick - w0; if (x.tick >= w0 && x.tick < w0 + C && t >= a && t < b) out.push({ tick: t, len: x.len, midi: x.midi }); });
       return out;
     };
-    if (perfOn() && S.perfEngine === 'friend' && window.TT.friend) return window.TT.friend.create({ at, from, bpm: () => genBpm(), cycle: sched.win.wl, dials: jamDials, home: () => song.key }); // 새 1판 '코드톤 친구' (12-17)
+    if (perfOn() && S.perfEngine === 'friend' && window.TT.friend) return window.TT.friend.create({ at, from, bpm: () => genBpm(), cycle: sched.win.wl, theme, head, dials: jamDials, home: () => song.key }); // 새 엔진 '코드톤 친구' (12-17). 첫 바퀴 테마는 친구가 jam.js에 맡긴다 (3판)
     return JAM.create({ at, from, bpm: () => genBpm(), styles: S.jamStyles, cycle: sched.win.wl, theme, head, dials: jamDials, home: () => song.key }); // 말투는 곡 한 바퀴마다 다시 생각한다. 게이지는 말마다 읽는다
   }
   let starting = false;

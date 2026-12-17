@@ -78,5 +78,29 @@ test('박 머리 착지는 그 코드의 코드톤 · 말의 끝 음은 코드�
   }
   ok(n > 200 && bad / n < 0.02, `박 머리 착지 ${n} · 코드톤 아님 ${bad}`);
 });
+test('첫 바퀴 테마: 머리 마지막 마디 전까지는 테마 그대로 (jam.js), 그 뒤는 친구 · 말 번호 안 겹침 · 되감기', () => {
+  const chart = chartOf('| Dm7 | G7 | Cmaj7 | Cmaj7 |');
+  const W = chart.length;
+  const T = [{ tick: 0, len: 12, midi: 64 }, { tick: 12, len: 12, midi: 65 }, { tick: 24, len: 24, midi: 67 }, { tick: 96, len: 24, midi: 72 }, { tick: 144, len: 12, midi: 71 }];
+  const theme = (a, b) => { const C = W * 12; const out = []; for (let c = Math.floor(a / C); c <= Math.floor(b / C); c++) T.forEach((x) => { const t = c * C + x.tick; if (t >= a && t < b) out.push({ tick: t, len: x.len, midi: x.midi }); }); return out; };
+  const head = 4 * W * 12; // 4바퀴(16마디)가 머리
+  const ses = F.create({ at: (b) => chart[mod(b, W)], from: 0, bpm: () => 140, cycle: W, seed: 5, theme, head });
+  const out = [];
+  for (let b = 0; b < 128; b++) ses.notesAt(b, { swing: 0.64 }).forEach((o) => out.push(o));
+  const HEAD = head - 48;
+  const pre = out.filter((o) => o.tick < HEAD);
+  const post = out.filter((o) => o.tick >= HEAD);
+  const want = theme(0, HEAD - 48).map((x) => x.midi + '@' + x.tick).join(' ');
+  const got = pre.filter((o) => o.tick < HEAD - 48).map((o) => o.midi + '@' + o.tick).join(' ');
+  ok(pre.length > 10 && got === want, '머리는 테마 그대로');
+  ok(post.length > 50, '머리 뒤는 친구 ' + post.length);
+  const ids = ses.log.map((p) => p.id);
+  ok(new Set(ids).size === ids.length && ses.log.some((p) => p.id > 100000) && ses.phrase(ses.log[ses.log.length - 1].id), '말 번호 · phrase(id)');
+  const before = ses.log.filter((p) => p.id > 100000).map((p) => p.notes.map((x) => x.midi + '@' + x.tick).join(' ')).join('|');
+  ses.rewind(0);
+  ses.prepare(128, 500);
+  const after = ses.log.filter((p) => p.id > 100000 && p.notes[0].tick < 128 * 12).map((p) => p.notes.map((x) => x.midi + '@' + x.tick).join(' ')).join('|');
+  ok(after.length && before.startsWith(after.slice(0, 200)), '되감고 다시 지어도 같은 친구 줄');
+});
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

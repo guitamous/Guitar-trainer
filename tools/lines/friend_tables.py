@@ -1,7 +1,7 @@
 """새 잼 파트너 '코드톤 친구'(js/friend.js)가 읽는 표를 실제 연주(00 STUDY/lines.db)에서 뽑는다 → js/frienddata.js (손으로 고치지 않음).
   python -I -X utf8 tools/lines/friend_tables.py [--db "00 STUDY/lines.db"]
 - 리듬 사슬: 빠르기 띠(band5)마다 P(박 무늬 | 앞 박 묶음), 말 첫 박 · 끝 박 무늬. 박 무늬 = 한 박 안 음 자리(12칸: 1=0 · e=3 · t2=4 · &=6 · t3=8 · a=9), '-' = 말 안 빈 박.
-  칸 밖 자리('*') · 늦은 8분 짝(LB)이 든 박은 뺀다. 연주자마다 무게를 고르게 (한 연주자의 몫이 너무 크지 않게).
+  칸 밖 자리('*')는 음의 실제 자리를 12칸으로 반올림 · 늦은 8분 짝(LB)은 e · a. 연주자마다 무게를 고르게 (한 연주자의 몫이 너무 크지 않게).
 - 숨: 빠르기 띠마다 말 길이 · 쉼(초)의 연주자 가운데값 · 10 · 90%.
 레시피 책 v0 (docs/lines-book-v0.md) 4-D 리듬 · 4-E 숨.
 """
@@ -35,6 +35,23 @@ def main():
     cells = {}
     for sid, bi, cell in db.execute("select solo_id, bi, beat_cell from beats"):
         cells[(sid, bi)] = cell
+    # 칸 밖 자리('*': 6잇단 · 5잇단 같은)가 든 박은 음의 실제 자리를 12칸(박의 1/12)으로 반올림해 그대로 센다 (12-17 밤).
+    #  예전에는 그런 박이 하나라도 든 말을 통째로 뺐는데, 빠진 말(실제 말의 38%)이 더 길고 빽빽해서(가운데 18음 ↔ 11음) 친구가 4분음표 · 박 머리를 너무 많이 쳤다.
+    #  16분 칸으로 옮겨 보니 16분이 너무 많아져서(16분 창 42 ↔ 23%) 실제 자리 그대로 (느린 곡은 박의 52%가 이런 박, 빠른 곡은 1% 아래)
+    snapped = collections.defaultdict(set)
+    for sid, bi, pf in db.execute("select n.solo_id, n.bi, n.pos_felt from notes n join beats b on b.solo_id=n.solo_id and b.bi=n.bi where b.beat_cell like '%*%'"):
+        if pf is None:
+            continue
+        snapped[(sid, bi)].add(min(11, max(0, round(pf * 12))))
+
+    def cell_of(sid, bi):
+        c = cells.get((sid, bi))
+        if c is None:
+            return '-'
+        if '*' in c:
+            s = snapped.get((sid, bi))
+            return tuple(sorted(s)) if s else '-'
+        return (3, 9) if c == 'LB' else tuple(POS[x] for x in c.split())  # LB = 늦은 8분 짝 (4:{2,4})
     # 말(native)마다 박 범위
     trans = {b: collections.defaultdict(lambda: collections.defaultdict(collections.Counter)) for b in BANDS}
     first = {b: collections.defaultdict(collections.Counter) for b in BANDS}
@@ -45,45 +62,15 @@ def main():
         if sid not in band:
             continue
         B = band[sid]; P = perf[sid]
-        seq = []
-        ok = True
-        for bi in range(b0, b1 + 1):
-            c = cells.get((sid, bi))
-            if c is None:
-                seq.append('-'); continue
-            if '*' in c:
-                ok = False; break
-            seq.append((3, 9) if c == 'LB' else tuple(POS[x] for x in c.split()))  # LB = 늦은 8분 짝 (4:{2,4})
-        if not ok or not seq or seq[0] == '-':
+        seq = [cell_of(sid, bi) for bi in range(b0, b1 + 1)]
+        if not seq or seq[0] == '-':
             continue
         first[B][P][seq[0]] += 1
         last[B][P][seq[-1]] += 1
-        prev = '<'
-        for c in seq[1:]:
-            trans[B][prev][P][c] += 1
-            prev = group(c)
-        # prev of second beat is group of first
-    # 고쳐: 첫 박 다음 전이도 세기 (위 루프는 seq[1:]만 앞 묶음 '<'로 시작) → 다시 센다
-    trans = {b: collections.defaultdict(lambda: collections.defaultdict(collections.Counter)) for b in BANDS}
-    for sid, b0, b1 in db.execute(q):
-        if sid not in band:
-            continue
-        B = band[sid]; P = perf[sid]
-        seq = []
-        ok = True
-        for bi in range(b0, b1 + 1):
-            c = cells.get((sid, bi))
-            if c is None:
-                seq.append('-'); continue
-            if '*' in c:
-                ok = False; break
-            seq.append((3, 9) if c == 'LB' else tuple(POS[x] for x in c.split()))
-        if not ok or len(seq) < 2 or seq[0] == '-':
-            continue
         for x, y in zip(seq, seq[1:]):
             trans[B][group(x)][P][y] += 1
 
-    def balanced(byperf, top=14, min_n=3):
+    def balanced(byperf, top=20, min_n=3):
         """연주자마다 고르게: 연주자 분포의 평균 (사건 min_n 넘는 연주자)"""
         acc = collections.Counter(); k = 0
         for p, c in byperf.items():
