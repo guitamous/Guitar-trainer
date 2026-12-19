@@ -803,5 +803,27 @@ test('필인: 흐름이 고조되는 경계 · 곡 한 바퀴 끝에서 코드�
   let st = null; for (let cyc = 0; cyc < 10; cyc++) { const r = G.planCycle(bars, { rng: rngOf(cyc), state: st, nextFirst: bars[0].cells[0].chord, ct: true, bpm: 140 }); st = r.state; ok(!r.bars.flat().some((q) => q.fill), '[필인]이 꺼져 있으면 없음'); }
 });
 
+// 셈여림 (12-19 밤): "셈여림부터 좋다 셈여림 하고 푸시하고 끝내줘"
+test('셈여림: 음마다 세기(dB, ±4.5 안) · 문장 꼭대기가 가운데보다 1dB 넘게 세고 끝은 가운데보다 여림 · 짧은 음은 보통 음보다 여림 · 정박은 셋잇단 · 16분 안쪽보다 셈 · 뼈대(코드톤 끔)에도 · 같은 씨앗이면 같은 세기', () => {
+  const cat = {}; const add = (k, v) => { (cat[k] = cat[k] || []).push(v); };
+  const bars = barsOf('| Dm7 | G7 | Cmaj7 | Cmaj7 | Em7 A7 | Dm7 G7 | Cmaj7 | A7 |');
+  let st = null;
+  for (let cyc = 0; cyc < 40; cyc++) {
+    const r = G.planCycle(bars, { rng: rngOf(cyc + 3), state: st, nextFirst: bars[0].cells[0].chord, ct: true, bpm: 140, orn: true, pass: true, ten: true });
+    st = r.state;
+    const f = flat4(r);
+    f.forEach((q) => { ok(typeof q.vel === 'number' && q.vel >= -4.5 && q.vel <= 4.5, '세기 ' + q.vel); add(q.dur < 0.45 ? 'short' : q.dur < 0.95 ? 'mid' : 'long', q.vel); const fr = q.s % 1; add(fr < 1e-6 ? 'on' : Math.abs(fr - 0.5) < 1e-6 ? 'and' : 'inner', q.vel); });
+    let a = 0; while (a < f.length) { let e = a; while (e + 1 < f.length && f[e + 1].s - f[e].s <= 1 + 1e-9) e++; let hi = a; for (let i = a; i <= e; i++) if (f[i].midi > f[hi].midi) hi = i; if (e - a >= 2) for (let i = a; i <= e; i++) add(i === hi ? 'peak' : i === e ? 'end' : i === a ? 'first' : 'middle', f[i].vel); a = e + 1; }
+  }
+  const avg = (k) => cat[k].reduce((x, y) => x + y, 0) / cat[k].length;
+  ok(avg('peak') > avg('middle') + 1 && avg('end') < avg('middle'), `꼭대기 ${avg('peak').toFixed(1)} · 가운데 ${avg('middle').toFixed(1)} · 끝 ${avg('end').toFixed(1)}`);
+  ok(avg('short') < avg('mid'), `짧은 음 ${avg('short').toFixed(1)} · 보통 음 ${avg('mid').toFixed(1)}`);
+  ok(avg('on') > avg('inner'), `정박 ${avg('on').toFixed(1)} · 안쪽 ${avg('inner').toFixed(1)}`);
+  const sk = G.planCycle(bars, { rng: rngOf(1), nextFirst: bars[0].cells[0].chord, orn: true });
+  ok(sk.bars.flat().every((q) => typeof q.vel === 'number'), '뼈대에도 세기');
+  const r1 = G.planCycle(bars, { rng: rngOf(7), nextFirst: bars[0].cells[0].chord, ct: true, bpm: 140 }), r2 = G.planCycle(bars, { rng: rngOf(7), nextFirst: bars[0].cells[0].chord, ct: true, bpm: 140 });
+  ok(JSON.stringify(r1.bars) === JSON.stringify(r2.bars), '같은 씨앗이면 같은 줄 · 세기');
+});
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

@@ -28,6 +28,7 @@
  *  - 기능 · 정석 (12-19 밤, funcOf): 책 · 곡에 기능(T · S · D · d)을 붙여 기능이 맞는 실제 마디를 빌리고(이어 가기도), 흐름 안에서 토닉은 조금 성기게 · 도미넌트는 조금 빽빽하게, 포스트밥 · 퓨전 마디는 덜
  *  - 싱코페이션 (12-19 밤): 스트레이트 · 150 아래 연주자의 16분 엇박(e · a)을 살리고, 당김 뒤 빈 정박은 안 메우고, 쉰 뒤 문장 첫 음을 가끔 앞 박 & · a로 당긴다
  *  - 기타 필인 (12-19 밤, fill): 판이 고조되는 경계 · 곡 한 바퀴 끝에서 코드톤 사다리 조각 시퀀스로 다음 구간 첫 박에 내려앉는다
+ *  - 셈여림 (12-19 밤, addDynamics): 어느 줄이든 음마다 세기(vel, dB) — 실제 솔로의 강약대로, 음은 그대로
  *  - 양념 토큰 (12-19 밤, spend): [꾸밈] · [사이 음]은 흐름의 세기만큼 차오르는 토큰만큼만, 코드톤이 빨라지면 코드톤이 토큰을 먼저 쓰고 훑는 박 · 그다음 박엔 양념 없음
  */
 (function (root) {
@@ -121,7 +122,43 @@
   /* 한 바퀴의 줄: bars = [{ cells: [{ chord, start(마디 안 박), beats, scale }] }] (곡의 마디 차례), nextFirst = 다음 바퀴 첫 마디의 첫 코드
    *  feel = 'swing'(스윙 솔로 리듬) · 'straight'(코드 바뀌는 자리에서 짓는 리듬)
    *  state(앞 바퀴에서 이어 받음) = { midi, chord, phrase: [리듬, 리듬], tie }. 돌려주는 것 = { bars: [[{ at, dur, midi, degree }]], state } */
-  function planCycle(bars, { rng = Math.random, state = null, nextFirst = null, orn = false, ct = false, feel = 'swing', bpm = 0, learned = true, pass = false, ten = false, fill = false } = {}) {
+  /* 셈여림 (12-19 밤, 사용자: "셈여림부터 좋다 셈여림 하고 푸시하고 끝내줘"): 음마다 세기(vel, dB)를 붙인다 — 음은 하나도 안 바꾸고 사람 손맛만.
+   *  실제 솔로(Weimar, 음마다 loud_med를 앞뒤 32음의 가운데 세기와 견줌)에서 잰 것: 둘레 평균보다 1반음 높을 때마다 +0.32dB(가장 큰 요인) ·
+   *  문장 꼭대기는 문장 가운데보다 +1.9dB(스윙) · +0.8(스트레이트) · 문장 끝 −0.2 ~ −0.7 · 문장 첫 음 +0.35(스윙) · 반 박 아래 짧은 음 −0.8 · 셋잇단 안쪽 −0.5 ·
+   *  정박이 &보다 +0.25 · 스윙은 3박이 가장 세고 2박이 가장 여림 · 당김은 스윙 +0.26 · 스트레이트 −0.4.
+   *  그대로 더하면 ±2dB로 은은하고 우리 소리는 세기에 음색이 안 바뀌어서 1.4배 해서 ±4.5dB에서 끊는다. 문장 = 한 박 넘게 쉬면 끊긴 음들 */
+  function addDynamics(bars, feel) {
+    const f = [];
+    bars.forEach((ns, b) => ns.forEach((q) => f.push({ q, s: b * 4 + q.at })));
+    f.sort((x, y) => x.s - y.s);
+    const sw = feel !== 'straight';
+    let a = 0;
+    while (a < f.length) {
+      let e = a; while (e + 1 < f.length && f[e + 1].s - f[e].s <= 1 + 1e-9) e++;
+      let hi = a; for (let i = a; i <= e; i++) if (f[i].q.midi > f[hi].q.midi) hi = i;
+      for (let i = a; i <= e; i++) {
+        const { q, s: at } = f[i], w = f.slice(Math.max(0, i - 8), i + 9), mean = w.reduce((x, y) => x + y.q.midi, 0) / w.length;
+        let db = 0.32 * Math.max(-8, Math.min(8, q.midi - mean)); // 높을수록 세게
+        if (e - a >= 2) { if (i === hi) db += sw ? 0.6 : 0.3; if (i === e && i !== hi) db -= 0.4; if (i === a && i !== hi) db += sw ? 0.3 : 0.1; } // 문장 꼭대기 · 끝 · 첫 음
+        if (q.dur < 0.45) db -= 0.6; // 짧은 음
+        const fr = at - Math.floor(at + 1e-9), bt = Math.floor(at + 1e-9) % 4;
+        if (fr < 1e-6) { db += 0.25; if (sw && bt === 2) db += 0.25; if (sw && bt === 1) db -= 0.15; } // 정박 · 스윙 3박은 세게, 2박은 조금 여리게
+        else if (Math.abs(fr - 1 / 3) < 1e-6 || Math.abs(fr - 2 / 3) < 1e-6) db -= 0.35; // 셋잇단 안쪽
+        else if (Math.abs(fr - 0.75) < 1e-6) db -= 0.3; // 16분 a
+        const nx = f[i + 1];
+        if (fr > 1e-6 && (!nx || nx.s > Math.floor(at + 1e-9) + 1 + 1e-9) && nx && nx.s - at <= 1 + 1e-9) db += sw ? 0.25 : -0.3; // 당김 (다음 정박을 비우고 넘어감)
+        q.vel = Math.round(Math.max(-4.5, Math.min(4.5, db * 1.4)) * 10) / 10;
+      }
+      a = e + 1;
+    }
+    return bars;
+  }
+  function planCycle(bars, opts = {}) {
+    const r = planCycle0(bars, opts);
+    addDynamics(r.bars, opts.feel || 'swing');
+    return r;
+  }
+  function planCycle0(bars, { rng = Math.random, state = null, nextFirst = null, orn = false, ct = false, feel = 'swing', bpm = 0, learned = true, pass = false, ten = false, fill = false } = {}) {
     if (ct && learned && ctBook().ok) return planLearned(bars, { rng, state, nextFirst, orn, feel, bpm, pass, ten, fill }); // [코드톤] 4판: 실제 연주자의 코드톤을 빌려 친다 · [텐션] · [꾸밈] · [사이 음]은 그 위에 얹는 층
     if (ct) return planMotif(bars, { rng, state, nextFirst, orn, feel }); // 책이 없으면 3판: 코드톤 동기
     const S = sparse();

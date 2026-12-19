@@ -2862,7 +2862,7 @@
     items.forEach(({ q, s: ps, e: pe }) => {
       const at = t + ps * spb + (S.drumHuman ? (Math.random() - 0.5) * 0.008 : 0);
       const dur = Math.max(0.04, (pe - ps) * spb * 0.96); // 끝도 스윙 자리로 (12-19: 뒷박 음이 다음 음까지 겹치던 것)
-      backing.jam(at, dur, q.midi, 0.95);
+      backing.jam(at, dur, q.midi, 0.95 * Math.pow(10, (q.vel || 0) / 20)); // 셈여림 (12-19 밤, guide.js addDynamics: 음마다 dB)
       const cell = guidePlace(q.midi);
       const delay = backing.ctx ? Math.max(0, (at - backing.ctx.currentTime) * 1000) : 0;
       setTimeout(() => { if (playing && S.guideOn) board.jam(cell, dur); }, delay);
