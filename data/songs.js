@@ -1,7 +1,7 @@
 /* 자동 저장 파일 (js/sync.js가 씀 · 손으로 고치지 않아요) */
 window.TT_DATA = window.TT_DATA || {};
 window.TT_DATA.songs = {
- "savedAt": 1797665442995,
+ "savedAt": 1797671299459,
  "lists": {
   "chordtone-target/songs/v1": [
    {
@@ -342,7 +342,7 @@ window.TT_DATA.songs = {
       "bpm": 99,
       "drums": true,
       "click": false,
-      "drumPattern": "rock8",
+      "drumPattern": "swing",
       "drumFeel": "",
       "drumSwing": 64,
       "drumFill": "8",
@@ -383,7 +383,7 @@ window.TT_DATA.songs = {
       ]
      ]
     },
-    "updated": 1797665441994
+    "updated": 1797671298459
    }
   ],
   "chordtone-target/progressions/v1": []

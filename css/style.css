@@ -622,7 +622,7 @@ tr.used .dm-inst { color: var(--ink); font-weight: 600; }
   .tb-sub { margin-top: 0; }
   .topbar .eq-btn { order: 98; margin-left: auto; } /* [EQ] · [설정]은 맨 끝에 나란히 */
   .topbar .edit-btn, .topbar .shape-btns { order: 96; }
-  .topbar .edit-btn#panelBtn { margin-left: auto; } /* 편집 단추 둘 · 세로줄 · [설정]이 오른쪽 끝에 */
+  .topbar #loadBtn { margin-left: auto; } /* [곡 불러오기] · 편집 단추 둘 · 세로줄 · [설정]이 오른쪽 끝에 (12-19 밤: 오른쪽 무리의 첫 단추가 [곡 불러오기]로) */
   .topbar .tb-divider { order: 97; }
   .topbar .settings-btn { order: 99; margin-left: 0; }
   .topbar .sync-btn { order: 100; }

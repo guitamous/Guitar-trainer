@@ -91,6 +91,8 @@
   S.guideOrn = S.guideOrn !== false; // 잼 파트너의 꾸밈 (12-19, 처음 켜짐)
   S.guideCt = !!S.guideCt; // 잼 파트너의 코드톤 (12-19, 처음 꺼짐)
   S.guidePass = !!S.guidePass; // 잼 파트너의 사이 음 (12-19, 처음 꺼짐 · 코드톤에 얹는 층)
+  S.guideTen = !!S.guideTen; // 잼 파트너의 텐션 (12-19, 처음 꺼짐 · 연주자가 박 위에 텐션을 친 자리에)
+  S.guideFill = S.guideFill !== false; // 잼 파트너의 필인 (12-19 밤, 처음 켜짐 · 흐름이 고조될 때 · 곡 한 바퀴 끝에서)
   S.seenNew = Array.isArray(S.seenNew) ? S.seenNew.filter((x) => typeof x === 'string') : []; // 알아본 새 단추 (12-19)
   ['fourRandom', 'fourDir', 'fourBoxNeed', 'fourNoRepeat', 'fourStrings'].forEach((k) => delete S[k]); // 12-19 해 보고 지운 4음 손잡이
   S.fourTen = { 9: !!(S.fourTen && S.fourTen[9]), 11: !!(S.fourTen && S.fourTen[11]), 13: !!(S.fourTen && S.fourTen[13]) }; // 4음 모양 사이에 보일 텐션 (12-19)
@@ -845,6 +847,7 @@
   }
   $('progBtn').addEventListener('click', (e) => openPicker(e));
   $('stName').addEventListener('click', (e) => openPicker(e)); // 악보 위 곡 제목도 곡 고르기 창을 연다 (위쪽 단추를 이것으로 바꿀 생각, 12-13)
+  $('loadBtn').addEventListener('click', (e) => openPicker(e)); // 위쪽 [곡 불러오기] (12-19 밤, 사용자: "코드진행 편집 왼쪽에 곡불러오기 버튼 만들어줘 자꾸 여기누르려고하네..")
   // 키: 곡 전체(코드·목표음)를 가까운 쪽으로 옮긴다
   function transposeTo(pc) {
     let semis = mod(pc - song.key.pc, 12);
@@ -1591,7 +1594,7 @@
   }
   /* 새로 생긴 단추 표시 (12-19): data-new="이름"이 붙은 것은 아직 안 눌러 봤으면 분홍 테두리. 그 안을 한 번 누르면 알아본 것으로 쳐서 원래 색 (기기마다 · 자동 저장 DB로 두 컴퓨터가 같이) */
   /* 지금 새것 (12-19, 사용자: "새로 만들면 이제 걔만 핑크고 전에꺼는 원래색으로 돌려놔줘야지"): 이 목록에 든 것만 분홍. 새 기능을 만들 때마다 목록을 그것으로 바꾼다 (그 전 것은 원래 색) */
-  const NEW_NOW = ['guide-pass'];
+  const NEW_NOW = ['song-load', 'guide-fill'];
   function markNew() { document.querySelectorAll('[data-new]').forEach((el) => el.classList.toggle('is-new', NEW_NOW.includes(el.dataset.new) && !S.seenNew.includes(el.dataset.new))); }
   document.addEventListener('click', (e) => {
     const el = e.target.closest && e.target.closest('[data-new]');
@@ -1739,11 +1742,13 @@
   $('ptPair').addEventListener('change', renderPathTable);
   $('ptClose').addEventListener('click', () => $('pathDlg').close());
   $('pathDlg').addEventListener('close', () => { ptFresh = new Set(); });
-  const syncGuide = () => { $('guideBtn').setAttribute('aria-pressed', String(!!S.guideOn)); [['guideCt', 'guideCt'], ['guidePass', 'guidePass'], ['guideOrn', 'guideOrn']].forEach(([id, k]) => { $(id).setAttribute('aria-pressed', String(!!S[k])); $(id).disabled = !S.guideOn; }); $('guidePass').disabled = !S.guideOn || !S.guideCt; }; // 사이 음은 코드톤에 얹는 층이라 [코드톤]을 켰을 때만
+  const syncGuide = () => { $('guideBtn').setAttribute('aria-pressed', String(!!S.guideOn)); [['guideCt', 'guideCt'], ['guidePass', 'guidePass'], ['guideTen', 'guideTen'], ['guideOrn', 'guideOrn'], ['guideFill', 'guideFill']].forEach(([id, k]) => { $(id).setAttribute('aria-pressed', String(!!S[k])); $(id).disabled = !S.guideOn; }); $('guidePass').disabled = $('guideTen').disabled = $('guideFill').disabled = !S.guideOn || !S.guideCt; }; // 사이 음 · 텐션은 코드톤 줄에 얹는 층이라 [코드톤]을 켰을 때만
   $('guideBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.guideOn = !S.guideOn; if (!S.guideOn) board.jam(null); save(); syncGuide(); });
-  $('guideOrn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.guideOrn = !S.guideOrn; save(); syncGuide(); }); // 꾸밈: 켜면 가이드톤 앞에 반음 접근 · 감싸기 · 스케일로 내려오기 (12-19)
+  $('guideOrn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.guideOrn = !S.guideOrn; save(); syncGuide(); }); // 꾸밈: 켜면 가이드톤 앞에 반음 접근 · 감싸기 · 스케일로 내려오기, [코드톤]을 켜면 연주자가 접근음을 친 자리를 그 꼴대로 (12-19 밤 양념을 위한 뼈대)
   $('guideCt').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.guideCt = !S.guideCt; save(); syncGuide(); }); // 코드톤 (달라붙는 음): 켜면 실제 연주자의 코드톤을 빌려 친다 (12-19)
-  $('guidePass').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.guidePass = !S.guidePass; save(); syncGuide(); }); // 사이 음 (12-19): 코드톤 줄은 그대로 두고 그 사이 약박에 지나가는 음
+  $('guidePass').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.guidePass = !S.guidePass; save(); syncGuide(); }); // 사이 음 (12-19): [코드톤]을 켰을 때 연주자가 지나가는 음 · 이웃음을 친 자리를 그 꼴대로 (12-19 밤 양념을 위한 뼈대)
+  $('guideTen').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.guideTen = !S.guideTen; save(); syncGuide(); });
+  $('guideFill').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.guideFill = !S.guideFill; save(); syncGuide(); }); // 필인 (12-19 밤): 흐름이 고조될 때 · 곡 한 바퀴 끝에서 다음 구간 첫 박으로 // 텐션 (12-19): 빌려 온 연주자가 박 위에 텐션을 친 자리에 같은 갈래의 텐션을 내 코드로
   syncGuide();
   $('pathBtn').addEventListener('click', (e) => {
     if (e.detail) e.currentTarget.blur();
@@ -2815,7 +2820,8 @@
     for (let i = 0; i < song.length; i++) {
       const v = song.view(i);
       const bar = (bars[v.bar] = bars[v.bar] || { cells: [], used: 0 });
-      bar.cells.push({ chord: v.chord, start: bar.used, beats: v.beats, scale: tonesOfSlot(v, v.chord, v.key).map((t) => t.pc) }); // scale: 꾸밈이 스케일 위 음을 고를 때
+      const fn = v.key && TT.guide.funcOf ? TT.guide.funcOf(mod(v.chord.rootPc - v.key.pc, 12), TT.guide.famOf(v.chord), v.key.mode) : 'x'; // 기능 (12-19 밤): 그 칸의 키(곡 안에서 잠깐 옮긴 키까지)에서 T · S · D · d
+      bar.cells.push({ chord: v.chord, start: bar.used, beats: v.beats, scale: tonesOfSlot(v, v.chord, v.key).map((t) => t.pc), fn }); // scale: 텐션 · 양념이 고를 스케일, fn: 잼 파트너가 기능이 맞는 실제 마디를 고를 때
       bar.used += v.beats;
     }
     return bars;
@@ -2824,14 +2830,14 @@
     if (!TT.guide || !song || !song.length) return null;
     const feel = drumPat && drumPat.feel === 'straight' ? 'straight' : 'swing'; // 곡의 느낌 (이 곡의 드럼 · 패턴): 스트레이트면 코드 바뀌는 자리에서 짓는 리듬 (12-19)
     const band = Math.round(S.bpm / 15); // 빠르기 띠: [코드톤]이 빠르기가 비슷한 실제 솔로를 고른다 (손잡이를 1씩 움직일 때마다 다시 짓지 않게 띠로)
-    const sig = JSON.stringify(song.toJSON().bars) + '|' + S.guideOrn + '|' + S.guideCt + '|' + S.guidePass + '|' + feel + '|' + band;
+    const sig = JSON.stringify(song.toJSON().bars) + '|' + S.guideOrn + '|' + S.guideCt + '|' + S.guidePass + '|' + S.guideTen + '|' + S.guideFill + '|' + feel + '|' + band;
     if (guideCache.sig !== sig) guideCache = { sig, cycles: [], seed: guideCache.seed };
     const bars = guideBars();
     for (let cc = guideCache.cycles.length; cc <= c; cc++) {
       let seed = guideCache.seed + cc * 7919;
       const rng = () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let tt = Math.imul(seed ^ (seed >>> 15), 1 | seed); tt = (tt + Math.imul(tt ^ (tt >>> 7), 61 | tt)) ^ tt; return ((tt ^ (tt >>> 14)) >>> 0) / 4294967296; };
       const prev = cc > 0 ? guideCache.cycles[cc - 1].state : null;
-      guideCache.cycles.push(TT.guide.planCycle(bars, { rng, state: prev, nextFirst: bars[0].cells[0].chord, orn: S.guideOrn, ct: S.guideCt, pass: S.guidePass && S.guideCt, feel, bpm: band * 15 }));
+      guideCache.cycles.push(TT.guide.planCycle(bars, { rng, state: prev, nextFirst: bars[0].cells[0].chord, orn: S.guideOrn, ct: S.guideCt, pass: S.guidePass && S.guideCt, ten: S.guideTen && S.guideCt, fill: S.guideFill && S.guideCt, feel, bpm: band * 15 }));
     }
     return guideCache.cycles[c];
   }
