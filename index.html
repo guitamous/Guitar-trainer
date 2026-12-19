@@ -133,7 +133,8 @@
                켜면 지판 누르기가 길 찍기 (첫 번째 = 출발: 지금 칸의 코드 기준 · 두 번째 = 도착: 다음 칸의 코드 기준 · 그 사이 음은 출발 코드의 스케일) -->
           <!-- 잼 파트너 (12-19, docs/guide.md): 가이드톤 친구로 다시 시작해 이름을 되돌림 (사용자: "가이드톤 친구를 잼파트너로 다시 이름을 바꾸고 발전시켜나가고싶어"). 뼈대는 3 · 7도, [코드톤] · [꾸밈]으로 살 -->
           <button type="button" class="btn small guide-btn" id="guideBtn" data-new="guide" aria-pressed="false" title="켜면 재생할 때 잼 파트너가 같이 쳐요. 뼈대는 코드마다 가이드톤(3 · 7도): 스윙이면 실제 재즈 솔로의 리듬으로, 스트레이트면 코드 바뀌는 자리마다. 옆 [코드톤] · [꾸밈]으로 살을 붙여요">잼 파트너</button>
-          <button type="button" class="btn small guide-btn" id="guideCt" data-new="guide-ct" aria-pressed="false" title="달라붙는 음: 켜면 잼 파트너가 가이드톤 사이를 그 순간 코드의 코드톤(1 · 3 · 5 · 7도)으로 채워요. 실제 재즈 솔로의 촘촘한 리듬으로, 아르페지오가 네 마디마다 오르내리고 다음 가이드톤에 내려앉아요. 리듬을 되풀이하면 도수 모양도 되풀이. 꾸밈과 따로 켜고 꺼요">코드톤</button> <!-- 12-19, 사용자: "3번은 코드톤이니 쫙 달라붙는음이고 / 오히려 꾸밈버튼이 안달라붙는쪽이네?!" -->
+          <button type="button" class="btn small guide-btn" id="guideCt" data-new="guide-ct" aria-pressed="false" title="달라붙는 음: 켜면 잼 파트너가 코드톤(1 · 3 · 5 · 7도)만으로 동기를 지어 쳐요. 실제 재즈 솔로의 마디 리듬 + 아르페지오 모양을 두 번 말하고(다음 코드로 옮겨서) 세 번째엔 조금 바꿔요. 마디 첫 음과 코드가 바뀌는 자리는 가이드톤. 끄면 성긴 가이드톤 뼈대">코드톤</button> <!-- 12-19, 사용자: "3번은 코드톤이니 쫙 달라붙는음이고 / 오히려 꾸밈버튼이 안달라붙는쪽이네?!" -->
+          <button type="button" class="btn small guide-btn" id="guidePass" data-new="guide-pass" aria-pressed="false" title="코드톤에 얹는 음: 켜면 코드톤 줄은 그대로 두고 그 사이 약박(8분 뒷박 · 셋잇단 2 · 3째)에 지나가는 음을 넣어요 (3도 사이는 가운데 스케일 음, 온음 사이는 반음, 같은 음이면 이웃음). 정박 음과 연주자가 고른 코드톤은 그대로라 켜고 꺼도 코드톤 연주는 같아요. [코드톤]을 켰을 때만">사이 음</button> <!-- 12-19, 사용자: "사이음은 코드톤에 얹는 느낌으로 가자 … 사이음을 도중에 끄든 살리든 코드톤 연주는 똑같은거야" -->
           <button type="button" class="btn small guide-btn" id="guideOrn" data-new="guide-orn" aria-pressed="true" title="안 달라붙는 음: 켜면 잼 파트너가 가이드톤 앞에 그리로 들어가는 음을 붙여요 (반음 아래 · 위아래로 감싸기 · 스케일로 내려오기). 끄면 뼈대만. 들어 보고 따라 할 때 켜고, 내가 채울 때 꺼요">꾸밈</button>
           <button type="button" class="btn small path-btn" id="pathBtn" aria-pressed="false" title="켜면 지판을 눌러 지금 칸 코드의 타겟을 찍어요 (한 코드에 하나). 다음 칸의 타겟까지 그 사이 음(지금 코드의 스케일)과 몇 도인지 보여 줘요">도수의 길</button>
           <button type="button" class="btn small" id="pathTblBtn" aria-haspopup="dialog" title="도수의 길로 찍어 본 길의 표: 출발 도수 → 도착 도수 · 상행/하행 · 몇 옥타브 거리 (코드 종류 쌍마다)">길 표</button>
@@ -519,6 +520,7 @@
   <script src="js/scales.js"></script> <!-- 코드마다 스케일 (12-17 밤) -->
   <script src="js/four.js"></script> <!-- 4음 보기 (12-17 밤) · 모양 검수 (12-18) -->
   <script src="js/jamdata.js"></script> <!-- 실제 재즈 솔로에서 센 리듬 (12-19 되살림, 잼 파트너가 씀) -->
+  <script src="js/ctdata.js"></script> <!-- 코드톤 마디 책: 실제 재즈 솔로에서 어느 박에 어떤 코드톤을 쳤나 (12-19, tools/ct-learn.py가 만듦 · 손으로 안 고침, 잼 파트너 [코드톤]이 빌려 씀) -->
   <script src="js/guide.js"></script> <!-- 잼 파트너 (12-19, 가이드톤 친구에서 이름을 되돌림. 파일 이름은 그대로) -->
   <script src="js/forms.js"></script> <!-- 손 자리: 박스 · 6줄 폼 · 5줄 폼 (12-17 밤, jam.js에서 옮김) -->
   <script src="js/backup.js"></script>

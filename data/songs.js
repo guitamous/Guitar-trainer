@@ -1,7 +1,7 @@
 /* 자동 저장 파일 (js/sync.js가 씀 · 손으로 고치지 않아요) */
 window.TT_DATA = window.TT_DATA || {};
 window.TT_DATA.songs = {
- "savedAt": 1797653544238,
+ "savedAt": 1797665442995,
  "lists": {
   "chordtone-target/songs/v1": [
    {
@@ -327,6 +327,63 @@ window.TT_DATA.songs = {
      ]
     },
     "updated": 1797653543230
+   },
+   {
+    "id": "smxu3l8eiu71x",
+    "name": "251",
+    "data": {
+     "v": 2,
+     "name": "251",
+     "key": {
+      "pc": 0,
+      "mode": "major"
+     },
+     "groove": {
+      "bpm": 99,
+      "drums": true,
+      "click": false,
+      "drumPattern": "rock8",
+      "drumFeel": "",
+      "drumSwing": 64,
+      "drumFill": "8",
+      "drumComp": true,
+      "drumHuman": true,
+      "bassStyle": "auto",
+      "chordStyle": "auto"
+     },
+     "saved": true,
+     "bars": [
+      [
+       {
+        "c": "Dm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "G7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cmaj7",
+        "b": 4,
+        "t": null
+       }
+      ]
+     ]
+    },
+    "updated": 1797665441994
    }
   ],
   "chordtone-target/progressions/v1": []
