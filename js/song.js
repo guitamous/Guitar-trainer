@@ -179,6 +179,16 @@
       if (s) { s.target = copyPlace(old); delete s.scale; delete s.shape; } // 새 코드: 스케일 · 4음 모양은 비운다
       return true;
     }
+    // 여러 칸의 4음 모양을 한 번에 (12-19 [돌리기], 되돌리기 한 번): list = [{ i, cells }]. 바뀐 칸이 있으면 true
+    setSlotShapes(list) {
+      const f = this._flat();
+      const ok = (cells) => Array.isArray(cells) && cells.every((c) => Array.isArray(c) && LN().validPlace({ string: c[0], fret: c[1] }));
+      const ch = (list || []).filter((x) => x && f[x.i] && ok(x.cells) && JSON.stringify(f[x.i].s.shape || null) !== JSON.stringify(x.cells.map((c) => [c[0], c[1]])));
+      if (!ch.length) return false;
+      this._record();
+      ch.forEach((x) => { f[x.i].s.shape = x.cells.map((c) => [c[0], c[1]]); });
+      return true;
+    }
     // 칸 i의 4음 모양 (12-17 밤, four.js: [[줄, 프렛] …], null이면 앱이 고른다). 바뀌었으면 true (되돌리기 한 번)
     setSlotShape(i, cells) {
       const x = this._flat()[i];

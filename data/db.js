@@ -1,20 +1,31 @@
 /* 자동 저장 파일 (js/sync.js가 씀 · 손으로 고치지 않아요) */
 window.TT_DATA = window.TT_DATA || {};
 window.TT_DATA.db = {
- "savedAt": 1797548303569,
+ "savedAt": 1797655462862,
  "settings": {
   "bandScenes": true,
   "bassAutoV1": true,
   "chordView": "chord",
   "compAuto": false,
   "compBox": false,
-  "compBoxLo": 5,
+  "compBoxLo": 10,
   "compFeel": "shell",
   "compShow": false,
   "compSound": true,
   "countIn": true,
   "countStd": 1,
+  "drumFeel": "",
   "fillRepeat": false,
+  "fourRange": 1,
+  "fourTen": {
+   "9": true,
+   "11": true,
+   "13": true
+  },
+  "fourWide": "none",
+  "guideCt": true,
+  "guideOn": true,
+  "guideOrn": false,
   "guideRing": true,
   "handMove": false,
   "handMoveBars": 8,
@@ -279,6 +290,9 @@ window.TT_DATA.db = {
    }
   },
   "pathLog": {
+   "7>m7@2": {
+    "9>1:u1": 1797649682157
+   },
    "7>m7@7": {
     "7>1:d2": 1797518260527,
     "7>3:d1": 1797518249178,
@@ -292,8 +306,15 @@ window.TT_DATA.db = {
   },
   "pathOn": false,
   "rhythmKind": "drums",
-  "scaleView": "four",
+  "scaleView": "chord",
   "scoreRows": "one",
+  "seenNew": [
+   "guide",
+   "four",
+   "song-drums",
+   "guide-orn",
+   "guide-ct"
+  ],
   "shapeQuick": false,
   "showNext": true,
   "showNow": true,

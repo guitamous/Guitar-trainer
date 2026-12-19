@@ -12,7 +12,14 @@
   'use strict';
   const TT = (root.TT = root.TT || {});
   // 12-17 밤: 담겨 있던 열여섯 가지를 코드째 지웠다 (사용자: "휴지통에 있는것도 싹 삭제해"). 지우기 전 모습은 git 커밋 8fb55e1 · a071c5d · 0bc6332
-  const LIST = Object.freeze([]);
+  const LIST = Object.freeze([
+    {
+      id: 'score-wheel', name: '악보 위 마우스 휠로 코드 칸 옮기기', where: '악보(진행 줄) 위에서 마우스 휠',
+      what: '휠을 아래로 굴리면 다음 코드 칸, 위로 굴리면 앞 칸으로 (, . 키와 같다). 치는 중이면 그 칸으로 건너뛴다',
+      code: 'app.js onScoreWheel (inTrash(\'score-wheel\')이면 아무것도 안 하고 페이지가 그대로 굴러간다)', since: '2026-12-19',
+      why: '사용자: "휠로 코드진행 왔다갔다하는기능 없애야겠다 자꾸 휠해야할때 마디가 진행되네" (페이지를 굴리려다 칸이 넘어감)',
+    },
+  ]);
   const byId = (id) => LIST.find((x) => x.id === id) || null;
   TT.trash = { LIST, byId };
 })(typeof window !== 'undefined' ? window : globalThis);

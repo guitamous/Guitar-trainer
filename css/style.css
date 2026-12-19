@@ -359,6 +359,13 @@ body.panel-open .stage { padding-right: 448px; } /* 작곡 패널 자리 */
 .lt-chords, .lt-moves { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .lt-misc { gap: 6px; }
+/* 이 곡의 드럼 (12-19) */
+.lt-drums select { width: auto; padding: 5px 8px; font-size: 13.5px; }
+.lt-swing { display: inline-flex; align-items: center; gap: 6px; }
+.lt-swing input { width: 92px; }
+.lt-swing output { min-width: 5.6em; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lt-swing.is-off { opacity: .4; }
+.lt-fill span { color: var(--muted); font-size: 12.5px; font-weight: 700; }
 .lt-check { display: inline-flex; align-items: center; gap: 7px; margin-right: 8px; color: var(--ink); font-size: 13.5px; cursor: pointer; }
 
 /* 작곡 패널 */
@@ -906,6 +913,11 @@ dialog.editor.four-rev { width: calc(100vw - 16px); height: calc(100vh - 16px); 
 .fr-acts { align-items: center; margin: 10px 0 4px; }
 .fr-drop { border-color: var(--alert); color: var(--alert); }
 .fr-count { margin-left: auto; color: var(--muted); font-size: 13px; }
+.four-roll { margin-left: 4px; }
+/* 새로 생긴 단추 (12-19, 사용자: "못찾겠어 새로만들면 색깔을 좀 다르게 하든지 해봐 ㅋㅋㅋ 인지한 기능은 다시 원래색으로 해도 되는데"): 한 번 누르면 원래 색으로 (app.js data-new · S.seenNew) */
+.is-new { box-shadow: 0 0 0 2px #ff8ad8, 0 0 10px rgba(255, 138, 216, .55); border-radius: 8px; }
+button.is-new, .is-new button { color: #ffb3e8; }
+.four-roll:disabled { opacity: .35; }
 .four-link { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); }
 .four-link.off { opacity: .35; pointer-events: none; }
 .fl-lv button { min-width: 30px; padding: 5px 6px; font-variant-numeric: tabular-nums; }
@@ -925,6 +937,7 @@ dialog.editor.four-rev { width: calc(100vw - 16px); height: calc(100vh - 16px); 
 .pt-cell { display: inline-block; width: 18px; height: 18px; border: 1.5px solid var(--line); border-radius: 5px; vertical-align: middle; }
 .pt-cell.on { background: var(--brass); border-color: var(--brass); }
 .pt-cell.new { box-shadow: 0 0 0 3px rgba(241, 181, 69, .35); }
+.guide-btn[aria-pressed="true"] { background: #c8a8ff; border-color: #c8a8ff; color: #1d1236; } /* 잼 파트너 (12-19, 전 가이드톤 친구): 지판의 파트너 음 고리와 같은 연보라 */
 .path-btn[aria-pressed="true"] { background: var(--brass); border-color: var(--brass); color: var(--brass-ink); }
 .legend li.lg-off { opacity: .3; } /* 지금 지판에 안 나오는 것 (12-13) */
 /* [보기 ▾]는 설정 창으로 옮겼다 (12-09 밤): 늘 펼쳐 두고 단추(summary)는 숨긴다 */

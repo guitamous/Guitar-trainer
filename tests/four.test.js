@@ -83,5 +83,28 @@ test('옥타브 잇기: 8음이 다 8칸 안 · 줄을 건너뛰지 않음 · �
   }
 });
 
+test('곡: 여러 칸 모양을 한 번에 (돌리기) · 되돌리기 한 번 · 같으면 안 바뀜', () => {
+  const g = Song.fromProgression({ text: '| Dm7 | G7 |', key: { pc: 0, mode: 'major' } });
+  const a = F.toSaved(F.shapesOf(ch('Dm7'))[2]), b = F.toSaved(F.shapesOf(ch('G7'))[5]);
+  ok(g.setSlotShapes([{ i: 0, cells: a }, { i: 1, cells: b }]));
+  eq([g.view(0).shape, g.view(1).shape], [a, b]);
+  ok(!g.setSlotShapes([{ i: 0, cells: a }]), '같으면 안 바뀜');
+  g.undo();
+  eq([g.view(0).shape, g.view(1).shape], [null, null], '되돌리기 한 번');
+});
+
+test('그 자리에 남는 음이 가장 많은 모양: Cmaj7 → C7은 세 음 그대로 · B → 반음 아래 B♭만', () => {
+  const C7 = ch('C7');
+  F.shapesOf(ch('Cmaj7')).filter((a) => a.hi - a.lo <= 3).forEach((a) => {
+    const opts = F.connect(a, C7);
+    if (!opts.length) return;
+    const b = opts[F.closest(opts, a, (o) => o.shape)].shape;
+    eq(F.sharedCells(a, b), 3, a.cells.map((c) => c.string + '/' + c.fret).join(' '));
+    const moved = b.cells.find((c) => !a.cells.some((d) => d.string === c.string && d.fret === c.fret));
+    const seven = a.cells.find((d) => d.pc === 11); // B
+    eq(moved.midi, seven.midi - 1, '바뀐 음은 B에서 반음 아래 B♭ (개방현 B면 다른 줄로)');
+  });
+});
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

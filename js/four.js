@@ -16,8 +16,16 @@
   const LO = 40, HI = 64 + 15; // 6번줄 개방 E2 ~ 1번줄 15프렛
 
   // 코드 → 모양들 [{ cells: [{ string, fret, midi, pc, tone }], lo, hi, inv }]
+  const shapeMemo = new Map(); // 코드마다 한 번만 센다 (돌리기가 여러 번 뽑을 때 느려지지 않게, 12-19)
   function shapesOf(chord) {
     if (!chord || !chord.tones || !chord.tones.length) return [];
+    const memoKey = chord.tones.map((t) => t.pc).join(',') + '|' + chord.tones.map((t) => t.semis).join(',') + '|' + SPAN;
+    if (shapeMemo.has(memoKey)) return shapeMemo.get(memoKey);
+    const result = shapesOfRaw(chord);
+    shapeMemo.set(memoKey, result);
+    return result;
+  }
+  function shapesOfRaw(chord) {
     const tones = chord.tones.slice().sort((a, b) => mod(a.semis, 12) - mod(b.semis, 12));
     const n = tones.length;
     const out = [];
@@ -66,6 +74,22 @@
     const pc = ref && ref.cells ? pitchOf(ref.cells) : null;
     let best = 0, bc = Infinity;
     shapes.forEach((s, i) => { const c = Math.abs(centerOf(s.cells) - fc) + (pc == null ? 0 : Math.abs(pitchOf(s.cells) - pc) / 6); if (c < bc - 1e-9) { bc = c; best = i; } });
+    return best;
+  }
+  /* 그 자리에 남는 음이 가장 많은 모양 (12-19, 사용자: "CM7 에서 C7으로 가는데 7도음 하나바뀌는데 줄도바뀌고 폼도 확 바뀌고 … 오밀조밀이 잘 안되고있는것같아"):
+   *  앞 모양과 줄 · 프렛이 똑같은 칸 수가 많은 것 → 같으면 나머지 음이 덜 움직이는 것 (프렛 차 + 줄 차 1.5배) */
+  const sharedCells = (a, b) => b.cells.filter((c) => a.cells.some((d) => d.string === c.string && d.fret === c.fret)).length;
+  // 새로 짚는 음은 빠진 음(앞 모양에서 자리를 떠난 음)과 견준다: 프렛 차 + 줄 차 1.5배 + 음높이 차 0.5배 (아무 음에나 견주면 B 대신 옥타브 아래 B♭이 '가깝다'로 뽑혔다)
+  const sameCell = (c, d) => c.string === d.string && c.fret === d.fret;
+  const moveCost = (a, b) => {
+    const gone = a.cells.filter((d) => !b.cells.some((c) => sameCell(c, d)));
+    const from = gone.length ? gone : a.cells;
+    return b.cells.filter((c) => !a.cells.some((d) => sameCell(c, d))).reduce((s, c) => s + Math.min(...from.map((d) => Math.abs(d.fret - c.fret) + 1.5 * Math.abs(d.string - c.string) + 0.5 * Math.abs(d.midi - c.midi))), 0);
+  };
+  function closest(list, ref, pick = (x) => x) {
+    if (!list.length || !ref || !ref.cells) return list.length ? 0 : -1;
+    let best = 0, bs = -1, bc = Infinity;
+    list.forEach((x, i) => { const sh = pick(x); const s = sharedCells(ref, sh), c = moveCost(ref, sh); if (s > bs || (s === bs && c < bc - 1e-9)) { best = i; bs = s; bc = c; } });
     return best;
   }
   // 저장해 둔 자리 [[줄, 프렛] …]이 이 코드의 모양 가운데 몇 번째인가 (없으면 -1)
@@ -149,7 +173,7 @@
 
   /* 두 코드 잇기 (12-18, 사용자: "이제 코드끼리 이어야하는데 / A코드와 B코드에서 최대와 최대거리는 우리 아까 검수한 옥타브 조합으로만 나오면 될것같은데?"):
    *  A 모양 → B 코드의 모양 가운데 옥타브 잇기 규칙을 지키는 것: B도 5칸 · A와 B 8음이 다 8칸 안 · 잇는 자리에서 줄을 건너뛰지 않음
-   *  (올라가면 A 맨 위 음 → B 맨 아래 음, 내려가면 A 맨 아래 음 → B 맨 위 음). 열림 단계 = A 첫 음에서 가장 가까운 B 코드톤이 0(닫힘), 위로 +1 · 아래로 -1 …
+   *  (B가 A보다 통째로 위면 A 맨 위 음 → B 맨 아래 음, 통째로 아래면 A 맨 아래 음 → B 맨 위 음. 음역이 겹치면 안 따진다). 열림 단계 = A 첫 음에서 가장 가까운 B 코드톤이 0(닫힘), 위로 +1 · 아래로 -1 …
    *  옥타브(±4단계)까지만 (규칙만으로는 한 옥타브 반까지 나와서) */
   const LINK_MAX = 4;
   function connect(a, chordB) {
@@ -163,10 +187,11 @@
     shapesOf(chordB).forEach((b) => {
       const fr = a.cells.concat(b.cells).map((c) => c.fret);
       if (Math.max(...fr) - Math.min(...fr) > LINE_SPAN) return;
-      const up = b.cells[0].midi >= a.cells[0].midi;
-      const from = up ? a.cells[a.cells.length - 1] : a.cells[0];
-      const to = up ? b.cells[0] : b.cells[b.cells.length - 1];
-      if (Math.abs(from.string - to.string) > 1) return;
+      // 줄 건너뛰기는 B가 A보다 통째로 위(또는 아래)에 있어 이어 가는 때만 따진다: 음역이 겹치면(열림 ±1 · ±2쯤) 맨 위 → 맨 아래로 재는 게 맞지 않다
+      //  (12-19: 줄 묶음 5 ~ 2 · 4 ~ 1에서 위로 갈 길이 다 막혀 개방현 둘레 세 모양만 오갔다)
+      const aTop = a.cells[a.cells.length - 1], aBot = a.cells[0], bTop = b.cells[b.cells.length - 1], bBot = b.cells[0];
+      if (bBot.midi > aTop.midi && Math.abs(aTop.string - bBot.string) > 1) return;
+      if (bTop.midi < aBot.midi && Math.abs(aBot.string - bTop.string) > 1) return;
       const level = rung(b.cells[0].midi);
       if (Math.abs(level) > LINK_MAX) return;
       out.push({ shape: b, level });
@@ -174,5 +199,5 @@
     return out.sort((x, y) => x.level - y.level || centerOf(x.shape.cells) - centerOf(y.shape.cells));
   }
 
-  TT.four = { SPAN, LINE_SPAN, LINK_MAX, connect, shapesOf, nearest, indexOf, toSaved, FAMS, famOf, keyOf, reviewList, placeForView, octaveList, placePair };
+  TT.four = { SPAN, LINE_SPAN, LINK_MAX, connect, sharedCells, moveCost, closest, shapesOf, nearest, indexOf, toSaved, FAMS, famOf, keyOf, reviewList, placeForView, octaveList, placePair };
 })(typeof window !== 'undefined' ? window : globalThis);
