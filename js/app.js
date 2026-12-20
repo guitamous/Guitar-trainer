@@ -21,6 +21,7 @@
   // ---------- 설정 ----------
   const DEFAULTS = {
     mode: 'free', bpm: 90, volume: 0.8,
+    sound: 'guitar', // 소리 (12-20 저녁): 'guitar' 지금 소리 · 'piano' 잼 파트너 · 컴핑을 피아노로
     chords: true, bass: true, click: true, countIn: false,
     jamHold: 'free', jamHoldLo: 5, // 손 자리 (12-12): 'free' 자유 · 'guide' 박스 · 'loose' 6줄 · 5줄 폼, 박스의 검지 프렛 (네 프렛: lo ~ lo+3)
     voicePreset: 0, // 기본 원형을 넣은 판 (12-13: 1 = 쉘 · 드롭2 · 드롭3 · 3화음 원형 · 12-14: 2 = 다섯 프렛 벌어지는 자리바꿈을 뺌, voicing.js presets)
@@ -125,6 +126,7 @@
   if (typeof S.viewMore !== 'boolean') S.viewMore = DEFAULTS.viewMore;
   if (!S.labelStd) { S.labelMode = 'note'; S.labelStd = 1; } // 점 안 글자의 기본을 음이름으로 (12-09 밤, 사용자: "음이름을 스탠다드로"). 이 기기에서 한 번만 바꾼다
   if (!S.countStd) { S.countIn = false; S.countStd = 1; } // 카운트인의 기본을 끔으로 (12-10). 이 기기에서 한 번만
+  if (!['guitar', 'piano'].includes(S.sound)) S.sound = 'guitar'; // 소리 (12-20 저녁)
   if (!['one', 'all'].includes(S.scoreRows)) S.scoreRows = 'one'; // 악보: 한 줄(지금 4마디만) · 여러 줄(곡 전체)
   S.trashOut = (Array.isArray(S.trashOut) ? S.trashOut : []).filter((id) => typeof id === 'string' && TT.trash && TT.trash.byId(id)); // 휴지통에서 꺼내 쓰는 기능 (이 기기)
   // 지운 기능의 설정 (12-11 학습 모드 · 연습 탭, 12-17 밤 잼 파트너 · 연주자 모드 · 멜로디 · 목표음 · 모양 상자 · 박스 만들기 · 진행 돌리기 · 공부)
@@ -491,7 +493,14 @@
   // 좁은 화면에서 고른 목표음이 보이게 가로 스크롤
   const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const compToneNow = () => 'synth'; // 컴핑 소리: 예전 합성 소리 (기타 줄 소리는 12-16 휴지통 → 12-17 밤 지움: 사용자가 들어 보고 합성 소리가 제일 좋다고)
-  function renderTones() { backing.compTone = compToneNow(); }
+  /* 소리 고르기 (12-20 저녁, 사용자: "피아노로 듣기모드나 만들자 / 그냥 사운드 선택하는수준 정도로만"): 잼 파트너 · 컴핑을 기타(지금 소리) · 피아노로. 베이스 · 드럼은 그대로 */
+  document.getElementById('soundSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-sound]');
+    if (!b) return;
+    S.sound = b.dataset.sound; save(); renderTones();
+    if (S.sound === 'piano') backing.warmPiano(); // 음마다 버퍼를 미리 (치는 중에 처음 짓지 않게)
+  });
+  function renderTones() { backing.compTone = compToneNow(); backing.sound = S.sound; document.querySelectorAll('#soundSeg [data-sound]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sound === S.sound))); }
   // ---------- 진행 줄 ----------
   // 마디마다 칸. 코드진행 편집이면 끝에 '코드 붙이기' 자리(data-i = 곡 칸 수)
   /* 한 줄 보기의 한 줄 = 4마디, 넓은 화면(CSS 1500px 넘게, 진행 줄이 8칸으로 펼쳐질 때)이면 8마디 (12-19, 사용자: "4k 모니터쓸때는 한 행에 8줄까지 써도 문제없을것같아 / 4줄쓰니까 칸이 너무남는다").
@@ -1622,7 +1631,7 @@
   }
   /* 새로 생긴 단추 표시 (12-19): data-new="이름"이 붙은 것은 아직 안 눌러 봤으면 분홍 테두리. 그 안을 한 번 누르면 알아본 것으로 쳐서 원래 색 (기기마다 · 자동 저장 DB로 두 컴퓨터가 같이) */
   /* 지금 새것 (12-19, 사용자: "새로 만들면 이제 걔만 핑크고 전에꺼는 원래색으로 돌려놔줘야지"): 이 목록에 든 것만 분홍. 새 기능을 만들 때마다 목록을 그것으로 바꾼다 (그 전 것은 원래 색) */
-  const NEW_NOW = ['guide-mi', 'guide-alt'];
+  const NEW_NOW = ['sound-piano'];
   function markNew() { document.querySelectorAll('[data-new]').forEach((el) => el.classList.toggle('is-new', NEW_NOW.includes(el.dataset.new) && !S.seenNew.includes(el.dataset.new))); }
   document.addEventListener('click', (e) => {
     const el = e.target.closest && e.target.closest('[data-new]');
@@ -2830,6 +2839,8 @@
     const vol = S.chordVol * 1.2 * h.v * (1 + 0.15 * energy) * (S.drumHuman ? 0.94 + Math.random() * 0.12 : 1);
     const F = COMP.FEELS[cb.feel] || COMP.FEELS.swing;
     const hand = F.hand || 'pick';
+    backing.sound = S.sound; // 피아노로 듣기 (12-20 저녁)
+    if (S.sound === 'piano') backing.warmPiano();
     backing.compTone = compToneNow(); // 기타 줄 · 예전 소리 (12-14) · 기타 줄은 휴지통 (12-16)
     const tone = hand === 'finger' ? 'archtop' : 'nylon'; // 결: 손가락 화음은 재즈 아치탑 · 긁기는 나일론 (사용자 12-14)
     if (h.arp) { // 펼치기: 손가락으로 한 음씩 (아래 음부터 8분마다)

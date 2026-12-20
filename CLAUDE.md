@@ -60,7 +60,7 @@ node tests/guide.test.js
 - `js/band.js`: 반주 베이스 (스타일별 라인, 워킹은 `walkPlan`이 근음에서 다음 근음까지 한 줄로, 값은 `WALK`). 기획은 `docs/band.md`.
 - `js/scene.js`: 밴드 머리: 블록(8마디)마다 드럼 · 베이스 · 컴핑이 같이 보는 장면 (투필 · 워킹 · 하이햇 컴핑 · 라이드 벨 · 스톱 타임 …). 드럼은 `drums.js` `sceneHits`. 기획은 `docs/band.md` '13'.
 - `js/drums.js`: 드럼머신 (합성 드럼 · 패턴 `PRESETS` · 스윙 · 필인 · 내 패턴). `js/drum-editor.js`: 드럼머신 창 (스텝 시퀀서). `js/drumfeel.js`: 실제 드러머 연주에서 센 박자감 표 (`tools/gmd-drums.js`가 만들고 손으로 고치지 않아요). 기획은 `docs/drum-machine.md` · `docs/band.md` '14'.
-- `js/audio.js`: 반주 소리 (코드 · 베이스 · 메트로놈 · 목표음 · 기타 줄 컴핑 소리, 리미터).
+- `js/audio.js`: 반주 소리 (코드 · 베이스 · 메트로놈 · 목표음 · 기타 줄 컴핑 소리, 리미터). 피아노로 듣기 (12-20 저녁, 설정 '소리' [기타 | 피아노] `S.sound` → `backing.sound`): 잼 파트너 · 컴핑을 합성 피아노로 (`_pianoBuf` 음마다 버퍼 · `_piano` · `warmPiano`).
 - `js/sync.js`: 자동 저장 DB (12-13). 앱이 연결된 `data/` 폴더에 저절로 써요 (크롬 · 엣지). `data/db.js` = 설정 · 보이싱 등 (음량 · 지금 곡 같은 기기 것(`LOCAL`)은 빼고), `data/songs.js` = 내 곡 · 내 드럼. 손으로 고치지 않아요. 앱은 쓸 때마다 바로 전 파일을 `data/*.bak.js`로 남겨요 (git에는 안 올려요). 앱이 써서 `git status`에 바뀐 것으로 나오면 커밋할 때 같이 올려요 (사용자가 말할 때). pull이 이 파일 때문에 안 되면 억지로 맞추지 말고 사용자에게 말해요.
 - `js/backup.js`: 파일로 내보내기 · 가져오기 (합치기, 지우지 않음). `js/share.js`: 곡을 링크 하나로 (`#song=…`).
 - `js/trash.js`: 휴지통 목록 (12-17 밤에 비웠고 12-19에 '악보 위 휠로 코드 칸 옮기기', 12-20에 '잼 파트너 [텐션] 따로 켜기'). 앱은 `inTrash(id)`로 가려요, 꺼내 쓰기는 설정의 휴지통(`S.trashOut`, 기기마다).

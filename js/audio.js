@@ -342,6 +342,7 @@
         const m = midis[j];
         const p = peak * g * tiltOf(m) * (weights && weights[j] != null ? weights[j] : 1);
         const d = Math.max(0.06, dur - dt);
+        if (this.sound === 'piano') { this._piano(t + dt, t + dt + d, m, p * (mute ? 0.55 : 1.25)); return; } // 피아노로 듣기 (12-20 저녁)
         if (this.compTone === 'guitar') { this.gtrNote(t + dt, d, m, p * 1.2, { bright, mute, tone }); return; } // 1.2배: 한 번 칠 때 예전 소리와 같은 크기 (K-가중으로 잼, 12-14)
         const cutoff = Math.min(mute ? 1200 : 2200, Math.max(900, mtof(m) * (mute ? 2 : 3)));
         this._voice('triangle', m, t + dt, d, { peak: p, attack: 0.006, sustain: mute ? 0.05 : 0.32, decay: mute ? 0.04 : 0.28, release: 0.07, cutoff });
@@ -495,6 +496,7 @@
       const db = Math.max(-5, Math.min(5, ((64 - midi) / 12) * 3.5));
       const peak = 0.2 * vol * Math.pow(10, db / 20) * (soft ? 0.8 : 1);
       const end = t + Math.max(0.08, dur);
+      if (this.sound === 'piano') { this._piano(t, end, midi, peak * 1.25); return; } // 피아노로 듣기 (12-20 저녁): 주법은 안 탄다
       if (this.jamTone && GTR_TONES[this.jamTone]) { this._jamGtr(t, end, midi, peak, from, glide, soft); return; } // 기타 줄 (12-14)
       const g = ctx.createGain();
       g.gain.setValueAtTime(0, t);
@@ -523,6 +525,57 @@
         o.start(t);
         o.stop(end + 0.3);
       });
+    }
+    /* 피아노로 듣기 (12-20 저녁, 사용자: "피아노로 듣기모드나 만들자 / 그냥 사운드 선택하는수준 정도로만"; 처음 생각은 12-19 밤 "피아노 사운드모드 하나 깔아서 컴핑이랑 솔로 피아노로 들으면"):
+     *  녹음 샘플 없이 음마다 버퍼를 한 번 지어 둔다 (처음 칠 때 몇 ms, 그다음은 재사용). 배음 14개까지, 높은 배음일수록 조금 높게(현의 굳기) · 빨리 줄고,
+     *  두 단계로 줄어듦(치자마자 빨리 · 그 뒤 길게), 낮은 배음은 두 줄을 조금 어긋나게(맥놀이), 해머 소리는 아주 짧은 잡음. 첫 0.3초 크기를 맞춰 둔다.
+     *  끝은 댐퍼가 내려앉듯 0.07초. 귀로 맞춘 값이 아니다 (사용자가 듣고 나서)
+     *  12-20 저녁 2판 (사용자: "피아노가 원래 이렇게 경박한 피아노야? 쫌 부드러운애없어?"): 배음을 줄이고 빨리 닫히게 · 해머 잡음은 거의 없이 · 7ms에 걸쳐 올라옴 · 로우패스 (1.2 ~ 3.2 kHz) */
+    _pianoBuf(midi) {
+      this._pno = this._pno || new Map();
+      if (this._pno.has(midi)) return this._pno.get(midi);
+      const ctx = this.ctx, sr = ctx.sampleRate, f = mtof(midi);
+      const T = Math.max(1.2, Math.min(4.5, 3.2 - (midi - 60) * 0.06)), len = Math.floor(sr * T);
+      const buf = ctx.createBuffer(1, len, sr), x = buf.getChannelData(0);
+      const B = 0.00015 * Math.pow(2, (midi - 60) / 24), nP = Math.max(1, Math.min(10, Math.floor((sr * 0.25) / f))); // 부드럽게 (12-20 저녁): 배음 10개 · 4 kHz 위는 안 씀 · 덜 어긋나게
+      const tau1 = Math.max(0.5, Math.min(4, 2.4 - (midi - 60) * 0.035)), bright = Math.max(0.3, Math.min(0.62, 0.7 - (midi - 48) * 0.008));
+      for (let n = 1; n <= nP; n++) {
+        const fn = f * n * Math.sqrt(1 + B * n * n), amp = Math.pow(bright, n - 1) / Math.pow(n, 1.2), tau = tau1 / Math.pow(n, 1.0);
+        const strings = n <= 4 ? [[fn, 0.5], [fn * 1.0008, 0.5]] : [[fn, 1]];
+        for (const [fr, w] of strings) {
+          const dth = (2 * Math.PI * fr) / sr, c = Math.cos(dth), s1 = Math.sin(dth);
+          let re = Math.cos(Math.random() * 6.283), im = Math.sin(Math.random() * 6.283);
+          const k1 = Math.exp(-1 / (sr * tau * 0.22)), k2 = Math.exp(-1 / (sr * tau));
+          let e1 = 0.6 * amp * w, e2 = 0.4 * amp * w;
+          for (let i = 0; i < len; i++) { x[i] += im * (e1 + e2); const r2 = re * c - im * s1; im = re * s1 + im * c; re = r2; e1 *= k1; e2 *= k2; }
+        }
+      }
+      let lp = 0;
+      for (let i = 0; i < Math.min(len, Math.floor(sr * 0.03)); i++) { const ns = (Math.random() * 2 - 1) * 0.025 * Math.exp(-i / (sr * 0.003)); lp += 0.12 * (ns - lp); x[i] += lp; } // 해머
+      const atk = Math.floor(sr * 0.007); for (let i = 0; i < Math.min(len, atk); i++) x[i] *= Math.sin((i / atk) * Math.PI / 2); // 부드럽게 올라옴 (7ms)
+      let sum = 0; const nr = Math.min(len, Math.floor(sr * 0.3)); for (let i = 0; i < nr; i++) sum += x[i] * x[i];
+      const g = 0.32 / Math.max(1e-6, Math.sqrt(sum / nr));
+      for (let i = 0; i < len; i++) x[i] *= g;
+      this._pno.set(midi, buf);
+      return buf;
+    }
+    warmPiano() { // 음마다 버퍼를 조금씩 미리 (치는 중에 처음 짓지 않게, 한 번에 8ms까지): 49음에 0.35초쯤
+      if (!this.ctx || this._pnoWarm) return;
+      this._pnoWarm = true;
+      let m = 36;
+      const step = () => { const s0 = performance.now(); while (m <= 96 && performance.now() - s0 < 8) this._pianoBuf(m++); if (m <= 96) setTimeout(step, 20); };
+      step();
+    }
+    _piano(t, end, midi, peak) {
+      const out = this.bus;
+      if (!out || peak <= 0) return;
+      const ctx = this.ctx, src = ctx.createBufferSource(), g = ctx.createGain(), lpf = ctx.createBiquadFilter();
+      src.buffer = this._pianoBuf(Math.round(midi));
+      lpf.type = 'lowpass'; lpf.Q.value = 0.5; lpf.frequency.value = Math.max(1200, Math.min(3200, mtof(midi) * 6)); // 부드럽게: 밝은 끝을 깎는다
+      g.gain.setValueAtTime(peak, t);
+      g.gain.setTargetAtTime(0, Math.max(t + 0.02, end), 0.07); // 댐퍼
+      src.connect(lpf); lpf.connect(g); g.connect(out);
+      src.start(t); src.stop(Math.max(t + 0.02, end) + 0.5);
     }
     /* 잼 파트너 기타 줄 (12-14, 사용자: "따듯하게 아치탑 보사 셋다 솔로연주에는 좋은것같아 … 저거 3개는 일단 써보게 해줄래???"):
      *  그 결의 줄 버퍼를 그대로 튕기고, 벤딩 · 슬라이드는 재생 속도를 그 높이에서 제 음으로 미끄러뜨린다.

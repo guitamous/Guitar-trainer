@@ -1,7 +1,7 @@
 /* 자동 저장 파일 (js/sync.js가 씀 · 손으로 고치지 않아요) */
 window.TT_DATA = window.TT_DATA || {};
 window.TT_DATA.songs = {
- "savedAt": 1797748259485,
+ "savedAt": 1797778778809,
  "lists": {
   "chordtone-target/songs/v1": [
    {
@@ -694,6 +694,1022 @@ window.TT_DATA.songs = {
      ]
     },
     "updated": 1797730326518
+   },
+   {
+    "id": "mxvz2fn373cmz",
+    "name": "Fly Me to the Moon",
+    "data": {
+     "v": 2,
+     "name": "Fly Me to the Moon",
+     "key": {
+      "pc": 0,
+      "mode": "major"
+     },
+     "groove": {
+      "bpm": 120,
+      "drums": true,
+      "click": false,
+      "drumPattern": "swing",
+      "drumSwing": 64,
+      "drumFill": "8",
+      "drumComp": true,
+      "drumHuman": true,
+      "bassStyle": "auto",
+      "chordStyle": "auto"
+     },
+     "saved": false,
+     "bars": [
+      [
+       {
+        "c": "Am7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "G7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cmaj7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "C7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Fmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Bm7b5",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "E7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Am7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "A7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "G7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Am7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "G7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Bm7b5",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "E7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Am7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "G7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cmaj7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "C7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Fmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Bm7b5",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "E7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Am7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "A7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "G7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Em7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "A7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "G7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "C6",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Bm7b5",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "E7",
+        "b": 4,
+        "t": null
+       }
+      ]
+     ]
+    },
+    "updated": 1797778778799
+   },
+   {
+    "id": "mxvz2fn4t65m8",
+    "name": "Autumn Leaves",
+    "data": {
+     "v": 2,
+     "name": "Autumn Leaves",
+     "key": {
+      "pc": 7,
+      "mode": "minor"
+     },
+     "groove": {
+      "bpm": 130,
+      "drums": true,
+      "click": false,
+      "drumPattern": "swing",
+      "drumSwing": 64,
+      "drumFill": "8",
+      "drumComp": true,
+      "drumHuman": true,
+      "bassStyle": "auto",
+      "chordStyle": "auto"
+     },
+     "saved": false,
+     "bars": [
+      [
+       {
+        "c": "Cm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "F7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Bbmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Ebmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Am7b5",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "D7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Gm6",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Gm6",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "F7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Bbmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Ebmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Am7b5",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "D7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Gm6",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Gm6",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Am7b5",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "D7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Gm6",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Gm6",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "F7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Bbmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Ebmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Am7b5",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "D7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Gm7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "Gb7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Fm7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "E7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Ebmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "D7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Gm6",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Gm6",
+        "b": 4,
+        "t": null
+       }
+      ]
+     ]
+    },
+    "updated": 1797778778800
+   },
+   {
+    "id": "mxvz2fn5dgc73",
+    "name": "Blue Bossa",
+    "data": {
+     "v": 2,
+     "name": "Blue Bossa",
+     "key": {
+      "pc": 0,
+      "mode": "minor"
+     },
+     "groove": {
+      "bpm": 140,
+      "drums": true,
+      "click": false,
+      "drumPattern": "bossa",
+      "drumSwing": 64,
+      "drumFill": "8",
+      "drumComp": true,
+      "drumHuman": true,
+      "bassStyle": "auto",
+      "chordStyle": "auto"
+     },
+     "saved": false,
+     "bars": [
+      [
+       {
+        "c": "Cm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Fm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Fm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dm7b5",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "G7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Ebm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Ab7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dbmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dbmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dm7b5",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "G7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dm7b5",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "G7",
+        "b": 2,
+        "t": null
+       }
+      ]
+     ]
+    },
+    "updated": 1797778778801
+   },
+   {
+    "id": "mxvz2fn6fukx7",
+    "name": "Misty",
+    "data": {
+     "v": 2,
+     "name": "Misty",
+     "key": {
+      "pc": 3,
+      "mode": "major"
+     },
+     "groove": {
+      "bpm": 62,
+      "drums": true,
+      "click": false,
+      "drumPattern": "ballad",
+      "drumSwing": 64,
+      "drumFill": "8",
+      "drumComp": true,
+      "drumHuman": true,
+      "bassStyle": "auto",
+      "chordStyle": "auto"
+     },
+     "saved": false,
+     "bars": [
+      [
+       {
+        "c": "Ebmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Bbm7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "Eb7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Abmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Abm7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "Db7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Ebmaj7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "Cm7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Fm7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "Bb7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Gm7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "C7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Fm7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "Bb7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Ebmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Bbm7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "Eb7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Abmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Abm7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "Db7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Ebmaj7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "Cm7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Fm7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "Bb7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Eb6",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Eb6",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Bbm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Eb7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Abmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Abmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Am7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "D7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Fm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Bb7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Ebmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Bbm7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "Eb7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Abmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Abm7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "Db7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Ebmaj7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "Cm7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Fm7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "Bb7",
+        "b": 2,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Eb6",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Fm7",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "Bb7",
+        "b": 2,
+        "t": null
+       }
+      ]
+     ]
+    },
+    "updated": 1797778778802
    }
   ],
   "chordtone-target/progressions/v1": []
