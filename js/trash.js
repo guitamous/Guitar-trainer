@@ -19,6 +19,12 @@
       code: 'app.js onScoreWheel (inTrash(\'score-wheel\')이면 아무것도 안 하고 페이지가 그대로 굴러간다)', since: '2026-12-19',
       why: '사용자: "휠로 코드진행 왔다갔다하는기능 없애야겠다 자꾸 휠해야할때 마디가 진행되네" (페이지를 굴리려다 칸이 넘어감)',
     },
+    {
+      id: 'guide-ten', name: '잼 파트너 [텐션] 따로 켜기', where: '지판 아래 잼 파트너 줄, [사이 음] 옆',
+      what: '빌려 온 연주자가 박 위에 텐션(9 · 11 · 13)을 친 자리에 같은 갈래의 텐션을 내 코드로. 휴지통에 있는 동안은 [사이 음]이 이 층도 같이 켠다',
+      code: 'app.js tenInPass · syncGuide · guidePlan (ten:), guide.js 텐션 층', since: '2026-12-20',
+      why: '사용자: "사이음과 텐션은 합치는게 낫나 아닌게낫나?" → 사이 음 · 텐션 · 펜타는 같은 계열(키 안의 색) → "사이음이 일단 직관적이니까 좋다. 합쳐주고"',
+    },
   ]);
   const byId = (id) => LIST.find((x) => x.id === id) || null;
   TT.trash = { LIST, byId };

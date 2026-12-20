@@ -1,14 +1,14 @@
 /* 자동 저장 파일 (js/sync.js가 씀 · 손으로 고치지 않아요) */
 window.TT_DATA = window.TT_DATA || {};
 window.TT_DATA.db = {
- "savedAt": 1797679189915,
+ "savedAt": 1797770297520,
  "settings": {
   "bandScenes": true,
   "bassAutoV1": true,
   "chordView": "chord",
   "compAuto": false,
   "compBox": false,
-  "compBoxLo": 10,
+  "compBoxLo": 1,
   "compFeel": "shell",
   "compShow": false,
   "compSound": true,
@@ -23,16 +23,21 @@ window.TT_DATA.db = {
    "13": true
   },
   "fourWide": "none",
+  "guideAlt": true,
   "guideCt": true,
   "guideFill": true,
+  "guideMi": true,
   "guideOn": true,
-  "guideOrn": false,
+  "guideOrn": true,
   "guidePass": true,
+  "guidePent": true,
   "guideRing": true,
   "guideTen": true,
+  "guideTwo": true,
+  "guideVar": true,
   "handMove": false,
   "handMoveBars": 8,
-  "jamHold": "free",
+  "jamHold": "guide",
   "jamHoldLo": 10,
   "jamHoldShape": "box",
   "jamRec": false,
@@ -319,7 +324,13 @@ window.TT_DATA.db = {
    "guide-ct",
    "guide-pass",
    "guide-ten",
-   "song-load"
+   "song-load",
+   "guide-two",
+   "guide-pent",
+   "guide-fill",
+   "guide-var",
+   "guide-mi",
+   "guide-alt"
   ],
   "shapeQuick": false,
   "showNext": true,
@@ -331,6 +342,7 @@ window.TT_DATA.db = {
    "5",
    "7"
   ],
+  "tenMerged": true,
   "tensionColor": true,
   "tgtSpin": true,
   "trashOut": [],

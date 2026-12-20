@@ -1,7 +1,7 @@
 /* 자동 저장 파일 (js/sync.js가 씀 · 손으로 고치지 않아요) */
 window.TT_DATA = window.TT_DATA || {};
 window.TT_DATA.songs = {
- "savedAt": 1797671299459,
+ "savedAt": 1797748259485,
  "lists": {
   "chordtone-target/songs/v1": [
    {
@@ -384,6 +384,316 @@ window.TT_DATA.songs = {
      ]
     },
     "updated": 1797671298459
+   },
+   {
+    "id": "smxv5gwg0pubb",
+    "name": "1 5 6 4",
+    "data": {
+     "v": 2,
+     "name": "1 5 6 4",
+     "key": {
+      "pc": 0,
+      "mode": "major"
+     },
+     "groove": {
+      "bpm": 159,
+      "drums": true,
+      "click": false,
+      "drumPattern": "rock8",
+      "drumFeel": "",
+      "drumSwing": 64,
+      "drumFill": "8",
+      "drumComp": true,
+      "drumHuman": true,
+      "bassStyle": "auto",
+      "chordStyle": "auto"
+     },
+     "saved": true,
+     "bars": [
+      [
+       {
+        "c": "C",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "G",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Am",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "F",
+        "b": 4,
+        "t": null
+       }
+      ]
+     ]
+    },
+    "updated": 1797748258478
+   },
+   {
+    "id": "smxv64928neoj",
+    "name": "all of me",
+    "data": {
+     "v": 2,
+     "name": "all of me",
+     "key": {
+      "pc": 0,
+      "mode": "major"
+     },
+     "groove": {
+      "bpm": 139,
+      "drums": true,
+      "click": false,
+      "drumPattern": "swing",
+      "drumFeel": "",
+      "drumSwing": 64,
+      "drumFill": "8",
+      "drumComp": true,
+      "drumHuman": true,
+      "bassStyle": "auto",
+      "chordStyle": "auto"
+     },
+     "saved": true,
+     "bars": [
+      [
+       {
+        "c": "Cmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "E7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "E7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "A7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "A7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "E7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "E7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Am7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Am7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "D7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "D7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "G7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "G7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "E7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "E7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "A7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "A7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "F6",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Fm6",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Em7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "A7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "G7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cmaj7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cmaj7",
+        "b": 4,
+        "t": null
+       }
+      ]
+     ]
+    },
+    "updated": 1797730326518
    }
   ],
   "chordtone-target/progressions/v1": []
