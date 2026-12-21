@@ -1421,6 +1421,26 @@
         }
       }
     }
+    /* 약속한 텐션 (12-21, 사용자: "모달인터체인지나, 얼터드가 클릭되어있다면, 해당 라인을 구성할때 백킹에서 임시 텐션을 좀 붙혀서 그때만 텐션코드로 쳤으면 좋겠어 / 솔로와, 반주가 서로가 약속하고 쓰는 텐션과 얼터드인거지"):
+     *  이 바퀴에 얼터드 · 모달 인터체인지 음을 친 칸을 적어 두면 컴핑이 그 칸만 그 코드로 친다 (app.js compPath · guideAgree). 칸 번호는 bars의 칸에 붙은 slot.
+     *  얼터드: 도미넌트 칸에서 친 얼터드 음 가운데 ♭9 · ♯9는 많이 친 쪽, ♭13이 있으면 같이 (둘 다 없으면 ♭9 · ♭13). ii부터 흔든 칸의 ii는 그대로 둔다.
+     *  모달 인터체인지: IV에서 ♭6 → iv (마이너 3화음) · I에서 ♭7 → I7 */
+    const colors = {};
+    played.forEach((n) => {
+      const s = chordAtBeat(n.own != null ? n.own : n.beat), cell = s && s.cell;
+      if (!cell || cell.slot == null) return;
+      if (n.alt && famOf(cell.chord) === 'd') { const c = (colors[cell.slot] = colors[cell.slot] || {}); c.cnt = c.cnt || {}; const r = mod(n.midi - cell.chord.rootPc, 12); c.cnt[r] = (c.cnt[r] || 0) + 1; }
+      if (n.vari && n.variKind === 'b6') (colors[cell.slot] = colors[cell.slot] || {}).q = 'm';
+      if (n.vari && n.variKind === 'b7') (colors[cell.slot] = colors[cell.slot] || {}).q = '7';
+    });
+    Object.values(colors).forEach((c) => {
+      if (!c.cnt) return;
+      const k = c.cnt, ts = [];
+      if (k[1] || k[3]) ts.push((k[1] || 0) >= (k[3] || 0) ? '♭9' : '♯9');
+      if (k[8]) ts.push('♭13');
+      c.ten = ts.length ? ts : ['♭9', '♭13'];
+      delete c.cnt;
+    });
     played.forEach((n) => { out[n.b].push(Object.assign({ at: n.beat - n.b * 4, dur: n.len, midi: n.midi, degree: n.degree, ant: n.ant, scale: null, src: pick[n.b] ? pick[n.b].s : null }, n.alt ? { alt: true } : n.altRes ? { altRes: true } : n.vari ? { vari: true, variKind: n.variKind } : n.cad ? { cad: true } : n.orn ? { orn: true, ornKind: n.ornKind } : n.pass ? { pass: true, passKind: n.passKind } : n.pent ? { pent: true, pentKind: n.pentKind } : n.walk ? { walk: true } : n.home ? { home: true } : n.core ? { core: true } : n.ten ? { ten: true } : n.code < 8 ? {} : { ct: true }, n.six ? { six: true, sx: true } : {}, n.tri3 ? { seq3: true } : {}, n.pseq ? { pentSeq: true } : {}, n.fillN ? Object.assign({ fill: n.fillN }, n.sxf ? { sx: true } : {}) : {})); });
     out.forEach((ns) => ns.sort((a, b2) => a.at - b2.at));
     if (lastCt) { st.midi = ctLast; st.chord = lastCt.chord; st.tail = bars.length * 4 - lastCt.beat; }
@@ -1429,7 +1449,7 @@
     st.flow = { lv: flow.lv.slice(bars.length), role: flow.role.slice(bars.length), story: flow.story.slice(bars.length), last: flow.last }; // 판은 다음 바퀴로 이어서
     st.tok = Math.round(tokEnd * 100) / 100; // 양념 토큰도 이어서 (코드톤 줄만으로 센 것)
     const rhythms = out.map((ns) => Array.from({ length: 8 }, (_, i) => (ns.some((q) => Math.round(q.at * 2) === i) ? 'x' : '.')).join(''));
-    return { bars: out, rhythms, state: st, plan: pick, learned: true, centers, flow: { lv: flow.lv.slice(0, bars.length), role: flow.role.slice(0, bars.length), story: flow.story.slice(0, bars.length) } };
+    return { bars: out, rhythms, state: st, plan: pick, learned: true, centers, colors, flow: { lv: flow.lv.slice(0, bars.length), role: flow.role.slice(0, bars.length), story: flow.story.slice(0, bars.length) } };
   }
 
   TT.guide = { LO, HI, sparse, planCycle, candidates, famOf, funcOf, ctBook, popBook, setStyleW: (n) => { STYLE_W = n; }, setFlowK: (n) => { FLOW_K = n; }, setFlowTol: (n) => { FLOW_TOL = n; }, setTok: (a, b) => { TOK_A = a; TOK_B = b; }, setRun: (m, l, br, kp, ri = RUN_IN) => { RUN_MAX = m; RUN_LEN = l; RUN_BREATH = br; RUN_KEEP = kp; RUN_IN = ri; }, extendFlow, FLOW_ROLES, FLOW_STORIES };

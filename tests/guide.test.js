@@ -1013,5 +1013,28 @@ test('[얼터드] 2판 (사용자: "원래 얼터드로 쓰면 코드톤조차 �
   ok(run('| C | G | Am | F |', true).n === 0, '도미넌트 7이 없으면 없음');
 });
 
+test('약속한 텐션 (사용자: "솔로와, 반주가 서로가 약속하고 쓰는 텐션과 얼터드인거지"): 얼터드를 친 도미넌트 칸 · ♭6을 친 IV · ♭7을 친 I을 칸 번호로 적는다', () => {
+  const slotBars = (text) => { const b = barsOf(text); let i = 0; b.forEach((bar) => bar.cells.forEach((c) => { c.slot = i++; })); return b; };
+  // 얼터드: V7 → I
+  const bars = slotBars('| Dm7 | G7 | Cmaj7 | Cmaj7 | Dm7 | G7 | Cmaj7 | Cmaj7 |');
+  let st = null, nAlt = 0;
+  for (let cyc = 0; cyc < 20; cyc++) {
+    const r = G.planCycle(bars, { rng: rngOf(cyc + 4400), state: st, nextFirst: bars[0].cells[0].chord, ct: true, bpm: 140, alt: true });
+    st = r.state;
+    const hasAlt = r.bars.some((ns, b) => ns.some((q) => q.alt && bars[b].cells[0].chord.symbol === 'G7'));
+    if (hasAlt) { nAlt++; ok(r.colors && Object.values(r.colors).some((c) => c.ten && c.ten.length), '얼터드를 친 바퀴엔 약속이 있다'); }
+    Object.entries(r.colors || {}).forEach(([slot, c]) => { if (c.ten) { ok(['G7'].includes(bars.flatMap((x) => x.cells)[slot].chord.symbol), '도미넌트 칸만 ' + slot); c.ten.forEach((t) => ok(['♭9', '♯9', '♭13'].includes(t), t)); } });
+  }
+  ok(nAlt > 3, '얼터드 바퀴 ' + nAlt);
+  // 모달 인터체인지: 키 하나인 3화음 곡
+  const b2 = slotBars('| C | F | C | G | C | F | G | C |');
+  let s2 = null, nq = 0;
+  for (let cyc = 0; cyc < 40; cyc++) {
+    const r = G.planCycle(b2, { rng: rngOf(cyc + 5500), state: s2, nextFirst: b2[0].cells[0].chord, ct: true, bpm: 100, two: true, key: { pc: 0, mode: 'major' }, mi: true });
+    s2 = r.state;
+    Object.entries(r.colors || {}).forEach(([slot, c]) => { if (!c.q) return; nq++; const sym = b2.flatMap((x) => x.cells)[slot].chord.symbol; ok((c.q === 'm' && sym === 'F') || (c.q === '7' && sym === 'C'), sym + ' → ' + c.q); });
+  }
+  ok(nq > 0, '모달 인터체인지 약속 ' + nq);
+});
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

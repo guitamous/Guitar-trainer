@@ -1410,7 +1410,7 @@
   function holdBand() {
     board.hand(holdOn() && holdBox() ? holdZone() : null, 'on'); // 폼이면 띠 대신 폼 테두리 (renderBoard)
     const sig = holdOn() ? `${S.jamHold}|${S.jamHoldShape}|${S.jamHoldLo}|${song ? song.key.pc + song.key.mode : ''}` : null;
-    if (sig !== holdShown) { holdShown = sig; if (song) renderBoard(viewK); } // 박스 밖의 같은 음 자리를 빼고 · 폼 테두리를 그리기 (옮기거나 바꾸거나 켜고 끌 때)
+    if (sig !== holdShown) { holdShown = sig; if (song && song.length) renderBoard(viewK); } // 빈 곡이면 그리지 않는다 (12-21: 처음 여는 기기에서 빈 곡으로 열리면 여기서 멈춰 앱 뒷부분이 안 붙었다) // 박스 밖의 같은 음 자리를 빼고 · 폼 테두리를 그리기 (옮기거나 바꾸거나 켜고 끌 때)
   }
   $('jdShape').addEventListener('click', (e) => {
     const b = e.target.closest('[data-shape]');
@@ -2292,20 +2292,31 @@
     if (S.compFeel === 'auto' || !feelHas(S.compFeel)) return S.voicings;
     return S.voicings.filter((v) => VO.FEEL_OF[v.kind] === S.compFeel);
   }
-  function compPath(cycle = 0) {
+  /* 약속한 텐션 (12-21, 사용자: "모달인터체인지나, 얼터드가 클릭되어있다면, 해당 라인을 구성할때 백킹에서 임시 텐션을 좀 붙혀서 그때만 텐션코드로 쳤으면 좋겠어 / 솔로와, 반주가 서로가 약속하고 쓰는 텐션과 얼터드인거지"):
+   *  잼 파트너가 이 바퀴에 얼터드 · 모달 인터체인지 음을 친 칸 (guide.js colors: 칸 번호 → { ten: ['♭9', '♭13'] } 얼터드 · { q: 'm' } iv · { q: '7' } I7). 컴핑 자동 텐션을 꺼도 지킨다 */
+  function guideAgree(cycle) {
+    if (!TT.guide || !S.guideOn || !S.guideCt || !(S.guideAlt || S.guideMi)) return null;
+    const p = guidePlan(Math.floor(cycle));
+    return p && p.colors && Object.keys(p.colors).length ? p.colors : null;
+  }
+  function compPath(cycle = 0, plain = false, pre = false) { // plain: 약속한 텐션 없이 (앞 바퀴 리딩용) · pre: 미리 계산 (거기서 또 미리 계산하지 않는다: 한 바퀴만 앞서)
     if (!VO || !S.voicings.length || !song || !song.length) return null;
     const c = mod(Math.floor(cycle), COMP_LOOP);
-    const chords = compChords();
-    const base = JSON.stringify([compSeed, chords.map((x) => (x ? x.symbol : '')), S.voicings, S.voiceOff, S.compAuto, S.compFeel, S.voiceBan, S.compBox ? S.compBoxLo : null]);
-    if (compCache.base !== base) compCache = { base, map: new Map(), dir: new Map() }; // 곡 · 보이싱 · 설정이 바뀌면 다 버린다
-    if (compCache.map.has(c)) return compCache.map.get(c);
+    const chords0 = compChords();
+    const base = JSON.stringify([compSeed, chords0.map((x) => (x ? x.symbol : '')), S.voicings, S.voiceOff, S.compAuto, S.compFeel, S.voiceBan, S.compBox ? S.compBoxLo : null]);
+    if (compCache.base !== base) compCache = { base, map: new Map(), dir: new Map(), ag: new Map() }; // 곡 · 보이싱 · 설정이 바뀌면 다 버린다
+    const ag = plain ? null : guideAgree(cycle);
+    const agKey = ag ? Math.floor(cycle) + '|' + JSON.stringify(ag) : null; // 약속이 있는 바퀴는 바퀴마다 따로 (16바퀴 되풀이와 섞지 않는다)
+    if (ag && compCache.ag.has(agKey)) return compCache.ag.get(agKey);
+    if (!ag && compCache.map.has(c)) return compCache.map.get(c);
+    const chords = ag ? chords0.map((ch, i) => (ch && ag[i] && ag[i].q && ag[i].q !== ch.quality ? TT.theory.makeChord(ch.root, ag[i].q) : ch)) : chords0; // iv · I7: 그 칸만 코드를 바꿔 짚는다
     let prev = null;
     let pp = null;
     let dir = compSeed % 2 ? 1 : -1; // 탑노트 라인이 가는 쪽: 첫 바퀴는 씨앗대로
     let startTop = null; // 첫 바퀴의 출발 음역 (맨 위 음 E4 ~ E5 가운데 씨앗대로)
     if (c === 0) startTop = 60 + (Math.floor(compSeed / 2) % 13); // C4 ~ C5
     if (c > 0) {
-      pp = compPath(c - 1);
+      pp = compPath(c - 1, true);
       const last = pp ? [...pp].reverse().find(Boolean) : null;
       const top = last ? Math.max(...last.cand.cells.map((x) => x.midi)) : null;
       if (last && top >= 57 && top <= 75) prev = last; // 너무 낮거나 높게 흘렀으면 바퀴 경계에서 새로 잡는다
@@ -2315,14 +2326,14 @@
     }
     compCache.dir.set(c, dir);
     // 박스를 끈 채면: 첫 바퀴가 시작한 손 자리를 기준점으로 (거기서 멀어질수록 조금씩 비싸게). 첫 바퀴는 한 번 풀어 시작 자리를 얻고, 그 기준점으로 다시 푼다
-    const lopt = { triad7: S.compFeel === 'triad', mode: 'top', off: S.voiceOff, center: 5, prev, jitter: compSeed + c, dir, avoid: pp, startTop, tension: S.compAuto, plan: altPlan(c), ban: new Set(S.voiceBan), box: S.compBox ? S.compBoxLo : null };
+    const lopt = { triad7: S.compFeel === 'triad', mode: 'top', off: S.voiceOff, center: 5, prev, jitter: compSeed + c, dir, avoid: pp, startTop, tension: S.compAuto, plan: altPlan(c), ban: new Set(S.voiceBan), box: S.compBox ? S.compBoxLo : null, agree: ag ? chords0.map((_, i) => (ag[i] && ag[i].ten) || null) : null };
     if (!S.compBox) {
       if (compCache.anchor == null) { const first = VO.lead(chords, feelTpls(), lopt).find(Boolean); compCache.anchor = first ? (first.cand.lo + first.cand.hi) / 2 : null; }
       lopt.anchor = compCache.anchor;
     }
     const path = VO.lead(chords, feelTpls(), lopt); // 리딩은 자동(맨 위 라인 + 손 덜 움직이기), 박스를 켜면 그 안에서 · avoid: 앞 바퀴와 같은 맨 위 음은 조금 비싸게
-    compCache.map.set(c, path);
-    if (playing && !compCache.map.has(mod(c + 1, COMP_LOOP))) setTimeout(() => { if (playing) compPath(c + 1); }, 30); // 다음 바퀴를 미리
+    if (ag) { compCache.ag.set(agKey, path); if (compCache.ag.size > 48) compCache.ag.delete(compCache.ag.keys().next().value); } else compCache.map.set(c, path);
+    if (playing && !plain && !pre) { const nc = Math.floor(cycle) + 1; setTimeout(() => { if (playing) compPath(nc, false, true); }, 30); } // 다음 바퀴를 미리 (한 바퀴만)
     return path;
   }
   function syncComp() {
@@ -2866,7 +2877,7 @@
       const v = song.view(i);
       const bar = (bars[v.bar] = bars[v.bar] || { cells: [], used: 0 });
       const fn = v.key && TT.guide.funcOf ? TT.guide.funcOf(mod(v.chord.rootPc - v.key.pc, 12), TT.guide.famOf(v.chord), v.key.mode) : 'x'; // 기능 (12-19 밤): 그 칸의 키(곡 안에서 잠깐 옮긴 키까지)에서 T · S · D · d
-      bar.cells.push({ chord: v.chord, start: bar.used, beats: v.beats, scale: tonesOfSlot(v, v.chord, v.key).map((t) => t.pc), fn }); // scale: 텐션 · 양념이 고를 스케일, fn: 잼 파트너가 기능이 맞는 실제 마디를 고를 때
+      bar.cells.push({ chord: v.chord, start: bar.used, beats: v.beats, scale: tonesOfSlot(v, v.chord, v.key).map((t) => t.pc), fn, slot: i }); // slot: 곡의 몇째 칸 (약속한 텐션을 컴핑 칸에 잇는다, 12-21) // scale: 텐션 · 양념이 고를 스케일, fn: 잼 파트너가 기능이 맞는 실제 마디를 고를 때
       bar.used += v.beats;
     }
     return bars;
@@ -3143,5 +3154,5 @@
   syncDials(); // 지판 줄 (손 자리 · 타겟음)
   { const st = document.querySelector('.stage'); st.insertBefore(document.querySelector('.work'), $('boardScroll')); st.classList.add('score-top'); } // 악보(진행 줄)를 지판 위로 (12-09 밤). 되돌리려면 이 줄을 뺀다
   { const foot = document.querySelector('.board-foot'); foot.after($('jamDials'), $('compRow')); } // 지판 줄 · 컴핑 줄은 지판 아래로: 악보 바로 밑에 지판 (12-17 밤, 사용자: "악보바로밑에 지판이 있어야겠다 잡다하게 누르는게 밑에있어야 잘려도 버튼이 잘리는게 낫다"). 되돌리려면 이 줄을 뺀다
-  window.TT.app = { get S() { return S; }, get song() { return song; }, get range() { return range; }, get viewK() { return viewK; }, get sel() { return sel; }, get playing() { return playing; }, fourPlan: (c) => fourPlan(c) };
+  window.TT.app = { get S() { return S; }, get song() { return song; }, get range() { return range; }, get viewK() { return viewK; }, get sel() { return sel; }, get playing() { return playing; }, fourPlan: (c) => fourPlan(c), compPath: (c) => compPath(c), guidePlan: (c) => guidePlan(c) }; // compPath · guidePlan: 헤드리스 확인용 (12-21)
 })();

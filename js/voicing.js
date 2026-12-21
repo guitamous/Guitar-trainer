@@ -386,13 +386,13 @@
     return t + out * 30 + (!out && (f < lo || f > lo + 3) ? 2 : 0);
   }, 0);
   const spanOk = (cells) => { const fr = cells.filter((c) => c.fret > 0).map((c) => c.fret); return !fr.length || Math.max(...fr) - Math.min(...fr) <= SPAN; }; // 사용자: "5개 프렛을 넘어가는 모양이 있으면 자동으로 제외해줘 6개프렛부터는 절대절대 못쳐"
-  function lead(chords, tpls, { mode = 'near', off = null, center = 5, prev = null, tension = false, plan = null, ban = null, box = null, jitter = null, keep = 40, dir = -1, avoid = null, startTop = null, anchor = null, triad7 = false } = {}) { // triad7: 3화음 원형을 7도 코드에도 (느낌 '3화음') // anchor: 시작한 손 자리(프렛 가운데). 박스는 아니지만 거기서 멀어질수록 조금씩 비싸게 // startTop: 앞 바퀴 없이 시작할 때 맨 위 음을 이 둘레에서 (시작마다 다른 출발점) // avoid: 앞 바퀴의 길 (같은 칸에서 맨 위 음이 같으면 조금 비싸게: 바퀴마다 다른 라인) // jitter: 바퀴마다 다른 작은 흔들림의 씨앗 (비슷하게 좋은 길 가운데 바퀴마다 다른 쪽) · keep: 칸마다 남길 후보 수 // tension: 자동 텐션 켜기 (이유가 있을 때만: 라인이 매끄러워지는 자리 · plan의 얼터드) · plan: colorPlan // box: 손 박스의 검지 프렛 (가까이에서, 없으면 center 둘레) // tension: 0 끔(적힌 것만) · 1 가끔 · 2 자주 · 3 늘 · 4 많이 (12-13, 사용자: "끔이랑 적힌것만이랑은 같은거지 … auto 텐션이 끔인거지")
+  function lead(chords, tpls, { mode = 'near', off = null, center = 5, prev = null, tension = false, plan = null, ban = null, box = null, jitter = null, keep = 40, dir = -1, avoid = null, startTop = null, anchor = null, triad7 = false, agree = null } = {}) { // agree: 칸마다 잼 파트너와 약속한 텐션 (12-21, 적힌 텐션처럼 자동 텐션을 꺼도 넣는다) // triad7: 3화음 원형을 7도 코드에도 (느낌 '3화음') // anchor: 시작한 손 자리(프렛 가운데). 박스는 아니지만 거기서 멀어질수록 조금씩 비싸게 // startTop: 앞 바퀴 없이 시작할 때 맨 위 음을 이 둘레에서 (시작마다 다른 출발점) // avoid: 앞 바퀴의 길 (같은 칸에서 맨 위 음이 같으면 조금 비싸게: 바퀴마다 다른 라인) // jitter: 바퀴마다 다른 작은 흔들림의 씨앗 (비슷하게 좋은 길 가운데 바퀴마다 다른 쪽) · keep: 칸마다 남길 후보 수 // tension: 자동 텐션 켜기 (이유가 있을 때만: 라인이 매끄러워지는 자리 · plan의 얼터드) · plan: colorPlan // box: 손 박스의 검지 프렛 (가까이에서, 없으면 center 둘레) // tension: 0 끔(적힌 것만) · 1 가끔 · 2 자주 · 3 늘 · 4 많이 (12-13, 사용자: "끔이랑 적힌것만이랑은 같은거지 … auto 텐션이 끔인거지")
     if (!chords.length || !tpls || !tpls.length) return chords.map(() => null);
     const opts = chords.map((ch, ci) => {
       if (!ch) return [];
       const o = [];
       const nx = chords[(ci + 1) % chords.length];
-      const written = writtenTensions(ch); // 악보에 적힌 텐션은 끔에서도
+      const written = writtenTensions(ch).concat((agree && agree[ci]) || []); // 악보에 적힌 텐션은 끔에서도 · 잼 파트너와 약속한 텐션도 (12-21)
       const alt = tension && plan && plan[ci] ? plan[ci] : null; // 이번 바퀴에 얼터드로 가기로 한 V7
       const auto = !tension ? [] : alt || tensionsFor(ch, nx); // 얼터드 칸에서는 9 · 13 대신 그 얼터드만 (잼 파트너와 부딪히지 않게)
       tpls.forEach((tpl) => {
