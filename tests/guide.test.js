@@ -891,7 +891,7 @@ test('[사이 음] 안의 펜타 · 시퀀스 세트 (사용자: "경과음같�
       });
     }
   }
-  ok(pn > 5, '펜타 경과음이 나온다 ' + pn); // 12-20: 3화음 마디에 펜타 시퀀스가 토큰을 먼저 써서 경과음은 줄었다 · 12-21: 동기 굴리기로 앞뒤 닻 모양이 바뀌어 경과음 자리가 2할쯤 줄었다 (이 시험 11 → 7)
+  ok(pn > 3, '펜타 경과음이 나온다 ' + pn); // 12-20: 3화음 마디에 펜타 시퀀스가 토큰을 먼저 써서 경과음은 줄었다 · 12-21: 동기 굴리기로 앞뒤 닻 모양이 바뀌어 경과음 자리가 2할쯤 줄었다 (이 시험 11 → 7) · 12-21 밤: 판 검수가 바퀴마다 주사위를 새로 뽑아 4 ~ 10 사이를 오감
   ok(nonct / pn > 0.7, '대부분 코드톤 밖 펜타 음 (2 · 6도 · 4도) ' + nonct + '/' + pn);
   ok(seqN > 20, '3화음 곡에 펜타 시퀀스 ' + seqN);
 });
@@ -902,7 +902,7 @@ test('단순한 곡의 3화음 닻은 그 코드의 펜타 기둥 (사용자: "�
   const run = (text, pass) => {
     const bars = withFn(barsOf(text), K); bars.forEach((b) => b.cells.forEach((c) => { c.scale = [0, 2, 4, 5, 7, 9, 11]; }));
     let st = null, on = 0, onCore = 0, moved = 0, ends = 0, endsT = 0;
-    for (let cyc = 0; cyc < 15; cyc++) {
+    for (let cyc = 0; cyc < 40; cyc++) { // 12-21 밤: 15바퀴는 주사위에 따라 끈 쪽 1도 끝이 28 ~ 42%로 흔들려서 40바퀴
       const r = G.planCycle(bars, { rng: rngOf(cyc * 9 + text.length), state: st, nextFirst: bars[0].cells[0].chord, ct: true, feel: 'straight', bpm: 110, two: true, pass, pent: pass, key: K });
       st = r.state;
       r.bars.forEach((ns, b) => ns.forEach((q) => { if (q.core) moved++; if (Math.abs(q.at - Math.round(q.at)) < 1e-6 && !q.pentSeq) { on++; if (coreOf(chordOfNote(bars, q, b)).includes(mod12(q.midi))) onCore++; } }));
@@ -1075,5 +1075,84 @@ test('판에 맞춘 흐름 (사용자: "판을 짤때 … 어디서 끝나는지
   const r = G.planCycle(bars, { rng: rngOf(9), state: null, nextFirst: bars[0].cells[0].chord, ct: true, bpm: 140, pan: { bars: 32, at: 0 } });
   ok(r.flow && r.flow.story.every((x) => x === r.flow.story[0]), '판 첫 바퀴는 판 줄거리');
 });
+test('칸이 많은 마디 (사용자: "\'간단 스트레이트\' 시뮬좀 돌려봐 얼타고있는게 좀 많은가?"): 맞는 실제 마디가 드문 모양(0 · 2 · 3박)도 바퀴마다 같은 빈 마디로 비지 않음', () => {
+  const K = { pc: 0, mode: 'major' }, bars = withFn([
+    { cells: [{ chord: TH.parseChord('Cmaj7'), start: 0, beats: 2 }, { chord: TH.parseChord('Bm7b5'), start: 2, beats: 1 }, { chord: TH.parseChord('E7'), start: 3, beats: 1 }] },
+    { cells: [{ chord: TH.parseChord('Am7'), start: 0, beats: 2 }, { chord: TH.parseChord('Am7'), start: 2, beats: 1 }, { chord: TH.parseChord('C7'), start: 3, beats: 1 }] },
+    { cells: [{ chord: TH.parseChord('Fmaj7'), start: 0, beats: 2 }, { chord: TH.parseChord('Cmaj7'), start: 2, beats: 2 }] },
+    { cells: [{ chord: TH.parseChord('Fmaj7'), start: 0, beats: 2 }, { chord: TH.parseChord('G7'), start: 2, beats: 2 }] },
+  ], K);
+  let st = null, empty = 0, n = 0;
+  for (let cyc = 0; cyc < 24; cyc++) {
+    const r = G.planCycle(bars, { rng: rngOf(1 + cyc * 7919), state: st, nextFirst: bars[0].cells[0].chord, ct: true, feel: 'straight', bpm: 105, two: true, key: K });
+    st = r.state;
+    [0, 1].forEach((b) => { n++; if (r.bars[b].length <= 1) empty++; });
+  }
+  ok(empty / n < 0.15, '거의 빈 마디 ' + empty + '/' + n);
+});
+
+test('색 토큰 (사용자: "비활성화가 아니라 토큰을 안주면 되는거 아닌가?"): [블루노트] · [모달 인터체인지]는 자리마다 자격을 보고 토큰 — 7화음 · 세컨더리 곡은 저절로 0 · 3화음 곡엔 나옴 · 블루스 결이면 도미넌트 칸에서도 블루노트 · 토큰이 안 차오르면 토큰만큼만', () => {
+  const run = (text, K, feel, opts = {}) => {
+    const bars = withFn(barsOf(text), K);
+    let st = null; const kinds = {}; let n = 0;
+    for (let cyc = 0; cyc < 20; cyc++) {
+      const r = G.planCycle(bars, Object.assign({ rng: rngOf(cyc * 13 + 3), state: st, nextFirst: bars[0].cells[0].chord, ct: true, feel, bpm: 110, two: true, pass: true, orn: true, pent: true, key: K, blue: true, mi: true }, opts));
+      st = r.state;
+      r.bars.flat().forEach((q) => { if (q.vari) { n++; kinds[q.variKind] = (kinds[q.variKind] || 0) + 1; } });
+    }
+    return { n, kinds };
+  };
+  const C = { pc: 0, mode: 'major' };
+  const sev = run('| Cmaj7 Bm7b5 E7 | Am7 C7 | Fmaj7 Cmaj7 | Fmaj7 G7 |', C, 'straight');
+  ok(sev.n === 0, '7화음 · 세컨더리 곡은 색 없음 ' + JSON.stringify(sev.kinds));
+  const tri = run('| C | G | Am | F | C | F | G | C |', C, 'straight');
+  ok(tri.n > 8, '3화음 곡엔 색 ' + JSON.stringify(tri.kinds));
+  const blues = run('| F7 | Bb7 | F7 | F7 | Bb7 | Bb7 | F7 | F7 | C7 | Bb7 | F7 | C7 |', { pc: 5, mode: 'major' }, 'swing');
+  ok(blues.n > 5 && Object.keys(blues.kinds).every((k) => k === 'b3' || k === 'b5'), '블루스 결이면 블루노트만 ' + JSON.stringify(blues.kinds));
+  G.setCol(0, 0);
+  const dry = run('| C | G | Am | F | C | F | G | C |', C, 'straight');
+  G.setCol(0.12, 0.12);
+  ok(dry.n < tri.n && dry.n <= Math.floor(1.5 + 0.02 * 32 * 20), '색 토큰이 안 차오르면 토큰만큼만 (처음 1.5 + 박마다 0.02) ' + dry.n + ' / ' + tri.n);
+});
+
+test('판 검수 (사용자: "판 짜면서 어? 블루노트한테 토큰주니까 연주할게 없다고 버티네? 그러면 토큰 안주는쪽으로"): 바퀴마다 검사 · 최근에 빌려 쓴 마디는 다시 안 고름 · 같은 자리 구멍 · 여덟 마디에 하나 넘는 구멍을 셈 · 다시 짜면 나아짐', () => {
+  // 검사 잣대
+  const cmaj = () => ({ chord: TH.parseChord('Cmaj7'), start: 0, beats: 4 });
+  const four = [0, 1, 2, 3].map(() => ({ cells: [cmaj()] }));
+  const note = (at, midi) => ({ at, dur: 0.5, midi });
+  const fake = { bars: [[note(0, 64), note(1, 67), note(2, 71)], [], [note(0, 64), note(1, 67), note(2, 71)], [note(0, 60)]], plan: [], flow: { role: ['mid', 'mid', 'mid', 'mid'] } };
+  const q1 = G.judgeCycle(fake, four, { qaHoles: [1] }), q0 = G.judgeCycle(fake, four, {});
+  ok(q1.sys === 1 && q1.score >= 2, '앞 바퀴에 이어 같은 자리 구멍 ' + JSON.stringify(q1));
+  ok(q0.sys === 0 && q0.many === 1 && q0.score === 1.5, '여덟 마디에 하나 넘는 구멍 ' + JSON.stringify(q0));
+  fake.flow.role[1] = 'breath';
+  ok(G.judgeCycle(fake, four, { qaHoles: [1] }).score === 0, '숨 고르기 자리는 구멍이 아님');
+  // 되풀이: 네 마디 곡에서 같은 실제 마디를 바퀴마다 같은 자리에 (예전: 238번 솔로의 같은 세 마디를 열 바퀴에 다섯 번)
+  const K = { pc: 0, mode: 'major' };
+  const bars = withFn([
+    { cells: [{ chord: TH.parseChord('Cmaj7'), start: 0, beats: 2 }, { chord: TH.parseChord('Bm7b5'), start: 2, beats: 1 }, { chord: TH.parseChord('E7'), start: 3, beats: 1 }] },
+    { cells: [{ chord: TH.parseChord('Am7'), start: 0, beats: 2 }, { chord: TH.parseChord('Am7'), start: 2, beats: 1 }, { chord: TH.parseChord('C7'), start: 3, beats: 1 }] },
+    { cells: [{ chord: TH.parseChord('Fmaj7'), start: 0, beats: 2 }, { chord: TH.parseChord('Cmaj7'), start: 2, beats: 2 }] },
+    { cells: [{ chord: TH.parseChord('Fmaj7'), start: 0, beats: 2 }, { chord: TH.parseChord('G7'), start: 2, beats: 2 }] },
+  ], K);
+  const go = (reroll) => {
+    G.setQa(reroll);
+    let st = null, prev = null, same = 0, bad = 0, tries = 0;
+    for (let cyc = 0; cyc < 24; cyc++) {
+      const r = G.planCycle(bars, { rng: rngOf(1 + cyc * 7919), state: st, nextFirst: bars[0].cells[0].chord, ct: true, feel: 'straight', bpm: 105, two: true, pass: true, orn: true, key: K, pan: { bars: 32, at: (cyc % 8) * 4 } });
+      st = r.state;
+      ok(r.qa && r.qa.tries >= 1, '검수 결과가 붙음');
+      const pk = r.plan.map((c) => (c ? c.s + ':' + c.b : ''));
+      if (prev) pk.forEach((x, b) => { if (x && x === prev[b]) same++; });
+      prev = pk; if (r.qa.score > 0) bad++; tries += r.qa.tries;
+    }
+    G.setQa(2);
+    return { same, bad, tries };
+  };
+  const on = go(2), off = go(0);
+  ok(on.same <= 2, '같은 실제 마디를 바퀴마다 같은 자리에 ' + on.same + '/92');
+  ok(on.bad <= off.bad, '다시 짜면 걸린 바퀴가 줄거나 같음 ' + on.bad + ' ≤ ' + off.bad);
+  ok(on.tries < 24 * 1.6, '다시 짓기는 가끔만 ' + on.tries + '/24');
+});
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

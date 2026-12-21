@@ -158,8 +158,49 @@
     addDynamics(r.bars, opts.feel || 'swing');
     return r;
   }
+  /* 판 검수 (12-21 밤, 사용자: "판 짜면서 어? 블루노트한테 토큰주니까 연주할게 없다고 버티네? 그러면 토큰 안주는쪽으로~~ ( 이게 2번인가? ㅋㅋ)" → "좋아 시작!"):
+   *  한 바퀴를 다 지은 뒤 검사한다 — ① 같은 마디 자리가 앞 바퀴에 이어 또 거의 빔(흐름의 숨 고르기 말고, 앞뒤는 차 있는데) ② 그런 구멍이 여덟 마디에 하나 넘게
+   *  ③ 최근에 빌려 쓴 실제 마디를 또 씀(네 마디에 하나 넘게) ④ 7화음 칸의 박 위 코드톤 밖 음이 OUT7_T 넘게 ([텐션] · [얼터드] · 앞당김은 빼고).
+   *  ④가 걸리면 범인 층을 찾는다: [블루노트] · [모달 인터체인지] · [꾸밈] · [사이 음]을 하나씩 빼고(같은 주사위) 다시 지어서 나아지면 그 바퀴는 그 층에 토큰을 안 준다.
+   *  그래도 걸리면 다른 주사위로 QA_REROLL번까지 다시 짓고 가장 나은 것을 쓴다. 판은 재생 전에 미리 짓기 때문에 치는 중에 끊기지 않는다 */
+  function judgeCycle(r, bars, st0) {
+    const n = bars.length, cnt = r.bars.map((ns) => ns.length), holes = [];
+    cnt.forEach((c, b) => { if (c <= 1 && b > 0 && b < n - 1 && cnt[b - 1] >= 3 && cnt[b + 1] >= 3 && !(r.flow && r.flow.role && r.flow.role[b] === 'breath')) holes.push(b); });
+    const prevH = new Set((st0 && st0.qaHoles) || []), sys = holes.filter((b) => prevH.has(b)).length, many = Math.max(0, holes.length - Math.floor(n / 8));
+    const usedPrev = new Set((st0 && st0.used) || []), rep = (r.plan || []).filter((c) => c && usedPrev.has(c.s + ':' + c.b)).length, repBad = Math.max(0, rep - Math.floor(n / 4));
+    let on = 0, out = 0;
+    r.bars.forEach((ns, b) => ns.forEach((q) => {
+      if (q.ant || q.alt || q.altRes || q.ten || Math.abs(q.at - Math.round(q.at)) > 1e-6) return;
+      const x = Math.round(q.at); let c = bars[b].cells[0];
+      bars[b].cells.forEach((cl) => { if (cl.start <= x + 1e-9) c = cl; });
+      if (c.chord.tones.length < 4) return;
+      on++; if (!c.chord.tones.some((t) => t.pc === mod(q.midi, 12))) out++;
+    }));
+    const out7 = on >= 8 ? out / on : 0;
+    const score = 2 * sys + 1.5 * many + repBad + (out7 > OUT7_T ? 1 + 10 * (out7 - OUT7_T) : 0);
+    return { score, holes, sys, many, rep, out7 };
+  }
+  function planChecked(bars, o) {
+    const seed0 = Math.floor(o.rng() * 4294967296);
+    const mk = (sd) => { let x = sd | 0; return () => { x = (x + 0x6D2B79F5) | 0; let t = Math.imul(x ^ (x >>> 15), 1 | x); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+    const st0 = o.state || null, copy = (x) => (typeof structuredClone === 'function' ? structuredClone(x) : JSON.parse(JSON.stringify(x)));
+    const run = (sd, cut) => { const p = Object.assign({}, o, { rng: mk(sd), state: st0 ? copy(st0) : null }); cut.forEach((k) => { p[k] = false; }); return planLearned(bars, p); };
+    let cut = [], best = run(seed0, cut), q = judgeCycle(best, bars, st0), tries = 1;
+    if (q.out7 > OUT7_T) for (const L of ['blue', 'mi', 'orn', 'pass']) { // 범인 층: 하나씩 빼 보고 나아지면 그 바퀴는 토큰을 안 준다
+      if (!o[L] || q.out7 <= OUT7_T) continue;
+      const r2 = run(seed0, cut.concat(L)), q2 = judgeCycle(r2, bars, st0); tries++;
+      if (q2.out7 < q.out7 - 0.03) { best = r2; q = q2; cut = cut.concat(L); }
+    }
+    for (let k = 1; k <= QA_REROLL && q.score > 0; k++) { // 그래도 걸리면 다른 주사위로
+      const r2 = run((seed0 ^ Math.imul(k, 0x9E3779B1)) | 0, cut), q2 = judgeCycle(r2, bars, st0); tries++;
+      if (q2.score < q.score) { best = r2; q = q2; }
+    }
+    best.state.qaHoles = q.holes;
+    best.qa = { score: Math.round(q.score * 100) / 100, cut, tries, holes: q.holes.length, rep: q.rep, out7: Math.round(q.out7 * 100) / 100 };
+    return best;
+  }
   function planCycle0(bars, { rng = Math.random, state = null, nextFirst = null, orn = false, ct = false, feel = 'swing', bpm = 0, learned = true, pass = false, ten = false, fill = false, two = false, pent = false, key = null, blue = false, mi = false, alt = false, pan = null } = {}) {
-    if (ct && learned && ctBook().ok) return planLearned(bars, { rng, state, nextFirst, orn, feel, bpm, pass, ten, fill, two, pent, key, blue, mi, alt, pan }); // [코드톤] 4판: 실제 연주자의 코드톤을 빌려 친다 · [텐션] · [꾸밈] · [사이 음]은 그 위에 얹는 층
+    if (ct && learned && ctBook().ok) return planChecked(bars, { rng, state, nextFirst, orn, feel, bpm, pass, ten, fill, two, pent, key, blue, mi, alt, pan }); // [코드톤] 4판: 실제 연주자의 코드톤을 빌려 친다 · [텐션] · [꾸밈] · [사이 음]은 그 위에 얹는 층
     if (ct) return planMotif(bars, { rng, state, nextFirst, orn, feel }); // 책이 없으면 3판: 코드톤 동기
     const S = sparse();
     const st = Object.assign({ midi: null, chord: null, phrase: null, tie: false, shift: false, run: 0 }, state || {});
@@ -279,6 +320,9 @@
    *  몰아친 뒤 한 마디 내려앉는 숨이 반으로(7%, 실제 14%) — 한 연주자의 말이 이어지는 것까지 세기로 막아서. 4 · 0.6이면 내려앉기 13% · 세기 ↔ 음 수 상관 0.56 · 잔잔 4.0음 대 꼭대기 7.8음 */
   let FLOW_K = 4; // 빌릴 마디를 고를 때 빽빽함의 자리가 세기에서 멀수록 덜
   let PENT_TRIAD = 0.8, PENT_DEV_X = 1.6, TRIAD_DEV = 0.3, SIMPLE_NONDIA = 0.15, HOME_IN = 0.8, HOME_OUT = 0.3; // HOME_*: 단순한 곡의 문장 끝을 1도로 (코드에 1도가 있을 때 · 없을 때, 12-20) // SIMPLE_NONDIA: 키 밖 코드가 박의 이 몫 아래면 단순한 곡 (닻을 펜타 기둥으로, 12-20) // TRIAD_DEV: [사이 음]을 끈 3화음 마디의 코드톤 사다리 훑기 몫 (12-20, 사용자: "3화음에서는 코드톤 아르페지오 / 코드톤 훑는게 상당히 유치해보인다" → "응 줄이자") // [사이 음] 안의 펜타 (12-20) · PENT_DEV_X: 펜타를 쓰는 3화음 마디에서 꾸밈 줄(이제 펜타 시퀀스)이 앉는 몫을 몇 배로 // [꾸밈] 안의 펜타: 3화음 칸에서 쓸 몫. 4화음(6 · 7 코드) 칸에서는 안 쓴다 (12-20)
+  let COL_A = 0.12, COL_B = 0.12, COL_CAP = 1.5; // 색 토큰 (12-21 밤): 박마다 COL_A + COL_B × 세기 (잔잔 0.05 · 조금 0.12 · 꼭대기 0.24), 1.5개까지
+  let REP_PEN = 3, USED_N = 64, QA_REROLL = 2, OUT7_T = 0.25, BLUES_MIN = 0.5; // 판 검수 (12-21 밤): 최근에 빌려 쓴 마디는 마디마다 이만큼 덜 고름 · 기억하는 마디 수 · 다시 짜기 횟수 · 7화음 칸 박 위 코드톤 밖 몫의 문턱 · 블루스 결(I · IV · V 도미넌트 7이 박의 이 몫 넘게)
+  let WIDE_MIN = 300; // 칸이 많은 마디: 맞는 실제 마디가 이보다 적으면 더 흔한 모양으로 (12-21)
   let VAR_P = 0.7, VAR_GAP = 3, ALT_ON = 0.7, ALT_II = 0.5; // ALT_ON: [얼터드] 도미넌트마다 얼터드로 갈 몫 · ALT_II: 앞 ii부터 갈 몫 // [변주] 키 밖 색 (12-20 오후): 자리마다 쓸 몫 · 색 사이 적어도 몇 박
   let CORE_MOVE = 0.5, CAD_STEP = 0.75, CAD_BEAT = 0.6, END_LEN = 2, RUN_HOME = 1.5; // 12-20 오후: 닻을 그 코드의 기둥으로 옮길 몫 · 문장 끝 앞을 스케일로 내려오는 몫 · 엇박 끝음을 정박에 앉히는 몫 · 끝음을 끄는 길이(박) · 토닉 마디에서 쉬는 연주자 덤
   let RUN_MAX = 4, RUN_LEN = 2.5, RUN_BREATH = 3, RUN_KEEP = 1, RUN_IN = 3; // 길게 이어 가기 (12-20 아침): 한 연주자 최대 마디 · 마디마다 덤 · 쉬는 자리에서 끊으면 덤 · 앞 연주자를 이어 가면 덤 · 새 연주자가 문장 처음(쉰 뒤)에서 들어오면 덤
@@ -538,6 +582,9 @@
     const pb = popOk ? popBook() : { ok: false };
     const book = pb.ok ? pb : ctBook();
     const st = Object.assign({ midi: null, chord: null, phrase: null, tie: false, shift: false, run: 0, src: null }, state || {});
+    /* 최근에 빌려 쓴 마디 (12-21 밤 판 검수, 사용자: "'간단 스트레이트' 시뮬좀 돌려봐 얼타고있는게 좀 많은가?" → 네 마디 곡에서 같은 솔로의 같은 세 마디(238번 솔로 0 ~ 2마디)를 열 바퀴에 다섯 번 같은 자리에 골랐다):
+     *  마지막 USED_N마디 안에 쓴 실제 마디는 고를 때 마디마다 REP_PEN만큼 덜 (길게 이어 가기는 평균 밖에서 빼서 통째로 되풀이하는 묶음은 거의 안 고름) */
+    const used = new Set(st.used || []), usedKey = (c) => c.s + ':' + c.b;
     delete st.regLevel; // 12-19 밤: 음역은 판의 세기로 (예전 네 마디 무작위 걸음)
     const flow = extendFlow(pan && pan.at === 0 ? panFlow(pan.bars, bpm || 140, rng, st.flow ? st.flow.last : null) : st.flow, bars.length + 1, bpm || 140, rng); // 흐름: 이번 바퀴 마디마다 세기 (다음 바퀴 첫 마디까지) · 판 첫 바퀴면 판에 맞춘 줄거리부터 (12-21)
     const lvAt = (b) => flow.lv[Math.max(0, Math.min(flow.lv.length - 1, b))], roleAt = (b) => flow.role[Math.max(0, Math.min(flow.role.length - 1, b))];
@@ -575,7 +622,20 @@
     let cur = st.src, prevEmpty = false;
     // 마디 b를 고를 때 보는 것: 코드 모양 · 흐름의 빽빽함 자리 q · 후보 · 후보 안 빽빽함 자리 pct
     const ctx = (b) => {
-      const bar = bars[b], tg = shapeOf(b), posKey = tg.pos.join(',');
+      const bar = bars[b];
+      let tg = shapeOf(b), posKey = tg.pos.join(',');
+      /* 칸이 많은 마디는 맞는 실제 마디가 드물다 (12-21, 사용자: "'간단 스트레이트' 시뮬좀 돌려봐 얼타고있는게 좀 많은가?": 책에 0,2,3 모양은 194마디 · 스트레이트 3마디뿐이라
+       *  Am7 Am7 C7 마디가 바퀴마다 같은 빈 마디를 골라 46%가 거의 비었다). 후보가 WIDE_MIN 아래면 같은 코드가 이어지는 칸을 합치고, 그래도 적으면 마지막 박(4박)에서 바뀌는 칸을 빼서
+       *  더 흔한 모양으로 고른다. 음은 어차피 그 자리 내 코드로 옮긴다 (빠진 칸 위의 음은 앞 칸 코드의 도수로 골라 그 칸 코드에 맞춘다) */
+      const poolOf = (k2) => (book.byPos.get(kind + '|' + k2) || []).length + (book.byPos.get((kind === 'swing' ? 'straight' : 'swing') + '|' + k2) || []).length;
+      if (poolOf(posKey) < WIDE_MIN && tg.pos.length > 1) {
+        const cells = bar.cells, keepBy = (f) => cells.map((c, i) => i).filter((i) => i === 0 || f(i));
+        const narrow = (idx) => ({ pos: idx.map((i) => tg.pos[i]), chords: idx.map((i) => tg.chords[i]), nx: tg.nx });
+        let idx = keepBy((i) => cells[i].chord.symbol !== cells[i - 1].chord.symbol);
+        if (poolOf(idx.map((i) => tg.pos[i]).join(',')) < WIDE_MIN) idx = idx.filter((i) => i === 0 || tg.pos[i] !== 3);
+        if (poolOf(idx.map((i) => tg.pos[i]).join(',')) < WIDE_MIN) idx = [0];
+        tg = narrow(idx); posKey = tg.pos.join(',');
+      }
       const fnOff = bar.cells.reduce((a2, c) => a2 + (FN_OFF[c.fn] || 0) * c.beats, 0) / 4; // 기능의 숨: 토닉은 조금 성기게, 도미넌트는 조금 빽빽하게
       const q = Math.max(0.02, Math.min(0.98, (lvAt(b) + 1) / 2 + fnOff)), endHere = (roleAt(b) === 'down' && roleAt(b + 1) !== 'down') || (roleAt(b + 1) === 'breath' && roleAt(b) !== 'breath');
       let pool = book.byPos.get(kind + '|' + posKey) || [];
@@ -598,7 +658,7 @@
       const cands = X.sample.filter((c) => !(prevEmpty && !book.info[c.s][c.b].notes));
       const use = cands.length ? cands : X.sample;
       if (!use.length) return null;
-      const c = pickW(use.map((x) => { const inf = book.info[x.s][x.b]; return [x, Math.exp(score(inf, book.d.solos[x.s], X.tg) - FLOW_K * Math.abs(X.pct(inf.n) - X.q) + (X.endHere && inf.last <= 30 ? 1.5 : 0))]; }), rng);
+      const c = pickW(use.map((x) => { const inf = book.info[x.s][x.b]; return [x, Math.exp(score(inf, book.d.solos[x.s], X.tg) - FLOW_K * Math.abs(X.pct(inf.n) - X.q) + (X.endHere && inf.last <= 30 ? 1.5 : 0) - (used.has(usedKey(x)) ? REP_PEN : 0))]; }), rng);
       cur = c; prevEmpty = !book.info[c.s][c.b].notes;
       return c;
     };
@@ -612,14 +672,15 @@
     const breathAfter = (c) => { const i1 = book.info[c.s][c.b], n = nextOf(c), i2 = n && book.info[n.s][n.b]; if (!i1 || !i1.notes || !i2 || !i2.notes) return true; return (48 - Math.min(48, tickEnd(i1))) + tickFirst(i2) > 12; };
     const homeRun = pent && popOk, tonicBar = (b) => { const cs = bars[b] && bars[b].cells; return !!cs && cs[cs.length - 1].fn === 'T'; }; // 단순한 곡: 토닉 마디에서 쉬는 끊음을 먼저 (12-20 오후, 문장 끝맺음)
     const runFrom = (b, c0, keep) => { // c0에서 시작해 내 마디 b, b+1 …에 맞는 동안: 끊을 자리마다 점수
-      let c = c0, tot = 0, best = null;
+      let c = c0, tot = 0, best = null, rep = 0;
       const startIn = c0.b === 0 || !book.info[c0.s][c0.b - 1] || breathAfter({ s: c0.s, b: c0.b - 1 }); // 그 연주자가 쉰 뒤 문장을 여는 마디인가
       for (let k = 0; k < RUN_MAX && b + k < bars.length && c; k++) {
         const X = ctxs[b + k], inf = book.info[c.s][c.b];
         if (!inf || !X.fits(inf) || (k === 0 && prevEmpty && !inf.notes)) break;
         if (k > 0 && !X.fnOk(inf) && rng() < 0.9) break; // 기능이 어긋나면 대개 거기서 끊는다
         tot += score(inf, book.d.solos[c.s], X.tg) - FLOW_K * Math.abs(X.pct(inf.n) - X.q) + (X.endHere && inf.last <= 30 ? 1.5 : 0);
-        const len = k + 1, sc = tot / len + RUN_LEN * (len - 1) + (breathAfter(c) ? RUN_BREATH + (homeRun && tonicBar(b + k) ? RUN_HOME : 0) : 0) + (keep ? RUN_KEEP : startIn ? RUN_IN : 0);
+        if (used.has(usedKey(c))) rep++;
+        const len = k + 1, sc = tot / len - REP_PEN * rep + RUN_LEN * (len - 1) + (breathAfter(c) ? RUN_BREATH + (homeRun && tonicBar(b + k) ? RUN_HOME : 0) : 0) + (keep ? RUN_KEEP : startIn ? RUN_IN : 0);
         if (!best || sc > best.sc) best = { sc, len };
         c = nextOf(c);
       }
@@ -1166,6 +1227,17 @@
       ex.forEach((v, t) => spent.set(t, (spent.get(t) || 0) + v));
       return true;
     };
+    /* 색 토큰 (12-21 밤, 판 검수): [블루노트] · [모달 인터체인지] · [얼터드]는 따로 차오르는 토큰을 쓴다 (박마다 COL_A + COL_B × 세기, COL_CAP까지).
+     *  [사이 음] · [꾸밈]과 한 통을 쓰면 3화음 곡에서 펜타 시퀀스가 먼저 다 써서 색이 거의 안 나왔다 (마디당 0.02). 훑는 박 · 그다음 박엔 색도 없다 ([얼터드]는 훑는 줄까지 통째로 흔드는 구간이라 본다) */
+    const refC = Array.from({ length: NB }, (_, t) => Math.max(0.02, COL_A + COL_B * lvAt(Math.floor(t / 4)))), spentC = new Map();
+    const colSim = (extra) => { let bk = st.ctok == null ? COL_CAP : st.ctok; for (let t = 0; t < NB; t++) { const av = Math.min(COL_CAP, bk + refC[t]), sp = (spentC.get(t) || 0) + (extra.get(t) || 0); if (sp > 0 && sp > av + 1e-9) return false; bk = av - sp; } return true; };
+    const spendC = (times, fast = false) => {
+      const ex = new Map();
+      for (const s0 of times) { const t = Math.floor(s0 + 1e-9); if (t < 0 || t >= NB || (!fast && (fastB[t] || (t > 0 && fastB[t - 1])))) return false; ex.set(t, (ex.get(t) || 0) + 1); }
+      if (!colSim(ex)) return false;
+      ex.forEach((v, t) => spentC.set(t, (spentC.get(t) || 0) + v));
+      return true;
+    };
     let tokEnd = tok0; for (let t = 0; t < NB; t++) tokEnd = Math.max(TOK_FLOOR, Math.min(TOK_CAP, tokEnd + refB[t] - costB[t]));
     /* 층 (12-19): [텐션] → [꾸밈] → [사이 음] 차례로 코드톤 줄 위에 얹는다. 코드톤 줄(닻 · 채운 길 · 꾸밈 줄 · 다음 바퀴로 넘기는 것)은 어느 층을 켜고 꺼도 그대로.
      *  층마다 주사위를 따로(자리마다 정해지게) 굴려서, 한 층을 켜고 꺼도 다른 층은 그 층이 차지한 자리 말고는 그대로 */
@@ -1479,11 +1551,18 @@
      *  키 밖 코드가 적은 곡(SIMPLE_NONDIA 아래)에서만. 색은 늘 다음 음으로 풀려 들어가는 자리에, 짧게 (스트레이트 16분 · 스윙 셋잇단 8분):
      *   b3 → 3 (메이저 키, 키의 3도가 코드톤일 때 그 앞을 반음 아래에서) · b5 (4 ↔ 5 사이를 지나감, 메이저 · 마이너 키) ·
      *   b6 → 5 (IV에서 I로 넘어갈 때, 마이너 iv의 색) · b7 → 6 (I 위에서 1 → 6이나 7 → 6으로 내려갈 때, 믹솔리디안 색).
-     *  자리마다 VAR_P, 색 사이는 VAR_GAP박 넘게 (문장에 하나쯤). 훑는 박 · 필인 · 시퀀스에는 안 넣는다. 재즈 곡은 그대로 */
-    if ((blue || mi) && key && KEYSC && nonDia < SIMPLE_NONDIA && !(bpm > 190)) {
+     *  자리마다 VAR_P, 색 사이는 VAR_GAP박 넘게 (문장에 하나쯤). 훑는 박 · 필인 · 시퀀스에는 안 넣는다. 재즈 곡은 그대로
+     *  12-21 밤 (사용자: "블루노트 끄니까 열심히치네" → "비활성화가 아니라 토큰을 안주면 되는거 아닌가?" → "시작!"): 곡 전체로 켜고 끄지 않고 자리마다 자격을 보고 토큰을 준다.
+     *   자격: 3화음 칸이고 앞뒤 한 마디 안의 코드가 다 키 안 (7화음 · 세컨더리가 많은 곡은 저절로 토큰 0) · 블루스 결(I · IV · V 도미넌트 7이 박의 BLUES_MIN 넘게)이면 그 도미넌트 칸에서도 [블루노트].
+     *   색 하나 = 색 토큰 하나 (따로 차오르는 통, 아래 spendC). 토큰이 없으면 그 자리는 그냥 지나간다 */
+    if ((blue || mi) && key && KEYSC && !(bpm > 190)) {
       const T = key.mode === 'minor' ? mod(key.pc, 12) : keyMaj, major = key.mode !== 'minor';
       const deg = (m) => mod(m - T, 12), rootDeg = (x) => mod(x.chord.rootPc - T, 12);
       const isMaj = (x) => x.chord.tones.length === 3 && x.chord.tones.some((t) => mod(t.pc - x.chord.rootPc, 12) === 4);
+      const diaCell = (c) => c.chord.tones.every((t) => KEYSC.includes(t.pc));
+      const regionDia = (beat) => starts.every((x) => x.at >= beat + 4 || x.at + x.cell.beats <= beat - 4 || diaCell(x.cell)); // 앞뒤 한 마디 안의 코드가 다 키 안
+      const bluesy = beatsOf((c) => famOf(c.chord) === 'd' && [0, 5, 7].includes(mod(c.chord.rootPc - T, 12))) > BLUES_MIN;
+      const okTriad = (x) => x.chord.tones.length === 3 && regionDia(x.beat), okBlue = (x) => okTriad(x) || (bluesy && famOf(x.chord) === 'd' && [0, 5, 7].includes(rootDeg(x)));
       const free = (x) => x && !x.dev && !x.devTarget && !x.fillN && !x.six && !x.tri3 && !x.pseq && !x.vari;
       const fastAt = (beat) => { const t = Math.floor(beat + 1e-9); return t >= 0 && t < NB && (fastB[t] || (t > 0 && fastB[t - 1])); };
       const gl = feel === 'swing' ? 1 / 3 : 0.25;
@@ -1491,17 +1570,17 @@
       played.forEach((n, i) => {
         if (!free(n) || fastAt(n.beat)) return;
         const nx = played[i + 1], tight = nx && Math.abs(nx.beat - (n.beat + n.len)) < 0.05 && free(nx);
-        if (blue && major && deg(n.midi) === 4 && n.chord.tones.some((t) => t.pc === mod(T + 4, 12)) && n.len >= 2 * gl) cands.push({ at: n.beat, kind: 'b3', n, head: true, midi: n.midi - 1 });
-        if (blue && tight && n.len >= 2 * gl && ((deg(n.midi) === 7 && nx.midi === n.midi - 2) || (deg(n.midi) === 5 && nx.midi === n.midi + 2))) cands.push({ at: n.beat + n.len - gl, kind: 'b5', n, midi: (n.midi + nx.midi) / 2 });
-        if (mi && major && tight && rootDeg(n) === 5 && isMaj(n) && deg(n.midi) === 9 && nx.midi === n.midi - 2) { // IV 위에서 3도(키의 6) → 5로 내려갈 때 그 3도를 b6으로 (마이너 iv)
+        if (blue && okBlue(n) && major && deg(n.midi) === 4 && n.chord.tones.some((t) => t.pc === mod(T + 4, 12)) && n.len >= 2 * gl) cands.push({ at: n.beat, kind: 'b3', n, head: true, midi: n.midi - 1 });
+        if (blue && okBlue(n) && tight && n.len >= 2 * gl && ((deg(n.midi) === 7 && nx.midi === n.midi - 2) || (deg(n.midi) === 5 && nx.midi === n.midi + 2))) cands.push({ at: n.beat + n.len - gl, kind: 'b5', n, midi: (n.midi + nx.midi) / 2 });
+        if (mi && okTriad(n) && major && tight && rootDeg(n) === 5 && isMaj(n) && deg(n.midi) === 9 && nx.midi === n.midi - 2) { // IV 위에서 3도(키의 6) → 5로 내려갈 때 그 3도를 b6으로 (마이너 iv)
           if (n.code >= 8 || !onBeat(n.beat)) cands.push({ at: n.beat, kind: 'b6', n, whole: true, midi: n.midi - 1 });
           else if (n.len >= 2 * gl) cands.push({ at: n.beat + n.len - gl, kind: 'b6', n, midi: n.midi - 1 });
         }
-        if (mi && major && nx && free(nx) && nx.beat - (n.beat + n.len) < 0.5 && rootDeg(n) === 5 && isMaj(n) && rootDeg(nx) === 0 && isMaj(nx) && deg(nx.midi) === 7 && n.midi !== nx.midi + 1 && Math.abs(n.midi - nx.midi - 1) <= 7) {
+        if (mi && okTriad(n) && major && nx && free(nx) && nx.beat - (n.beat + n.len) < 0.5 && rootDeg(n) === 5 && isMaj(n) && rootDeg(nx) === 0 && isMaj(nx) && deg(nx.midi) === 7 && n.midi !== nx.midi + 1 && Math.abs(n.midi - nx.midi - 1) <= 7) {
           if (n.len <= 0.5 + 1e-9 && (n.code >= 8 || !onBeat(n.beat))) cands.push({ at: n.beat, kind: 'b6', n, whole: true, midi: nx.midi + 1 });
           else if (n.len >= 0.75) cands.push({ at: n.beat + n.len - Math.min(0.5, n.len / 2), kind: 'b6', n, midi: nx.midi + 1, tl: Math.min(0.5, n.len / 2) });
         }
-        if (mi && major && tight && rootDeg(n) === 0 && isMaj(n) && deg(nx.midi) === 9) {
+        if (mi && okTriad(n) && major && tight && rootDeg(n) === 0 && isMaj(n) && deg(nx.midi) === 9) {
           if (deg(n.midi) === 11 && nx.midi === n.midi - 2 && (n.code >= 8 || !onBeat(n.beat))) cands.push({ at: n.beat, kind: 'b7', n, whole: true, midi: n.midi - 1 });
           else if (deg(n.midi) === 0 && nx.midi === n.midi - 3 && n.len >= 2 * gl) cands.push({ at: n.beat + n.len - gl, kind: 'b7', n, midi: n.midi - 2 });
         }
@@ -1512,6 +1591,7 @@
       cands.forEach((c) => {
         if (used.has(c.n) || c.at - last < VAR_GAP || rP(keyOf(c.at), 101 + KINDS.indexOf(c.kind)) >= VAR_P) return;
         if (c.midi < CT_LO - 3 || c.midi > CT_HI + 3) return;
+        if (!spendC([c.at])) return; // 색 하나 = 색 토큰 하나 (12-21 밤)
         used.add(c.n); last = c.at;
         const base = { vari: true, variKind: c.kind, degree: '', code: 8, cad: false, home: false, orn: false, pass: false, pent: false, walk: false, core: false, ten: false, ant: false };
         if (c.whole) { Object.assign(c.n, base, { midi: c.midi }); return; }
@@ -1535,6 +1615,7 @@
         const c = S2[k].cell, ch = c.chord, nxC = k + 1 < S2.length ? S2[k + 1].cell.chord : nextFirst;
         if (famOf(ch) !== 'd' || !nxC || mod(nxC.rootPc - ch.rootPc, 12) !== 5) continue;
         if (rP(keyOf(S2[k].at), 113) >= ALT_ON) continue;
+        if (!spendC([S2[k].at], true)) continue; // 흔드는 구간 하나 = 색 토큰 하나 (12-21 밤, 토큰이 없으면 그 도미넌트는 그냥)
         let s0 = S2[k].at;
         const e0 = k + 1 < S2.length ? S2[k + 1].at : bars.length * 4;
         const pvC = k > 0 ? S2[k - 1].cell.chord : null;
@@ -1587,6 +1668,14 @@
       c.ten = ts.length ? ts : ['♭9', '♭13'];
       delete c.cnt;
     });
+    played.forEach((n) => { const g = Math.round(n.beat * 12) / 12; if (Math.abs(g - n.beat) < 1e-6) { n.len -= g - n.beat; n.beat = g; } n.b = Math.max(0, Math.min(bars.length - 1, Math.floor(n.beat / 4 + 1e-9))); });
+    { // 한 박에 16분 넷을 다 채우지 않는다 (16분 줄 말고, 사용자가 정한 것: 연주자의 16분 엇박은 한 박에 셋까지). 동기 굴리기 · 소수 다듬기 뒤에 넷이 되면 e(두째 16분)를 빼고 앞 음을 그만큼 끈다 (12-21 밤)
+      const byB = new Map();
+      played.forEach((n, i) => { if (n.six || n.dev || n.fillN) return; const t = Math.floor(n.beat + 1e-9), k = Math.round((n.beat - t) * 12); if (!byB.has(t)) byB.set(t, new Map()); byB.get(t).set(k, i); });
+      const drop = new Set();
+      byB.forEach((m) => { if (m.has(0) && m.has(3) && m.has(6) && m.has(9)) { const i = m.get(3), p0 = played[m.get(0)]; drop.add(i); p0.len = Math.max(p0.len, played[m.get(6)].beat - p0.beat); } });
+      if (drop.size) { const keep = played.filter((n, i) => !drop.has(i)); played.length = 0; played.push(...keep); }
+    } // 떠다니는 소수 오차를 다듬는다 (12-21 밤: 동기 굴리기 뒤 -1.8e-14박에 놓인 음이 앞 마디 끝으로 셌다)
     played.forEach((n) => { out[n.b].push(Object.assign({ at: n.beat - n.b * 4, dur: n.len, midi: n.midi, degree: n.degree, ant: n.ant, scale: null, src: pick[n.b] ? pick[n.b].s : null }, n.alt ? { alt: true } : n.altRes ? { altRes: true } : n.vari ? { vari: true, variKind: n.variKind } : n.cad ? { cad: true } : n.orn ? { orn: true, ornKind: n.ornKind } : n.pass ? { pass: true, passKind: n.passKind } : n.pent ? { pent: true, pentKind: n.pentKind } : n.walk ? { walk: true } : n.home ? { home: true } : n.core ? { core: true } : n.ten ? { ten: true } : n.code < 8 ? {} : { ct: true }, n.six ? { six: true, sx: true } : {}, n.tri3 ? { seq3: true } : {}, n.pseq ? { pentSeq: true } : {}, n.fillN ? Object.assign({ fill: n.fillN }, n.sxf ? { sx: true } : {}) : {}, n.motif ? { motif: n.motif, motifTyp: n.motifTyp } : {})); });
     out.forEach((ns) => ns.sort((a, b2) => a.at - b2.at));
     if (lastCt) { st.midi = ctLast; st.chord = lastCt.chord; st.tail = bars.length * 4 - lastCt.beat; }
@@ -1594,9 +1683,11 @@
     st.tie = false;
     st.flow = { lv: flow.lv.slice(bars.length), role: flow.role.slice(bars.length), story: flow.story.slice(bars.length), last: flow.last }; // 판은 다음 바퀴로 이어서
     st.tok = Math.round(tokEnd * 100) / 100; // 양념 토큰도 이어서 (코드톤 줄만으로 센 것)
+    { let bk = st.ctok == null ? COL_CAP : st.ctok; for (let t = 0; t < NB; t++) bk = Math.min(COL_CAP, bk + refC[t]) - (spentC.get(t) || 0); st.ctok = Math.round(bk * 100) / 100; } // 색 토큰은 쓴 만큼 줄여서 넘긴다 (색 층만 달라지고 코드톤 줄 · 다른 양념은 그대로)
+    st.used = (st.used || []).concat(pick.filter(Boolean).map(usedKey)).slice(-USED_N); // 최근에 빌려 쓴 마디 (판 검수)
     const rhythms = out.map((ns) => Array.from({ length: 8 }, (_, i) => (ns.some((q) => Math.round(q.at * 2) === i) ? 'x' : '.')).join(''));
     return { bars: out, rhythms, state: st, plan: pick, learned: true, centers, colors, flow: { lv: flow.lv.slice(0, bars.length), role: flow.role.slice(0, bars.length), story: flow.story.slice(0, bars.length) } };
   }
 
-  TT.guide = { LO, HI, sparse, planCycle, panFlow, setMotifK: (a, b) => { MOTIF_K = [a, b]; }, candidates, famOf, funcOf, ctBook, popBook, setStyleW: (n) => { STYLE_W = n; }, setFlowK: (n) => { FLOW_K = n; }, setFlowTol: (n) => { FLOW_TOL = n; }, setTok: (a, b) => { TOK_A = a; TOK_B = b; }, setRun: (m, l, br, kp, ri = RUN_IN) => { RUN_MAX = m; RUN_LEN = l; RUN_BREATH = br; RUN_KEEP = kp; RUN_IN = ri; }, extendFlow, FLOW_ROLES, FLOW_STORIES };
+  TT.guide = { LO, HI, sparse, planCycle, panFlow, judgeCycle, setQa: (n) => { QA_REROLL = n; }, setCol: (a, b) => { COL_A = a; COL_B = b; }, setMotifK: (a, b) => { MOTIF_K = [a, b]; }, candidates, famOf, funcOf, ctBook, popBook, setStyleW: (n) => { STYLE_W = n; }, setFlowK: (n) => { FLOW_K = n; }, setFlowTol: (n) => { FLOW_TOL = n; }, setTok: (a, b) => { TOK_A = a; TOK_B = b; }, setRun: (m, l, br, kp, ri = RUN_IN) => { RUN_MAX = m; RUN_LEN = l; RUN_BREATH = br; RUN_KEEP = kp; RUN_IN = ri; }, extendFlow, FLOW_ROLES, FLOW_STORIES };
 })(typeof window !== 'undefined' ? window : globalThis);
