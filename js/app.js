@@ -3011,8 +3011,8 @@
    *    · "4개로 보면될듯!" · "2점이 맞아" · "따로 만들지말고 내장시켜버리면 될꺼야 어차피 지금 치는폼이 거의 참고가 안되고있는게 맞으니"):
    *  ① 닻: 6줄 폼은 6번줄의 7도 프렛, 5줄 폼은 5번줄의 7도 프렛에 검지 (박스는 박스 첫 프렛). 손 4칸 = 검지 · 중지 · 약지 · 새끼가 칸마다 하나씩.
    *     예: C 메이저 6줄 폼이면 검지 7프렛(시) · 4칸 7 ~ 10 → 한 옥타브 위 레는 4번줄 12프렛(손을 옮김)이 아니라 3번줄 7프렛(검지 그대로)
-   *  ② 점수 (낮을수록 편함): 4칸 안 0 · 같은 손가락으로 바로 위 줄 같은 칸(굴리기) 1 · 같은 손가락으로 옆 줄 다른 칸(대각선 점프) 2 · 한 칸 뻗기(검지 뒤 · 새끼 앞) 2 · 손 옮기기 3 + 옮긴 칸,
-   *     빠른 음(간격 0.25초 아래)은 움직임 점수 ×1.5 · 0.75초 넘게 쉬면 손 옮기기는 공짜 · 닻에서 멀어질수록 음마다 0.3/칸 (빌렸다가 돌아오게) · 개방현은 1
+   *  ② 점수 (낮을수록 편함): 4칸 안 0 · 같은 손가락으로 바로 위 줄 같은 칸(굴리기) 1 · 같은 손가락으로 옆 줄 다른 칸(대각선 점프) 2 · 한 칸 뻗기(검지 뒤 · 새끼 앞)는 손가락을 따라 1 ~ 4 (아래 placePath) · 손 옮기기 3 + 옮긴 칸,
+   *     빠른 음(간격 0.25초 아래)은 움직임 점수 ×1.5 · 0.75초 넘게 쉬면 손 옮기기는 공짜 · 닻(박스)을 떠나 있으면 음마다 칸당 1 (빌렸다가 돌아오게) · 개방현은 1
    *  ③ 바퀴 하나의 음 전체에서 점수 합이 가장 낮은 길 (동적 계획법). 반 키 낮은 대목처럼 음이 한 칸 비켜 이어지면 손도 저절로 옮겨 가고, 말이 끝나면 닻으로 돌아온다.
    *  그림만: 소리는 그대로 (사용자: "그래야해!"). [자유]는 예전대로 (앞 고리에서 가까운 자리) */
   const placeCache = new Map();
@@ -3037,10 +3037,22 @@
     const notes = [];
     plan.bars.forEach((ns, b) => (ns || []).forEach((q) => notes.push({ q, t: b * 4 + q.at })));
     notes.sort((a, b) => a.t - b.t);
-    const spb = 60 / Math.max(30, S.bpm);
     const prevMap = placeCache.get(sigOf(cyc - 1));
-    let prev = [{ s: null, f: null, i: prevMap && prevMap.lastIdx != null ? prevMap.lastIdx : anchor, fi: -1, c: 0, back: -1 }];
+    const out = placePath(notes.map((nn) => ({ q: nn.q, midi: nn.q.midi, t: nn.t })), anchor, prevMap && prevMap.lastIdx != null ? prevMap.lastIdx : anchor, 60 / Math.max(30, S.bpm));
+    if (placeCache.size > 48) placeCache.delete(placeCache.keys().next().value);
+    placeCache.set(sig, out);
+    return out;
+  }
+  /* 음 차례 notes [{ q, midi, t(박) }] → 손 자리 점수가 가장 낮은 길: Map(q → { string, fret }), lastIdx = 끝의 검지 프렛 (guidePlacements · 시험)
+   *  한 칸 뻗기 (12-21, 사용자: "검지로 5번프렛 치고있으면 2번줄의 G#이 칸을 벗어나더라도 더 우선권이고 / 검지가 아닐떄는 1번줄의 Ab이 더 우선권 … 검지로 5번프렛을 잡고있는경우는 반음 미끄러지면 되니끼 1번줄 Ab도 상당히 좋아 /
+   *    반대로 새끼로는 2번줄 G음 잡고있을때는 그 옆에 G#으로 치는게 좋고" · "이걸 꼭 프렛 꼭짚어서 말고 그 경우의수대로"):
+   *  박스 첫 칸의 한 칸 뒤 = 검지 · 끝 칸의 한 칸 앞 = 새끼. 그 손가락이 놀고 있으면 검지 뒤 1.5 · 새끼 앞 2, 같은 손가락이 같은 줄에서 반음 미끄러지면 1,
+   *  그 손가락이 다른 줄 음을 잡고 있으면 뻗기 2 + 대각선 점프 2 = 4 */
+  const HOME_K = 1; // 박스(닻)를 떠나 있는 벌점, 음마다 칸당 (12-21: 0.3이면 손이 한 칸쯤 쉽게 비켜 앉아 '박스 5 ~ 8에서 검지가 5'라는 사용자 규칙이 안 섰다)
+  function placePath(notes, anchor, startIdx, spb) {
+    let prev = [{ s: null, f: null, i: startIdx, fi: -1, c: 0, back: -1 }];
     const layers = [];
+    const reach = (fg, st, p) => (st.s != null && st.fi === fg ? (p.string === st.s && Math.abs(p.fret - st.f) === 1 ? 1 : 2) : fg === 0 ? 1.5 : 2);
     notes.forEach((nn, k) => {
       const gap = k ? (nn.t - notes[k - 1].t) * spb : 9, fast = gap < 0.25 ? 1.5 : 1, rest = gap >= 0.75;
       const best = new Map();
@@ -3048,11 +3060,11 @@
         prev.forEach((st, pi) => {
           const d = p.fret - st.i, opts = [];
           if (d >= 0 && d <= 3) opts.push([st.i, 0, d]); // 4칸 안: 손가락 = 칸
-          else if (d === -1) opts.push([st.i, 2, 0]); // 검지 뒤로 한 칸 뻗기
-          else if (d === 4) opts.push([st.i, 2, 3]); // 새끼 앞으로 한 칸 뻗기
+          else if (d === -1) opts.push([st.i, reach(0, st, p), 0]); // 검지 뒤로 한 칸 (놀면 1.5 · 같은 줄 반음 미끄러짐 1 · 다른 줄을 잡고 있으면 2 + 점프 2)
+          else if (d === 4) opts.push([st.i, reach(3, st, p), 3]); // 새끼 앞으로 한 칸 (놀면 2 · 같은 줄 반음 미끄러짐 1 · 다른 줄을 잡고 있으면 2 + 점프 2)
           for (let ni = Math.max(0, p.fret - 3); ni <= p.fret; ni++) if (ni !== st.i) opts.push([ni, rest ? 0 : 3 + Math.abs(ni - st.i), p.fret - ni]); // 손 옮기기
           opts.forEach(([ni, mv, fg]) => {
-            let c = st.c + mv * fast + 0.3 * Math.abs(ni - anchor) + (p.fret === 0 ? 1 : 0);
+            let c = st.c + mv * fast + HOME_K * Math.abs(ni - anchor) + (p.fret === 0 ? 1 : 0);
             if (st.s != null && fg === st.fi && p.string !== st.s) c += (p.fret === st.f ? 1 : 2) * fast; // 같은 손가락: 굴리기 1 · 대각선 점프 2
             const key = `${p.string}|${p.fret}|${ni}`, had = best.get(key);
             if (!had || c < had.c) best.set(key, { s: p.string, f: p.fret, i: ni, fi: fg, c, back: pi });
@@ -3070,8 +3082,6 @@
       out.lastIdx = layers[k][j].i;
       for (; k >= 0; k--) { const st = layers[k][j]; if (st.s != null) out.set(notes[k].q, { string: st.s, fret: st.f }); j = st.back; }
     }
-    if (placeCache.size > 48) placeCache.delete(placeCache.keys().next().value);
-    placeCache.set(sig, out);
     return out;
   }
   function scheduleGuideBar(cyc, songBar, t, spb) {
@@ -3315,5 +3325,5 @@
   syncDials(); // 지판 줄 (손 자리 · 타겟음)
   { const st = document.querySelector('.stage'); st.insertBefore(document.querySelector('.work'), $('boardScroll')); st.classList.add('score-top'); } // 악보(진행 줄)를 지판 위로 (12-09 밤). 되돌리려면 이 줄을 뺀다
   { const foot = document.querySelector('.board-foot'); foot.after($('jamDials'), $('compRow')); } // 지판 줄 · 컴핑 줄은 지판 아래로: 악보 바로 밑에 지판 (12-17 밤, 사용자: "악보바로밑에 지판이 있어야겠다 잡다하게 누르는게 밑에있어야 잘려도 버튼이 잘리는게 낫다"). 되돌리려면 이 줄을 뺀다
-  window.TT.app = { get S() { return S; }, get song() { return song; }, get range() { return range; }, get viewK() { return viewK; }, get sel() { return sel; }, get playing() { return playing; }, fourPlan: (c) => fourPlan(c), compPath: (c) => compPath(c), guidePlan: (c) => guidePlan(c), guidePlacements: (c) => guidePlacements(c) }; // compPath · guidePlan: 헤드리스 확인용 (12-21)
+  window.TT.app = { get S() { return S; }, get song() { return song; }, get range() { return range; }, get viewK() { return viewK; }, get sel() { return sel; }, get playing() { return playing; }, fourPlan: (c) => fourPlan(c), compPath: (c) => compPath(c), guidePlan: (c) => guidePlan(c), guidePlacements: (c) => guidePlacements(c), placePath: (n, a, i, spb) => placePath(n, a, i, spb) }; // compPath · guidePlan: 헤드리스 확인용 (12-21)
 })();
