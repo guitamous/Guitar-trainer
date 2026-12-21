@@ -946,6 +946,12 @@ button.is-new, .is-new button { color: #ffb3e8; }
 .timeline .tl-bar.pan-end.rep-end::after { right: 3px; }
 .timeline .tl-bar.rep-start::before { left: 3px; }
 .timeline .tl-bar.rep-start.rep-start { border-left: 3px solid rgba(232, 239, 238, .55); }
+/* 솔로와 약속한 텐션 (12-21, 사용자: "솔로때문에 코드에서 텐션나올때는 해당할때만 악보에서 보라색으로라던지 텐션나온다고 그래픽 넣어줄래? 빡 의도하고 듣게"):
+   치는 중 지금 바퀴에서 컴핑이 텐션을 치는 칸만 보라 (잼 파트너 고리와 같은 연보라) + 오른쪽 아래 작은 이름표. 이름표는 띄워서 자리를 밀지 않는다. 되돌리려면 이 세 줄을 뺀다 */
+.tl-cell.agree { position: relative; border-color: rgba(200, 170, 255, .55); }
+.tl-cell.agree .tl-sym .cs, .tl-cell.agree.is-now .tl-sym .cs { color: #dcc8ff; }
+.tl-cell.agree::after { content: attr(data-ag); position: absolute; right: 8px; bottom: 5px; color: #dcc8ff; font: 700 10.5px/1 var(--ui); white-space: nowrap; pointer-events: none; }
+#panAfter button:disabled { opacity: .38; cursor: default; }
 .tl-rep { position: absolute; top: 0; right: 8px; color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; opacity: .85; pointer-events: none; }
 .guide-btn[aria-pressed="true"] { background: #c8a8ff; border-color: #c8a8ff; color: #1d1236; } /* 잼 파트너 (12-19, 전 가이드톤 친구): 지판의 파트너 음 고리와 같은 연보라 */
 .path-btn[aria-pressed="true"] { background: var(--brass); border-color: var(--brass); color: var(--brass-ink); }
