@@ -158,8 +158,8 @@
     addDynamics(r.bars, opts.feel || 'swing');
     return r;
   }
-  function planCycle0(bars, { rng = Math.random, state = null, nextFirst = null, orn = false, ct = false, feel = 'swing', bpm = 0, learned = true, pass = false, ten = false, fill = false, two = false, pent = false, key = null, blue = false, mi = false, alt = false } = {}) {
-    if (ct && learned && ctBook().ok) return planLearned(bars, { rng, state, nextFirst, orn, feel, bpm, pass, ten, fill, two, pent, key, blue, mi, alt }); // [코드톤] 4판: 실제 연주자의 코드톤을 빌려 친다 · [텐션] · [꾸밈] · [사이 음]은 그 위에 얹는 층
+  function planCycle0(bars, { rng = Math.random, state = null, nextFirst = null, orn = false, ct = false, feel = 'swing', bpm = 0, learned = true, pass = false, ten = false, fill = false, two = false, pent = false, key = null, blue = false, mi = false, alt = false, pan = null } = {}) {
+    if (ct && learned && ctBook().ok) return planLearned(bars, { rng, state, nextFirst, orn, feel, bpm, pass, ten, fill, two, pent, key, blue, mi, alt, pan }); // [코드톤] 4판: 실제 연주자의 코드톤을 빌려 친다 · [텐션] · [꾸밈] · [사이 음]은 그 위에 얹는 층
     if (ct) return planMotif(bars, { rng, state, nextFirst, orn, feel }); // 책이 없으면 3판: 코드톤 동기
     const S = sparse();
     const st = Object.assign({ midi: null, chord: null, phrase: null, tie: false, shift: false, run: 0 }, state || {});
@@ -475,6 +475,30 @@
     while (f.lv.length < need) {
       const so = nextStory(f.last ? f.last.id : null, f.last ? f.last.I : -0.5, rng, !f.last);
       const lens = so.parts.map((r) => { const R = FLOW_ROLES[r], sec = R.sec[0] + (R.sec[1] - R.sec[0]) * rng(); return Math.max(r === 'build' ? 8 : 4, 4 * Math.round((sec * (so.scale || 1)) / barSec / 4)); });
+      pushStory(f, so, lens, rng);
+    }
+    return f;
+  }
+  /* 판에 맞춘 흐름 (12-21 회사, docs/guide.md '판 통째로 짓기'. 사용자: "판을 짤때 동기발전 솔로를 아예 전체적으로 짜보고 어디서 끝나는지 어떻게 진행되는지 … 곡 구성이 괜찮은지 나왔으면좋겠어"):
+   *  판(연주자 한 명의 솔로, 곡 한 바퀴쯤) 길이에 줄거리 하나를 꼭 맞게 펼친다. 구간 길이는 줄거리의 초 비율대로 네 마디 단위로 나누고, 판이 짧아 다 못 들어가면 가운데 구간부터 뺀다 (처음 · 끝 구간은 남긴다) */
+  function panFlow(total, bpm, rng, last) {
+    const f = { lv: [], role: [], story: [], last: last || null };
+    const so0 = nextStory(last ? last.id : null, last ? last.I : -0.5, rng, !last);
+    const parts = so0.parts.slice();
+    const units = Math.max(1, Math.round(total / 4));
+    while (parts.length > 1 && parts.length > units) parts.splice(Math.floor(parts.length / 2), 1);
+    const so = Object.assign({}, so0, { parts });
+    const want = parts.map((r) => { const R = FLOW_ROLES[r]; return (R.sec[0] + R.sec[1]) / 2 * (so.scale || 1) * (0.8 + 0.4 * rng()); });
+    const sum = want.reduce((a, x) => a + x, 0);
+    const lens = want.map((x) => Math.max(1, Math.round((x / sum) * units)));
+    let d = units - lens.reduce((a, x) => a + x, 0);
+    for (let k = 0; d !== 0 && k < 64; k++) { const i = d > 0 ? lens.indexOf(Math.min(...lens)) : lens.indexOf(Math.max(...lens)); if (d < 0 && lens[i] <= 1) break; lens[i] += d > 0 ? 1 : -1; d += d > 0 ? -1 : 1; }
+    pushStory(f, so, lens.map((x) => x * 4), rng);
+    while (f.lv.length > total) { f.lv.pop(); f.role.pop(); f.story.pop(); }
+    return f;
+  }
+  function pushStory(f, so, lens, rng) { // 줄거리 하나를 마디마다 세기로 (extendFlow · panFlow)
+    {
       let prevEnd = f.last ? f.last.I : null;
       const jit = () => (rng() - 0.5) * 0.16;
       so.parts.forEach((r, pi) => {
@@ -503,9 +527,8 @@
       });
       f.last = { id: so.id, I: prevEnd };
     }
-    return f;
   }
-  function planLearned(bars, { rng = Math.random, state = null, nextFirst = null, orn = false, feel = 'swing', bpm = 0, pass = false, ten = false, fill = false, two = false, pent = false, key = null, blue = false, mi = false, alt = false } = {}) {
+  function planLearned(bars, { rng = Math.random, state = null, nextFirst = null, orn = false, feel = 'swing', bpm = 0, pass = false, ten = false, fill = false, two = false, pent = false, key = null, blue = false, mi = false, alt = false, pan = null } = {}) { // pan: 판 { bars 판 길이(마디), at 이 바퀴가 판의 몇째 마디부터 } (12-21)
     /* 단순한 곡은 팝 문장 책에서 (12-20, 사용자: "얘는 정돈이 좀 안되어 보이는데 교보재가 없어서 그런가?" → MusicXML 열 곡 → "해보자!"):
      *  곡의 키 밖 코드가 박의 SIMPLE_NONDIA 아래이고 3화음이 박의 절반 넘으면, 책이 있을 때 재즈 책 대신 팝 책 (팝 · 락 · 블루스 기타 솔로) */
     const keyMaj0 = key ? mod(key.pc + (key.mode === 'minor' ? 3 : 0), 12) : null;
@@ -516,7 +539,7 @@
     const book = pb.ok ? pb : ctBook();
     const st = Object.assign({ midi: null, chord: null, phrase: null, tie: false, shift: false, run: 0, src: null }, state || {});
     delete st.regLevel; // 12-19 밤: 음역은 판의 세기로 (예전 네 마디 무작위 걸음)
-    const flow = extendFlow(st.flow, bars.length + 1, bpm || 140, rng); // 흐름: 이번 바퀴 마디마다 세기 (다음 바퀴 첫 마디까지)
+    const flow = extendFlow(pan && pan.at === 0 ? panFlow(pan.bars, bpm || 140, rng, st.flow ? st.flow.last : null) : st.flow, bars.length + 1, bpm || 140, rng); // 흐름: 이번 바퀴 마디마다 세기 (다음 바퀴 첫 마디까지) · 판 첫 바퀴면 판에 맞춘 줄거리부터 (12-21)
     const lvAt = (b) => flow.lv[Math.max(0, Math.min(flow.lv.length - 1, b))], roleAt = (b) => flow.role[Math.max(0, Math.min(flow.role.length - 1, b))];
     const out = bars.map(() => []);
     const END = bars.length * 8;
@@ -1575,5 +1598,5 @@
     return { bars: out, rhythms, state: st, plan: pick, learned: true, centers, colors, flow: { lv: flow.lv.slice(0, bars.length), role: flow.role.slice(0, bars.length), story: flow.story.slice(0, bars.length) } };
   }
 
-  TT.guide = { LO, HI, sparse, planCycle, setMotifK: (a, b) => { MOTIF_K = [a, b]; }, candidates, famOf, funcOf, ctBook, popBook, setStyleW: (n) => { STYLE_W = n; }, setFlowK: (n) => { FLOW_K = n; }, setFlowTol: (n) => { FLOW_TOL = n; }, setTok: (a, b) => { TOK_A = a; TOK_B = b; }, setRun: (m, l, br, kp, ri = RUN_IN) => { RUN_MAX = m; RUN_LEN = l; RUN_BREATH = br; RUN_KEEP = kp; RUN_IN = ri; }, extendFlow, FLOW_ROLES, FLOW_STORIES };
+  TT.guide = { LO, HI, sparse, planCycle, panFlow, setMotifK: (a, b) => { MOTIF_K = [a, b]; }, candidates, famOf, funcOf, ctBook, popBook, setStyleW: (n) => { STYLE_W = n; }, setFlowK: (n) => { FLOW_K = n; }, setFlowTol: (n) => { FLOW_TOL = n; }, setTok: (a, b) => { TOK_A = a; TOK_B = b; }, setRun: (m, l, br, kp, ri = RUN_IN) => { RUN_MAX = m; RUN_LEN = l; RUN_BREATH = br; RUN_KEEP = kp; RUN_IN = ri; }, extendFlow, FLOW_ROLES, FLOW_STORIES };
 })(typeof window !== 'undefined' ? window : globalThis);

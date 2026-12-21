@@ -1061,5 +1061,19 @@ test('동기 굴리기 (사용자: "원래 연주는 같은 동기를 계속 이
   ok(ops.size >= 4, '갈래 ' + [...ops].join(' '));
   ok(bad / Math.max(1, mo) < 0.03, '받은 음은 코드톤 (아님 ' + bad + ' / ' + mo + ')');
 });
+test('판에 맞춘 흐름 (사용자: "판을 짤때 … 어디서 끝나는지 어떻게 진행되는지"): 줄거리 하나를 판 길이에 꼭 맞게 (네 마디 단위) · 판 첫 바퀴에서 그 줄거리로 시작', () => {
+  for (const [total, bpm] of [[32, 140], [24, 120], [16, 200], [64, 180], [12, 100], [8, 90]]) {
+    for (let seed = 1; seed <= 5; seed++) {
+      const f = G.panFlow(total, bpm, rngOf(seed * 31 + total), null);
+      ok(f.lv.length === total && f.role.length === total, `${total}마디 → ${f.lv.length}`);
+      ok(new Set(f.story).size === 1, '줄거리 하나');
+      let run = 1;
+      for (let i = 1; i <= total; i++) { if (i < total && f.role[i] === f.role[i - 1]) run++; else { ok(run % 4 === 0 || total < 4, `구간은 네 마디 단위 (${run})`); run = 1; } }
+    }
+  }
+  const bars = barsOf('| Dm7 | G7 | Cmaj7 | Cmaj7 |');
+  const r = G.planCycle(bars, { rng: rngOf(9), state: null, nextFirst: bars[0].cells[0].chord, ct: true, bpm: 140, pan: { bars: 32, at: 0 } });
+  ok(r.flow && r.flow.story.every((x) => x === r.flow.story[0]), '판 첫 바퀴는 판 줄거리');
+});
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);
