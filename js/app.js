@@ -516,8 +516,11 @@
       (bars[s.barInLoop] = bars[s.barInLoop] || []).push(s);
     }
     const list = bars.filter(Boolean);
-    const edge = !isLine() ? (bar) => `${bar === 0 ? ' sg-first' : ''}${bar === list.length - 1 ? ' sg-last' : ''}` : () => ''; // 곡의 처음 · 끝 세로줄을 굵게
-    let cells = list.map((slots, b) => `<div class="tl-bar${b === list.length - 1 && !isLine() ? ' last' : ''}${edge(slots[0].bar)}" data-bar="${slots[0].bar}"><span class="tl-num">${slots[0].bar + 1}</span><div class="tl-slots">`
+    /* 판 표시 (12-21, 사용자: "판 통채로 짓기에서 도돌이표 기능은 말고 그래픽으로만 표기해줘 … 마침에서 마치는 세로줄?? 그거만 보여줘 / 무한반복일때도 마침줄은 표시를 해줘 이 판이 끝난다는거 가늠만 하게 / 막 그렇게 눈에 띄게 보진 않아도 괜찮아서"):
+     *  판이 곡 한 바퀴면 끝에 마침줄만, 여러 바퀴면 처음 ‖: · 끝 :‖ + ×바퀴 수 (판의 마지막 바퀴에서만 끝이 마침줄로, markTimeline). 그림만이고 재생은 그대로 */
+    const pc = !isLine() && list.length ? panCycles(list.length) : 0;
+    const edge = !isLine() ? (bar) => `${bar === 0 ? ' sg-first' : ''}${bar === list.length - 1 ? ' sg-last pan-end' : ''}${bar === 0 && pc > 1 ? ' rep-start' : ''}` : () => ''; // 곡의 처음 · 끝 세로줄을 굵게 · 판 표시
+    let cells = list.map((slots, b) => `<div class="tl-bar${b === list.length - 1 && !isLine() ? ' last' : ''}${edge(slots[0].bar)}" data-bar="${slots[0].bar}"><span class="tl-num">${slots[0].bar + 1}</span>${b === list.length - 1 && pc > 1 ? `<span class="tl-rep" aria-hidden="true" title="판 하나 = 곡 ${pc}바퀴">×${pc}</span>` : ''}<div class="tl-slots">`
       + slots.map((s) => cellHTML(s)).join('') + '</div></div>').join('');
     /* 한 줄 보기에서 마지막 줄 다음 (다시 처음으로 돌아가는 줄): 첫 줄을 한 벌 더 그려 두고(tl-wrap), markTimeline이 되감길 때만 아랫줄로 쓴다. 눌러지지 않는 미리 보기 */
     if (S.scoreRows === 'one' && list.length) {
@@ -548,6 +551,11 @@
   function markTimeline() {
     const n = cycleLen();
     const now = n ? mod(viewK, n) : -1;
+    { // 판 표시: 판의 마지막 바퀴(무한 반복이어도 판 길이마다)에서만 끝이 마침줄, 그 전엔 도돌이표 (12-21)
+      const bt = song && song.length && !isLine() ? barsPerCycle() : 0, pc = bt ? panCycles(bt) : 0;
+      const lastCyc = pc <= 1 || (playing && n > 0 && mod(Math.floor(viewK / n), pc) === pc - 1);
+      $('timeline').querySelectorAll('.tl-bar.pan-end').forEach((el) => { el.classList.toggle('fin', lastCyc); el.classList.toggle('rep-end', !lastCyc); });
+    }
     const sp = rangeSpan();
     $('timeline').querySelectorAll('.tl-bar[data-bar]').forEach((el) => {
       const b = Number(el.dataset.bar);
@@ -2607,8 +2615,8 @@
    *  "보통 몇마디 솔로가져가라 이런느낌으로 하니까 마디단위로 셀까?" · "기본길이는 테마 제외하고 제일 많이 나오는 구성으로 해줘 32마디?"):
    *  잼 파트너를 켜고 곡 전체를 돌릴 때(구간 반복이 아닐 때) 연주자 한 명의 솔로 한 판만 치고 맺은 뒤 내 곡 목록의 다음 곡으로.
    *  판 길이 = 곡 형식 한 바퀴 (블루스 12마디는 두 바퀴 · 16마디보다 짧게 도는 곡은 32마디에 가깝게) — 실제 솔로가 가장 흔히 그렇다 (Weimar, 테마 빼고: 32마디 곡 한 바퀴 44% · 블루스 두 바퀴 22% · 16마디 곡 한 바퀴 43%) */
-  const panOn = () => !!S.guideOn && repeatMode() === 'all';
-  const panCycles = (bars) => (bars === 12 ? 2 : bars < 16 ? Math.max(1, Math.round(32 / bars)) : 1);
+  function panOn() { return !!S.guideOn && repeatMode() === 'all'; }
+  function panCycles(bars) { return bars === 12 ? 2 : bars < 16 ? Math.max(1, Math.round(32 / bars)) : 1; } // 함수 선언: 악보 그리기(앞쪽)에서도 부른다
   function playWindow() {
     const sp = repeatMode() === 'range' ? rangeSpan() : null;
     if (sp) {

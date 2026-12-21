@@ -938,6 +938,15 @@ button.is-new, .is-new button { color: #ffb3e8; }
 .pt-cell.on { background: var(--brass); border-color: var(--brass); }
 .pt-cell.new { box-shadow: 0 0 0 3px rgba(241, 181, 69, .35); }
 .pan-tbl td { text-align: left; } .pan-tbl td:first-child { white-space: nowrap; color: var(--ink); } /* 판 구성표 (12-21) */
+/* 판 표시 (12-21): 그림만 · 눈에 띄지 않게 — 도돌이표 ‖: :‖ (굵은 줄 + 점 둘) · 마침줄 (가는 줄 + 굵은 줄) · ×바퀴 수 */
+.timeline .tl-bar.pan-end.pan-end, .timeline.one-row .tl-bar.pan-end.pan-end:not(.off-row) { border-right: 3px solid rgba(232, 239, 238, .55); }
+.timeline .tl-bar.pan-end.fin::after { content: ''; position: absolute; top: 14px; bottom: 0; right: 4px; width: 1px; background: rgba(232, 239, 238, .55); pointer-events: none; }
+.timeline .tl-bar.pan-end.rep-end::after, .timeline .tl-bar.rep-start::before { content: ''; position: absolute; top: calc(50% + 7px); width: 4px; height: 14px; transform: translateY(-50%); pointer-events: none;
+  background: radial-gradient(circle at 2px 3px, rgba(232, 239, 238, .6) 1.6px, transparent 2px), radial-gradient(circle at 2px 11px, rgba(232, 239, 238, .6) 1.6px, transparent 2px); }
+.timeline .tl-bar.pan-end.rep-end::after { right: 3px; }
+.timeline .tl-bar.rep-start::before { left: 3px; }
+.timeline .tl-bar.rep-start.rep-start { border-left: 3px solid rgba(232, 239, 238, .55); }
+.tl-rep { position: absolute; top: 0; right: 8px; color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; opacity: .85; pointer-events: none; }
 .guide-btn[aria-pressed="true"] { background: #c8a8ff; border-color: #c8a8ff; color: #1d1236; } /* 잼 파트너 (12-19, 전 가이드톤 친구): 지판의 파트너 음 고리와 같은 연보라 */
 .path-btn[aria-pressed="true"] { background: var(--brass); border-color: var(--brass); color: var(--brass-ink); }
 .legend li.lg-off { opacity: .3; } /* 지금 지판에 안 나오는 것 (12-13) */
