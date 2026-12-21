@@ -1,7 +1,7 @@
 /* 자동 저장 파일 (js/sync.js가 씀 · 손으로 고치지 않아요) */
 window.TT_DATA = window.TT_DATA || {};
 window.TT_DATA.songs = {
- "savedAt": 1797778778809,
+ "savedAt": 1797852303172,
  "lists": {
   "chordtone-target/songs/v1": [
    {
@@ -1710,6 +1710,151 @@ window.TT_DATA.songs = {
      ]
     },
     "updated": 1797778778802
+   },
+   {
+    "id": "mxx6ubei0d7wa",
+    "name": "마이너 251 (얼터드 듣기)",
+    "data": {
+     "v": 2,
+     "name": "마이너 251 (얼터드 듣기)",
+     "key": {
+      "pc": 0,
+      "mode": "minor"
+     },
+     "groove": {
+      "bpm": 120,
+      "drums": true,
+      "click": false,
+      "drumPattern": "swing",
+      "drumSwing": 64,
+      "drumFill": "8",
+      "drumComp": true,
+      "drumHuman": true,
+      "bassStyle": "auto",
+      "chordStyle": "auto"
+     },
+     "saved": false,
+     "bars": [
+      [
+       {
+        "c": "Cm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dm7b5",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "G7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dm7b5",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "G7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Gm7b5",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "C7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Fm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Fm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dm7b5",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "G7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Cm7",
+        "b": 4,
+        "t": null
+       }
+      ],
+      [
+       {
+        "c": "Dm7b5",
+        "b": 2,
+        "t": null
+       },
+       {
+        "c": "G7",
+        "b": 2,
+        "t": null
+       }
+      ]
+     ]
+    },
+    "updated": 1797852303162
    }
   ],
   "chordtone-target/progressions/v1": []

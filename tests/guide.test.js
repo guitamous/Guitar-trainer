@@ -979,47 +979,47 @@ test('[블루노트] · [모달 인터체인지] 키 밖 색 (처음 [변주] �
   ok(Object.keys(sw.kinds).length > 0, '스윙에서도 (셋잇단 8분)');
 });
 
-test('[얼터드] 2판 (사용자: "원래 얼터드로 쓰면 코드톤조차 뒤흔들고 돌아오는거지? 마디들을 몇개 써가지고"): V7 → I 칸(가끔 ii부터)을 통째로 얼터드 스케일 · I 첫 음은 반음 · 온음으로 돌아옴 · 끄면 없음 · 리듬 그대로', () => {
-  const K = { pc: 0, mode: 'major' }, ALT = [0, 1, 3, 4, 6, 8, 10], VROOT = [7, 7, null, 9, 7, 7, null, null];
-  const text = '| Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7 |';
-  const run = (txt, alt) => {
-    const bars = withFn(barsOf(txt), K);
-    let st = null, n = 0, wrong = 0, color = 0, ii = 0, res = 0, resBad = 0; const outs = [];
-    for (let cyc = 0; cyc < 12; cyc++) {
-      const r = G.planCycle(bars, { rng: rngOf(cyc * 23 + 7), state: st, nextFirst: bars[0].cells[0].chord, ct: true, feel: 'swing', bpm: 160, two: true, pass: true, ten: true, key: K, alt });
+test('[얼터드] 3판 (사용자: "그럼 마이너 251에서만 얼터드가 안정적이게 나오게끔만 정리해보자"): 마이너로 풀리는 도미넌트 7에서만 · 흔드는 마디가 많고(음이 있는 마디의 절반 넘게) 마디 안은 3분의 1쯤 · ♯9도 나옴 · 메이저로 풀리는 도미넌트 · 앞의 ii는 그대로 · i 첫 음은 반음 · 온음으로 돌아옴 · 끄면 없음 · 리듬 그대로', () => {
+  const ALT = [1, 3, 6, 8];
+  const run = (text, key, alt) => {
+    const bars = withFn(barsOf(text), key);
+    let st = null; const outs = [], kinds = {}; let altN = 0, wrong = 0, barsWith = 0, barsAlt = 0, inAlt = 0, res = 0, resBad = 0;
+    for (let cyc = 0; cyc < 24; cyc++) {
+      const r = G.planCycle(bars, { rng: rngOf(cyc * 23 + 7), state: st, nextFirst: bars[0].cells[0].chord, ct: true, feel: 'swing', bpm: 120, two: true, pass: true, ten: true, key, alt });
       st = r.state; outs.push(r.bars.flatMap((ns, b) => ns.map((q) => b * 48 + Math.round(q.at * 12))));
       const f = r.bars.flatMap((ns, b) => ns.map((q) => Object.assign({ b }, q)));
-      f.forEach((q, i) => {
-        if (q.altRes) { res++; const ch = chordOfNote(bars, q, q.b), pv = f[i - 1]; if (!ch.tones.some((t) => t.pc === mod12(q.midi)) || !pv || Math.abs(pv.midi - q.midi) > 2) resBad++; }
-        if (!q.alt) return;
-        n++; const vr = q.ant ? VROOT[(q.b + 1) % 8] ?? VROOT[q.b] : VROOT[q.b];
-        if (vr == null) { wrong++; return; }
-        const rel = mod12(q.midi - vr);
-        if (!ALT.includes(rel)) wrong++;
-        if ([1, 3, 6, 8].includes(rel)) color++;
-        if (q.b === 0 || q.b === 4) ii++;
+      r.bars.forEach((ns, b) => {
+        const ch = bars[b].cells[bars[b].cells.length - 1].chord, nx = (bars[b + 1] || bars[0]).cells[0].chord;
+        const dom = /7/.test(ch.symbol) && !/maj7|m7/.test(ch.symbol) && mod12(nx.rootPc - ch.rootPc) === 5;
+        const a = ns.filter((q) => q.alt);
+        if (dom && nx.tones.some((t) => mod12(t.pc - nx.rootPc) === 3) && ns.length) { barsWith++; if (a.length) { barsAlt++; inAlt += ns.length; } }
+        a.forEach((q) => { altN++; const c2 = chordOfNote(bars, q, b), rel = mod12(q.midi - c2.rootPc); kinds[q.degree] = (kinds[q.degree] || 0) + 1; const n2 = (bars[b + 1] || bars[0]).cells[0].chord; if (!/7/.test(c2.symbol) || /maj7|m7/.test(c2.symbol) || !ALT.includes(rel) || !n2.tones.some((t) => mod12(t.pc - n2.rootPc) === 3)) wrong++; });
       });
+      f.forEach((q, i) => { if (!q.altRes) return; res++; const c2 = chordOfNote(bars, q, q.b), pv = f[i - 1]; if (!c2.tones.some((t) => t.pc === mod12(q.midi)) || !pv || Math.abs(pv.midi - q.midi) > 2) resBad++; });
     }
-    return { n, wrong, color, ii, res, resBad, outs };
+    return { altN, wrong, kinds, outs, barsWith, barsAlt, inAlt, res, resBad };
   };
-  const on = run(text, true), off = run(text, false);
-  ok(on.n > 40, '얼터드 구간 음 ' + on.n);
-  ok(on.wrong === 0, '얼터드 스케일 밖 · 도미넌트 아닌 자리 ' + on.wrong);
-  ok(on.color / on.n > 0.35, '흔든 음(b9 · #9 · b5 · b13) ' + on.color + '/' + on.n);
-  ok(on.ii > 5, 'ii부터 흔들기 ' + on.ii);
-  ok(on.res > 5 && on.resBad === 0, '돌아오기 ' + on.res + ' (어긋남 ' + on.resBad + ')');
-  ok(off.n === 0, '끄면 없음');
+  const minor = '| Cm7 | Cm7 | Dm7b5 | G7 | Cm7 | Cm7 | Dm7b5 | G7 | Gm7b5 | C7 | Fm7 | Fm7 | Dm7b5 | G7 | Cm7 | Dm7b5 G7 |', Cm = { pc: 0, mode: 'minor' };
+  const on = run(minor, Cm, true), off = run(minor, Cm, false);
+  ok(on.wrong === 0, '마이너로 풀리는 도미넌트 7 칸의 얼터드(♭9 · ♯9 · ♭5 · ♭13)만 ' + on.wrong);
+  ok(on.barsAlt / on.barsWith > 0.5, '흔드는 마디가 많음 ' + on.barsAlt + '/' + on.barsWith);
+  const dens = on.altN / Math.max(1, on.inAlt);
+  ok(dens > 0.15 && dens < 0.45, '마디 안은 3분의 1쯤 ' + (100 * dens).toFixed(0) + '%');
+  ok((on.kinds['♯9'] || 0) > 3 && (on.kinds['♭9'] || 0) > 3 && (on.kinds['♭13'] || 0) > 3, '갈래가 고루 ' + JSON.stringify(on.kinds));
+  ok(on.res > 10 && on.resBad === 0, '돌아오기 ' + on.res + ' (어긋남 ' + on.resBad + ')');
+  ok(off.altN === 0, '끄면 없음');
   ok(JSON.stringify(on.outs) === JSON.stringify(off.outs), '리듬 그대로');
-  ok(run('| C | G | Am | F |', true).n === 0, '도미넌트 7이 없으면 없음');
+  const major = run('| Dm7 | G7 | Cmaj7 | Cmaj7 | Dm7 | G7 | Cmaj7 | Cmaj7 |', { pc: 0, mode: 'major' }, true);
+  ok(major.altN === 0, '메이저로 풀리는 도미넌트는 그대로 ' + major.altN);
+  ok(run('| C | G | Am | F |', { pc: 0, mode: 'major' }, true).altN === 0, '도미넌트 7이 없으면 없음');
 });
-
 test('약속한 텐션 (사용자: "솔로와, 반주가 서로가 약속하고 쓰는 텐션과 얼터드인거지"): 얼터드를 친 도미넌트 칸 · ♭6을 친 IV · ♭7을 친 I을 칸 번호로 적는다', () => {
   const slotBars = (text) => { const b = barsOf(text); let i = 0; b.forEach((bar) => bar.cells.forEach((c) => { c.slot = i++; })); return b; };
-  // 얼터드: V7 → I
-  const bars = slotBars('| Dm7 | G7 | Cmaj7 | Cmaj7 | Dm7 | G7 | Cmaj7 | Cmaj7 |');
+  // 얼터드: V7 → i (12-21 밤 3판부터 마이너로 풀리는 도미넌트에서만)
+  const bars = slotBars('| Dm7b5 | G7 | Cm7 | Cm7 | Dm7b5 | G7 | Cm7 | Cm7 |');
   let st = null, nAlt = 0;
   for (let cyc = 0; cyc < 20; cyc++) {
-    const r = G.planCycle(bars, { rng: rngOf(cyc + 4400), state: st, nextFirst: bars[0].cells[0].chord, ct: true, bpm: 140, alt: true });
+    const r = G.planCycle(bars, { rng: rngOf(cyc + 4400), state: st, nextFirst: bars[0].cells[0].chord, ct: true, bpm: 140, alt: true, key: { pc: 0, mode: 'minor' } });
     st = r.state;
     const hasAlt = r.bars.some((ns, b) => ns.some((q) => q.alt && bars[b].cells[0].chord.symbol === 'G7'));
     if (hasAlt) { nAlt++; ok(r.colors && Object.values(r.colors).some((c) => c.ten && c.ten.length), '얼터드를 친 바퀴엔 약속이 있다'); }

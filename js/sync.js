@@ -17,7 +17,7 @@
   const LISTS = ['chordtone-target/songs/v1', 'chordtone-target/progressions/v1', 'chordtone-target/drums/v1'];
   const META = 'chordtone-target/sync'; // { db: 마지막으로 맞춘 파일의 savedAt, songs: … }
   // 기기마다 다른 것: 음량 · 소리 크기 · 지금 연 곡과 그 그루브 · 보기 상태
-  const LOCAL = ['volume', 'chordVol', 'bassVol', 'clickVol', 'targetVol', 'jamVol', 'jamSound', 'drumVolume', 'quiet', 'chords', 'bass', 'targetSound',
+  const LOCAL = ['volume', 'chordVol', 'bassVol', 'clickVol', 'targetVol', 'jamVol', 'jamSound', 'drumVolume', 'soloVol', 'quiet', 'chords', 'bass', 'targetSound',
     'mode', 'panelOpen', 'viewMore', 'jamRecOn', 'song', 'prog', 'customProg', 'drumCustom',
     'bpm', 'drums', 'click', 'drumPattern', 'drumSwing', 'drumFill', 'drumComp', 'drumHuman', 'bassStyle', 'chordStyle', 'compTone', 'jamTone', 'bandReact',
     'wipe1217']; // wipe1217: 12-17 밤 곡 비우기는 기기마다 한 번 (db.js로 넘어가면 다른 컴퓨터의 지금 곡이 안 비워진다)

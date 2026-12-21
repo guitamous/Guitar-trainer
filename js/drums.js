@@ -371,12 +371,16 @@
     bell: (c, o, t, v) => { metal(c, o, t, { peak: 0.08 * v, decay: 0.55, bp: 10500, hp: 7600, mult: 2.35 }); drop(c, o, t, { from: 3800, to: 3750, time: 0.05, peak: 0.05 * v, decay: 0.25, type: 'sine' }); },
     swell: (c, o, t, v) => { noise(c, o, t, { filters: [['highpass', 3800]], peak: 0.11 * v, attack: 0.9, decay: 0.45 }); metal(c, o, t + 0.75, { peak: 0.05 * v, decay: 0.9, bp: 6800, hp: 3800, mult: 1.2 }); },
   };
+  /* 악기마다 기본 크기 (12-21 밤, 사용자: "드럼 소리크기 개개별로 조절할수있어?" → "하이헷소리 좀 줄이려고 하이헷만 좀 줄일까 그냥 / 필인이나 심벌은 좋은데 라이드 하이헷은 좀 약하게가고싶어"):
+   *  하이햇(닫힘 · 페달) · 라이드는 10 dB쯤, 오픈 하이햇 · 라이드 벨은 9 dB쯤 낮춘다 (4 · 3 dB로 시작해 두 단계 더). 필인(스네어 · 탐) · 크래시 · 킥은 그대로.
+   *  이 소리들은 크기가 세기에 그대로 비례해서 소리 결은 안 바뀐다. 악기마다 게이지(EQ 탭)는 만들지 않음 (사용자가 이걸로 충분하다고) */
+  const LEVEL = { hat: 0.32, pedal: 0.32, ride: 0.32, open: 0.35, bell: 0.35 }; // 처음 0.63 · 0.7 → 사용자: "더줄여봐 두단계" (한 단계 3 dB, 그래서 하이햇 · 페달 · 라이드 −10 dB쯤 · 오픈 · 벨 −9 dB쯤)
   // 악기 하나 치기. backing: audio.js Backing (ctx, bus) 또는 같은 모양. bus를 따로 주면 거기로
   function play(backing, inst, t, vel, bus) {
     const out = bus || backing.bus;
     const fn = VOICES[inst];
     if (!out || !fn || !(vel > 0)) return false;
-    fn(backing.ctx, out, Math.max(t, backing.ctx.currentTime), Math.min(1.2, vel));
+    fn(backing.ctx, out, Math.max(t, backing.ctx.currentTime), Math.min(1.2, vel) * (LEVEL[inst] || 1));
     return true;
   }
   /* 한 박 예약: at = { t(박 시각), spb(박 길이 초), beat, bar, barCount }

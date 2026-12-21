@@ -104,7 +104,6 @@ body.is-playing .play-ico::before { content: "■"; }
 #jdShape.off { opacity: .4; }
 #viewWrap { display: inline-flex; flex: 0 0 auto; flex-wrap: nowrap; align-items: center; gap: 8px; margin: 0; } /* 지판 줄의 지판에 보일 음 (12-16 밤: 컴핑 줄에서 옮김) */
 #viewWrap #viewSeg { display: inline-flex; flex: 0 0 auto; width: auto; }
-#compRow > .comp-ban.comp-title { margin-left: 0; }
 
 .tl-bar.tk .tl-num { color: rgb(var(--tk)); }
 .tl-bar.tk { border-left-color: rgba(var(--tk), .55); } /* 마디마다 세로줄도 테이크 색을 살짝 (12-13, 사용자: "마디마다 세로선도 색을 약간만 가미해서 전체적으로 테이크 통일성을 줘보자") */
@@ -178,8 +177,33 @@ body.is-playing .play-ico::before { content: "■"; }
 .set-board-tools { margin-bottom: 12px; }
 .set-board-foot { justify-content: flex-end; }
 
-#eqForm .toggles { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
-#eqForm .mix-vol { width: 140px; }
+/* EQ 탭 (12-21 밤 정리, 사용자: "막 정렬 지맘대로고 구석지에 쳐박혀(?)있고"): 줄마다 [이름 | 게이지 | % | 고르기]를 같은 칸에 (격자), 창 너비를 다 쓴다 */
+#eqForm.eq-body { padding-top: 14px; }
+#eqForm .eq-set { margin-bottom: 18px; }
+#eqForm .eq-mixer { display: grid; grid-template-columns: 120px minmax(0, 1fr) 52px 150px; column-gap: 14px; row-gap: 8px; align-items: center; width: 100%; }
+#eqForm .eq-mixer .mix { display: contents; }
+#eqForm .eq-mixer .tog { justify-content: flex-start; width: 100%; padding: 7px 10px; border: 1.5px solid var(--line); border-radius: 999px; background: none; }
+#eqForm .eq-mixer .tog[aria-pressed="true"] { border-color: rgba(241, 181, 69, .55); background: rgba(241, 181, 69, .12); }
+#eqForm .eq-mixer .mix-vol, #eqForm .eq-mixer #volume { width: 100%; margin: 10px 0; accent-color: var(--brass); }
+#eqForm .eq-mixer .mix-out { text-align: right; color: var(--ink); font-size: 13px; font-variant-numeric: tabular-nums; }
+#eqForm .eq-mixer .mix-more, #eqForm .eq-mixer .mix-sel { width: 100%; margin: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--ink); font-size: 13px; text-align: left; }
+#eqForm .eq-mixer .mix-more:hover { border-color: var(--muted); }
+#eqForm .eq-mixer .mix-note { color: var(--muted); font-size: 12.5px; padding-left: 10px; }
+#eqForm .eq-mixer .mix-name { padding: 7px 10px 7px 12px; color: var(--muted); font-weight: 700; font-size: 14px; }
+#eqForm .eq-mixer .eq-rule { grid-column: 1 / -1; height: 1px; margin: 4px 0; background: var(--line); }
+#eqForm .eq-mixer .mix.is-off .mix-vol, #eqForm .eq-mixer .mix.is-off .mix-out { opacity: .35; filter: grayscale(1); }
+#eqForm .eq-line { display: grid; grid-template-columns: 120px minmax(0, 1fr); column-gap: 14px; align-items: center; margin-bottom: 14px; }
+#eqForm .eq-line > .hint { grid-column: 2; margin: 6px 0 0; }
+#eqForm .eq-line .seg-btns { justify-self: start; }
+#eqForm .eq-line .checks { margin: 0; }
+#eqForm .eq-lab { color: var(--muted); font-size: 13.5px; font-weight: 600; padding-left: 12px; }
+#eqForm .eq-foot { margin-left: 134px; }
+@media (max-width: 760px) {
+  #eqForm .eq-mixer { grid-template-columns: 92px minmax(0, 1fr) 44px; }
+  #eqForm .eq-mixer .mix-more, #eqForm .eq-mixer .mix-sel, #eqForm .eq-mixer .mix-note { grid-column: 2 / -1; margin-bottom: 8px; }
+  #eqForm .eq-line { grid-template-columns: 1fr; }
+  #eqForm .eq-line > .hint, #eqForm .eq-foot { grid-column: 1; margin-left: 0; }
+}
 
 .jam-dials output { color: var(--ink); font-variant-numeric: tabular-nums; }
 
@@ -622,7 +646,9 @@ tr.used .dm-inst { color: var(--ink); font-weight: 600; }
   .tb-sub { margin-top: 0; }
   .topbar .eq-btn { order: 98; margin-left: auto; } /* [EQ] · [설정]은 맨 끝에 나란히 */
   .topbar .edit-btn, .topbar .shape-btns { order: 96; }
-  .topbar #loadBtn { margin-left: auto; } /* [곡 불러오기] · 편집 단추 둘 · 세로줄 · [설정]이 오른쪽 끝에 (12-19 밤: 오른쪽 무리의 첫 단추가 [곡 불러오기]로) */
+  .topbar #prevSong, .topbar #nextSong { order: 96; } /* 이전 곡 · 다음 곡은 [곡 불러오기] 양옆 (12-21 밤) */
+  .topbar #prevSong { margin-left: auto; }
+  .topbar #loadBtn { margin-left: 0; } /* [곡 불러오기] · 편집 단추 둘 · 세로줄 · [설정]이 오른쪽 끝에 (12-19 밤: 오른쪽 무리의 첫 단추가 [곡 불러오기]로) */
   .topbar .tb-divider { order: 97; }
   .topbar .settings-btn { order: 99; margin-left: 0; }
   .topbar .sync-btn { order: 100; }
@@ -845,10 +871,6 @@ tr.used .dm-inst { color: var(--ink); font-weight: 600; }
 /* 창 안의 작은 안내 글 · 머리 줄의 설명 (습관 박물관이 쓴다. 솔로 만들기 · 연습 탭 · 연습 악보에서 남은 이름) */
 .so-hint { color: var(--muted); font-size: 12px; font-weight: 400; }
 
-/* 설정 창의 휴지통 (trash.js): 숨겨 둔 기능 */
-.tr-item { padding: 6px 0; border-top: 1px solid var(--line); }
-.tr-item:first-child { border-top: 0; }
-.tr-item .hint { margin: 4px 0 0 24px; }
 
 /* ---------- 악보를 위로 · 한 줄 보기 · 마디 안 박 게이지 (12-09 밤) ---------- */
 .score-tools { display: flex; justify-content: flex-end; align-items: flex-end; margin: 0 0 8px; }
@@ -903,29 +925,12 @@ tr.used .dm-inst { color: var(--ink); font-weight: 600; }
 .view-title { align-self: center; color: var(--muted); font-size: 12px; font-weight: 700; }
 .legend[hidden] { display: none; }
 /* 모양 검수: 화면을 다 쓴다 (12-18, 사용자: "모양검수 모달창 너무작아 최대화면 다쓰게해줘") */
-dialog.editor.four-rev { width: calc(100vw - 16px); height: calc(100vh - 16px); max-height: none; border-radius: 10px; }
-.four-rev .ed-wrap { height: 100%; max-height: none; }
-.four-rev .ed-body { display: flex; flex-direction: column; justify-content: center; }
-.four-rev .set-board-wrap { margin: 6px 0 14px; }
-.four-rev .set-board.board { max-height: 62vh; }
-.fr-info { margin: 0 0 6px; font-size: clamp(16px, 1.6vw, 22px); font-weight: 700; color: var(--ink); min-height: 1.5em; }
-.four-rev .fr-acts .btn { padding: 12px 22px; font-size: 16px; }
-.fr-acts { align-items: center; margin: 10px 0 4px; }
-.fr-drop { border-color: var(--alert); color: var(--alert); }
-.fr-count { margin-left: auto; color: var(--muted); font-size: 13px; }
 .four-roll { margin-left: 4px; }
 /* 새로 생긴 단추 (12-19, 사용자: "못찾겠어 새로만들면 색깔을 좀 다르게 하든지 해봐 ㅋㅋㅋ 인지한 기능은 다시 원래색으로 해도 되는데"): 한 번 누르면 원래 색으로 (app.js data-new · S.seenNew) */
 .is-new { box-shadow: 0 0 0 2px #ff8ad8, 0 0 10px rgba(255, 138, 216, .55); border-radius: 8px; }
 button.is-new, .is-new button { color: #ffb3e8; }
 .four-roll:disabled { opacity: .35; }
-.four-link { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); }
-.four-link.off { opacity: .35; pointer-events: none; }
-.fl-lv button { min-width: 30px; padding: 5px 6px; font-variant-numeric: tabular-nums; }
-.fl-lv button:disabled { opacity: .3; }
-.four-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); }
-.four-pick.off { opacity: .35; pointer-events: none; }
 .four-num { min-width: 7.5em; text-align: center; }
-.path-line { min-height: 1.5em; margin: 6px 0 0; font-size: 13.5px; color: var(--ink); } /* 도수의 길 글 (12-17 밤): 비어도 한 줄 자리 */
 .path-tbl { width: min(760px, calc(100vw - 32px)); }
 .pt-count { color: var(--muted); font-size: 13px; margin-left: auto; }
 .path-tbl #ptPair { width: auto; max-width: 60%; flex: 0 1 auto; }
@@ -954,7 +959,6 @@ button.is-new, .is-new button { color: #ffb3e8; }
 #panAfter button:disabled { opacity: .38; cursor: default; }
 .tl-rep { position: absolute; top: 0; right: 8px; color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; opacity: .85; pointer-events: none; }
 .guide-btn[aria-pressed="true"] { background: #c8a8ff; border-color: #c8a8ff; color: #1d1236; } /* 잼 파트너 (12-19, 전 가이드톤 친구): 지판의 파트너 음 고리와 같은 연보라 */
-.path-btn[aria-pressed="true"] { background: var(--brass); border-color: var(--brass); color: var(--brass-ink); }
 .legend li.lg-off { opacity: .3; } /* 지금 지판에 안 나오는 것 (12-13) */
 /* [보기 ▾]는 설정 창으로 옮겼다 (12-09 밤): 늘 펼쳐 두고 단추(summary)는 숨긴다 */
 .view-more.in-settings { display: flex; margin: 0 0 10px; }
@@ -1082,7 +1086,6 @@ button.is-new, .is-new button { color: #ffb3e8; }
 .voice-sheet .shape-list .vgroup { list-style: none; margin: 6px 0 8px -14px; }
 .voice-sheet .shape-list .vgroup > ul { margin: 4px 0 0; padding-left: 16px; }
 .voice-sheet .shape-list li.inv { opacity: .92; }
-#compRow .comp-ban { display: inline-flex; gap: 4px; }
 #compRow #compBan:not(:disabled) { border-color: rgba(255, 155, 138, .55); color: #ffb3a6; }
 /* 컴핑 줄 끝 글('내 보이싱 28개로' · '지금 G7(♭9) · …')은 단추 줄 아래 제 줄에 (12-13, 사용자: "이거 위치가 잘못됐어 얘때문에 버튼이 실룩씰룩 춤을춰"): 글 길이가 바뀌어도 단추가 안 밀리게, 높이는 늘 잡아 둔다 */
 #compRow #compNote { flex: 0 0 100%; order: 99; margin: -2px 0 0; min-height: 1.5em; line-height: 1.5; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1095,3 +1098,59 @@ button.is-new, .is-new button { color: #ffb3e8; }
 .cm-chip.loose { border-style: dashed; color: var(--muted); }
 .cm-chip[aria-pressed="true"] { background: var(--glass); border-color: var(--glass); color: var(--petrol-deep); font-weight: 700; }
 .cm-chip:disabled { opacity: .3; cursor: default; }
+/* 위쪽 막대의 이전 곡 · 다음 곡 · 다시 짜기 · 셔플 (12-21 밤) */
+.tb-nav { min-width: 36px; padding-inline: 10px; }
+.tb-nav[aria-pressed="true"] { border-color: var(--brass); color: var(--ink); background: rgba(241, 181, 69, .12); }
+/* 다시 짜기 확인 (12-21 밤): 작은 창 */
+.reroll-dlg { width: min(360px, 92vw); padding: 0; }
+.rr-body { padding: 20px 20px 16px; margin: 0; }
+.rr-q { margin: 0 0 16px; font-size: 15px; line-height: 1.5; }
+.rr-btns { justify-content: flex-end; }
+/* UI 정리 (12-21 밤): 지판 아래 세 줄(지판 · 잼 파트너 · 컴핑)의 이름표를 같은 폭으로 · 위쪽 막대의 '판이 끝나면' */
+.jam-dials > .jd-row-title { flex: 0 0 auto; min-width: 5.2em; }
+.jam-dials { margin-bottom: 10px; }
+#compRow .comp-title, .comp-row .comp-title { margin-left: 0; }
+#compRow #voiceBtn { margin-left: auto; }
+.tb-pan { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; }
+.tb-pan-lab { color: var(--muted); font-size: 12px; white-space: nowrap; }
+/* ---------- 코드진행 편집 정리 (12-21 밤) ---------- */
+.lt-top { position: sticky; top: 0; z-index: 2; padding: 8px 0; margin: -4px 0 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.lt-grow { flex: 1 1 auto; }
+.line-tools .ed-pads > section { padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--line); }
+.line-tools .ed-pads > section:first-child { border-top: 0; margin-top: 4px; padding-top: 0; }
+.lt-sec-title { margin: 16px 0 6px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--ink); font-size: 13px; font-weight: 800; }
+.lt-song, .lt-drums { gap: 8px; }
+.lt-song .lt-key-lab, .lt-drums .lt-key-lab { min-width: 2.6em; color: var(--muted); }
+.lt-song .key-mode { order: 0; }
+
+/* ---------- 폰 (12-21 밤, 사용자: "전체적으로 모바일 친화적으로 어떻게 바꿀지 생각해서 바꿔줘") ---------- */
+@media (max-width: 760px) {
+  /* 위쪽 막대 세 줄: [시작] [다시 짜기] [셔플] [BPM ▾] [설정] [폴더] / [⏮] [곡 불러오기] [⏭] [코드진행 편집] / 판이 끝나면 [다음 곡 | 새 판 | 같은 판] */
+  .topbar .play { order: 1; }
+  .topbar #rerollBtn { order: 2; }
+  .topbar #shuffleBtn { order: 3; }
+  .topbar .sub-btn { order: 4; }
+  .topbar .settings-btn { order: 5; margin-left: auto; }
+  .topbar .sync-btn { order: 10; }
+  .topbar #prevSong { order: 7; }
+  .topbar #loadBtn { order: 7; flex: 1 1 auto; min-width: 0; }
+  .topbar #nextSong { order: 8; }
+  .topbar #panelBtn { order: 9; flex: 1 1 auto; min-width: 0; }
+  .topbar .tb-divider { display: none; }
+  .topbar .tb-pan { order: 11; flex: 1 1 100%; margin-left: 0; }
+  .topbar .tb-pan .seg-btns { flex: 1 1 auto; display: flex; }
+  .topbar .tb-pan .seg-btns button { flex: 1 1 0; }
+  /* 누르기 쉽게: 단추 높이 40px쯤 */
+  .btn.small, .seg-btns button { min-height: 40px; }
+  /* 지판 아래 세 줄: 줄 이름은 한 줄을 다 쓰고, 그 아래로 단추 */
+  .jam-dials > .jd-row-title { flex: 1 1 100%; border-right: 0; padding-right: 0; margin: 6px 0 0; }
+  .jam-dials { gap: 8px; }
+  #compRow #voiceBtn { margin-left: 0; }
+  /* 쓰는 법 긴 글은 폰에서 숨김 (화면을 너무 차지해서) */
+  .howto { display: none; }
+  /* 코드진행 편집: 근음 단추는 일곱 칸 격자, 맨 위 줄(되돌리기 · 저장)은 붙어 다니게 */
+  .line-tools #cmRoots { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .line-tools .ed-q { white-space: nowrap; }
+  .lt-song .key-mode { order: 0; padding: 8px 12px; }
+  .lt-top { top: 0; }
+}

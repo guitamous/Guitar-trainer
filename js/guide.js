@@ -323,7 +323,7 @@
   let COL_A = 0.12, COL_B = 0.12, COL_CAP = 1.5; // 색 토큰 (12-21 밤): 박마다 COL_A + COL_B × 세기 (잔잔 0.05 · 조금 0.12 · 꼭대기 0.24), 1.5개까지
   let REP_PEN = 3, USED_N = 64, QA_REROLL = 2, OUT7_T = 0.25, BLUES_MIN = 0.5; // 판 검수 (12-21 밤): 최근에 빌려 쓴 마디는 마디마다 이만큼 덜 고름 · 기억하는 마디 수 · 다시 짜기 횟수 · 7화음 칸 박 위 코드톤 밖 몫의 문턱 · 블루스 결(I · IV · V 도미넌트 7이 박의 이 몫 넘게)
   let WIDE_MIN = 300; // 칸이 많은 마디: 맞는 실제 마디가 이보다 적으면 더 흔한 모양으로 (12-21)
-  let VAR_P = 0.7, VAR_GAP = 3, ALT_ON = 0.7, ALT_II = 0.5; // ALT_ON: [얼터드] 도미넌트마다 얼터드로 갈 몫 · ALT_II: 앞 ii부터 갈 몫 // [변주] 키 밖 색 (12-20 오후): 자리마다 쓸 몫 · 색 사이 적어도 몇 박
+  let VAR_P = 0.7, VAR_GAP = 3, ALT_ON = 1, ALT_DENS = 0.4, ALT_P1 = 0.35, ALT_P5 = 0.45, ALT_P5B = 0.15; // [얼터드] 3판 (12-21 밤): 마이너로 풀리는 도미넌트마다 흔들 몫 · 칸 음 가운데 얼터드로 바꿀 만큼까지 · 근음을 ♭9 · ♯9로 · 5도를 ♭13으로 · ♭5로 // [변주] 키 밖 색 (12-20 오후): 자리마다 쓸 몫 · 색 사이 적어도 몇 박
   let CORE_MOVE = 0.5, CAD_STEP = 0.75, CAD_BEAT = 0.6, END_LEN = 2, RUN_HOME = 1.5; // 12-20 오후: 닻을 그 코드의 기둥으로 옮길 몫 · 문장 끝 앞을 스케일로 내려오는 몫 · 엇박 끝음을 정박에 앉히는 몫 · 끝음을 끄는 길이(박) · 토닉 마디에서 쉬는 연주자 덤
   let RUN_MAX = 4, RUN_LEN = 2.5, RUN_BREATH = 3, RUN_KEEP = 1, RUN_IN = 3; // 길게 이어 가기 (12-20 아침): 한 연주자 최대 마디 · 마디마다 덤 · 쉬는 자리에서 끊으면 덤 · 앞 연주자를 이어 가면 덤 · 새 연주자가 문장 처음(쉰 뒤)에서 들어오면 덤
   let STYLE_W = Math.log(0.2); // 포스트밥 · 퓨전 마디를 고르는 무게 (다섯에 하나꼴, 12-19 밤 정석)
@@ -1601,49 +1601,62 @@
       });
       if (adds.length) { played.push(...adds); played.sort((a, b2) => a.beat - b2.beat); }
     }
-    /* [얼터드] (12-20 오후, 사용자: "변주에 얼터드 넣어볼까?" → "모달인터체인지 버튼 얼터드 버튼 따로 만들어서 써보고 반영하든말든 해보자"
-     *    → 첫판(연주자가 얼터드를 친 자리만)은 "별로 잘 티가안나는데 버튼 따로 뺀김에 좀 과감하게 가야하나? / 원래 얼터드로 쓰면 코드톤조차 뒤흔들고 돌아오는거지? 마디들을 몇개 써가지고" → "해보자!"):
-     *  2판: 도미넌트 7이 4도 위로 풀려 가는 칸(V7 → I, 세컨더리 도미넌트도)을 ALT_ON만큼 골라, 그 칸의 음을 통째로 얼터드 스케일(1 b9 #9 3 b5 b13 b7)로.
-     *   3 · b7은 그대로, 9 → b9 · #9, 11 → 3 · b5, 5 → b5 · b13, 13 → b13 · b7 (위아래는 다음 음 쪽), 길거나 박 위인 근음은 b9. 같은 음 잇따름은 다른 쪽으로.
-     *   앞이 ii(4도 아래의 마이너)면 ALT_II만큼 ii부터 V의 얼터드로 (ii-V를 V 하나로, 두 마디쯤 흔든다).
-     *   돌아오기: I 칸의 첫 음(한 박 안)을 마지막 얼터드 음에서 반음(없으면 온음) 거리의 I 코드톤으로. 리듬 · 닻 자리는 그대로, 끄면 원래 음 */
+    /* [얼터드] (12-20 오후, 사용자: "변주에 얼터드 넣어볼까?" → "모달인터체인지 버튼 얼터드 버튼 따로 만들어서 써보고 반영하든말든 해보자")
+     *  첫판(연주자가 얼터드를 친 자리만)은 "별로 잘 티가안나는데" → 2판(V7 → I 칸을 통째로 얼터드 스케일로 · ii부터도)은 "무지막지한 얼터드를 집어넣는데" (사용자가 유튜브와 비교해 듣고, 12-21 밤).
+     *  3판 (12-21 밤, 사용자: "그럼 마이너 251에서만 얼터드가 안정적이게 나오게끔만 정리해보자"):
+     *   잰 것 — 2판은 흔든 마디 안 음의 50%가 얼터드 · ♭9 · ♭5 되풀이 · ♯9 거의 없음(스케일로 다듬다 ♭9가 됨) · 도미넌트의 42%만.
+     *   재즈 책의 마이너로 풀리는 도미넌트 655마디: 76%에 얼터드가 있고 그 마디 음의 35%쯤 (♭9 10 · ♯9 8 · ♭13 11 · ♭5 6%), 마디 안에 고르게.
+     *  그래서: 마이너로 풀리는 도미넌트 7 칸에서만 (V7 → i, 세컨더리 V7 → ii · iii · vi도). 메이저로 풀리는 도미넌트 · 앞의 ii는 그대로.
+     *   칸마다 ALT_ON만큼 (색 토큰 하나, 몫으로 하나도 못 바꾸면 뒤쪽 5도 · 근음 하나는 바꿈: "늘 조금"). 칸 안에서는 3 · ♭7은 그대로, 연주자가 친 얼터드(♭9 · ♯9 · ♭5 · ♭13)는 [텐션]이 스케일로 다듬었어도 되살리고,
+     *   9 → ♭9 · ♯9 (다음 음 쪽) · 13 → ♭13은 늘, 5도 → ♭13(ALT_P5) · ♭5(ALT_P5B), 근음 → 다음 음이 위면 ♯9 · 아래면 ♭9 (ALT_P1). 칸 음의 ALT_DENS까지만.
+     *   같은 음 잇따름 · 앞 음에서 5도 넘는 뜀은 안 만든다. 돌아오기(i의 첫 음을 반음 · 온음으로 코드톤)는 그대로. 리듬 · 닻 자리는 그대로, 끄면 원래 음 */
     if (alt) {
-      const ALT = [0, 1, 3, 4, 6, 8, 10], OPT = { 0: [1], 2: [1, 3], 5: [4, 6], 7: [6, 8], 9: [8, 10], 11: [10] };
-      const ALAB = { 0: '1', 1: '♭9', 3: '♯9', 4: '3', 6: '♭5', 8: '♭13', 10: '♭7' };
+      const ALAB = { 1: '♭9', 3: '♯9', 6: '♭5', 8: '♭13' }, COLOR = [1, 3, 6, 8];
       const S2 = starts.filter((x, k) => k === 0 || x.at > starts[k - 1].at + 1e-9);
       for (let k = 0; k < S2.length; k++) {
         const c = S2[k].cell, ch = c.chord, nxC = k + 1 < S2.length ? S2[k + 1].cell.chord : nextFirst;
-        if (famOf(ch) !== 'd' || !nxC || mod(nxC.rootPc - ch.rootPc, 12) !== 5) continue;
+        if (famOf(ch) !== 'd' || !nxC || mod(nxC.rootPc - ch.rootPc, 12) !== 5 || famOf(nxC) !== 'm') continue; // 마이너로 풀리는 도미넌트만
         if (rP(keyOf(S2[k].at), 113) >= ALT_ON) continue;
-        if (!spendC([S2[k].at], true)) continue; // 흔드는 구간 하나 = 색 토큰 하나 (12-21 밤, 토큰이 없으면 그 도미넌트는 그냥)
-        let s0 = S2[k].at;
-        const e0 = k + 1 < S2.length ? S2[k + 1].at : bars.length * 4;
-        const pvC = k > 0 ? S2[k - 1].cell.chord : null;
-        if (pvC && famOf(pvC) === 'm' && mod(ch.rootPc - pvC.rootPc, 12) === 5 && rP(keyOf(S2[k - 1].at), 114) < ALT_II) s0 = S2[k - 1].at;
+        if (!spendC([S2[k].at], true)) continue; // 칸 하나 = 색 토큰 하나
+        const s0 = S2[k].at, e0 = k + 1 < S2.length ? S2[k + 1].at : bars.length * 4;
         const R = ch.rootPc, idx = [];
-        played.forEach((n, i) => { if (n.own >= s0 - 1e-9 && n.own < e0 - 1e-9) idx.push(i); });
+        played.forEach((n, i) => { if (n.own >= s0 - 1e-9 && n.own < e0 - 1e-9 && !n.ant) idx.push(i); });
         if (!idx.length) continue;
-        idx.forEach((i, q) => {
-          const n = played[i], pv = played[i - 1], nx = played[i + 1];
-          const rel = mod(n.midi - R, 12);
-          let opts = ALT.includes(rel) && rel !== 0 ? null : OPT[rel];
-          if (rel === 0 && !(onBeat(n.beat) || n.len >= 0.5)) opts = null;
-          if (opts) {
-            const up = nx ? nx.midi > n.midi : false;
-            const ord = opts.length === 2 ? (up ? [opts[1], opts[0]] : [opts[0], opts[1]]) : opts;
-            const cand = ord.map((o) => { let d = o - rel; if (d > 6) d -= 12; if (d < -6) d += 12; return n.midi + d; });
-            const m = cand.find((x) => !pv || x !== pv.midi) ?? cand[0];
-            Object.assign(n, { midi: m, cad: false, home: false, orn: false, pass: false, pent: false, walk: false, core: false, ten: false, vari: false });
-          }
-          n.alt = true; n.degree = ALAB[mod(n.midi - R, 12)] || '';
+        const cap = Math.max(1, Math.round(ALT_DENS * idx.length));
+        let colored = 0;
+        const near = (n, pc, pv, nx) => { let best = null; for (let x = n.midi - 6; x <= n.midi + 6; x++) { if (mod(x, 12) !== pc || (pv && pv.midi === x) || (nx && nx.midi === x) || x < CT_LO - 3 || x > CT_HI + 3) continue; if (pv && near1(pv.beat, n.beat) && Math.abs(x - pv.midi) > 7) continue; if (!best || Math.abs(x - n.midi) < Math.abs(best - n.midi)) best = x; } return best; };
+        const paint = (n, m) => { Object.assign(n, { midi: m, alt: true, cad: false, home: false, orn: false, pass: false, pent: false, walk: false, core: false, ten: false, vari: false }); n.degree = ALAB[mod(m - R, 12)] || ''; colored++; };
+        idx.forEach((i) => { // 먼저: 연주자가 친 얼터드는 되살리고, 이미 얼터드인 음은 그대로 센다
+          const n = played[i], rel = mod(n.midi - R, 12), orig = n.code >= 8 ? mod(n.code - 8, 12) : null;
+          if (orig != null && COLOR.includes(orig) && rel !== orig) { const m = near(n, mod(R + orig, 12), played[i - 1], played[i + 1]); if (m != null) { paint(n, m); return; } }
+          if (COLOR.includes(rel)) paint(n, n.midi);
         });
-        // 돌아오기
-        const last = played[idx[idx.length - 1]], j = idx[idx.length - 1] + 1, r = played[j];
+        idx.forEach((i) => { // 그다음: 9 · 13은 늘, 5도 · 근음은 몫만큼 (칸 음의 ALT_DENS까지)
+          const n = played[i];
+          if (n.alt || colored >= cap) return;
+          const pv = played[i - 1], nx = played[i + 1], rel = mod(n.midi - R, 12), up = nx ? nx.midi > n.midi : false, d = rP(keyOf(n.beat), 115);
+          let to = null;
+          if (rel === 2) to = up ? 3 : 1;
+          else if (rel === 9) to = 8;
+          else if (rel === 7) to = d < ALT_P5 ? 8 : d < ALT_P5 + ALT_P5B ? 6 : null;
+          else if (rel === 0) to = d < ALT_P1 ? (up ? 3 : 1) : null;
+          if (to == null) return;
+          const m = near(n, mod(R + to, 12), pv, nx);
+          if (m != null) paint(n, m);
+        });
+        if (!colored) for (let q = idx.length - 1; q >= 0 && !colored; q--) { // 늘 조금: 하나도 못 바꿨으면 뒤쪽부터 5도 → ♭13 · 근음 → ♭9 하나 (실제: 마이너로 풀리는 도미넌트의 76%에 얼터드)
+          const i = idx[q], n = played[i], rel = mod(n.midi - R, 12), to = rel === 7 ? 8 : rel === 0 ? 1 : rel === 2 ? 1 : rel === 9 ? 8 : null;
+          if (to == null) continue;
+          const m = near(n, mod(R + to, 12), played[i - 1], played[i + 1]);
+          if (m != null) paint(n, m);
+        }
+        if (!colored) continue;
+        // 돌아오기: i 칸의 첫 음(한 박 안)을 마지막 음에서 반음(없으면 온음) 거리의 코드톤으로
+        const li = idx[idx.length - 1], last = played[li], j = li + 1, r = played[j];
         if (r && Math.abs(r.own - e0) < 1e-9 && r.beat < e0 + 1 + 1e-9 && !r.alt) {
-          const tones = nxC.tones.map((t) => t.pc);
+          const tones = nxC.tones.map((t) => t.pc), after = played[j + 1];
           let best = null;
-          const after = played[j + 1];
-          for (const d of [-1, 1, -2, 2]) { const x = last.midi + d; if (tones.includes(mod(x, 12)) && (!after || after.midi !== x)) { best = x; break; } }
+          for (const dd of [-1, 1, -2, 2]) { const x = last.midi + dd; if (tones.includes(mod(x, 12)) && (!after || after.midi !== x)) { best = x; break; } }
           if (best != null && best >= CT_LO - 3 && best <= CT_HI + 3) Object.assign(r, { midi: best, altRes: true, degree: '', cad: false, home: false, orn: false, pass: false, pent: false, walk: false, core: false, ten: false, vari: false });
         }
       }

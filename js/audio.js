@@ -342,7 +342,7 @@
         const m = midis[j];
         const p = peak * g * tiltOf(m) * (weights && weights[j] != null ? weights[j] : 1);
         const d = Math.max(0.06, dur - dt);
-        if (this.sound === 'piano') { this._piano(t + dt, t + dt + d, m, p * (mute ? 0.55 : 1.25)); return; } // 피아노로 듣기 (12-20 저녁)
+        if (this.chordSound === 'piano') { this._piano(t + dt, t + dt + d, m, p * (mute ? 0.55 : 1.25)); return; } // 피아노로 듣기 (12-20 저녁 · 12-21 밤 코드 따로)
         if (this.compTone === 'guitar') { this.gtrNote(t + dt, d, m, p * 1.2, { bright, mute, tone }); return; } // 1.2배: 한 번 칠 때 예전 소리와 같은 크기 (K-가중으로 잼, 12-14)
         const cutoff = Math.min(mute ? 1200 : 2200, Math.max(900, mtof(m) * (mute ? 2 : 3)));
         this._voice('triangle', m, t + dt, d, { peak: p, attack: 0.006, sustain: mute ? 0.05 : 0.32, decay: mute ? 0.04 : 0.28, release: 0.07, cutoff });
@@ -496,7 +496,7 @@
       const db = Math.max(-5, Math.min(5, ((64 - midi) / 12) * 3.5));
       const peak = 0.2 * vol * Math.pow(10, db / 20) * (soft ? 0.8 : 1);
       const end = t + Math.max(0.08, dur);
-      if (this.sound === 'piano') { this._piano(t, end, midi, peak * 1.25); return; } // 피아노로 듣기 (12-20 저녁): 주법은 안 탄다
+      if (this.soloSound === 'piano') { this._piano(t, end, midi, peak * 1.25); return; } // 피아노로 듣기 (12-20 저녁 · 12-21 밤 솔로 따로): 주법은 안 탄다
       if (this.jamTone && GTR_TONES[this.jamTone]) { this._jamGtr(t, end, midi, peak, from, glide, soft); return; } // 기타 줄 (12-14)
       const g = ctx.createGain();
       g.gain.setValueAtTime(0, t);

@@ -12,7 +12,14 @@
     <header class="topbar">
       <div class="tb-row tb-main">
         <h1 class="brand">코드톤 타겟 트레이너</h1>
+        <!-- 이전 곡 · 다음 곡 · 다시 짜기 · 셔플 (12-21 밤, 사용자: "다음곡 이전곡 듣기도 있어도 되겠다 셔플도" · "재생이 바로 돌리기버튼이라서"): [시작]은 같은 판을 이어서, 새 판은 [다시 짜기] -->
         <button id="playBtn" class="btn primary play" type="button"><span class="play-ico" aria-hidden="true"></span><span id="playText">시작</span></button>
+        <!-- UI 정리 (12-21 밤, 사용자: "일단 그냥 메인에다가 만들어봐 아니면 되돌리면되지"): 재생에 관한 것은 위쪽 막대로 — 판이 끝나면 · 셔플 · 다시 짜기 -->
+        <span class="tb-pan"><span class="tb-pan-lab">판이 끝나면</span>
+        <span class="seg-btns pan-after" id="panAfter" data-new="pan-after" role="group" aria-label="판이 끝나면"><button type="button" data-after="next" aria-pressed="true" title="다음 곡: 판(연주자 한 명의 솔로)이 끝나면 맺고 잠깐 쉰 뒤 내 곡 목록의 다음 곡으로 (재즈 틀어 놓듯이). 곡이 하나뿐이면 같은 곡에서 새 판">다음 곡</button><button type="button" data-after="stay" aria-pressed="false" title="새 판 (한 곡 새 판 반복): 판이 끝나도 멈추지 않고, 같은 곡에서 다음 연주자가 새 판을 바로 이어받아요 (반주는 끊기지 않아요)">새 판</button><button type="button" data-after="same" data-new="pan-same" aria-pressed="false" title="같은 판 (한 곡 같은 판 반복): 판이 끝나면 멈추지 않고 이 판을 처음부터 똑같이 다시 쳐요. 마음에 든 솔로를 되풀이해 들을 때">같은 판</button></span> <!-- 12-21 밤, 사용자: "한곡 새판반복이랑 한곡 같은곡 반복이 있어야겠구만!!!" --> <!-- 12-21, 사용자: "다음곡 한곡계속만 버튼 만들어두자 / 짧게 기본 길게는 냅둬봐 일단" -->
+        </span>
+        <button id="shuffleBtn" class="btn small tb-nav" type="button" data-new="shuffle" aria-pressed="false" title="셔플: 다음 곡(단추와 판이 끝난 뒤)을 내 곡 목록에서 무작위로. 한 바퀴 다 돌기 전엔 같은 곡이 안 나와요">셔플</button>
+        <button id="rerollBtn" class="btn small tb-nav" type="button" data-new="reroll" title="다시 짜기: 묻고 나서 잼 파트너 솔로 판을 새로 짜 곡 처음부터 다시 재생해요 ([시작]은 멈춘 판을 이어서 쳐요)">다시 짜기</button>
         <!-- 마디 · 바퀴 글(5/16마디 · 1바퀴째)은 숨김 (12-13, 사용자: "이런것도 위에서 없애도 되겠다"): 악보의 지금 칸 · 테이크 블럭이 대신한다 -->
         <span class="pos" id="posText" aria-live="off" hidden></span>
         <div class="mode-switch" role="radiogroup" aria-label="연습 방식" hidden>
@@ -27,9 +34,11 @@
         <label class="tb-field" hidden><span>키</span><select id="key"></select></label>
         <!-- 편집 판 (12-13): 켜고 끄는 단추, 설정과는 세로줄로 나눔 -->
         <!-- 곡 불러오기 (12-19 밤, 사용자: "코드진행 편집 왼쪽에 곡불러오기 버튼 만들어줘 자꾸 여기누르려고하네.."): 악보 위 곡 제목을 누를 때와 같은 곡 고르기 창 -->
+        <!-- 이전 곡 · 다음 곡은 [곡 불러오기] 옆 (12-21 밤, 사용자: "이전곡 다음곡 넘기는건 곡 불러오기 옆에있어야겠다") -->
+        <button id="prevSong" class="btn small tb-nav" type="button" data-new="song-nav" aria-label="이전 곡" title="이전 곡: 방금 들은 곡으로 (없으면 내 곡 목록의 앞 곡). 치는 중이면 바로 새 판으로">⏮︎</button>
         <button id="loadBtn" class="btn small edit-btn" type="button" data-new="song-load" aria-haspopup="dialog" title="내 곡 목록을 열어 곡을 불러와요 (악보 위 곡 제목을 눌러도 같아요)">곡 불러오기</button>
+        <button id="nextSong" class="btn small tb-nav" type="button" data-new="song-nav" aria-label="다음 곡" title="다음 곡: 내 곡 목록의 다음 곡 (셔플이면 무작위). 치는 중이면 바로 새 판으로">⏭︎</button>
         <button id="panelBtn" class="btn small edit-btn" type="button" aria-pressed="false" aria-controls="lineTools" title="오른쪽 코드진행 편집을 열고 닫아요">코드진행 편집</button>
-        <button id="voiceBtn" class="btn small edit-btn" type="button" aria-pressed="false" aria-controls="setVoicePane" title="설정의 [보이싱] 탭을 열어요: 지판에 C maj7 보이싱을 찍으면 다른 코드 종류는 저절로">보이싱</button> <!-- 컴핑 (12-13) -->
         <span class="tb-divider" aria-hidden="true"></span>
         <button id="settingsBtn" class="btn small settings-btn" type="button" aria-haspopup="dialog">설정</button>
         <!-- 자동 저장 폴더 (12-13, 사용자: "폴더연결은 항시 해줘야하니까 설정 오른쪽에 항상 바로 놓자 폴더모양 네모나게 만들어줘"): 꺼짐 회색 · 연결됨 초록 · 허락 다시 노랑 -->
@@ -56,12 +65,6 @@
       <!-- 지판 아래: 범례와, 연주하면서 바꾸는 지판 표시 -->
       <div class="board-foot">
         <ul class="legend" id="legend" aria-label="지판 표시"></ul>
-        <!-- 도수의 길 (12-17 밤): 출발 · 도착 · 사이 음 글. 꺼져 있어도 한 줄 자리는 지킨다 -->
-        <p class="path-line" id="pathLine" aria-live="polite"></p>
-        <!-- 4음 모양 바꾸기 (12-17 밤): [4음]일 때만 눌러진다 (다른 때는 흐리게) -->
-        <!-- 다음 코드 잇기 (12-18 · 12-19): [4음]일 때만 눌러진다. 열림 −1 · 0 · +1 (0 닫힘), 같은 단계의 자리는 ◀ ▶ -->
-        <span class="four-link off" id="fourLink"><span class="fl-title">범위</span><span class="seg-btns fl-lv" id="flRange" data-new="four-range" role="group" aria-label="잇기 범위 (돌리기도 이 안에서)"><button type="button" data-range="1" aria-pressed="true">±1</button><button type="button" data-range="2" aria-pressed="false">±2</button><button type="button" data-range="3" aria-pressed="false">±3</button></span><span class="seg-btns fl-lv" id="flTen" data-new="four-ten" role="group" aria-label="모양 사이에 보일 텐션 (켜고 끄기)"><button type="button" data-ten="9" aria-pressed="false" title="모양 사이의 9도 (♭9 · ♯9도)">9</button><button type="button" data-ten="11" aria-pressed="false" title="모양 사이의 11도 (♯11도). 메이저 · 도미넌트에서는 어보이드라 더 작게">11</button><button type="button" data-ten="13" aria-pressed="false" title="모양 사이의 13도 (♭13도)">13</button></span><span class="seg-btns fl-lv" id="flWide" data-new="four-wide" role="group" aria-label="와이드(5칸) 모양"><button type="button" data-wide="none" aria-pressed="false" title="5칸 모양은 아예 안 써요 (4칸으로 이어지는 게 없으면 가까운 4칸 모양으로)">오밀조밀</button><button type="button" data-wide="avoid" aria-pressed="true" title="4칸 이하 위주로, 4칸으로 이어지는 게 없을 때만 5칸">와이드 조금</button><button type="button" data-wide="allow" aria-pressed="false" title="4칸 · 5칸을 똑같이 섞어요">맘대로</button></span><span class="fl-title" id="flTitle">다음 코드 잇기</span><span class="seg-btns fl-lv" id="flLv" data-new="four-link" role="group" aria-labelledby="flTitle"></span><button type="button" class="step" id="flPrev" aria-label="앞 자리 ([), 단계 처음이면 아래 단계로" title="앞 자리 ([). 단계 처음에 닿으면 아래 단계의 끝으로">◀</button><span class="four-num" id="flNum"></span><button type="button" class="step" id="flNext" aria-label="다음 자리 (]), 단계 끝이면 위 단계로" title="다음 자리 (]). 단계 끝에 닿으면 위 단계의 처음으로">▶</button></span>
-        <span class="four-pick off" id="fourPick"><button type="button" class="step" id="fourPrev" aria-label="지금 칸의 앞 모양">◀</button><span class="four-num" id="fourNum">모양</span><button type="button" class="step" id="fourNext" aria-label="지금 칸의 다음 모양">▶</button><button type="button" class="btn small four-roll" id="fourRoll" data-new="four-roll" title="곡 전체 칸마다 4음 모양을 무작위로 (첫 칸은 아무 데나, 그다음은 앞 칸에서 범위(±1 · ±2 · ±3) 안 무작위). 곡에 저장돼서 매 바퀴 같은 길, 익숙해지면 다시 돌려요. 되돌리기로 바로 전 배열" disabled>돌리기</button></span>
       </div>
 
 
@@ -91,15 +94,16 @@
         <!-- 지판 줄 (12-16 밤): 지판에 보일 음 · 손 자리 · 타겟음 -->
         <div class="jam-dials" id="jamDials">
           <!-- 지판에 보일 음 (12-13, 사용자: "컴핑을 조금 오른쪽으로 밀고 왼쪽에 지판에 보일음 버튼있잖아 설정에서 일단 꺼내줘"): 설정의 지판 설정 탭에서 꺼냄 -->
+          <span class="jd-row-title">지판</span>
           <span class="view-tools comp-view" id="viewWrap">
-          <span class="view-title" id="viewTitle">지판에 보일 음</span>
+          <span class="view-title" id="viewTitle">보일 음</span>
           <div class="seg-btns" id="viewSeg" role="group" aria-labelledby="viewTitle">
             <button type="button" data-view="off" aria-pressed="false" title="지판을 꺼요 (악보만 보고 쳐요)">끔</button>
             <button type="button" data-view="scale" aria-pressed="true" title="키 기준 스케일 전체">스케일</button>
             <button type="button" data-view="penta" aria-pressed="false" title="코드에 맞춘 펜타토닉 5음 (장3도 코드 메이저 펜타, 단3도 코드 마이너 펜타)">펜타</button>
             <button type="button" data-view="chord" aria-pressed="false" title="코드톤만">코드톤</button>
             <button type="button" data-view="guide" aria-pressed="false" title="타겟(3·7도)만">3·7도</button>
-            <button type="button" data-view="four" data-new="four" aria-pressed="false" title="코드톤 한 벌(1 · 3 · 5 · 7)만, 한 손 자리에 4개 점. 다음 코드는 범위(±1 · ±2 · ±3) 안에서 [ ]로 잇기 자리를 한 칸씩, Shift+[ ]로 단계를 통째로. [돌리기]로 곡 전체를 무작위 배열로. 지금 칸 모양은 아래 ◀ ▶로">4음</button> <!-- 12-17 밤 -->
+             <!-- 12-17 밤 -->
           </div>
           </span>
           <!-- 손 자리 고정 (12-12, 사용자: "파트너의 손자리 … 고정할수가 있으려나? … 고정모드하면 내가 드래그해서 자리를 옮길 수있어"). 자유가 아니면 지판의 손 자리 띠를 끌어 옮긴다 -->
@@ -134,25 +138,24 @@
           <!-- 도수의 길 (12-17 밤, 사용자: "첫번째 코드에서 찍은음이 내가 몇도인지 / 두번째 코드엣 찍은음이 내가 몇도인지 알려주고" · "내부의 길을 보여주라고"):
                켜면 지판 누르기가 길 찍기 (첫 번째 = 출발: 지금 칸의 코드 기준 · 두 번째 = 도착: 다음 칸의 코드 기준 · 그 사이 음은 출발 코드의 스케일) -->
           <!-- 잼 파트너 (12-19, docs/guide.md): 가이드톤 친구로 다시 시작해 이름을 되돌림 (사용자: "가이드톤 친구를 잼파트너로 다시 이름을 바꾸고 발전시켜나가고싶어"). 뼈대는 3 · 7도, [코드톤] · [사이 음] · [텐션] · [꾸밈]으로 살 (층마다 따로 켜고 끄기) -->
+        </div>
+        <!-- 잼 파트너 줄 (12-21 밤 UI 정리): 켜기 단추를 맨 앞에, 층 단추 · 판 구성을 한 줄에 -->
+        <div class="jam-dials guide-row" id="guideRow">
+          <span class="jd-row-title">잼 파트너</span>
           <button type="button" class="btn small guide-btn" id="guideBtn" data-new="guide" aria-pressed="false" title="켜면 재생할 때 잼 파트너가 같이 쳐요. 뼈대는 코드마다 가이드톤(3 · 7도): 스윙이면 실제 재즈 솔로의 리듬으로, 스트레이트면 코드 바뀌는 자리마다. 옆 [코드톤] · [사이 음] · [텐션] · [꾸밈]으로 살을 붙여요">잼 파트너</button>
           <button type="button" class="btn small guide-btn" id="guideCt" data-new="guide-ct" aria-pressed="false" title="달라붙는 음: 켜면 잼 파트너가 실제 재즈 연주자의 코드톤 선택(어느 박에 몇 도 · 치고 쉬는 곳 · 높낮이)을 빌려 와 내 코드로 옮겨 쳐요. 리듬은 8분 · 셋잇단으로 다시 세우고 가끔 16분 줄 · 셋잇단 시퀀스. 음은 다 코드톤(1 · 3 · 5 · 7도). 끄면 성긴 가이드톤 뼈대">코드톤</button> <!-- 12-19, 사용자: "3번은 코드톤이니 쫙 달라붙는음이고 / 오히려 꾸밈버튼이 안달라붙는쪽이네?!" -->
           <button type="button" class="btn small guide-btn" id="guidePass" data-new="guide-pass" aria-pressed="false" title="가는 길 (양념): 켜면 빌려 온 연주자가 지나가는 음 · 이웃음을 친 자리를 그 꼴대로 채워요 (내 코드 위에서 앞뒤 코드톤을 잇는 스케일 음 · 반음). 끄면 그 자리는 코드톤으로 메워요. 음을 더하지 않아서 리듬은 그대로. 코드톤이 16분 · 셋잇단 시퀀스로 훑을 때는 안 나오고, 흐름이 잔잔하면 거의 없어요. [코드톤]을 켰을 때만 3화음 코드에서는 펜타 음(2 · 6도, 마이너면 4도)으로도 잇고, 몰아치는 자리에 펜타 시퀀스(넷 묶음 · 셋 묶음 · 돌기)도 앉혀요. 4화음에서는 펜타를 안 써요. 연주자가 박 위에 텐션(9 · 11 · 13)을 친 자리에는 같은 갈래의 텐션도 (12-20 오후 [텐션]을 합침, 따로 켜려면 설정의 휴지통에서 꺼내요).">사이 음</button> <!-- 12-19, 사용자: "사이음은 코드톤에 얹는 느낌으로 가자 … 사이음을 도중에 끄든 살리든 코드톤 연주는 똑같은거야" -->
-          <button type="button" class="btn small guide-btn" id="guideTen" data-new="guide-ten" aria-pressed="false" title="색: 켜면 빌려 온 연주자가 박 위에 텐션(9 · 11 · 13)을 친 자리에 같은 갈래의 텐션을 내 코드로 돌려놔요. 텐션은 그 칸 스케일(고른 스케일, 없으면 키에 맞춘 스케일)에서만 골라서 얼터드 같은 바깥 소리는 그 스케일일 때만. 나머지 음은 그대로라 켜고 꺼도 그 자리만 바뀌어요. [코드톤]을 켰을 때만">텐션</button> <!-- 12-19, 사용자: "텐션이면 의도적으로 강박인데도 코드톤 외의 음을써서 하는거지?" · "그렇게 가보자 둘다 !" -->
           <button type="button" class="btn small guide-btn" id="guideOrn" data-new="guide-orn" aria-pressed="true" title="들어가는 몸짓 (양념 · 안 달라붙는 음): [코드톤]을 켜면 빌려 온 연주자가 뛰어 와서 반음 · 한 걸음으로 코드톤에 든 자리(감싸기 · 반음 둘 · 못갖춘마디 포함)를 그 꼴대로 채워요. 끄면 그 자리는 코드톤으로 메워요. 코드톤이 훑을 때는 안 나오고, 흐름이 잔잔하면 거의 없어요. [코드톤]을 끄면 가이드톤 앞에 반음 접근 · 감싸기 · 스케일로 내려오기">꾸밈</button> <!-- 12-19 꾸밈 2판, 사용자: "사이음과 붙는 규칙은 비슷한데 서로 잘 타협해서 이건 사이음 이건 꾸밈음하면서 서로 역할배분을 잘하면 좋을것같아" -->
           <button type="button" class="btn small guide-btn" id="guideVar" data-new="guide-var" aria-pressed="false" title="블루노트: 키 하나로 가는 단순한 곡(키 밖 코드가 적은 곡)에서 가끔 블루노트를 짧게 넣어 다음 음으로 풀어요. 3도 앞에 b3 → 3, 4와 5 사이를 지나가는 b5. 문장에 하나쯤. 재즈 곡(키 밖 코드가 많은 곡)에서는 아무것도 안 해요. [코드톤]을 켰을 때만.">블루노트</button> <!-- 12-20 오후 [변주]로 만듦 → 사용자: "변주는 지금으로써는 블루노트 정도니까 블루노트라고 바꿔줘" -->
           <button type="button" class="btn small guide-btn" id="guideMi" data-new="guide-mi" aria-pressed="false" title="모달 인터체인지: 키 하나로 가는 단순한 곡에서 같은 으뜸음의 마이너 키 음을 잠깐 빌려 와 다음 음으로 풀어요. IV 위에서 b6 → 5 (마이너 iv의 색), I 위에서 내려갈 때 b7 → 6 (믹솔리디안 색). 문장에 하나쯤. 재즈 곡에서는 아무것도 안 해요. [코드톤]을 켰을 때만.">모달 인터체인지</button> <!-- 12-20 오후, 사용자: "모달인터체인지 버튼 얼터드 버튼 따로 만들어서 써보고 반영하든말든 해보자" -->
-          <button type="button" class="btn small guide-btn" id="guideAlt" data-new="guide-alt" aria-pressed="false" title="얼터드: 도미넌트 7 코드가 4도 위로 풀려 갈 때(V7 → I, 세컨더리 도미넌트도), 빌려 온 재즈 연주자가 얼터드 음(b9 · #9 · b5 · b13)을 친 자리를 그 얼터드 그대로 내 코드에서 쳐요. 끄면 그 자리는 스케일 안 음이에요. [코드톤]을 켰을 때만.">얼터드</button>
+          <button type="button" class="btn small guide-btn" id="guideAlt" data-new="guide-alt" aria-pressed="false" title="얼터드: 마이너로 풀리는 도미넌트 7(마이너 251의 V7 → i, 세컨더리 V7 → ii · iii · vi도)에서 넷에 셋쯤, 그 마디 음의 3분의 1쯤을 얼터드(♭9 · ♯9 · ♭5 · ♭13)로 바꾸고 다음 코드톤으로 반음 · 온음 풀어요. 3도 · ♭7은 그대로. 메이저로 풀리는 도미넌트에서는 안 써요. [코드톤]을 켰을 때만.">얼터드</button>
           <button type="button" class="btn small guide-btn" id="guideFill" data-new="guide-fill" aria-pressed="true" title="필인: 켜면 잼 파트너가 흐름이 고조될 때(꼭대기로 갈 때) 한 마디쯤 코드톤 시퀀스로 밀고 올라가 다음 구간 첫 박에 내려앉고, 곡 한 바퀴 끝에서 가끔 두 박 턴어라운드로 첫 코드에 들어가요. 드럼 필인처럼 바뀌는 자리를 알려 주는 신호. [코드톤]을 켰을 때만">필인</button> <!-- 12-19 밤, 사용자: "우린 기타친구니까 다른 반주악기가 필인을 주지 않는다고 가정하면 / 우리끼리라도 챙겨야해" -->
           <button type="button" class="btn small" id="panBtn" aria-haspopup="dialog" title="판 구성: 재생을 시작할 때 잼 파트너가 통째로 지은 이번 판(연주자 한 명의 솔로, 곡 한 바퀴쯤)을 네 마디마다 — 구간 · 앞 아이디어를 받는 자리 · 끝맺음. 판이 끝나면 옆 단추대로 (다음 곡 · 한 곡 계속)">판</button>
-          <span class="seg-btns pan-after" id="panAfter" data-new="pan-after" role="group" aria-label="판이 끝나면"><button type="button" data-after="next" aria-pressed="true" title="다음 곡: 판(연주자 한 명의 솔로)이 끝나면 맺고 잠깐 쉰 뒤 내 곡 목록의 다음 곡으로 (재즈 틀어 놓듯이). 곡이 하나뿐이면 같은 곡에서 새 판">다음 곡</button><button type="button" data-after="stay" aria-pressed="false" title="한 곡 계속: 판이 끝나도 멈추지 않고, 같은 곡에서 다음 연주자가 새 판을 바로 이어받아요 (반주는 끊기지 않아요)">한 곡 계속</button></span> <!-- 12-21, 사용자: "다음곡 한곡계속만 버튼 만들어두자 / 짧게 기본 길게는 냅둬봐 일단" -->
-          <button type="button" class="btn small path-btn" id="pathBtn" aria-pressed="false" title="켜면 지판을 눌러 지금 칸 코드의 타겟을 찍어요 (한 코드에 하나). 다음 칸의 타겟까지 그 사이 음(지금 코드의 스케일)과 몇 도인지 보여 줘요">도수의 길</button>
-          <button type="button" class="btn small" id="pathTblBtn" aria-haspopup="dialog" title="도수의 길로 찍어 본 길의 표: 출발 도수 → 도착 도수 · 상행/하행 · 몇 옥타브 거리 (코드 종류 쌍마다)">길 표</button>
-          <button type="button" class="btn small" id="frBtn" aria-haspopup="dialog" title="같은 코드의 두 옥타브를 모양 둘로 잇는 경우를 하나씩 보며 남기고 빼요 (코드 종류 · 아래 모양의 시작 줄마다)">옥타브 검수</button> <!-- 12-18 --> <!-- 12-17 밤 -->
         </div>
         <!-- 컴핑 줄 (12-13, docs/comping.md · 사용자: "지금까지 만든건 솔로잉을 위한 머시기였어 이제는 컴핑을 위한 머시기를 만들꺼야"): 내 보이싱으로 곡을 잇고(보이스 리딩) 지판 · 반주에. 보이싱이 없으면 흐리게 -->
         <div class="jam-dials comp-row" id="compRow">
           <!-- 연주 중에 바로 빼기 (12-13, 사용자: "연주 중간에 이 코드는 절대못쳐 하는것들 바로바로 쳐낼 수 있게 하고싶어 일단 컴핑 왼쪽에 뭔가 그런 버튼이 있었으면 좋겠다") -->
-          <span class="comp-ban comp-title"><button type="button" class="btn small" id="compBan" title="지금 코드의 손 모양(같은 줄 · 같은 모양이면 자리를 옮겨도)을 다시는 안 써요. 리딩이 다른 모양으로 이어요">✕ 이 모양 빼기</button><button type="button" class="btn small" id="compBanUndo" title="마지막에 뺀 모양을 되돌려요">되돌리기</button></span>
+          
           <span class="jd-row-title">컴핑</span>
           <button type="button" class="btn small" id="compShow" aria-pressed="false" title="지판에 지금 코드의 보이싱(진하게)과 다음 코드의 보이싱(점선)을 보여 줘요">지판에 보이싱</button>
           <button type="button" class="btn small" id="compSound" aria-pressed="false" title="반주의 코드 소리를 내 보이싱의 실제 기타 음으로 (반주 코드가 켜져 있을 때)">반주를 보이싱으로</button>
@@ -167,6 +170,7 @@
           <button type="button" class="btn small" id="compBoxTog" aria-pressed="true" title="켜면 지판의 금색 점선 박스(네 프렛 · 좌우 한 프렛) 안에서만 잡아요. 박스를 끌어 자리를 옮겨요. 끄면 자리가 자유롭게 흘러가요">박스로 자리 잡기</button>
           <!-- 자동 텐션 (12-13, 사용자: "텐션 단계 이렇게 나누지말고 자동텐션 그저 on off 로 해서 잼파트너랑 타협봐서 쓰고싶다 하면 쓰고 말고 하면될것같은데?") -->
           <button type="button" class="btn small" id="compAuto" aria-pressed="false" title="자동 텐션: 이유가 있을 때만 텐션을 넣어요 (라인이 매끄러워지는 자리 · 도미넌트의 얼터드). 끄면 악보에 적힌 텐션만">자동 텐션</button>
+          <button id="voiceBtn" class="btn small edit-btn" type="button" aria-pressed="false" aria-controls="setVoicePane" title="설정의 [보이싱] 탭을 열어요: 지판에 C maj7 보이싱을 찍으면 다른 코드 종류는 저절로">보이싱</button> <!-- 컴핑 (12-13) -->
           <span class="so-hint" id="compNote"></span>
         </div>
 
@@ -182,6 +186,8 @@
       </div>
       <div class="dr-body line-tools">
         <p class="lt-status" id="ltStatus" role="status"></p>
+        <!-- 코드진행 편집 정리 (12-21 밤, 사용자: "코드진행 편집 쪽 UI 정리해주고"): 되돌리기 · 다시 실행 · 저장은 맨 위, 곡 전체에 걸리는 것(키 · 드럼 · 새 곡 · 링크)은 맨 아래 '곡' 칸에 -->
+        <div class="lt-row lt-top"><button type="button" class="btn small" id="ltUndo">되돌리기</button><button type="button" class="btn small" id="ltRedo">다시 실행</button><span class="lt-grow"></span><button id="saveBtn" class="btn small save-btn" type="button" title="지금 곡을 내 곡에 저장 (Ctrl+S). 처음 저장할 때 이름을 물어요">저장</button></div>
         <div id="ltChordsPane">
         <div class="lt-row lt-moves">
           <span class="cm-where" id="cmWhere"></span>
@@ -225,8 +231,10 @@
           <p class="hint">곡 전체를 글로 고쳐요. 마디는 | 로 나눠요. 한 마디에 코드 2개면 2박씩, 3개면 2·1·1박, 4개면 1박씩. '/'는 앞 코드를 한 박 더.</p>
         </details>
         <!-- 이 곡의 드럼 (12-19, 사용자: "코드진행 편집하는곳에서 해당 곡 드럼 설정할 수 있게해야겠다" · "그래도 스트레이트인지 스윙인지는 고르게해줘야지"): 곡에 저장, 재생 중에도 다음 박부터 -->
+        <div class="lt-sec-title">곡</div>
+        <div class="lt-row lt-song"><span class="lt-key-lab">키</span><button type="button" class="btn small key-mode" id="keyMode" title="이 곡의 키를 메이저 · 마이너로 바꿔요. 같은 음을 쓰는 키로 바뀌고(C 메이저 ↔ A 마이너) 코드는 그대로예요">메이저</button><span class="lt-grow"></span><button type="button" class="btn small" id="ltNew">새 빈 곡</button><button type="button" class="btn small" id="ltShare" title="이 곡(템포 · 드럼까지)을 링크 하나로. 카톡 나와의 채팅 등에 보내 두고 다른 기기에서 열면 그대로 열려요">링크로 보내기</button></div>
         <div class="lt-row lt-drums" id="ltDrums" role="group" aria-labelledby="ltDrumsLab" data-new="song-drums">
-          <span class="lt-key-lab" id="ltDrumsLab">이 곡의 드럼</span>
+          <span class="lt-key-lab" id="ltDrumsLab">드럼</span>
           <select id="ltDrumPat" aria-label="이 곡의 드럼 패턴" title="고르면 재생 중에도 다음 박부터 바뀌고 이 곡에 저장돼요. 베이스 · 코드 리듬이 '드럼 따라'면 같이 바뀌어요. 패턴을 새로 찍고 고치는 건 설정의 [드럼머신…]에서"></select>
           <div class="ed-toggle" id="ltDrumFeel" role="group" aria-label="스트레이트 · 스윙">
             <button type="button" data-feel="straight" aria-pressed="false" title="8분음표를 고르게. 드럼 · 베이스 · 코드 · 잼 파트너가 같이">스트레이트</button>
@@ -241,16 +249,6 @@
               <option value="loop">곡(구간) 끝마다</option>
             </select>
           </label>
-        </div>
-        <div class="lt-row lt-misc">
-          <button type="button" class="btn small" id="ltUndo">되돌리기</button>
-          <button type="button" class="btn small" id="ltRedo">다시 실행</button>
-          <!-- 저장도 작곡 창 안에 (12-13, 사용자: "저장버튼도 안에 넣어줘"). Ctrl+S는 그대로 -->
-          <button id="saveBtn" class="btn small save-btn" type="button" title="지금 곡을 내 곡에 저장 (Ctrl+S). 처음 저장할 때 이름을 물어요">저장</button>
-          <span class="lt-key-lab">곡의 키</span>
-          <button type="button" class="btn small key-mode" id="keyMode" title="이 곡의 키를 메이저 · 마이너로 바꿔요. 같은 음을 쓰는 키로 바뀌고(C 메이저 ↔ A 마이너) 코드는 그대로예요">메이저</button>
-          <button type="button" class="btn small" id="ltNew">새 빈 곡</button>
-          <button type="button" class="btn small" id="ltShare" title="이 곡(템포 · 드럼까지)을 링크 하나로. 카톡 나와의 채팅 등에 보내 두고 다른 기기에서 열면 그대로 열려요">링크로 보내기</button>
         </div>
         </div>
       </div>
@@ -270,29 +268,32 @@
           <button type="button" data-stab="voice" aria-pressed="false">보이싱</button> <!-- 12-13, 사용자: "설정안에 보이싱 탭 하나 추가해줘 지판도 넣어줘 지판은 동그라미 안나와도 돼 지판만" --> <!-- 12-13, 사용자: "습관박물관은 설정 잼파트너탭 안으로 들어가게해줘" -->
         </div></div>
         <!-- EQ 탭 (12-13, 사용자: "설정이랑 EQ 합쳐주고 설정 들어가면 제일먼저 EQ설정 탭이 뜨게끔") -->
-        <form id="eqForm" class="dr-body settings-body" autocomplete="off">
-        <fieldset>
-          <legend>반주</legend>
-        <div class="toggles" role="group" aria-label="반주 켜고 끄기">
-          <!-- 반주 게이지: 이름을 누르면 켜고 끄기(음량은 그대로), 게이지로 음량. 0까지 내리면 꺼진다 -->
-          <div class="mix"><button type="button" class="tog" data-key="chords" aria-pressed="true">코드</button><input type="range" class="mix-vol" data-vol="chordVol" min="0" max="1" step="0.05" aria-label="코드 음량"><select class="mix-more mix-sel" id="chordStyleTop" aria-label="코드 리듬" title="코드 리듬. 길게: 칸마다 한 번 길게 (예전 소리). 드럼 따라: 드럼 패턴의 느낌으로 끊어 치기 (스윙 찰스턴 · 앞당김, 보사, 8비트 스트로크, 펑크 칩 …). 드럼 소리를 꺼도 고른 패턴을 따라요"><option value="auto">드럼 따라</option><option value="pad">길게</option></select></div>
-          <div class="mix"><button type="button" class="tog" data-key="bass" aria-pressed="true">베이스</button><input type="range" class="mix-vol" data-vol="bassVol" min="0" max="1" step="0.05" aria-label="베이스 음량"><select class="mix-more mix-sel" id="bassStyleTop" aria-label="베이스 리듬" title="베이스 리듬. 단순: 1박 근음 · 3박 5도. 드럼 따라: 드럼 패턴에 맞춰 (스윙이면 워킹, 투필 · 셔플 부기 · 발라드 · 보사 · 8비트 · 펑크). 드럼 소리를 꺼도 고른 패턴을 따라요"><option value="simple">단순</option><option value="auto">드럼 따라</option></select></div>
+        <form id="eqForm" class="dr-body settings-body eq-body" autocomplete="off">
+        <!-- EQ 탭 정리 (12-21 밤, 사용자: "여기 eq ui좀 신경써줘봐 ㅋㅋㅋㅋㅋ 막 정렬 지맘대로고 구석지에 쳐박혀(?)있고"): 줄마다 이름 · 게이지 · % · 고르기 칸을 같은 자리에 (격자), 창 너비를 다 쓴다 -->
+        <fieldset class="eq-set">
+          <legend>음량</legend>
+          <div class="toggles eq-mixer" role="group" aria-label="반주 · 솔로 켜고 끄기와 음량">
+          <!-- 게이지: 이름을 누르면 켜고 끄기(음량은 그대로), 게이지로 음량. 0까지 내리면 꺼진다 -->
+          <div class="mix"><button type="button" class="tog" data-key="chords" aria-pressed="true">코드</button><input type="range" class="mix-vol" data-vol="chordVol" min="0" max="1" step="0.05" aria-label="코드 음량"><output class="mix-out" aria-hidden="true"></output><select class="mix-more mix-sel" id="chordStyleTop" aria-label="코드 리듬" title="코드 리듬. 길게: 칸마다 한 번 길게 (예전 소리). 드럼 따라: 드럼 패턴의 느낌으로 끊어 치기 (스윙 찰스턴 · 앞당김, 보사, 8비트 스트로크, 펑크 칩 …). 드럼 소리를 꺼도 고른 패턴을 따라요"><option value="auto">드럼 따라</option><option value="pad">길게</option></select></div>
+          <div class="mix"><button type="button" class="tog" data-key="bass" aria-pressed="true">베이스</button><input type="range" class="mix-vol" data-vol="bassVol" min="0" max="1" step="0.05" aria-label="베이스 음량"><output class="mix-out" aria-hidden="true"></output><select class="mix-more mix-sel" id="bassStyleTop" aria-label="베이스 리듬" title="베이스 리듬. 단순: 1박 근음 · 3박 5도. 드럼 따라: 드럼 패턴에 맞춰 (스윙이면 워킹, 투필 · 셔플 부기 · 발라드 · 보사 · 8비트 · 펑크). 드럼 소리를 꺼도 고른 패턴을 따라요"><option value="simple">단순</option><option value="auto">드럼 따라</option></select></div>
           <!-- 리듬: 메트로놈이나 드럼 하나 (12-09 밤). 어느 쪽인지는 드럼머신 창에서 바꾼다. 단추 · 게이지는 지금 고른 쪽의 켜기 · 음량 -->
-          <div class="mix"><button type="button" class="tog" id="rhythmTog" data-key="click" aria-pressed="true">메트로놈</button><input type="range" class="mix-vol" id="rhythmVol" data-vol="clickVol" min="0" max="1" step="0.05" aria-label="메트로놈 음량"><button type="button" class="mix-more" id="openDrumsTop" title="드럼머신 열기 (메트로놈 · 드럼 바꾸기, 패턴 만들고 고치기)">드럼머신…</button></div>
-        </div>
+          <div class="mix"><button type="button" class="tog" id="rhythmTog" data-key="click" aria-pressed="true">메트로놈</button><input type="range" class="mix-vol" id="rhythmVol" data-vol="clickVol" min="0" max="1" step="0.05" aria-label="메트로놈 음량"><output class="mix-out" aria-hidden="true"></output><button type="button" class="mix-more" id="openDrumsTop" title="드럼머신 열기 (메트로놈 · 드럼 바꾸기, 패턴 만들고 고치기)">드럼머신…</button></div>
+          <!-- 솔로 (12-21 밤, 사용자: "솔로악기음 파라미터도 만들어줘"): 잼 파트너의 음량. 이름은 [잼 파트너]와 같은 켜고 끄기 -->
+          <div class="mix"><button type="button" class="tog" id="soloTog" data-key="guideOn" data-new="solo-vol" aria-pressed="false" title="잼 파트너 켜고 끄기 (지판 아래 [잼 파트너]와 같은 단추)">솔로</button><input type="range" class="mix-vol" data-vol="soloVol" min="0" max="1" step="0.05" aria-label="솔로(잼 파트너) 음량"><output class="mix-out" aria-hidden="true"></output><span class="mix-note">잼 파트너</span></div>
+          <div class="eq-rule" aria-hidden="true"></div>
+          <div class="mix eq-master"><span class="mix-name">전체</span><input id="volume" type="range" min="0" max="1" step="0.05" aria-label="전체 음량"><output id="volumeOut" class="mix-out" for="volume"></output><span class="mix-note"></span></div>
+          </div>
         </fieldset>
-        <fieldset>
+        <fieldset class="eq-set">
           <legend>소리</legend>
-            <div class="field range">
-              <label for="volume">전체 음량</label>
-              <input id="volume" type="range" min="0" max="1" step="0.05">
-              <output id="volumeOut" for="volume"></output>
-            </div>
-            <div class="checks col">
-              <label><input type="checkbox" id="countIn"> 시작할 때 한 마디 카운트인</label>
-              <label><input type="checkbox" id="quiet"> 조용히 듣기 (작게 틀어도 약한 음·저음이 들리게 압축)</label>
-            </div>
-            <p class="hint">드럼 패턴 · 필인 · 베이스 리듬은 [드럼머신…]에서.</p>
+          <!-- 소리 (12-20 저녁 하나로 → 12-21 밤 솔로 · 코드 따로, 사용자: "eq탭에서 기타 눌렀을떄 백킹음이랑 피아노 눌렀을떄 솔로음이랑 이거 두개의 조합을원해") -->
+          <div class="eq-line"><span class="eq-lab">솔로</span><div class="seg-btns" id="soloSoundSeg" role="group" aria-label="솔로(잼 파트너) 소리"><button type="button" data-sound="guitar" aria-pressed="true">기타</button><button type="button" data-sound="piano" aria-pressed="false">피아노</button></div></div>
+          <div class="eq-line"><span class="eq-lab">코드</span><div class="seg-btns" id="chordSoundSeg" role="group" aria-label="코드(컴핑) 소리"><button type="button" data-sound="guitar" aria-pressed="true">기타</button><button type="button" data-sound="piano" aria-pressed="false">피아노</button></div><span class="hint">베이스 · 드럼은 그대로예요</span></div>
+          <div class="eq-line"><span class="eq-lab">들을 때</span><div class="checks col">
+            <label><input type="checkbox" id="countIn"> 시작할 때 한 마디 카운트인</label>
+            <label><input type="checkbox" id="quiet"> 조용히 듣기 (작게 틀어도 약한 음·저음이 들리게 압축)</label>
+          </div></div>
+          <p class="hint eq-foot">드럼 패턴 · 필인 · 베이스 리듬은 [드럼머신…]에서.</p>
         </fieldset>
       </form>
         <!-- 보이싱 탭 (12-13): 점 없는 지판에 C maj7 보이싱을 찍는다 (사용자: "지판에서 점을 찍어서 만드는게 맞아. 코드 종류마다 보다는 메이져7코드가 기준이라면 그 기준에서 샾 플렛 이렇게쓸거야 단 이거는 절대 너무 이상하다 하는건 제외하기를 또 넣을꺼야") -->
@@ -337,11 +338,6 @@
           <div class="btn-row set-board-foot"><button type="button" class="btn" id="setBoardReset">처음대로</button><button type="button" class="btn primary" id="setBoardSave">저장</button></div>
         </div>
         <form id="settings" class="dr-body settings-body" autocomplete="off">
-          <fieldset class="bk-set">
-            <legend>소리</legend>
-            <div class="seg-btns" id="soundSeg" role="group" aria-label="잼 파트너 · 컴핑 소리"><button type="button" data-sound="guitar" aria-pressed="true">기타</button><button type="button" data-sound="piano" data-new="sound-piano" aria-pressed="false">피아노</button></div>
-            <p class="hint">잼 파트너와 컴핑을 어떤 소리로 들을지 골라요. 베이스 · 드럼은 그대로예요.</p>
-          </fieldset> <!-- 12-20 저녁, 사용자: "피아노로 듣기모드나 만들자 / 그냥 사운드 선택하는수준 정도로만" -->
 
 
 
@@ -369,11 +365,6 @@
             <p class="hint bk-msg" id="bkMsg" role="status" aria-live="polite"></p>
           </fieldset>
 
-          <fieldset class="tr-set">
-            <legend>휴지통</legend>
-            <p class="hint">지우지는 않고 화면에서만 숨겨 둔 기능이에요. 꺼내 쓰면 이 기기에서 다시 보여요. 이미 만들어 둔 것은 숨겨 둔 동안에도 그대로 돌아가요.</p>
-            <div id="trashList"></div>
-          </fieldset>
 
           <p class="hint">예전 버전(코치·규칙·탐구 모드)은 <a href="archive/v1/index.html">archive/v1/index.html</a>에 그대로 있어요.</p>
         </form>
@@ -387,28 +378,14 @@
        도수의 길에서 앞 칸 · 다음 칸 타겟을 찍으면 그 조합 칸이 저절로 켜진다. 음높이 기준이라 같은 길을 어느 자리에서 쳐도 같은 칸 -->
   <!-- 옥타브 잇기 검수 (12-18, 사용자: "랜덤조합을 하나씩 보여주고 사용자는 전수검사하면서 제외제외 시켜나가볼까???" · "모양검수로 옥타브잇기 검수를 만들어줘"):
        같은 코드의 두 옥타브를 모양 둘로. 코드 종류 · 아래 모양의 시작 줄마다 무작위 차례로 하나씩. 남기기 · 빼기는 키와 상관없이 그 코드 종류 전부에 -->
-  <dialog class="editor four-rev" id="frDlg" aria-labelledby="frTitle" tabindex="-1">
-    <div class="ed-wrap">
-      <header class="ed-head">
-        <h2 class="ed-title" id="frTitle">옥타브 잇기 검수</h2>
-        <div class="seg-btns" id="frFam" role="group" aria-label="코드 종류"></div>
-        <div class="seg-btns" id="frStr" role="group" aria-label="아래 모양의 시작 줄"></div>
-        <button type="button" class="ed-x" id="frClose" aria-label="닫기">×</button>
-      </header>
-      <div class="ed-body">
-        <p class="fr-info" id="frInfo"></p>
-        <div class="set-board-wrap"><svg id="frBoard" class="board set-board" role="img" aria-label="검수할 옥타브 잇기: 아래 모양 흰 점 · 위 모양 청록 점"></svg></div>
-        <div class="btn-row fr-acts">
-          <button type="button" class="btn small" id="frBack" title="앞에 본 모양으로 (←)">← 앞 모양</button>
-          <button type="button" class="btn fr-drop" id="frDrop" title="이 잇기는 빼요 (X · Delete)">빼기 <small>X</small></button>
-          <button type="button" class="btn primary" id="frKeep" title="이 잇기 남기기 (Enter · →)">남기기 <small>Enter</small></button>
-          <span class="fr-count" id="frCount"></span>
-        </div>
-        <p class="hint">아래 모양(흰 점, 첫 음 금색) → 한 옥타브 위 같은 도수부터 위 모양(청록 점). 모양마다 5칸 안, 8음 전체가 8칸 안, 줄은 건너뛰지 않아요. 키는 개방현에 안 걸리게 앱이 옮겨서 보여 주고, 고른 건 모든 키의 같은 코드 종류에 써요. 상행 · 하행은 같은 자리라 한 번만 봐요. 키: Enter · → 남기기 · X · Delete 빼기 · ← 앞 모양 (한글 자판이어도 돼요)</p>
-      </div>
-    </div>
-  </dialog>
   <!-- 판 구성표 (12-21, docs/guide.md '판 통째로 짓기') -->
+  <!-- 다시 짜기 확인 (12-21 밤, 사용자: "모달을 작게 띄워서 음악을(?)초기화하고 다시 재생할까요? 를 물어봐 / 캔슬과 확인") -->
+  <dialog class="editor reroll-dlg" id="rerollDlg" aria-labelledby="rrTitle" tabindex="-1">
+    <form method="dialog" class="rr-body">
+      <p class="rr-q" id="rrTitle">솔로 판을 새로 짜서 처음부터 다시 재생할까요?</p>
+      <div class="btn-row rr-btns"><button type="submit" class="btn" value="cancel">취소</button><button type="submit" class="btn primary" value="ok" id="rrOk">확인</button></div>
+    </form>
+  </dialog>
   <dialog class="editor path-tbl" id="panDlg" aria-labelledby="pnTitle" tabindex="-1">
     <div class="ed-wrap">
       <header class="ed-head">
@@ -418,19 +395,6 @@
       </header>
       <div class="ed-body"><div id="panTable"></div>
         <p class="hint">잼 파트너가 재생을 시작할 때 이번 판(연주자 한 명의 솔로)을 통째로 지은 모양이에요. 판이 끝나면 밴드와 같이 맺고, 내 곡 목록의 다음 곡으로 가요 (곡이 하나면 같은 곡에서 새 판). 구간 반복을 걸면 판 없이 계속 돌아요.</p>
-      </div>
-    </div>
-  </dialog>
-  <dialog class="editor path-tbl" id="pathDlg" aria-labelledby="ptTitle" tabindex="-1">
-    <div class="ed-wrap">
-      <header class="ed-head">
-        <h2 class="ed-title" id="ptTitle">길 표</h2>
-        <select id="ptPair" aria-label="코드 쌍"></select>
-        <span class="pt-count" id="ptCount"></span>
-        <button type="button" class="ed-x" id="ptClose" aria-label="닫기">×</button>
-      </header>
-      <div class="ed-body"><div id="ptTable"></div>
-        <p class="hint">도수의 길에서 앞 칸 · 다음 칸 타겟을 찍으면 그 칸이 켜져요. 1옥타브 = 한 옥타브 안, 2옥타브 = 한 옥타브를 넘어서, 3옥타브 = 두 옥타브를 넘어서 만나는 도착음. 같은 음높이면 어느 자리에서 쳐도 같은 칸이에요.</p>
       </div>
     </div>
   </dialog>
@@ -545,7 +509,6 @@
   <script src="js/comp.js"></script> <!-- 컴핑 리듬 (12-14) -->
   <script src="js/scene.js"></script> <!-- 밴드 머리: 장면 (12-14 밤) -->
   <script src="js/scales.js"></script> <!-- 코드마다 스케일 (12-17 밤) -->
-  <script src="js/four.js"></script> <!-- 4음 보기 (12-17 밤) · 모양 검수 (12-18) -->
   <script src="js/jamdata.js"></script> <!-- 실제 재즈 솔로에서 센 리듬 (12-19 되살림, 잼 파트너가 씀) -->
   <script src="js/ctdata.js"></script>
   <script src="js/popdata.js"></script> <!-- 팝 문장 책 (12-20, tools/pop-learn.py가 만듦 · 손으로 안 고침) --> <!-- 코드톤 마디 책: 실제 재즈 솔로에서 어느 박에 어떤 코드톤을 쳤나 (12-19, tools/ct-learn.py가 만듦 · 손으로 안 고침, 잼 파트너 [코드톤]이 빌려 씀) -->
@@ -558,7 +521,6 @@
   <script src="js/sync.js"></script>
   <script src="js/draft.js"></script>
   <script src="js/song.js"></script>
-  <script src="js/trash.js"></script>
   <script src="js/share.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/drumfeel.js"></script>

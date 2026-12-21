@@ -3,7 +3,7 @@
  *  - 타겟 라인(lines.js), 곡(song.js), 반주 밴드: v2 테스트 */
 'use strict';
 const path = require('path');
-for (const f of ['theory', 'fretboard', 'draft', 'drums', 'lines', 'song', 'band', 'trash']) require(path.join(__dirname, '..', 'js', f + '.js'));
+for (const f of ['theory', 'fretboard', 'draft', 'drums', 'lines', 'song', 'band']) require(path.join(__dirname, '..', 'js', f + '.js'));
 const { theory: TH, fretboard: FB, Draft } = globalThis.TT;
 let pass = 0;
 let fail = 0;
@@ -806,14 +806,6 @@ test('조옮김 C → G: 목표음은 5반음 아래로(가까운 쪽), 같은 �
   eq(LN.toneOf(G.slot(0).chord, G.slot(0).target.pc, G.key).label, 'b3', 'Am7의 ♭3 = C');
   const back = LN.transposeData(d, { pc: 7, mode: 'major' }, KEY_C);
   eq(back.cells[0].t, [2, 6], '되돌아오면 같은 자리');
-});
-
-console.log('휴지통 (trash.js)');
-test('휴지통: 항목마다 id · 이름 · 있던 자리 · 무엇 · 코드 자리 · 날짜 · 까닭, id는 겹치지 않는다 (12-17 밤에 비웠다)', () => {
-  const T = globalThis.TT.trash;
-  eq(new Set(T.LIST.map((x) => x.id)).size, T.LIST.length, 'id');
-  T.LIST.forEach((x) => ok(/^[a-z][a-z0-9-]*$/.test(x.id) && x.name && x.where && x.what && x.code && /^\d{4}-\d{2}-\d{2}$/.test(x.since) && x.why, x.id));
-  ok(!T.byId('shape-box') && !T.byId('jam-dials') && !T.byId('nope'), '12-17 밤에 담긴 것을 코드째 지웠다');
 });
 
 console.log('프리 모드 도우미');
