@@ -1796,7 +1796,7 @@
     const roles = [], story = [], bars = [];
     P.plans.forEach((p) => { if (!p) return; for (let b = 0; b < P.bars; b++) { roles.push(p.flow ? p.flow.role[b] : null); story.push(p.flow ? p.flow.story[b] : null); bars.push(p.bars[b] || []); } });
     const sec = Math.round((total * 4 * 60) / Math.max(30, P.bpm));
-    $('pnCount').textContent = `${esc(P.name || '')} · ${P.cycles > 1 ? `곡 한 바퀴 × ${P.cycles} = ` : ''}${total}마디 · 약 ${sec}초 · 줄거리 ‘${PAN_STORY[story[0]] || story[0] || ''}’`;
+    $('pnCount').textContent = `${esc(P.name || '')} · ${P.cycles > 1 ? `곡 한 바퀴 × ${P.cycles} = ` : ''}${total}마디 · 약 ${sec}초 · 줄거리 ‘${PAN_STORY[story[0]] || story[0] || ''}’${P.box != null ? ` · 박스 ${P.box} ~ ${P.box + 3}프렛` : ''}`;
     const rows = [];
     for (let g = 0; g * 4 < total; g++) {
       const ns = bars.slice(g * 4, g * 4 + 4).flat();
@@ -2724,7 +2724,22 @@
     clearTimeout(panNextTimer);
     sched.pan = panOn() ? { cycles: panCycles(win.bars), end: panCycles(win.bars) * win.wl - sched.rel0, done: false } : null; // 판: 이 박(재생 처음부터 셈)에서 맺는다
     panShown = null;
-    if (sched.pan && TT.guide) { const plans = []; for (let c = 0; c < sched.pan.cycles; c++) plans.push(guidePlan(c)); panShown = { plans, cycles: sched.pan.cycles, bars: win.bars, bpm: S.bpm, name: songName() }; if ($('panDlg').open) renderPanTable(); } // 판을 통째로 미리 짓는다
+    if (sched.pan && TT.guide) {
+      const plans = []; for (let c = 0; c < sched.pan.cycles; c++) plans.push(guidePlan(c));
+      panShown = { plans, cycles: sched.pan.cycles, bars: win.bars, bpm: S.bpm, name: songName() }; // 판을 통째로 미리 짓는다
+      /* 판마다 박스 (12-21, 사용자: "박스내에서 정리만 좀 해줘라 한판을 전체 봤을떄 어떻게 연주하는지 이 박스가 좋겠다 하고, 추천한 위치로 박스를 기본 설정해주고, 사용자가 옮기면 옮기는거고 /
+       *    그래서 5줄폼 6줄폼에 오히려 종속되지 않고 곡마다 박스를 바꾸는, 어쩌면 솔로 판마다 박스를 바꾸는"):
+       *  판의 음이 4칸 안에 거의 다(97% 넘게, 한 칸 뻗기는 반만 셈) 드는 자리들 가운데 지판 가운데 · 지금 박스에 가까운 쪽으로 손 자리를 박스로 옮긴다. 손 자리를 [자유]로 둔 사람은 그대로 */
+      if (S.jamHold !== 'free') {
+        const ms = []; plans.forEach((p) => p && p.bars.forEach((ns) => (ns || []).forEach((q) => ms.push(q.midi))));
+        const sc = [];
+        for (let lo = 1; lo <= 12; lo++) { let v = 0; ms.forEach((m) => { const fr = FB.placesOf(m).map((p) => p.fret); v += fr.some((x) => x >= lo && x <= lo + 3) ? 1 : fr.some((x) => x === lo - 1 || x === lo + 4) ? 0.5 : 0; }); sc.push({ lo, v }); }
+        const top = Math.max(...sc.map((x) => x.v)); // 음을 거의 다(97% 넘게) 담는 자리들 가운데 지판 가운데(7프렛 둘레) · 지금 박스에 가까운 쪽 — 높은 음 몇 개 때문에 12프렛에 앉지 않게
+        const best = sc.filter((x) => x.v >= top - 0.03 * ms.length).sort((x, y) => Math.abs(x.lo - 7) + 0.3 * Math.abs(x.lo - S.jamHoldLo) - (Math.abs(y.lo - 7) + 0.3 * Math.abs(y.lo - S.jamHoldLo)))[0];
+        if (best) { S.jamHoldShape = 'box'; S.jamHoldLo = best.lo; panShown.box = best.lo; save(); syncDials(); }
+      }
+      if ($('panDlg').open) renderPanTable();
+    }
     if (isLine()) { sel = start; song.selectIndex(sel); }
     renderStep(start);
     if (isLine()) renderLineTools();
@@ -2992,8 +3007,76 @@
     guidePlaceLast = p;
     return p;
   }
+  /* 손 자리 점수제 (12-21, 사용자와 같이 정함. 사용자: "좌표 점수제같은걸 해가지고 점수 비교해서 더 편한곳을 만들어내는건 어떤가 / 치고있는음 기준으로 어느손가락이 친다고 예상을 해보는거야"
+   *    · "4개로 보면될듯!" · "2점이 맞아" · "따로 만들지말고 내장시켜버리면 될꺼야 어차피 지금 치는폼이 거의 참고가 안되고있는게 맞으니"):
+   *  ① 닻: 6줄 폼은 6번줄의 7도 프렛, 5줄 폼은 5번줄의 7도 프렛에 검지 (박스는 박스 첫 프렛). 손 4칸 = 검지 · 중지 · 약지 · 새끼가 칸마다 하나씩.
+   *     예: C 메이저 6줄 폼이면 검지 7프렛(시) · 4칸 7 ~ 10 → 한 옥타브 위 레는 4번줄 12프렛(손을 옮김)이 아니라 3번줄 7프렛(검지 그대로)
+   *  ② 점수 (낮을수록 편함): 4칸 안 0 · 같은 손가락으로 바로 위 줄 같은 칸(굴리기) 1 · 같은 손가락으로 옆 줄 다른 칸(대각선 점프) 2 · 한 칸 뻗기(검지 뒤 · 새끼 앞) 2 · 손 옮기기 3 + 옮긴 칸,
+   *     빠른 음(간격 0.25초 아래)은 움직임 점수 ×1.5 · 0.75초 넘게 쉬면 손 옮기기는 공짜 · 닻에서 멀어질수록 음마다 0.3/칸 (빌렸다가 돌아오게) · 개방현은 1
+   *  ③ 바퀴 하나의 음 전체에서 점수 합이 가장 낮은 길 (동적 계획법). 반 키 낮은 대목처럼 음이 한 칸 비켜 이어지면 손도 저절로 옮겨 가고, 말이 끝나면 닻으로 돌아온다.
+   *  그림만: 소리는 그대로 (사용자: "그래야해!"). [자유]는 예전대로 (앞 고리에서 가까운 자리) */
+  const placeCache = new Map();
+  function holdAnchor() {
+    if (holdBox()) return S.jamHoldLo;
+    const f = holdForm();
+    if (!f) return null;
+    const s0 = f.shape === '1-2' ? 5 : 6;
+    let a = f.T - FB.midiAt(s0, 0) - 1;
+    if (a < 0) a += 12;
+    return a;
+  }
+  function guidePlacements(cyc) {
+    if (!holdOn() || !song) return null;
+    const anchor = holdAnchor();
+    if (anchor == null) return null;
+    const sigOf = (c) => `${c}|${S.jamHold}|${S.jamHoldShape}|${S.jamHoldLo}|${song.key.pc}${song.key.mode}|${guideCache.seed}|${guideCache.sig.length}|${S.bpm}`;
+    const sig = sigOf(cyc);
+    if (placeCache.has(sig)) return placeCache.get(sig);
+    const plan = guidePlan(cyc);
+    if (!plan) return null;
+    const notes = [];
+    plan.bars.forEach((ns, b) => (ns || []).forEach((q) => notes.push({ q, t: b * 4 + q.at })));
+    notes.sort((a, b) => a.t - b.t);
+    const spb = 60 / Math.max(30, S.bpm);
+    const prevMap = placeCache.get(sigOf(cyc - 1));
+    let prev = [{ s: null, f: null, i: prevMap && prevMap.lastIdx != null ? prevMap.lastIdx : anchor, fi: -1, c: 0, back: -1 }];
+    const layers = [];
+    notes.forEach((nn, k) => {
+      const gap = k ? (nn.t - notes[k - 1].t) * spb : 9, fast = gap < 0.25 ? 1.5 : 1, rest = gap >= 0.75;
+      const best = new Map();
+      FB.placesOf(nn.q.midi).forEach((p) => {
+        prev.forEach((st, pi) => {
+          const d = p.fret - st.i, opts = [];
+          if (d >= 0 && d <= 3) opts.push([st.i, 0, d]); // 4칸 안: 손가락 = 칸
+          else if (d === -1) opts.push([st.i, 2, 0]); // 검지 뒤로 한 칸 뻗기
+          else if (d === 4) opts.push([st.i, 2, 3]); // 새끼 앞으로 한 칸 뻗기
+          for (let ni = Math.max(0, p.fret - 3); ni <= p.fret; ni++) if (ni !== st.i) opts.push([ni, rest ? 0 : 3 + Math.abs(ni - st.i), p.fret - ni]); // 손 옮기기
+          opts.forEach(([ni, mv, fg]) => {
+            let c = st.c + mv * fast + 0.3 * Math.abs(ni - anchor) + (p.fret === 0 ? 1 : 0);
+            if (st.s != null && fg === st.fi && p.string !== st.s) c += (p.fret === st.f ? 1 : 2) * fast; // 같은 손가락: 굴리기 1 · 대각선 점프 2
+            const key = `${p.string}|${p.fret}|${ni}`, had = best.get(key);
+            if (!had || c < had.c) best.set(key, { s: p.string, f: p.fret, i: ni, fi: fg, c, back: pi });
+          });
+        });
+      });
+      const cur = [...best.values()];
+      if (!cur.length) cur.push(Object.assign({}, prev[0], { back: 0 })); // 지판에 없는 음 (음역 밖): 자리 없이
+      layers.push(cur);
+      prev = cur;
+    });
+    const out = new Map();
+    if (layers.length) {
+      let k = layers.length - 1, j = layers[k].reduce((bi, x, xi, arr) => (x.c < arr[bi].c ? xi : bi), 0);
+      out.lastIdx = layers[k][j].i;
+      for (; k >= 0; k--) { const st = layers[k][j]; if (st.s != null) out.set(notes[k].q, { string: st.s, fret: st.f }); j = st.back; }
+    }
+    if (placeCache.size > 48) placeCache.delete(placeCache.keys().next().value);
+    placeCache.set(sig, out);
+    return out;
+  }
   function scheduleGuideBar(cyc, songBar, t, spb) {
     const plan = guidePlan(cyc);
+    const placed = guidePlacements(cyc); // 손 자리 점수제로 미리 고른 자리 (박스 · 폼일 때, 12-21)
     const notes = plan && plan.bars[songBar];
     if (!notes || !notes.length) return;
     const sw = drumPat ? DR.swingOf(drumPat, S.drumSwing / 100) : 0.5;
@@ -3008,7 +3091,7 @@
       backing.jam(at, dur, q.midi, 0.95 * Math.pow(10, (q.vel || 0) / 20)); // 셈여림 (12-19 밤, guide.js addDynamics: 음마다 dB)
       guideTail = q.midi;
       const delay = backing.ctx ? Math.max(0, (at - backing.ctx.currentTime) * 1000) : 0;
-      setTimeout(() => { if (playing && S.guideOn) board.jam(guidePlace(q.midi), dur); }, delay); // 자리는 그릴 때 정한다 (치는 중에 손 자리를 바꾸거나 박스를 끌어도 바로)
+      setTimeout(() => { if (!playing || !S.guideOn) return; const pq = placed && placed.get(q); if (pq) guidePlaceLast = pq; board.jam(pq || guidePlace(q.midi), dur); }, delay); // 자리는 그릴 때 정한다 (치는 중에 손 자리를 바꾸거나 박스를 끌어도 바로)
     });
   }
   function scheduleBeat(b, t, spb) {
@@ -3232,5 +3315,5 @@
   syncDials(); // 지판 줄 (손 자리 · 타겟음)
   { const st = document.querySelector('.stage'); st.insertBefore(document.querySelector('.work'), $('boardScroll')); st.classList.add('score-top'); } // 악보(진행 줄)를 지판 위로 (12-09 밤). 되돌리려면 이 줄을 뺀다
   { const foot = document.querySelector('.board-foot'); foot.after($('jamDials'), $('compRow')); } // 지판 줄 · 컴핑 줄은 지판 아래로: 악보 바로 밑에 지판 (12-17 밤, 사용자: "악보바로밑에 지판이 있어야겠다 잡다하게 누르는게 밑에있어야 잘려도 버튼이 잘리는게 낫다"). 되돌리려면 이 줄을 뺀다
-  window.TT.app = { get S() { return S; }, get song() { return song; }, get range() { return range; }, get viewK() { return viewK; }, get sel() { return sel; }, get playing() { return playing; }, fourPlan: (c) => fourPlan(c), compPath: (c) => compPath(c), guidePlan: (c) => guidePlan(c) }; // compPath · guidePlan: 헤드리스 확인용 (12-21)
+  window.TT.app = { get S() { return S; }, get song() { return song; }, get range() { return range; }, get viewK() { return viewK; }, get sel() { return sel; }, get playing() { return playing; }, fourPlan: (c) => fourPlan(c), compPath: (c) => compPath(c), guidePlan: (c) => guidePlan(c), guidePlacements: (c) => guidePlacements(c) }; // compPath · guidePlan: 헤드리스 확인용 (12-21)
 })();
