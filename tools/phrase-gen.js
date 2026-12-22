@@ -4,7 +4,7 @@
  *  사용자 (12-22): "우리 알고리즘으로 설계할때는, 멀리서도 보고, 하나하나씩도 뜯어봐...! 느려도 다 이해하면서 천천히가자 우리는 기초부터 탄탄하게 잡아야해" */
 const path = require('path');
 const R = path.join(__dirname, '..', 'js') + '/';
-['theory', 'fretboard', 'lines', 'jamdata', 'guide', 'ctdata', 'motifdata'].forEach((f) => require(R + f + '.js'));
+['theory', 'fretboard', 'lines', 'jamdata', 'guide', 'ctdata', 'motifdata', 'phrasedata'].forEach((f) => require(R + f + '.js'));
 const { guide: G, theory: TH, lines: LN } = globalThis.TT;
 const rngOf = (seed) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const barsOf = (text) => text.split('|').map((x) => x.trim()).filter(Boolean).map((bar) => { const cs = bar.split(/\s+/); const beats = 4 / cs.length; return { cells: cs.map((c, i) => ({ chord: TH.parseChord(c), start: i * beats, beats })) }; });
