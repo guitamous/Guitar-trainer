@@ -377,6 +377,7 @@
   const LEVEL = { hat: 0.32, pedal: 0.32, ride: 0.32, open: 0.35, bell: 0.35 }; // 처음 0.63 · 0.7 → 사용자: "더줄여봐 두단계" (한 단계 3 dB, 그래서 하이햇 · 페달 · 라이드 −10 dB쯤 · 오픈 · 벨 −9 dB쯤)
   // 악기 하나 치기. backing: audio.js Backing (ctx, bus) 또는 같은 모양. bus를 따로 주면 거기로
   function play(backing, inst, t, vel, bus) {
+    if (backing && backing.rec) { if (!VOICES[inst] || !(vel > 0)) return false; backing.rec(inst, t, Math.min(1.2, vel)); return true; } // 미디로 받기 (12-22, app.js): 소리 대신 받아 적는다
     const out = bus || backing.bus;
     const fn = VOICES[inst];
     if (!out || !fn || !(vel > 0)) return false;

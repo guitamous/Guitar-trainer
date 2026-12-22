@@ -392,7 +392,7 @@ test('코드톤 4판: 셋잇단 시퀀스 — 박마다 코드톤 사다리 세 
   ok(seqs > 10 && up > 2 && down > 2, `시퀀스 ${seqs} (오르기 ${up} · 내리기 ${down})`);
   const r = G.planCycle(bars, { rng: rngOf(9), nextFirst: bars[0].cells[0].chord, ct: true, bpm: 200 }); ok(!r.bars.flat().some((q) => q.seq3), '200에는 시퀀스 없음');
 });
-test('코드톤 4판: 음역 — 흐름의 세기를 따라 가운데를 옮긴다 (잔잔한 네 마디가 꼭대기보다 평균 4반음 넘게 낮다 — 12-20 길게 이어 가기부터: 한 연주자의 높이를 더 오래 따라서 4.5 → 4) · 네 마디 안에서 한 옥타브 넘게 오르내린다 · 옥타브 넘게 뛰는 건 2% 아래', () => {
+test('코드톤 4판: 음역 — 흐름의 세기와 뗌 (12-22, 사용자: "흐름 세기에서 떼자 실제로 가자": 잔잔한 네 마디와 꼭대기 네 마디의 평균 높이 차가 2.5반음 안 · 실제 솔로는 높이 ↔ 세기 상관 −0.07. 12-19 밤 ~ 12-22는 세기를 따라 4반음 넘게 달랐다) · 네 마디 안에서 한 옥타브 넘게 오르내린다 · 옥타브 넘게 뛰는 건 2% 아래', () => {
   for (const text of ['| Dm7 | G7 | Cmaj7 | Cmaj7 | Em7 A7 | Dm7 G7 | Cmaj7 | A7 |', '| C G | Am F | C G | F G | Am Em | F C | Dm G | C |']) {
     const bars = barsOf(text);
     let st = null, steps = 0, leaps = 0; const lo = [], hi = [], spans = [];
@@ -403,7 +403,7 @@ test('코드톤 4판: 음역 — 흐름의 세기를 따라 가운데를 옮긴�
       const f = r.bars.flat(); f.forEach((q, i) => { if (i) { steps++; if (Math.abs(q.midi - f[i - 1].midi) > 12) leaps++; } });
     }
     const avg = (a2) => a2.reduce((x, y) => x + y, 0) / a2.length;
-    ok(lo.length > 5 && hi.length > 5 && avg(hi) - avg(lo) > 4, `${text.slice(0, 12)} 잔잔 ${avg(lo).toFixed(1)} · 꼭대기 ${avg(hi).toFixed(1)}`);
+    ok(lo.length > 5 && hi.length > 5 && Math.abs(avg(hi) - avg(lo)) < 2.5, `${text.slice(0, 12)} 잔잔 ${avg(lo).toFixed(1)} · 꼭대기 ${avg(hi).toFixed(1)}`);
     ok(avg(spans) > 12, '네 마디 폭 ' + avg(spans).toFixed(1));
     ok(leaps / steps < 0.02, '옥타브 넘게 뜀 ' + (100 * leaps / steps).toFixed(1) + '%');
   }
@@ -414,7 +414,7 @@ test('코드톤 4판: 멜로디답게 (12-19, Weimar 솔로와 같은 잣대) �
     const bars = barsOf(text);
     for (const bpm of [120, 180]) {
       let st = null;
-      for (let cyc = 0; cyc < 15; cyc++) {
+      for (let cyc = 0; cyc < 40; cyc++) { // 40바퀴 (12-22: 15바퀴는 '뛴 뒤 반대로'가 61 ~ 69%로 흔들림, 80바퀴로 재면 66 ~ 69%)
         const r = G.planCycle(bars, { rng: rngOf(cyc * 11 + bpm + text.length), state: st, nextFirst: bars[0].cells[0].chord, ct: true, bpm });
         st = r.state;
         r.bars.forEach((ns) => { if (ns.length >= 3) distinct.push(new Set(ns.map((q) => q.midi)).size / ns.length); });
@@ -857,7 +857,7 @@ test('[사이 음] 안의 펜타 · 시퀀스 세트 (사용자: "경과음같�
   for (const [text, kpc] of [['| Dm7 | G7 | Cmaj7 | Cmaj7 | Em7 A7 | Dm7 G7 | Cmaj7 | A7 |', 0], ['| C G | Am F | C G | F G | Am Em | F C | Dm G | C |', 0], ['| F7 | Bb7 | F7 | Cm7 F7 | Bb7 | Bdim7 | F7 | D7 | Gm7 | C7 | F7 D7 | Gm7 C7 |', 5]]) {
     const bars = withFn(barsOf(text), { pc: kpc, mode: 'major' });
     let s1 = null, s2 = null;
-    for (let cyc = 0; cyc < 15; cyc++) {
+    for (let cyc = 0; cyc < 40; cyc++) { // 40바퀴 (12-22: 15바퀴는 펜타 경과음이 서너 개뿐이라 다른 데를 고칠 때마다 문턱을 낮췄다)
       const o = (st, pent) => ({ rng: rngOf(cyc * 11 + text.length), state: st, nextFirst: bars[0].cells[0].chord, ct: true, feel: 'swing', bpm: 120, two: true, pent });
       const on = G.planCycle(bars, o(s1, true)), off = G.planCycle(bars, o(s2, false));
       s1 = on.state; s2 = off.state;
@@ -902,7 +902,7 @@ test('단순한 곡의 3화음 닻은 그 코드의 펜타 기둥 (사용자: "�
   const run = (text, pass) => {
     const bars = withFn(barsOf(text), K); bars.forEach((b) => b.cells.forEach((c) => { c.scale = [0, 2, 4, 5, 7, 9, 11]; }));
     let st = null, on = 0, onCore = 0, moved = 0, ends = 0, endsT = 0;
-    for (let cyc = 0; cyc < 40; cyc++) { // 12-21 밤: 15바퀴는 주사위에 따라 끈 쪽 1도 끝이 28 ~ 42%로 흔들려서 40바퀴
+    for (let cyc = 0; cyc < 120; cyc++) { // 12-21 밤: 15바퀴는 주사위에 따라 끈 쪽 1도 끝이 28 ~ 42%로 흔들려서 40바퀴 → 12-22: 40바퀴도 +4 ~ +13점으로 흔들려서 120바퀴 (160바퀴: 31 → 45%)
       const r = G.planCycle(bars, { rng: rngOf(cyc * 9 + text.length), state: st, nextFirst: bars[0].cells[0].chord, ct: true, feel: 'straight', bpm: 110, two: true, pass, pent: pass, key: K });
       st = r.state;
       r.bars.forEach((ns, b) => ns.forEach((q) => { if (q.core) moved++; if (Math.abs(q.at - Math.round(q.at)) < 1e-6 && !q.pentSeq) { on++; if (coreOf(chordOfNote(bars, q, b)).includes(mod12(q.midi))) onCore++; } }));
@@ -950,7 +950,7 @@ test('[블루노트] · [모달 인터체인지] 키 밖 색 (처음 [변주] �
   const run = (text, vari, feel = 'straight') => {
     const bars = withFn(barsOf(text), K); bars.forEach((b) => b.cells.forEach((c) => { c.scale = KS; }));
     let st = null; const kinds = {}, outs = []; let notes = 0;
-    for (let cyc = 0; cyc < 15; cyc++) {
+    for (let cyc = 0; cyc < 30; cyc++) { // 30바퀴 (12-22: 15바퀴는 색이 15개 언저리라 문턱에 걸렸다)
       const r = G.planCycle(bars, { rng: rngOf(cyc * 17 + 1), state: st, nextFirst: bars[0].cells[0].chord, ct: true, feel, bpm: 100, two: true, pass: true, pent: true, key: K, blue: vari, mi: vari });
       st = r.state;
       const f = r.bars.flatMap((ns, b) => ns.map((q) => Object.assign({ abs: b * 4 + q.at }, q)));
@@ -1074,6 +1074,38 @@ test('판에 맞춘 흐름 (사용자: "판을 짤때 … 어디서 끝나는지
   const bars = barsOf('| Dm7 | G7 | Cmaj7 | Cmaj7 |');
   const r = G.planCycle(bars, { rng: rngOf(9), state: null, nextFirst: bars[0].cells[0].chord, ct: true, bpm: 140, pan: { bars: 32, at: 0 } });
   ok(r.flow && r.flow.story.every((x) => x === r.flow.story[0]), '판 첫 바퀴는 판 줄거리');
+});
+test('손 자리에서 받기 (12-22 ①, 사용자: "손이 가있는곳에서 문장을 이어받을것같다"): 쉰 뒤 문장 첫 음이 앞 문장 끝 음 가까이 (2반음 안 30% 넘게 · 같은 음 7% 넘게 · 옥타브 넘게 8% 아래, 실제 36 · 13 · 8%) · 책에 마디마다 아이디어 갈래', () => {
+  let n = 0, near2 = 0, same = 0, oct = 0;
+  for (const text of ['| Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 | Cmaj7 | C7 | Fmaj7 | Fm7 | Em7 | A7 | Dm7 G7 | Cmaj7 |', '| F7 | Bb7 | F7 | Cm7 F7 | Bb7 | Bdim7 | F7 | D7 | Gm7 | C7 | F7 D7 | Gm7 C7 |']) {
+    const bars = withFn(barsOf(text), { pc: 0, mode: 'major' });
+    let st = null, last = null;
+    for (let cyc = 0; cyc < 30; cyc++) {
+      const r = G.planCycle(bars, { rng: rngOf(cyc * 7 + text.length), state: st, nextFirst: bars[0].cells[0].chord, ct: true, bpm: 140, two: true });
+      st = r.state;
+      const f = r.bars.flatMap((ns, b) => ns.map((q) => ({ s: cyc * 64 + b * 4 + q.at, e: cyc * 64 + b * 4 + q.at + q.dur, m: q.midi }))).sort((a2, x) => a2.s - x.s);
+      f.forEach((q) => { if (last && q.s - last.e >= 1 - 1e-6) { n++; const d = Math.abs(q.m - last.m); if (d <= 2) near2++; if (d === 0) same++; if (d > 12) oct++; } last = q; });
+    }
+  }
+  ok(n > 100 && near2 / n > 0.3 && same / n > 0.07 && oct / n < 0.08, `문장 ${n} · 2반음 안 ${(100 * near2 / n).toFixed(0)}% · 같은 음 ${(100 * same / n).toFixed(0)}% · 옥타브 넘게 ${(100 * oct / n).toFixed(1)}%`);
+  const B = G.ctBook(); let bars = 0, kinds = 0;
+  B.info.forEach((sol) => sol.forEach((inf) => { if (inf && inf.notes) { bars++; if (inf.kind && inf.kind !== '.') kinds++; } }));
+  ok(kinds / bars > 0.9, '책의 마디 갈래 ' + kinds + '/' + bars);
+});
+test('긴 판 (12-22, 사용자: "긴 생성모드 만들어줘도 괜찮을듯 예를들어 64마디 판이라던지"): 줄거리를 기본 길이마다 하나씩 이어서 · 길이 · 네 마디 단위는 그대로', () => {
+  let twoKinds = 0, runs = 0;
+  for (const [total, n] of [[64, 2], [128, 4], [48, 2], [96, 4]]) {
+    for (let seed = 1; seed <= 6; seed++) {
+      const f = G.panFlow(total, 160, rngOf(seed * 17 + total), null, n);
+      ok(f.lv.length === total && f.role.length === total && f.story.length === total, `${total}마디 → ${f.lv.length}`);
+      let run = 1;
+      for (let i = 1; i <= total; i++) { if (i < total && f.role[i] === f.role[i - 1]) run++; else { ok(run % 4 === 0, `구간은 네 마디 단위 (${run})`); run = 1; } }
+      runs++; if (new Set(f.story).size >= 2) twoKinds++;
+    }
+  }
+  ok(twoKinds >= runs * 0.6, `줄거리가 여럿 (${twoKinds}/${runs})`);
+  const one = G.panFlow(32, 140, rngOf(5), null), same = G.panFlow(32, 140, rngOf(5), null, 1);
+  ok(JSON.stringify(one) === JSON.stringify(same), '기본 길이는 예전 그대로 (n = 1)');
 });
 test('칸이 많은 마디 (사용자: "\'간단 스트레이트\' 시뮬좀 돌려봐 얼타고있는게 좀 많은가?"): 맞는 실제 마디가 드문 모양(0 · 2 · 3박)도 바퀴마다 같은 빈 마디로 비지 않음', () => {
   const K = { pc: 0, mode: 'major' }, bars = withFn([

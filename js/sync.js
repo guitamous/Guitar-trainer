@@ -20,7 +20,7 @@
   const LOCAL = ['volume', 'chordVol', 'bassVol', 'clickVol', 'targetVol', 'jamVol', 'jamSound', 'drumVolume', 'soloVol', 'quiet', 'chords', 'bass', 'targetSound',
     'mode', 'panelOpen', 'viewMore', 'jamRecOn', 'song', 'prog', 'customProg', 'drumCustom',
     'bpm', 'drums', 'click', 'drumPattern', 'drumSwing', 'drumFill', 'drumComp', 'drumHuman', 'bassStyle', 'chordStyle', 'compTone', 'jamTone', 'bandReact',
-    'wipe1217']; // wipe1217: 12-17 밤 곡 비우기는 기기마다 한 번 (db.js로 넘어가면 다른 컴퓨터의 지금 곡이 안 비워진다)
+    'wipe1217', 'shufLeft', 'shufAll']; // shufLeft · shufAll: 셔플 주머니는 기기마다 (12-22) // wipe1217: 12-17 밤 곡 비우기는 기기마다 한 번 (db.js로 넘어가면 다른 컴퓨터의 지금 곡이 안 비워진다)
   const PARTS = {
     db: { file: 'db.js', keys: [SETTINGS] },
     songs: { file: 'songs.js', keys: LISTS },

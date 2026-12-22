@@ -956,7 +956,7 @@ button.is-new, .is-new button { color: #ffb3e8; }
 .tl-cell.agree { position: relative; border-color: rgba(200, 170, 255, .55); }
 .tl-cell.agree .tl-sym .cs, .tl-cell.agree.is-now .tl-sym .cs { color: #dcc8ff; }
 .tl-cell.agree::after { content: attr(data-ag); position: absolute; right: 8px; bottom: 5px; color: #dcc8ff; font: 700 10.5px/1 var(--ui); white-space: nowrap; pointer-events: none; }
-#panAfter button:disabled { opacity: .38; cursor: default; }
+#panAfter button:disabled, #panLen button:disabled { opacity: .38; cursor: default; }
 .tl-rep { position: absolute; top: 0; right: 8px; color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; opacity: .85; pointer-events: none; }
 .guide-btn[aria-pressed="true"] { background: #c8a8ff; border-color: #c8a8ff; color: #1d1236; } /* 잼 파트너 (12-19, 전 가이드톤 친구): 지판의 파트너 음 고리와 같은 연보라 */
 .legend li.lg-off { opacity: .3; } /* 지금 지판에 안 나오는 것 (12-13) */

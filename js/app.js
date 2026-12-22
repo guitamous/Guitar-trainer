@@ -40,6 +40,8 @@
     // 드럼머신 (drums.js): 패턴은 기본 패턴 id, 'mine:<id>'(내 패턴), 'custom'(편집한 패턴 S.drumCustom)
     drums: false, drumPattern: 'swing', drumFeel: '', drumSwing: 64, drumFill: '8', drumComp: true, drumHuman: true, drumVolume: 0.7,
     soloVol: 0.8,
+    panLen: 1, // 판 길이 (12-22, 사용자: "긴 생성모드 만들어줘도 괜찮을듯 예를들어 64마디 판이라던지 더 해도 될것같은데 대충 차에서 들어보면 곡이 몇번은 반복되면 좋겠다"): 기본 판의 1 · 2 · 4배
+    shufLeft: [], shufAll: [], // 셔플 주머니 (12-22, 기기마다): 이번 바퀴에 아직 안 나온 곡 · 주머니를 채울 때 본 곡
     shuffle: false, // 셔플 (12-21 밤): 다음 곡을 무작위로 // 솔로(잼 파트너) 음량 (12-21 밤, 사용자: "솔로악기음 파라미터도 만들어줘"): 0.8이 예전 크기
     // 반주 파트 음량 (위쪽 게이지). 1이 예전 크기
     chordVol: 1, bassVol: 1, clickVol: 1,
@@ -96,6 +98,9 @@
   S.guideMi = !!S.guideMi; // 잼 파트너의 [모달 인터체인지] (12-20 오후, 처음 꺼짐 · b6 · b7, 키 하나인 곡에서만)
   S.guideAlt = !!S.guideAlt; // 잼 파트너의 [얼터드] (12-20 오후, 처음 꺼짐 · V7 → I에서 연주자가 친 얼터드 그대로)
   S.guideFill = S.guideFill !== false; // 잼 파트너의 필인 (12-19 밤, 처음 켜짐 · 흐름이 고조될 때 · 곡 한 바퀴 끝에서)
+  S.panLen = [1, 2, 4].includes(S.panLen) ? S.panLen : 1;
+  S.shufLeft = Array.isArray(S.shufLeft) ? S.shufLeft.filter((x) => typeof x === 'string') : [];
+  S.shufAll = Array.isArray(S.shufAll) ? S.shufAll.filter((x) => typeof x === 'string') : [];
   S.panAfter = ['next', 'stay', 'same'].includes(S.panAfter) ? S.panAfter : 'next'; // 12-21 밤: 'same' 같은 판 반복 (사용자: "한곡 새판반복이랑 한곡 같은곡 반복이 있어야겠구만!!!") // 판이 끝나면 (12-21, 사용자: "다음곡으로 넘어가는 모드랑 한곡 주구장창듣기" → "다음곡 한곡계속만 버튼 만들어두자"): 'next' 다음 곡 · 'stay' 같은 곡에서 다음 판을 멈추지 않고
   S.seenNew = Array.isArray(S.seenNew) ? S.seenNew.filter((x) => typeof x === 'string') : []; // 알아본 새 단추 (12-19)
   ['tensionColor', 'guideRing'].forEach((k) => { if (typeof S[k] !== 'boolean') S[k] = true; }); // 지판의 색: 텐션 청록 · 가이드톤 금색 고리
@@ -142,7 +147,7 @@
 
   // ---------- 상태 ----------
   const board = new Fretboard($('board'));
-  const backing = new AU.Backing();
+  let backing = new AU.Backing(); // let: 미디로 받기(12-22)가 판을 소리 없이 한 번 돌 때 받아 적는 반주로 잠깐 바꿔 끼운다
   let song = null;      // 작곡 모드의 곡 (TT.Song). 고른 칸은 song.cur (끝 자리 = '코드 붙이기')
   let range = null;     // Shift로 고른 마디 범위 { a: 시작한 마디, b: 끝 마디 } (a > b일 수 있다)
   let timeline = null;  // 박 단위 시간표
@@ -401,6 +406,7 @@
     $('timeline').innerHTML = `<div class="tl-loop"><div class="tl-bars">${cells}</div></div>`;
     $('timeline').classList.toggle('one-row', S.scoreRows === 'one');
     $('stName').textContent = song ? songName() : ''; // 악보 위 곡 제목 · 키 (12-13)
+    $('panMidi').disabled = !song || isEmpty(); // 미디로 받기: 빈 곡이면 회색 (12-22)
     const hasKey = !!song && !isEmpty();
     $('kbRoot').innerHTML = hasKey ? keyRootHTML(song.key.pc, song.key.mode) : '–'; // 키 상자: 으뜸음 크게 · major / minor 작게
     $('kbMode').textContent = hasKey ? (song.key.mode === 'minor' ? 'minor' : 'major') : '';
@@ -851,7 +857,9 @@
    *  advance: 다음 칸으로 (끝 자리까지) · select: 그 칸을 고른다 (없으면 곡이 고른 칸)
    *  칸·박이 바뀌었으면 시간표를 다시 만든다. 재생 중이면 그 자리에서 이어서 */
   // fromTop: 다른 곡으로 바꿨다 — 재생 중이었으면 새 곡 처음부터 (카운트인 설정대로)
+  let songGen = 0; // 다른 곡을 불러올 때마다 하나씩 (12-22: 같은 곡이면 층 · 빠르기 · 코드를 고쳐도 [시작]은 같은 판을 이어서, 다른 곡이면 새 판)
   function afterSongEdit({ advance = false, select: at = null, structural = false, fromTop = false } = {}) {
+    if (fromTop) { songGen++; loopBase = null; loopHold = null; }
     keepSong();
     // 곡의 고른 칸은 동작이 옮겨 둔 그대로 (select()를 다시 부르면 '방금 채운 칸' 표시가 풀려서 근음을 이어 누를 수 없다)
     if (advance) song.selectIndex(Math.min(song.length, sel + 1));
@@ -883,11 +891,26 @@
 
   // 범위: 진행 줄에서 Shift로 고른 마디들. 고르면 구간 반복으로
   // restart: 재생 중이면 새 구간으로 다시 (곡을 바꿀 때는 false — 곡을 바꾼 쪽에서 처음부터 다시 친다)
+  /* 좋은 라인 붙잡기 (12-22, 사용자: "평소에는 퇴근후 멍때리면서 지금처럼 연주 재생되고 있으면 거기에 얹어서 나도 대충 땡땡 거리는거야 / 그러다가 좋은라인 있으면 멈춰서 반복모드로 따라쳐"
+   *    → "다시짜기 말고도 자동으로 돌려지는부분 있으면 확인해서 없애주고"): 전에는 구간을 고르면 새 판을 짰다 (방금 그 라인이 사라짐).
+   *  이제 구간을 고르면 방금 들은 바퀴(loopHold)의 그 마디들을 잼 파트너 · 컴핑 · 베이스 · 드럼까지 그대로 되풀이하고, 구간을 풀면 붙잡기 전 판(loopBase)의 그 바퀴로 돌아가 이어 친다.
+   *  고른 구간이 지금 치는 마디보다 뒤면 그 마디는 앞 바퀴에서 들은 것이라 앞 바퀴를 붙잡는다 */
+  let loopBase = null; // 구간을 고르기 전의 판 자리 (keepNow 꼴, 곡 전체)
+  let loopHold = null; // 구간 반복이 되풀이하는 바퀴
   function setRange(r, { quiet = false, restart = true } = {}) {
+    const was = !!rangeSpan();
     range = r && song.barsTotal ? r : null;
+    const now = !!rangeSpan();
+    if (!was && now) { // 붙잡기: 치는 중이면 지금 자리, 멈췄으면 멈춘 자리에서
+      const base = playing && sched && !sched.win.range ? keepNow() : lastPlay && lastPlay.gen === songGen && lastPlay.keep && lastPlay.keep.hold == null ? lastPlay.keep : null;
+      loopBase = base;
+      if (base) { const cur = base.cg - (base.loopOff || 0), nowBar = slotAt(mod(viewK, Math.max(1, cycleLen()))).bar; loopHold = rangeSpan()[0] > nowBar && cur > 0 ? cur - 1 : cur; } else loopHold = null;
+    }
+    const back = was && !now && loopBase && loopHold != null ? Object.assign({}, loopBase, { cg: loopHold + (loopBase.loopOff || 0), hold: null }) : null; // 풀기: 붙잡았던 바퀴에서 원래 판으로
+    if (was && !now) { loopBase = null; loopHold = null; if (back && !playing) lastPlay = { gen: songGen, keep: back }; }
     markTimeline();
     renderLineTools();
-    if (restart && playing) { const at = viewK; stop(); play({ countIn: false, from: rangeSpan() ? song.barSlots(rangeSpan()[0])[0] : at }); }
+    if (restart && playing) { const at = viewK; stop(); play({ countIn: false, from: rangeSpan() ? song.barSlots(rangeSpan()[0])[0] : at, keep: back }); }
     if (!quiet && range && isLine()) { const sp = rangeSpan(); ltStatus(`${sp[0] + 1}~${sp[1] + 1}마디를 골랐어요 (${sp[1] - sp[0] + 1}마디). Esc로 풀어요.`); }
   }
   // 범위가 있으면 범위, 없으면 고른 칸의 마디
@@ -1365,7 +1388,7 @@
    *  다음 칸에 타겟이 아직 없으면 다음 코드의 음을 깔아 둔다 (그 칸으로 가서 누른다). 손 자리 · 컴핑 박스를 끌었으면(움직였으면) 누르기로 치지 않는다 */
   /* 새로 생긴 단추 표시 (12-19): data-new="이름"이 붙은 것은 아직 안 눌러 봤으면 분홍 테두리. 그 안을 한 번 누르면 알아본 것으로 쳐서 원래 색 (기기마다 · 자동 저장 DB로 두 컴퓨터가 같이) */
   /* 지금 새것 (12-19, 사용자: "새로 만들면 이제 걔만 핑크고 전에꺼는 원래색으로 돌려놔줘야지"): 이 목록에 든 것만 분홍. 새 기능을 만들 때마다 목록을 그것으로 바꾼다 (그 전 것은 원래 색) */
-  const NEW_NOW = ['song-nav', 'reroll', 'shuffle']; // 12-21 밤 UI 정리: 자리만 옮김 (새 단추 없음)
+  const NEW_NOW = ['pan-midi', 'pan-len']; // 12-21 밤 UI 정리: 자리만 옮김 (새 단추 없음)
   function markNew() { document.querySelectorAll('[data-new]').forEach((el) => el.classList.toggle('is-new', NEW_NOW.includes(el.dataset.new) && !S.seenNew.includes(el.dataset.new))); }
   document.addEventListener('click', (e) => {
     const el = e.target.closest && e.target.closest('[data-new]');
@@ -1387,7 +1410,7 @@
     const roles = [], story = [], bars = [];
     P.plans.forEach((p) => { if (!p) return; for (let b = 0; b < P.bars; b++) { roles.push(p.flow ? p.flow.role[b] : null); story.push(p.flow ? p.flow.story[b] : null); bars.push(p.bars[b] || []); } });
     const sec = Math.round((total * 4 * 60) / Math.max(30, P.bpm));
-    $('pnCount').textContent = `${P.no ? `${P.no + 1}번째 판 · ` : ''}${esc(P.name || '')} · ${P.cycles > 1 ? `곡 한 바퀴 × ${P.cycles} = ` : ''}${total}마디 · 약 ${sec}초 · 줄거리 ‘${PAN_STORY[story[0]] || story[0] || ''}’${P.box != null ? ` · 박스 ${P.box} ~ ${P.box + 3}프렛` : ''}`;
+    $('pnCount').textContent = `${P.no ? `${P.no + 1}번째 판 · ` : ''}${esc(P.name || '')} · ${P.cycles > 1 ? `곡 한 바퀴 × ${P.cycles} = ` : ''}${total}마디 · 약 ${sec}초 · 줄거리 ${story.filter((x, i) => x && x !== story[i - 1]).map((x) => `‘${PAN_STORY[x] || x}’`).join(' → ')}${P.box != null ? ` · 박스 ${P.box} ~ ${P.box + 3}프렛` : ''}`;
     const rows = [];
     for (let g = 0; g * 4 < total; g++) {
       const ns = bars.slice(g * 4, g * 4 + 4).flat();
@@ -1401,6 +1424,7 @@
     out.innerHTML = `<table class="pt-grid pan-tbl"><thead><tr><th>자리</th><th>구간</th><th>음</th><th>앞 아이디어 받기</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
   }
   $('panBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); renderPanTable(); $('panDlg').showModal(); });
+  $('panLen').addEventListener('click', (e) => { const b = e.target.closest('button[data-len]'); if (!b || b.disabled) return; if (e.detail) b.blur(); S.panLen = Number(b.dataset.len); save(); syncPanAfter(); renderTimeline(); }); // 판 길이 (12-22): 다음 판부터 (치는 판은 그대로)
   $('panAfter').addEventListener('click', (e) => { const b = e.target.closest('button[data-after]'); if (!b || b.disabled) return; if (e.detail) b.blur(); S.panAfter = b.dataset.after; save(); syncPanAfter(); if ($('panDlg').open) renderPanTable(); }); // [다음 곡 | 새 판 | 같은 판] (12-21, 같은 판은 12-21 밤): 치는 중에 바꾸면 이번 판 끝에서부터
   $('pnClose').addEventListener('click', () => $('panDlg').close());
   /* [텐션]은 [사이 음]에 합침 (12-20 오후, 사용자: "사이음이 일단 직관적이니까 좋다. 합쳐주고"): [사이 음]이 텐션 층도 켠다 (따로 켜는 [텐션]은 12-21 밤 휴지통과 같이 지움) */
@@ -2168,12 +2192,15 @@
    *  잼 파트너를 켜고 곡 전체를 돌릴 때(구간 반복이 아닐 때) 연주자 한 명의 솔로 한 판만 치고 맺은 뒤 내 곡 목록의 다음 곡으로.
    *  판 길이 = 곡 형식 한 바퀴 (블루스 12마디는 두 바퀴 · 16마디보다 짧게 도는 곡은 32마디에 가깝게) — 실제 솔로가 가장 흔히 그렇다 (Weimar, 테마 빼고: 32마디 곡 한 바퀴 44% · 블루스 두 바퀴 22% · 16마디 곡 한 바퀴 43%) */
   function panOn() { return !!S.guideOn && repeatMode() === 'all'; }
-  function panCycles(bars) { return bars === 12 ? 2 : bars < 16 ? Math.max(1, Math.round(32 / bars)) : 1; } // 함수 선언: 악보 그리기(앞쪽)에서도 부른다
+  function panBase(bars) { return bars === 12 ? 2 : bars < 16 ? Math.max(1, Math.round(32 / bars)) : 1; }
+  function panCycles(bars) { return panBase(bars) * (S.panLen || 1); } // 판 길이 [기본 | 2배 | 4배] (12-22): 2배 · 4배면 연주자가 곡을 두 · 네 번 도는 동안 줄거리를 이어서 (잼 파트너는 기본 길이마다 줄거리 하나) // 함수 선언: 악보 그리기(앞쪽)에서도 부른다
   /* [다음 곡 | 한 곡 계속] (12-21, 사용자: "다음곡으로 넘어가는 모드랑 한곡 주구장창듣기 있을건데" → "다음곡 한곡계속만 버튼 만들어두자 / 짧게 기본 길게는 냅둬봐 일단"):
    *  다음 곡 = 판이 끝나면 맺고 쉬었다가 내 곡 목록의 다음 곡 · 한 곡 계속 = 판이 끝나도 멈추지 않고 같은 곡에서 다음 연주자가 새 판을 바로 (반주는 그대로 이어서).
    *  판이 없을 때(잼 파트너를 껐거나 구간 반복)는 회색. 판 길이 [짧게 | 기본 | 길게]는 아직 안 만듦 */
   function syncPanAfter() {
     const off = !S.guideOn || !!rangeSpan();
+    const base = song && !isEmpty() ? panBase(barsPerCycle()) * barsPerCycle() : 32;
+    $('panLen').querySelectorAll('button').forEach((b) => { const m = Number(b.dataset.len), on = m === S.panLen; b.textContent = `${base * m}마디`; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); b.disabled = off; }); // 판 길이: 이 곡이면 몇 마디인지로 (12-22)
     $('panAfter').querySelectorAll('button').forEach((b) => { const on = b.dataset.after === S.panAfter; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); b.disabled = off; });
   }
   /* 판 하나를 통째로 미리 짓기: c0 바퀴부터 (재생을 시작할 때 · 한 곡 계속이면 판마다). 치는 중(c0 > 0)이면 화면 고치기는 소리 예약 뒤로 미룬다 */
@@ -2200,6 +2227,7 @@
     sched.pan.end += sched.pan.cycles * sched.win.wl;
     if (S.panAfter === 'same') { sched.loopOff = (sched.loopOff || 0) + sched.pan.cycles; return; } // 같은 판 (12-21 밤): 이 판의 바퀴들을 처음부터 다시 (잼 파트너 · 컴핑 · 밴드 장면이 같은 바퀴 번호를 본다)
     sched.pan.no = (sched.pan.no || 0) + 1;
+    guideCache.band = Math.round(S.bpm / 15); // 새 판은 지금 빠르기의 솔로에서 (미리 지어 둔 바퀴는 그대로)
     if (S.guideOn && TT.guide) panPrepare(sched.pan.no * sched.pan.cycles);
   }
   function playWindow() {
@@ -2288,15 +2316,18 @@
     while (start > win.first && slotAt(start - 1).bar === bar) start--;
     /* 이어서 치기 (12-21 밤, 사용자: "멈췄다가 다시 돌리면 새로돌려버리네 ㅋㅋㅋ 재생이 바로 돌리기버튼이라서" → [시작]은 같은 판을 이어서, 새 판은 [다시 짜기]로):
      *  건너뛰기(keep0)가 아니면 멈춘 자리(lastPlay)를 이어받는다 — 곡 · 잼 파트너 층이 그대로이고([다시 짜기] · 다음 곡이 아니고) 판이 아직 안 끝났을 때 */
-    let cand = keep0 || (!fresh && lastPlay && lastPlay.sig === guideSig() ? lastPlay.keep : null);
+    let cand = keep0 || (!fresh && lastPlay && lastPlay.gen === songGen ? lastPlay.keep : null); // 같은 곡이면 층 · 빠르기 · 코드를 고쳤어도 같은 판 (12-22: 전에는 바꾸고 [시작]을 누르면 새 판이었다)
     if (cand && cand.pan && cand.pan.endG <= cand.cg * win.wl + (timeline.starts[start] - win.ws)) cand = null; // 판이 끝난 자리면 새 판
-    const keep = cand && cand.ws === win.ws && cand.wl === win.wl ? cand : null; // 같은 구간이면 지금 판을 그대로
+    let keep = cand && cand.ws === win.ws && cand.wl === win.wl ? cand : null; // 같은 구간이면 지금 판을 그대로
+    if (win.range && !fresh && loopHold != null) keep = { ws: win.ws, wl: win.wl, cg: 0, loopOff: 0, pan: null, hold: loopHold }; // 구간 반복: 판은 그대로 두고 붙잡은 바퀴를 (12-22)
     if (!keep) compSeed = Math.floor(Math.random() * 1e6); // 새 판이면 컴핑 리딩의 씨앗도 새로 (12-13 사용자: "시작지점부터 일단 랜덤")
     sched = {
       beat: countIn ? -4 : 0,
       win,
       cyc0: keep ? keep.cg : 0, // 바퀴 번호의 출발 (건너뛰기면 치던 바퀴)
       loopOff: keep ? keep.loopOff : 0, // 같은 판 반복으로 되돌린 바퀴 수
+      hold: win.range ? (keep && keep.hold != null ? keep.hold : 0) : null, // 구간 반복: 이 바퀴만 되풀이 (12-22)
+      snap: null, // 구간 반복: 첫 바퀴를 시작할 때 컴핑 · 베이스가 이어받은 것 (바퀴마다 똑같이 시작하게)
       rel0: timeline.starts[start] - win.ws, // 구간 안에서 시작하는 박
       once: repeatMode() === 'once',
       startAt: start, // 한 번: 끝나면 여기로 돌아간다
@@ -2311,17 +2342,19 @@
     bandSt = null;
     compBar = null; compPrev = { anticipated: false, empty: false, name: null };
     if (!keep) { sceneMap = new Map(); sceneNow = null; }
-    if (!keep) guideCache = { sig: '', cycles: [], seed: Math.floor(Math.random() * 1e9) }; // 칠 때마다 다른 줄 ([시작]으로 틀 때만, 건너뛰기는 그대로)
+    if (!keep) guideCache = { sig: '', cycles: [], seed: Math.floor(Math.random() * 1e9), band: Math.round(S.bpm / 15) }; // 칠 때마다 다른 줄 ([시작]으로 틀 때만, 건너뛰기는 그대로) · band: 이 판이 빌려 올 솔로의 빠르기 띠 (12-22: 판 안에서는 빠르기를 바꿔도 같은 라인)
+    if (!keep && win.range) { loopHold = 0; loopBase = TT.guide && S.guideOn ? { ws: 0, wl: timeline.perLoop, cg: 0, loopOff: 0, pan: { cycles: panCycles(barsPerCycle()), n: S.panLen || 1, no: 0, endG: panCycles(barsPerCycle()) * timeline.perLoop }, hold: null } : null; } // 구간에서 새 판: 그 판의 첫 바퀴를 되풀이, 풀면 그 판으로
     guidePlaceLast = null;
     guideTail = null;
     clearTimeout(panNextTimer);
-    sched.pan = !panOn() ? null : keep && keep.pan ? { cycles: keep.pan.cycles, no: keep.pan.no, end: keep.pan.endG - (sched.cyc0 * win.wl + sched.rel0), done: false } // 건너뛰기: 같은 판, 같은 자리에서 맺는다
-      : { cycles: panCycles(win.bars), end: panCycles(win.bars) * win.wl - sched.rel0, done: false }; // 판: 이 박(재생 처음부터 셈)에서 맺는다
+    sched.pan = !panOn() ? null : keep && keep.pan ? { cycles: keep.pan.cycles, n: keep.pan.n || 1, no: keep.pan.no, end: keep.pan.endG - (sched.cyc0 * win.wl + sched.rel0), done: false } // 건너뛰기: 같은 판, 같은 자리에서 맺는다
+      : { cycles: panCycles(win.bars), n: S.panLen || 1, end: panCycles(win.bars) * win.wl - sched.rel0, done: false }; // 판: 이 박(재생 처음부터 셈)에서 맺는다
     if (!keep) panShown = null;
     if (sched.pan && TT.guide && !keep) panPrepare(0);
     if (isLine()) { sel = start; song.selectIndex(sel); }
     renderStep(start);
     if (isLine()) renderLineTools();
+    sched.nextTime = Math.max(sched.nextTime, backing.now + 0.05); // 판을 통째로 미리 짓느라 늦었어도 첫 박부터 (12-22: 긴 판은 짓는 데 더 걸린다)
     tick();
     sched.timer = setInterval(tick, 25);
     const gen = ++frameGen;
@@ -2332,7 +2365,7 @@
   function stop() {
     if (starting) { cancelStart = true; return; }
     if (!playing) return;
-    try { lastPlay = sched && sched.win ? { sig: guideSig(), keep: keepNow() } : null; } catch (err) { lastPlay = null; } // 멈춘 자리: [시작]을 다시 누르면 같은 판 이어서 (12-21 밤)
+    try { lastPlay = sched && sched.win ? { gen: songGen, keep: keepNow() } : null; } catch (err) { lastPlay = null; } // 멈춘 자리: [시작]을 다시 누르면 같은 판 이어서 (12-21 밤)
     playing = false;
     keepAwake(false);
     clearInterval(sched.timer);
@@ -2356,7 +2389,7 @@
    *  새 판은 [시작]으로 틀 때만. 건너뛰기는 지금 판 · 바퀴 번호 · 밴드 장면을 그대로 두고 자리만 옮긴다 (멈췄다 그 칸부터 다시 틀되, 지금 치던 바퀴의 그 칸부터 같은 줄) */
   function keepNow(dc = 0) { // 지금 치는 자리(바퀴 번호 · 판)를 건너뛰기 · 이어서 치기에 넘길 꼴로. dc: 몇 바퀴 옮기나
     const W = sched.win, cg = (sched.cyc0 || 0) + Math.floor((sched.rel0 + Math.max(0, sched.beat - 1)) / W.wl);
-    return { ws: W.ws, wl: W.wl, cg: cg + dc, loopOff: sched.loopOff || 0, pan: sched.pan ? { cycles: sched.pan.cycles, no: sched.pan.no || 0, endG: (sched.cyc0 || 0) * W.wl + sched.rel0 + sched.pan.end } : null };
+    return { ws: W.ws, wl: W.wl, cg: cg + dc, loopOff: sched.loopOff || 0, hold: sched.hold, pan: sched.pan ? { cycles: sched.pan.cycles, n: sched.pan.n || 1, no: sched.pan.no || 0, endG: (sched.cyc0 || 0) * W.wl + sched.rel0 + sched.pan.end } : null };
   }
   // 판 안에서 몇 바퀴 옮길 수 있나 (12-21 밤, 사용자: "4마디곡은 판에서 돌아갈수가없네!!"): 판이 없으면 지금 바퀴 안에서만
   function cycleRoom() {
@@ -2377,15 +2410,21 @@
    *  다음 곡 = 내 곡 목록의 다음 곡 (셔플이면 목록을 한 바퀴 다 돌기 전엔 안 겹치게 무작위) · 이전 곡 = 방금 들은 곡 (들은 순서를 기억, 없으면 목록의 앞 곡).
    *  치는 중이면 그 곡을 바로 새 판으로, 멈춰 있으면 불러오기만. 판이 끝난 뒤의 '다음 곡'도 같은 순서를 쓴다. 다시 짜기 = 새 판 (치는 중이면 지금 칸부터 바로) */
   const songHist = []; // 들은 곡 이름 (이번에 켠 동안)
-  let shufBag = [];
+  /* 셔플 주머니 (12-22, 사용자: "만약에 노래가 10곡이 저장되어있고 셔플을 돌렸으면 소거법? 처럼 10곡을 다 소진해야 새로운 셔플을 만들어서 섞어줘 / 이게 완전랜덤이다보니까 자주 걸리던곡이 많이 나오는 경향이 있었어"):
+   *  전에도 한 바퀴 안에서는 안 겹쳤지만 주머니가 화면을 연 동안만 있어서, 앱을 새로 열면 처음부터 다시 섞였다 (그래서 자주 걸리던 곡이 또).
+   *  이제 주머니(S.shufLeft)를 기기에 남겨 다 꺼내야 새로 채운다. 셔플을 껐다 켜도 그대로 · 지금 곡은 나온 것으로 · 새로 저장한 곡은 이번 바퀴에 넣는다 */
   function pickNext() {
     const list = SONGS.list();
     if (list.length < 2) return null;
     const i = list.findIndex((x) => x.name === song.name);
     if (!S.shuffle) return list[(i + 1 + list.length) % list.length];
-    shufBag = shufBag.filter((n) => n !== song.name && list.some((x) => x.name === n));
-    if (!shufBag.length) shufBag = list.map((x) => x.name).filter((n) => n !== song.name);
-    const name = shufBag.splice(Math.floor(Math.random() * shufBag.length), 1)[0];
+    const names = list.map((x) => x.name);
+    let left = S.shufLeft.filter((n) => names.includes(n));
+    names.forEach((n) => { if (!S.shufAll.includes(n) && !left.includes(n)) left.push(n); });
+    left = left.filter((n) => n !== song.name);
+    if (!left.length) left = names.filter((n) => n !== song.name); // 다 꺼냈으면 새로 채운다
+    const name = left.splice(Math.floor(Math.random() * left.length), 1)[0];
+    S.shufLeft = left; S.shufAll = names; save();
     return list.find((x) => x.name === name) || null;
   }
   function goSong(entry, back) {
@@ -2411,7 +2450,7 @@
     const i = list.findIndex((x) => x.name === song.name);
     goSong(name ? list.find((x) => x.name === name) : list.length > 1 ? list[(i - 1 + list.length) % list.length] : null, true);
   });
-  $('shuffleBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.shuffle = !S.shuffle; shufBag = []; save(); syncSongNav(); });
+  $('shuffleBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.shuffle = !S.shuffle; save(); syncSongNav(); }); // 주머니는 그대로 (12-22)
   // 다시 짜기: 작은 창으로 묻고, 확인이면 새 판을 짜서 곡 처음부터 다시 재생 (12-21 밤, 사용자: "모달을 작게 띄워서 음악을(?)초기화하고 다시 재생할까요? 를 물어봐 / 캔슬과 확인")
   $('rerollBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); $('rerollDlg').showModal(); $('rrOk').focus(); });
   $('rrOk').addEventListener('click', (e) => { // 확인: 누른 그 자리에서 바로 (소리를 켜는 건 누르는 동작 안에서 해야 브라우저가 막지 않는다)
@@ -2453,6 +2492,7 @@
   /* 판 끝 (12-21, 사용자: "곡 한판 끝나면 다음곡 재생되게"): 판 다음 박(다음 바퀴 첫 박)에 밴드가 그 자리 코드를 한 번 치고(크래시 · 킥 · 베이스 근음) 울리고,
    *  잼 파트너는 그 코드의 코드톤으로 맺는다 — 1도 먼저 (실제 곡 한 바퀴 솔로의 끝 음: 1도 32 · 5도 17 · 3도 15% · 마디 첫 박 43%, tools/motif-learn.py arc) */
   function scheduleEnding(t, spb) {
+    R = beatRand(compSeed ^ 0x2E1D, absBeatOf(sched.pan.end));
     const { g, cyc } = beatAt(sched.pan.end);
     const info = timeline.beats[g];
     const s = slotAt(cyc * cycleLen() + info.slot);
@@ -2463,7 +2503,7 @@
     if (S.guideOn && guideTail != null) {
       const W = { root: 0.45, fifth: 0.25, third: 0.2, seventh: 0.1 }, cands = [];
       s.chord.tones.forEach((tn) => { for (let m = guideTail - 7; m <= guideTail + 7; m++) if (mod(m, 12) === tn.pc) cands.push([m, (W[tn.role] || 0.05) * Math.exp(-Math.abs(m - guideTail) / 4)]); });
-      if (cands.length) { let x = Math.random() * cands.reduce((a, c) => a + c[1], 0), m = cands[0][0]; for (const c of cands) { x -= c[1]; if (x <= 0) { m = c[0]; break; } } backing.jam(t, len * 0.9, m, 0.9 * (S.soloVol / DEFAULTS.soloVol)); }
+      if (cands.length) { let x = R() * cands.reduce((a, c) => a + c[1], 0), m = cands[0][0]; for (const c of cands) { x -= c[1]; if (x <= 0) { m = c[0]; break; } } backing.jam(t, len * 0.9, m, 0.9 * (S.soloVol / DEFAULTS.soloVol)); }
     }
   }
   /* 다음 곡 (12-21, 사용자: "진짜 재생모드로 해서 곡들 차례대로 재생되게 해도 좋겠다. 재즈 그냥 틀어놓듯이 / 일단 별 기능 추가하지말고 곡 한판 끝나면 다음곡 재생되게"):
@@ -2476,7 +2516,7 @@
   // 재생 b번째 박(0부터) → 시간표의 박 번호 g와 몇 번째로 도는 중인지
   function beatAt(b) {
     const rel = sched.rel0 + b;
-    return { g: sched.win.ws + mod(rel, sched.win.wl), cyc: (sched.cyc0 || 0) - (sched.loopOff || 0) + Math.floor(rel / sched.win.wl) }; // cyc0: 되감기 · 넘겨 보기로 다시 시작해도 같은 바퀴 번호 · loopOff: 같은 판 반복 (12-21 밤)
+    return { g: sched.win.ws + mod(rel, sched.win.wl), cyc: sched.hold != null ? sched.hold : (sched.cyc0 || 0) - (sched.loopOff || 0) + Math.floor(rel / sched.win.wl) }; // hold: 구간 반복은 붙잡은 바퀴 그대로 (12-22) // cyc0: 되감기 · 넘겨 보기로 다시 시작해도 같은 바퀴 번호 · loopOff: 같은 판 반복 (12-21 밤)
   }
   function chordStartsAt(b) {
     if (b < 0) return b === -4;
@@ -2489,7 +2529,7 @@
   function bandScene(absBar) {
     if (!SCN || !S.bandScenes || !sched) return null;
     const fam = SCN.familyOf(drumPat);
-    const len = SCN.blockBars(sched.win.bars);
+    const len = SCN.blockBars(geoBars());
     const unit = len === 8 ? 4 : len; // 장면을 다시 볼 수 있는 마디 묶음
     const u = Math.floor(absBar / unit);
     const get = (k) => {
@@ -2499,7 +2539,7 @@
         const en = bandEnergy(k * unit);
         if (len === 8 && k % 2 === 1 && pv && pv.family === fam && (Math.abs(en - pv.energy) < 0.45 || SCN.fit(pv.scene, en) > 0.9)) e = { scene: pv.scene, stopBars: 0, family: fam, energy: pv.energy }; // 블록 뒤 절반: 세기가 그대로거나 지금 장면이 새 세기에도 맞으면 그대로 (장면이 너무 자주 바뀌지 않게)
         else {
-          const r = SCN.pick({ family: fam, energy: en, prev: pv && pv.family === fam ? pv.scene.id : null, first: !sceneMap.size }, Math.random);
+          const r = SCN.pick({ family: fam, energy: en, prev: pv && pv.family === fam ? pv.scene.id : null, first: !sceneMap.size }, beatRand(compSeed ^ 0x51ED27, k)); // 장면은 블록마다 따로 굴린다 (먼저 고른 쪽이 표에 남아도 박 주사위가 안 어긋나게)
           e = { scene: r.scene, stopBars: r.stopBars, family: fam, energy: en };
         }
         sceneMap.set(k, e);
@@ -2517,7 +2557,7 @@
   /* 밴드 에너지 (−1 ~ 1, 12-14): 네 바퀴 묶음 곡선 (comp.js energyAt) */
   function bandEnergy(absBar) {
     if (!COMP) return 0;
-    return COMP.energyAt({ bar: absBar, cycleBars: sched.win.bars });
+    return COMP.energyAt({ bar: absBar, cycleBars: geoBars() });
   }
   /* 컴핑 마디 짓기 (12-14, comp.js planBar): 이 마디에 걸친 칸들 · 다음 마디 첫 칸 · 필인 · 착지 · 목표음 칸 · 밀도(느낌 · 빠르기 · 에너지 · 잼 파트너) */
   function planCompBar(b, info, absBar, drumBar, energy, scn = null) {
@@ -2540,14 +2580,14 @@
     const onceEnd = sched.once && mod(lastK, cycleLen()) === sched.win.last;
     const next = onceEnd ? null : slotAt(nk);
     const feel = COMP.feelOf(drumPat);
-    const fillBar = DR.isFillBar(drumBar, sched.win.bars, S.drumFill) || (!!scn && scn.last && scn.nextChange);
-    const landing = DR.isFillBar(drumBar - 1, sched.win.bars, S.drumFill) || (!!scn && scn.inBlock === 0 && scn.change);
+    const fillBar = DR.isFillBar(drumBar, geoBars(), S.drumFill) || (!!scn && scn.last && scn.nextChange);
+    const landing = DR.isFillBar(drumBar - 1, geoBars(), S.drumFill) || (!!scn && scn.inBlock === 0 && scn.change);
     const dens = COMP.densityOf({ feel, bpm: S.bpm, energy, jamNotes: null }) + (scn && scn.scene.comp.dens ? scn.scene.comp.dens : 0);
     const plan = COMP.planBar({
       feel, density: Math.max(0.02, Math.min(0.98, dens)), segs, nextChange: !!next && nk !== lastK,
       prevAnticipated: compPrev.anticipated, prevEmpty: compPrev.empty, fillBar, landing, bassOn: !!S.bass, last: compPrev.name, bar: absBar,
       bpm: S.bpm,
-    }, Math.random);
+    }, R);
     if (onceEnd && segs.length) { // '한 번'의 마지막 마디: 마지막 코드는 그 머리에서 길게 한 번 치고 끝낸다 (band.md 4단계)
       const li = segs.length - 1;
       plan.hits = plan.hits.filter((h) => h.at < segs[li].at - 1e-6 && !h.next).concat([{ at: segs[li].at, len: 4 - segs[li].at + 1.5, v: 0.86, seg: li, next: false, up: false, arp: false, mute: false }]);
@@ -2578,8 +2618,8 @@
     if (!v || !v.midis.length) return;
     const sw = drumPat ? DR.swingOf(drumPat, S.drumSwing / 100) : 0.5;
     const pos = (x) => { const f = x - Math.floor(x); const sub = Math.round(f * 4); return Math.floor(x) - beatInBar + (Math.abs(f * 4 - sub) < 1e-6 ? DR.subOffset(sub, sw) : f); };
-    const human = S.drumHuman ? (Math.random() - 0.5) * 0.01 + 0.003 : 0;
-    const vol = S.chordVol * 1.2 * h.v * (1 + 0.15 * energy) * (S.drumHuman ? 0.94 + Math.random() * 0.12 : 1);
+    const human = S.drumHuman ? (R() - 0.5) * 0.01 + 0.003 : 0;
+    const vol = S.chordVol * 1.2 * h.v * (1 + 0.15 * energy) * (S.drumHuman ? 0.94 + R() * 0.12 : 1);
     const F = COMP.FEELS[cb.feel] || COMP.FEELS.swing;
     const hand = F.hand || 'pick';
     backing.soloSound = S.soloInst; backing.chordSound = S.chordInst; // 피아노로 듣기 (12-20 저녁, 12-21 밤 솔로 · 코드 따로)
@@ -2596,7 +2636,7 @@
       return;
     }
     // 오른손: 손가락이면 넷까지 한 번에 · 그 넘게나 피크면 긁기 (comp.js strokeOf)
-    const stroke = COMP.strokeOf({ n: v.midis.length, hand, up: h.up, mute: h.mute, v: h.v * (1 + 0.15 * energy), feel: cb.feel }, Math.random);
+    const stroke = COMP.strokeOf({ n: v.midis.length, hand, up: h.up, mute: h.mute, v: h.v * (1 + 0.15 * energy), feel: cb.feel }, R);
     backing.compHit(t + pos(h.at) * spb + human, h.len * spb, v.midis, vol, v.w, { stroke, up: h.up, mute: h.mute, bright: COMP.brightOf({ hand, up: h.up, v: h.v * (1 + 0.15 * energy) }), tone });
   }
   /* 잼 파트너 (12-19, 가이드톤 친구에서 이름을 되돌림 · guide.js · docs/guide.md): 바퀴마다 줄을 지어 두고(앞 바퀴 끝에서 이어서), 마디 첫 박에 그 마디 음을 예약한다.
@@ -2620,20 +2660,20 @@
   }
   function guideSig() { // 잼 파트너 줄을 다시 지어야 하는지 가르는 열쇠 (곡 · 층 · 키 · 느낌 · 빠르기 띠)
     const feel = drumPat && drumPat.feel === 'straight' ? 'straight' : 'swing';
-    return JSON.stringify(song.toJSON().bars) + '|' + S.guideOrn + '|' + S.guideCt + '|' + S.guidePass + '|' + S.guidePass + '|' + S.guideFill + '|' + S.guideVar + S.guideMi + S.guideAlt + '|' + song.key.pc + song.key.mode + '|' + feel + '|' + Math.round(S.bpm / 15);
+    return JSON.stringify(song.toJSON().bars) + '|' + S.guideOrn + '|' + S.guideCt + '|' + S.guidePass + '|' + S.guidePass + '|' + S.guideFill + '|' + S.guideVar + S.guideMi + S.guideAlt + '|' + song.key.pc + song.key.mode + '|' + feel; // 빠르기는 빼고 (12-22: 판마다 정한 띠, guideCache.band)
   }
   function guidePlan(c) {
     if (!TT.guide || !song || !song.length) return null;
     const feel = drumPat && drumPat.feel === 'straight' ? 'straight' : 'swing'; // 곡의 느낌 (이 곡의 드럼 · 패턴): 스트레이트면 코드 바뀌는 자리에서 짓는 리듬 (12-19)
-    const band = Math.round(S.bpm / 15); // 빠르기 띠: [코드톤]이 빠르기가 비슷한 실제 솔로를 고른다 (손잡이를 1씩 움직일 때마다 다시 짓지 않게 띠로)
+    const band = guideCache.band != null ? guideCache.band : Math.round(S.bpm / 15); // 빠르기 띠: [코드톤]이 빠르기가 비슷한 실제 솔로를 고른다. 판을 새로 짤 때 정하고 판 안에서는 그대로 (12-22, 사용자: 좋은 라인을 붙잡아 느리게 따라 쳐도 같은 라인)
     const sig = guideSig();
-    if (guideCache.sig !== sig) guideCache = { sig, cycles: [], seed: guideCache.seed };
+    if (guideCache.sig !== sig) guideCache = { sig, cycles: [], seed: guideCache.seed, band: guideCache.band };
     const bars = guideBars();
     for (let cc = guideCache.cycles.length; cc <= c; cc++) {
       let seed = guideCache.seed + cc * 7919;
       const rng = () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let tt = Math.imul(seed ^ (seed >>> 15), 1 | seed); tt = (tt + Math.imul(tt ^ (tt >>> 7), 61 | tt)) ^ tt; return ((tt ^ (tt >>> 14)) >>> 0) / 4294967296; };
       const prev = cc > 0 ? guideCache.cycles[cc - 1].state : null;
-      guideCache.cycles.push(TT.guide.planCycle(bars, { rng, state: prev, nextFirst: bars[0].cells[0].chord, orn: S.guideOrn, ct: S.guideCt, pass: S.guidePass && S.guideCt, ten: S.guidePass && S.guideCt, blue: S.guideVar && S.guideCt, mi: S.guideMi && S.guideCt, alt: S.guideAlt && S.guideCt, fill: S.guideFill && S.guideCt, pent: S.guidePass && S.guideCt, key: { pc: song.key.pc, mode: song.key.mode }, two: true, pan: sched && sched.pan ? { bars: sched.pan.cycles * bars.length, at: (cc % sched.pan.cycles) * bars.length } : null, /* 판 (12-21): 판 첫 바퀴에서 판 길이에 맞춘 줄거리 (한 곡 계속이면 판마다 새로) */ /* 펜타는 [사이 음] 안에 (12-20, 사용자: "사이음, 텐션, 펜타가 서로 같은계열이고 / 꾸밈은 논다이아토닉쓰는 꾸밈단계": 3화음 칸에서만) */ feel, /* 두 마디 묶음이 기본 (12-20 아침, 사용자: "두마디만이 아니라 섞어서 잘 치는거 얘기하는거지? 승인!": 맞는 자리가 없으면 한 마디씩) */ bpm: band * 15 }));
+      guideCache.cycles.push(TT.guide.planCycle(bars, { rng, state: prev, nextFirst: bars[0].cells[0].chord, orn: S.guideOrn, ct: S.guideCt, pass: S.guidePass && S.guideCt, ten: S.guidePass && S.guideCt, blue: S.guideVar && S.guideCt, mi: S.guideMi && S.guideCt, alt: S.guideAlt && S.guideCt, fill: S.guideFill && S.guideCt, pent: S.guidePass && S.guideCt, key: { pc: song.key.pc, mode: song.key.mode }, two: true, pan: sched && sched.pan ? { bars: sched.pan.cycles * bars.length, at: (cc % sched.pan.cycles) * bars.length, n: sched.pan.n || 1 } : null, /* 판 (12-21): 판 첫 바퀴에서 판 길이에 맞춘 줄거리 (한 곡 계속이면 판마다 새로) */ /* 펜타는 [사이 음] 안에 (12-20, 사용자: "사이음, 텐션, 펜타가 서로 같은계열이고 / 꾸밈은 논다이아토닉쓰는 꾸밈단계": 3화음 칸에서만) */ feel, /* 두 마디 묶음이 기본 (12-20 아침, 사용자: "두마디만이 아니라 섞어서 잘 치는거 얘기하는거지? 승인!": 맞는 자리가 없으면 한 마디씩) */ bpm: band * 15 }));
     }
     return guideCache.cycles[c];
   }
@@ -2746,15 +2786,26 @@
     const items = notes.map((q) => ({ q, s: pos(q.at, q.sx, q.wp), e: pos(q.at + q.dur, q.sx, q.wp) })).sort((a, b) => a.s - b.s);
     items.forEach((it, i) => { const nx = items[i + 1]; if (nx && (it.e > nx.s || Math.abs(it.q.at + it.q.dur - nx.q.at) < 1e-6)) it.e = nx.s; }); // 붙어 있던 음은 스윙 뒤에도 붙게
     items.forEach(({ q, s: ps, e: pe }) => {
-      const at = t + ps * spb + (S.drumHuman ? (Math.random() - 0.5) * 0.008 : 0);
+      const at = t + ps * spb + (S.drumHuman ? (R() - 0.5) * 0.008 : 0);
       const dur = Math.max(0.04, (pe - ps) * spb * 0.96); // 끝도 스윙 자리로 (12-19: 뒷박 음이 다음 음까지 겹치던 것)
       backing.jam(at, dur, q.midi, 0.95 * Math.pow(10, (q.vel || 0) / 20) * (S.soloVol / DEFAULTS.soloVol)); // 셈여림 (12-19 밤, guide.js addDynamics: 음마다 dB) · 솔로 음량 (12-21 밤, EQ 탭)
       guideTail = q.midi;
       const delay = backing.ctx ? Math.max(0, (at - backing.ctx.currentTime) * 1000) : 0;
-      setTimeout(() => { if (!playing || !S.guideOn) return; const pq = placed && placed.get(q); if (pq) guidePlaceLast = pq; board.jam(pq || guidePlace(q.midi), dur); }, delay); // 자리는 그릴 때 정한다 (치는 중에 손 자리를 바꾸거나 박스를 끌어도 바로)
+      if (!offline) setTimeout(() => { if (!playing || !S.guideOn) return; const pq = placed && placed.get(q); if (pq) guidePlaceLast = pq; board.jam(pq || guidePlace(q.midi), dur); }, delay); // 자리는 그릴 때 정한다 (치는 중에 손 자리를 바꾸거나 박스를 끌어도 바로)
     });
   }
+  /* 박마다 주사위 (12-22, 미디로 받기): 컴핑 리듬 · 베이스 · 드럼 · 사람 손맛을 이 판의 씨앗(compSeed) × 박 번호에서 뽑는다.
+   *  그래서 판을 처음부터 끊지 않고 들었으면 미디로 받은 것도 들은 그대로. 소리를 만드는 쪽(audio.js)의 흔들림은 이 주사위를 안 쓴다 (받아 적을 때는 그 쪽을 안 지나니까) */
+  function beatRand(seed, n) {
+    let s = Math.imul((seed | 0) ^ 0x9E3779B9, 0x85EBCA6B) ^ Math.imul((n | 0) + 0x632BE5AB, 0xC2B2AE35);
+    s ^= s >>> 16;
+    return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  let R = Math.random; // 지금 박의 주사위
+  const absBeatOf = (b) => { const a = beatAt(b); return a.cyc * timeline.perLoop + a.g; }; // 곡에서 몇째 바퀴의 몇째 박: 되감아도 · 같은 판을 되풀이해도 · 구간으로 붙잡아도 같은 박 번호
+  const geoBars = () => (sched.hold != null ? barsPerCycle() : sched.win.bars); // 밴드가 보는 한 바퀴 마디 수: 구간으로 붙잡았으면 곡 전체 (들은 그대로)
   function scheduleBeat(b, t, spb) {
+    if (b >= 0) R = beatRand(compSeed, absBeatOf(b));
     if (b < 0) { // 카운트인 1마디. 메트로놈을 꺼도 들린다 (드럼이 켜져 있으면 스틱 소리)
       if (S.drums) DR.countIn(backing, t, b === -4, S.drumVolume);
       else backing.click(t, b === -4);
@@ -2767,8 +2818,9 @@
     const s = slotAt(k);
     if (S.click) backing.click(t, info.beatInBar === 0, S.clickVol);
     // 밴드가 같이 보는 것 (12-14): 에너지(바퀴 묶음 곡선) · 프레이즈 안 마디 (드럼 마디 번호로)
-    const absBar = Math.floor((((sched.cyc0 || 0) - (sched.loopOff || 0)) * sched.win.wl + sched.rel0 + b) / 4); // 되감아도 · 같은 판을 되풀이해도 같은 장면 (12-21 밤)
-    const drumBar = cyc * sched.win.bars + s.bar - sched.win.bar0;
+    if (sched.hold != null && mod(sched.rel0 + b, sched.win.wl) === 0) { if (!sched.snap) sched.snap = { compPrev, bandLast, bandSt }; else ({ compPrev, bandLast, bandSt } = sched.snap); compBar = null; } // 구간 반복: 바퀴마다 같은 자리에서 시작 (12-22)
+    const absBar = Math.floor(absBeatOf(b) / 4); // 되감아도 · 같은 판을 되풀이해도 같은 장면 (12-21 밤)
+    const drumBar = sched.hold != null ? cyc * barsPerCycle() + s.bar : cyc * sched.win.bars + s.bar - sched.win.bar0;
     const energy = bandEnergy(absBar);
     const scn = bandScene(absBar);
     if (scn && info.beatInBar === 0) sceneNow = scn;
@@ -2782,8 +2834,8 @@
       here.forEach((h) => playCompHit(h, t, spb, info.beatInBar, energy));
     }
     if (S.drums && drumPat) { // 마디 번호는 처음부터 이어서 세고, '진행 끝마다' 필인은 구간(곡·진행) 한 바퀴마다
-      DR.scheduleBeat(backing, drumPat, { t, spb, beat: info.beatInBar, bar: drumBar, barCount: sched.win.bars },
-        { swing: S.drumSwing / 100, fill: S.drumFill, comp: S.drumComp, human: S.drumHuman, volume: S.drumVolume, vary: true, energy, phraseBar: mod(drumBar, 4), avoidSubs: compSubs,
+      DR.scheduleBeat(backing, drumPat, { t, spb, beat: info.beatInBar, bar: drumBar, barCount: geoBars() },
+        { swing: S.drumSwing / 100, fill: S.drumFill, comp: S.drumComp, human: S.drumHuman, volume: S.drumVolume, vary: true, rng: R, energy, phraseBar: mod(drumBar, 4), avoidSubs: compSubs,
           scene: scn ? scn.scene.drum : null, stop: false, forceFill: sceneFill, blockStart: !!scn && scn.inBlock === 0 && (scn.change || absBar === 0), blockLast: !!scn && scn.last, phraseStart: mod(drumBar, 4) === 0 });
     }
     if (info.beatInSlot === 0) {
@@ -2798,16 +2850,16 @@
         const nk = sched.once && mod(k, cycleLen()) === sched.win.last ? null : nextK(k); // '한 번'의 마지막 칸은 다음이 없다(근음을 길게)
         const nx = nk == null ? null : slotAt(nk);
         // 필인 마디를 끝내는 칸이면 다음 근음으로 올라가는 필 (드럼과 같은 마디 번호, 드럼 소리를 꺼도)
-        const fill = !!nx && info.beatInBar + s.beats >= 4 && (DR.isFillBar(cyc * sched.win.bars + s.bar - sched.win.bar0, sched.win.bars, S.drumFill) || sceneFill);
+        const fill = !!nx && info.beatInBar + s.beats >= 4 && (DR.isFillBar(drumBar, geoBars(), S.drumFill) || sceneFill);
         const line = BAND.bassLine({
-          style: bm, chord: s.chord, beats: s.beats, next: nx ? nx.chord : null, key: s.key, prev: bandLast, state: bandSt, rng: Math.random, at: info.beatInBar,
+          style: bm, chord: s.chord, beats: s.beats, next: nx ? nx.chord : null, key: s.key, prev: bandLast, state: bandSt, rng: R, at: info.beatInBar,
           swing: drumPat ? DR.swingOf(drumPat, S.drumSwing / 100) : 0.5, fill, target: null, nextTarget: null, move: 0.5, energy,
         });
-        const bnotes = BAND.ghosts ? BAND.ghosts(line.notes, bm === 'two' && !fill ? 'two' : line.style || bm, Math.random, energy, { bpm: S.bpm, at: info.beatInBar, ballad: bm === 'ballad' }) : line.notes;
+        const bnotes = BAND.ghosts ? BAND.ghosts(line.notes, bm === 'two' && !fill ? 'two' : line.style || bm, R, energy, { bpm: S.bpm, at: info.beatInBar, ballad: bm === 'ballad' }) : line.notes;
         const bv = 1 + 0.08 * energy; // 에너지 (12-14)
         bnotes.forEach((q) => { // 사람처럼 (드럼과 같은 설정): 박 ±3ms · 세기 ±5%, 1 · 3박은 아주 조금 세게 (12-14)
-          const hm = S.drumHuman ? (Math.random() - 0.5) * 0.006 : 0;
-          const hv = S.drumHuman ? (0.95 + Math.random() * 0.1) * (Math.abs(((info.beatInBar + q.beat) % 2)) < 1e-6 ? 1.04 : 1) : 1;
+          const hm = S.drumHuman ? (R() - 0.5) * 0.006 : 0;
+          const hv = S.drumHuman ? (0.95 + R() * 0.1) * (Math.abs(((info.beatInBar + q.beat) % 2)) < 1e-6 ? 1.04 : 1) : 1;
           backing.bassPluck(t + q.beat * spb + hm, q.dur * spb, q.midi, S.bassVol * q.vel * bv * hv);
         });
         bandLast = line.last;
@@ -2824,6 +2876,96 @@
     }
     queue.push({ t, k, info });
   }
+  /* 미디로 받기 (12-22, 사용자: "오늘은 솔로를 만들어보고싶다 녹음을 하고싶다하면 방법이 2개인데 / 1. 로직에 앱을 연결해서 실제기타 솔로 녹음만 즐기다가 마지막에 앱에서 미디 백킹을 다운받아서 로직에 넣기 /
+   *    2. 앱에서 미디를 다운받아서 기본적으로 앱이 생성한 솔로 라인을 참고해서, 앱은끄고 로직에서만 실제녹음 이어가기" → "2번 미디 내보내기 기능은 설명없이 그냥 만들면 되잖아?"):
+   *  이번 판(판이 없으면 곡 한 판 길이)을 .mid 하나로 — 솔로(잼 파트너) · 컴핑 · 베이스 · 드럼(GM 10번 채널) 트랙, 템포 · 4/4 · 코드가 바뀌는 자리마다 코드 이름 마커, 끝에 맺음.
+   *  재생 스케줄러에 받아 적는 반주를 끼우고 소리 없이 판을 한 번 돈다 (박마다 주사위가 판의 씨앗에서 나와서, 처음부터 끊지 않고 들은 판이면 들은 그대로). 켜 둔 악기만 */
+  let offline = false;
+  const GM_DRUM = { kick: 36, snare: 38, rim: 37, hat: 42, open: 46, pedal: 44, ride: 51, crash: 49, tomHi: 48, tomLo: 45, brush: 38, shaker: 82, bell: 53, swell: 57 };
+  function panEvents() {
+    if (!song || isEmpty()) return null;
+    const n0 = timeline.perLoop;
+    const live = playing && sched && sched.pan ? sched.pan : null;
+    const kp = live ? null : loopBase && loopBase.pan ? loopBase.pan : lastPlay && lastPlay.keep && lastPlay.keep.pan ? lastPlay.keep.pan : null; // 구간 반복 중이면 붙잡기 전 판
+    const P = live ? live.cycles : kp ? kp.cycles : panShown ? panShown.cycles : panCycles(barsPerCycle());
+    const no = live ? live.no || 0 : kp ? kp.no || 0 : panShown ? panShown.no || 0 : 0;
+    const spb = 60 / Math.max(30, S.bpm);
+    const ev = [], soloK = 0.95 * (S.soloVol / DEFAULTS.soloVol) || 1;
+    const put = (tr, t, d, m, v) => { if (m == null || !(d > 0) || !(v > 0)) return; ev.push({ tr, t, d, m: Math.round(m), v }); };
+    const rec = {
+      ctx: { currentTime: 0 }, bus: true, now: 0, latency: 0,
+      click() {}, warmPiano() {}, stopPreview() {},
+      chord(t, dur, midis, vol = 1, w = null) { midis.forEach((m, i) => put(1, t, dur, m, (vol / (S.chordVol || 1)) * 0.8 * (w && w[i] != null ? w[i] : 1))); },
+      compHit(t, dur, midis, vol = 1, w = null, { stroke = null, strum = 0.01, up = false, mute = false } = {}) { // audio.js compHit과 같은 줄 차례 · 시각
+        if (!midis || !midis.length) return;
+        const ord = midis.map((m, i) => i).sort((a, b) => midis[a] - midis[b]);
+        const plan = stroke || (up ? ord.slice().reverse() : ord).map((i, k) => ({ i: ord.indexOf(i), dt: k * strum, g: up ? 0.82 : 1 }));
+        plan.forEach(({ i, dt, g }) => { const j = ord[i]; if (j == null) return; put(1, t + dt, mute ? 0.07 : Math.max(0.06, dur - dt), midis[j], (vol / ((S.chordVol || 1) * 1.2)) * g * (mute ? 0.55 : 1) * (w && w[j] != null ? w[j] : 1)); });
+      },
+      bass(t, dur, m, vol = 1) { put(2, t, dur, m, vol / (S.bassVol || 1)); },
+      bassPluck(t, dur, m, vol = 1) { put(2, t, dur, m, vol / (S.bassVol || 1)); },
+      jam(t, dur, m, vol = 1) { put(0, t, dur, m, vol / soloK); },
+      rec(inst, t, vel) { if (GM_DRUM[inst]) put(3, t, 0.12, GM_DRUM[inst], vel / (S.drumVolume || 1)); },
+    };
+    const was = { backing, sched, queue, compBar, compPrev, bandLast, bandSt, sceneNow, guideTail, guidePlaceLast, R };
+    backing = rec; offline = true;
+    sched = { beat: 0, win: { ws: 0, wl: n0, first: 0, last: cycleLen() - 1, bar0: 0, bars: barsPerCycle(), range: false }, cyc0: no * P, loopOff: 0, rel0: 0, once: false, startAt: 0, endTime: 0, nextTime: 0, spb, timer: 0, hold: null, pan: { cycles: P, n: (live || kp || {}).n || S.panLen || 1, no, end: P * n0, done: false } };
+    queue = []; compBar = null; compPrev = { anticipated: false, empty: false, name: null }; bandLast = null; bandSt = null; guideTail = null; guidePlaceLast = null;
+    try {
+      for (let b = 0; b < P * n0; b++) scheduleBeat(b, b * spb, spb);
+      scheduleEnding(P * n0 * spb, spb);
+    } finally {
+      ({ backing, sched, queue, compBar, compPrev, bandLast, bandSt, sceneNow, guideTail, guidePlaceLast, R } = was);
+      offline = false;
+    }
+    const markers = []; let lastSym = null; // 코드가 바뀌는 자리마다 코드 이름 (같은 코드가 이어지면 한 번)
+    for (let c = 0; c < P; c++) for (let i = 0; i < cycleLen(); i++) { const sym = slotAt(i).chord.symbol; if (sym !== lastSym) markers.push({ beat: c * n0 + timeline.starts[i], text: sym }); lastSym = sym; }
+    return { ev, markers, spb, P, no, beats: P * n0 };
+  }
+  // 미디 파일 (형식 1 · 480틱): 0 지휘(이름 · 템포 · 박자 · 마커) · 솔로 · 컴핑 · 베이스 · 드럼(채널 10). 빈 트랙은 뺀다. 같은 음이 겹치면 앞 음을 뒤 음 앞에서 놓는다
+  function midiBytes({ ev, markers, spb }) {
+    const PPQ = 480, tk = (sec) => Math.max(0, Math.round((sec / spb) * PPQ));
+    const vlq = (n) => { const o = [n & 0x7f]; n = Math.floor(n / 128); while (n > 0) { o.unshift((n & 0x7f) | 0x80); n = Math.floor(n / 128); } return o; };
+    const u32 = (n) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+    const ascii = (s) => Array.from(String(s).replace(/♭/g, 'b').replace(/♯/g, '#').replace(/°/g, 'dim').replace(/ø/g, 'm7b5').replace(/Δ/g, 'maj')).map((ch) => (ch.charCodeAt(0) < 128 ? ch.charCodeAt(0) : 63));
+    const meta = (type, data) => [0xff, type].concat(vlq(data.length), data);
+    const chunk = (items) => {
+      items.sort((a, b) => a.tick - b.tick || a.ord - b.ord);
+      const body = []; let last = 0;
+      items.forEach((it) => { vlq(it.tick - last).forEach((x) => body.push(x)); it.data.forEach((x) => body.push(x)); last = it.tick; });
+      [0, 0xff, 0x2f, 0].forEach((x) => body.push(x));
+      return [0x4d, 0x54, 0x72, 0x6b].concat(u32(body.length), body);
+    };
+    const tempo = Math.round(spb * 1e6);
+    const tracks = [chunk([{ tick: 0, ord: 0, data: meta(0x03, ascii('Guitar-trainer')) }, { tick: 0, ord: 1, data: meta(0x51, [(tempo >> 16) & 255, (tempo >> 8) & 255, tempo & 255]) }, { tick: 0, ord: 2, data: meta(0x58, [4, 2, 24, 8]) }]
+      .concat(markers.map((m) => ({ tick: Math.round(m.beat * PPQ), ord: 3, data: meta(0x06, ascii(m.text)) }))))];
+    const TR = [{ name: 'Solo (jam partner)', ch: 0, prog: S.soloInst === 'piano' ? 0 : 26, base: 80 }, { name: 'Comping', ch: 1, prog: S.chordInst === 'piano' ? 0 : 26, base: 92 }, { name: 'Bass', ch: 2, prog: 32, base: 100 }, { name: 'Drums', ch: 9, prog: null, base: 100 }];
+    TR.forEach((T, tr) => {
+      const ns = ev.filter((e) => e.tr === tr).map((e) => ({ s: tk(e.t), e: Math.max(tk(e.t) + 1, tk(e.t + e.d)), m: Math.max(0, Math.min(127, e.m)), v: Math.max(1, Math.min(127, Math.round(T.base * e.v))) })).sort((a, b) => a.s - b.s);
+      if (!ns.length) return;
+      const lastOf = new Map();
+      ns.forEach((n) => { const p = lastOf.get(n.m); if (p && p.e > n.s) p.e = Math.max(p.s + 1, n.s); lastOf.set(n.m, n); });
+      const items = [{ tick: 0, ord: 0, data: meta(0x03, ascii(T.name)) }];
+      if (T.prog != null) items.push({ tick: 0, ord: 1, data: [0xc0 | T.ch, T.prog] });
+      ns.forEach((n) => { items.push({ tick: n.s, ord: 3, data: [0x90 | T.ch, n.m, n.v] }); items.push({ tick: n.e, ord: 2, data: [0x80 | T.ch, n.m, 0] }); });
+      tracks.push(chunk(items));
+    });
+    const head = [0x4d, 0x54, 0x68, 0x64].concat(u32(6), [0, 1, (tracks.length >> 8) & 255, tracks.length & 255, (PPQ >> 8) & 255, PPQ & 255]);
+    const all = head.concat(...tracks);
+    return new Uint8Array(all);
+  }
+  function downloadPanMidi() {
+    const E = panEvents();
+    if (!E) return;
+    const bytes = midiBytes(E);
+    const safe = (x) => String(x || '').replace(/[\\/:*?"<>|]+/g, ' ').trim() || '곡';
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/midi' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = `${safe(songName())} 판${E.no + 1} ${Math.round(S.bpm)}bpm.mid`;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 2000);
+  }
+  $('panMidi').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); downloadPanMidi(); });
   /* 화면 그리기 (재생 중 한 프레임마다). 한 프레임에서 오류가 나도 다음 프레임은 그린다 (12-13, 사용자: "갑자기 재생하다가 소리는 잘나고 뷰가 멈추는경우가있어": 예전엔 오류 한 번에 그리기가 멈췄다) */
   function frame(gen) {
     if (!playing || gen !== frameGen) return;
@@ -2962,5 +3104,5 @@
   syncDials(); // 지판 줄 (손 자리 · 타겟음)
   { const st = document.querySelector('.stage'); st.insertBefore(document.querySelector('.work'), $('boardScroll')); st.classList.add('score-top'); } // 악보(진행 줄)를 지판 위로 (12-09 밤). 되돌리려면 이 줄을 뺀다
   { const foot = document.querySelector('.board-foot'); foot.after($('jamDials'), $('guideRow'), $('compRow')); } // 지판 줄 · 컴핑 줄은 지판 아래로: 악보 바로 밑에 지판 (12-17 밤, 사용자: "악보바로밑에 지판이 있어야겠다 잡다하게 누르는게 밑에있어야 잘려도 버튼이 잘리는게 낫다"). 되돌리려면 이 줄을 뺀다
-  window.TT.app = { get S() { return S; }, get sched() { return sched; }, get song() { return song; }, get range() { return range; }, get viewK() { return viewK; }, get sel() { return sel; }, get playing() { return playing; }, compPath: (c) => compPath(c), guidePlan: (c) => guidePlan(c), guidePlacements: (c) => guidePlacements(c), placePath: (n, a, i, spb) => placePath(n, a, i, spb), agreeLabels: (c) => agreeLabels(c) }; // compPath · guidePlan: 헤드리스 확인용 (12-21)
+  window.TT.app = { get S() { return S; }, get sched() { return sched; }, get song() { return song; }, get range() { return range; }, get viewK() { return viewK; }, get sel() { return sel; }, get playing() { return playing; }, compPath: (c) => compPath(c), guidePlan: (c) => guidePlan(c), guidePlacements: (c) => guidePlacements(c), placePath: (n, a, i, spb) => placePath(n, a, i, spb), panEvents: () => panEvents(), midiBytes: (e) => midiBytes(e), agreeLabels: (c) => agreeLabels(c) }; // compPath · guidePlan: 헤드리스 확인용 (12-21)
 })();

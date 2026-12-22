@@ -66,6 +66,16 @@ def parse_chord(s):
 
 
 MODE = {'maj': 'major', 'mix': 'major', 'blues': 'major', 'min': 'minor', 'dor': 'minor'}
+# 아이디어 갈래 (12-22, docs/guide.md '문장 잇기 · 손 자리 연구' ④): 전문가 중간 분석(MLA) 아이디어의 몸 갈래 → 한 글자. 마디마다 그 마디 음을 가장 많이 덮는 갈래
+KIND = {'lick': 'l', 'line': 'n', 'melody': 'm', 'expressive': 'e', 'rhythm': 'r', 'fragment': 'f', 'theme': 't', 'oscillation': 'o', 'quote': 'q', 'void': 'v'}
+def kind_of(v):
+    x = (v or '').lstrip('~')
+    m = re.match(r'^(##|#)(\d+)?([+-])?(.*)$', x)
+    body = m.group(4) if m else x
+    if '->' in body:
+        body = body.split('->')[-1]
+    k = re.split(r'[_:]', body)[0].lstrip('#=*-+~0123456789')
+    return KIND.get(k, '.')
 STYLE = {'POSTBOP': 'P', 'FUSION': 'F', 'HARDBOP': 'H', 'SWING': 'S', 'BEBOP': 'B', 'COOL': 'C', 'TRADITIONAL': 'T'}
 
 
@@ -121,6 +131,11 @@ def main():
         notes = list(c.execute('select pitch, bar, beat, tatum, division, duration, beatdur from melody where melid=? order by onset', (melid,)))
         if not notes:
             continue
+        nkind = ['.'] * len(notes)  # 음마다 아이디어 갈래 (sections의 start · end = 음 번호)
+        for s0, e0, v in c.execute("select start, end, value from sections where melid=? and type='IDEA'", (melid,)):
+            for k2 in range(max(0, s0), min(len(notes) - 1, e0) + 1):
+                nkind[k2] = kind_of(v)
+        bar_kind = collections.defaultdict(collections.Counter)
         bars = collections.defaultdict(list)
         prev_pitch = None
         if kind == 'swing':  # 걸음 공부는 스윙 솔로에서 (원래 줄에서 코드톤만 남긴 차례)
@@ -169,6 +184,7 @@ def main():
             iv = 0 if prev_pitch is None else max(-24, min(24, pitch - prev_pitch))
             prev_pitch = pitch
             bars[bar].append((tick, dticks, code, iv))
+            bar_kind[bar][nkind[k]] += 1
             stat['notes'] += 1
             stat['ct' if code < 8 else 'nct'] += 1
             if 4 <= code < 8:
@@ -194,7 +210,8 @@ def main():
             nx = '>%s%s%s' % (nxt[1], B64[(nxt[0] - last[0]) % 12], fn(nxt)) if nxt else ''
             ns = ''.join(B64[t] + B64[d] + B64[cd] + B64[iv + 24] for (t, d, cd, iv) in bars.get(bar, []))
             rec.append('|'.join(shape) + nx + ' ' + ns)
-        solos.append({'p': perf, 't': title, 'bpm': round(bpm or 0), 'k': kind, 'st': STYLE.get((style or '').upper(), '?'), 'b': rec})
+        g = ''.join(max((x for x in bar_kind[bar].items() if x[0] != '.'), key=lambda x: x[1], default=('.', 0))[0] for bar in range(1, maxbar + 1))
+        solos.append({'p': perf, 't': title, 'bpm': round(bpm or 0), 'k': kind, 'st': STYLE.get((style or '').upper(), '?'), 'b': rec, 'g': g})
         stat['fn_' + ('key' if K else 'nokey')] += 1
         stat['solos_' + kind] += 1
     # 표: 갈래마다 박 위 · 박 사이의 도수 몫 (보고용)
@@ -210,6 +227,7 @@ def main():
             ' *  솔로마다 마디 기록 = "코드 모양>다음 마디 첫 코드 음들" (0은 코드가 없는 마디).\n'
             ' *  코드 모양: 박(0 ~ 3) · 갈래(M 메이저 · m 마이너 · d 도미넌트 · h 하프디미 · o 디미니시 · a 오그 · s 서스) · 그 마디 첫 코드 근음에서 반음(B64 한 글자) · 기능(T S D d x, 솔로의 키로).\n'
             ' *  솔로의 st: 스타일(P 포스트밥 · F 퓨전 · H 하드밥 · S 스윙 · B 비밥 · C 쿨 · T 트래디셔널 · ? 모름).\n'
+            ' *  솔로의 g: 마디마다 아이디어 갈래 한 글자 (l 릭 · n 라인 · m 멜로디 · e 표현 · r 리듬 · f 조각 · t 테마 · o 떨기 · q 인용 · v 빔 · . 모름 — 전문가 중간 분석, 12-22).\n'
             ' *  음 한 개 = 네 글자(B64): 박 안 자리(12분의 1박, 0 ~ 47) · 길이 · 도수(0 R 1 3 2 5 3 7, 앞당김 +4, 코드톤이 아니면 8 + 근음에서 반음 · 코드를 모르면 8) · 앞 음에서 반음 + 24\n'
             ' *  steps: 스윙 솔로에서 코드톤만 남긴 줄의 걸음 — uni · bi = 한 코드 안 코드톤 사다리 칸(−3 ~ 3) · 앞 걸음 → 다음 걸음, chg = 코드가 바뀔 때 앞 코드톤 → 다음 코드톤 반음(−7 ~ 7)\n */\n')
     js = head + '(function (root) {\n  const TT = (root.TT = root.TT || {});\n  TT.ctData = ' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ';\n})(typeof window !== \'undefined\' ? window : globalThis);\n'
