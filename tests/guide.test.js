@@ -726,11 +726,11 @@ test('기능 가리기: 키에서 본 근음 · 코드 갈래로 T · S · D · 
 });
 test('기능이 맞는 마디를 빌린다 (고른 마디의 기능이 맞는 몫 80% 넘게) · 정석 쪽 연주자 (포스트밥 · 퓨전 마디는 20% 아래, 책에선 35%) · 기능의 숨: 토닉은 도미넌트보다 덜 치고 더 쉰다', () => {
   const B = G.ctBook(); let match = 0, known = 0, pf = 0, picks = 0; const S = {};
-  for (const text of ['| Dm7 | G7 | Cmaj7 | Cmaj7 | Em7 A7 | Dm7 G7 | Cmaj7 | A7 |', '| Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 G7 | Cmaj7 |', '| C G | Am F | C G | F G | Am Em | F C | Dm G | C |']) {
+  for (const sd of [0, 500]) for (const text of ['| Dm7 | G7 | Cmaj7 | Cmaj7 | Em7 A7 | Dm7 G7 | Cmaj7 | A7 |', '| Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 G7 | Cmaj7 |', '| C G | Am F | C G | F G | Am Em | F C | Dm G | C |']) { // 두 벌 (12-22: 한 벌 40바퀴로는 토닉 · 도미넌트 쉼 차이가 2 ~ 5%p로 흔들렸다. 실제 책 ♩110 ~ 150: 토닉 쉼 27.1% · 도미넌트 20.4%)
     const bars = withFn(barsOf(text), { pc: 0, mode: 'major' });
     let st = null;
     for (let cyc = 0; cyc < 40; cyc++) {
-      const r = G.planCycle(bars, { rng: rngOf(cyc * 13 + text.length), state: st, nextFirst: bars[0].cells[0].chord, ct: true, bpm: 130 });
+      const r = G.planCycle(bars, { rng: rngOf(cyc * 13 + text.length + sd), state: st, nextFirst: bars[0].cells[0].chord, ct: true, bpm: 130 });
       st = r.state;
       r.plan.forEach((p, b) => { if (!p) return; picks++; const so = B.d.solos[p.s]; if (so.st === 'P' || so.st === 'F') pf++; B.info[p.s][p.b].chords.forEach((x, i) => { const t = bars[b].cells[i]; if (!t || x.fn === 'x' || t.fn === 'x') return; known++; if (x.fn === t.fn || /^(Dd|dD)$/.test(x.fn + t.fn)) match++; }); });
       bars.forEach((bar, b) => bar.cells.forEach((cell) => { const f = cell.fn === 'd' ? 'D' : cell.fn; if (f !== 'T' && f !== 'D') return; const a = cell.start, e = cell.start + cell.beats, ns = r.bars[b].filter((q) => q.at >= a - 1e-9 && q.at < e - 1e-9 && !q.ant); const x = (S[f] = S[f] || { beats: 0, notes: 0, on: 0 }); x.beats += cell.beats; x.notes += ns.length; for (let t = Math.ceil(a); t < e; t++) if (ns.some((q) => q.at >= t - 1e-9 && q.at < t + 1 - 1e-9)) x.on++; }));
@@ -1060,6 +1060,34 @@ test('동기 굴리기 (사용자: "원래 연주는 같은 동기를 계속 이
   ok(mo / notes > 0.1 && mo / notes < 0.4, '앞을 받은 음 몫 ' + (100 * mo / notes).toFixed(0) + '%');
   ok(ops.size >= 4, '갈래 ' + [...ops].join(' '));
   ok(bad / Math.max(1, mo) < 0.03, '받은 음은 코드톤 (아님 ' + bad + ' / ' + mo + ')');
+});
+test('문장 짜임 2판 (12-22, 사용자: "실제처럼 해줘~~"): 동기 변주는 받은 아이디어 길이 그대로 (음 셋 아래 변주 15% 아래) · 2음 이하 조각 문장 16% 아래 (전 22%, 실제 6%) · 소리 나는 몫 72% 넘게 (전 67%, 실제 82%) · 이음매에서 새 연주자는 앞 연주자가 다시 들어오던 자리 쪽으로 (차이 가운데 0.75박 안)', () => {
+  const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+_', b64 = (c) => B64.indexOf(c);
+  const Bk = G.ctBook(), info = (c) => c && Bk.info[c.s] && Bk.info[c.s][c.b];
+  const head = (c) => { const inf = info(c); return inf && inf.notes ? b64(inf.notes[0]) / 12 : 4; };
+  let vars = 0, short = 0, phN = 0, ph2 = 0, snd = 0, tot = 0; const gaps = [];
+  for (const [text, bpm] of [['| Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 | Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 |', 135], ['| F7 | Bb7 | F7 | Cm7 F7 | Bb7 | Bdim7 | F7 | D7 | Gm7 | C7 | F7 D7 | Gm7 C7 |', 135], ['| Dm7 | G7 | Cmaj7 | Cmaj7 |', 105]]) {
+    const bars = withFn(barsOf(text), { pc: 0, mode: 'major' }), nb = bars.length;
+    let st = null; const f = [], src = [];
+    for (let cyc = 0; cyc < Math.ceil(240 / nb); cyc++) {
+      const r = G.planCycle(bars, { rng: rngOf(cyc * 17 + text.length), state: st, nextFirst: bars[0].cells[0].chord, ct: true, fill: true, bpm, two: true, key: { pc: 0, mode: 'major' } });
+      st = r.state;
+      r.bars.forEach((ns, b) => { const B0 = cyc * nb + b; src[B0] = r.plan[b]; ns.forEach((q) => f.push({ s: B0 * 4 + q.at, d: q.dur, mo: q.motif || null })); });
+    }
+    f.sort((a, b) => a.s - b.s);
+    for (let i = 0; i < f.length; ) { if (!f[i].mo) { i++; continue; } let j = i; while (j + 1 < f.length && f[j + 1].mo === f[i].mo && f[j + 1].s - f[j].s <= 1 + 1e-9) j++; vars++; if (j - i + 1 < 3) short++; i = j + 1; } // 변주 = 잇따른 동기 음 (같은 갈래 · 한 박 안)
+    let cur = null; const ph = [];
+    f.forEach((q, i) => { const p = f[i - 1]; if (!p || q.s - (p.s + p.d) >= 1 - 1e-6) { cur = []; ph.push(cur); } cur.push(q); }); // 문장 (쉼 1박)
+    phN += ph.length; ph2 += ph.filter((p) => p.length <= 2).length;
+    ph.forEach((p) => { snd += p[p.length - 1].s + p[p.length - 1].d - p[0].s; }); tot += f[f.length - 1].s + f[f.length - 1].d - f[0].s;
+    for (let b = 1; b < src.length; b++) { const a = src[b - 1], c = src[b]; if (!a || !c || (a.s === c.s && a.b + 1 === c.b) || !info(a)) continue; const nx = { s: a.s, b: a.b + 1 }; gaps.push(Math.abs(head(c) - (info(nx) ? head(nx) : 1))); } // 이음매: 새 연주자 첫머리 ↔ 앞 연주자의 다음 마디 첫머리
+  }
+  const med = (xs) => xs.slice().sort((x, y) => x - y)[Math.floor((xs.length - 1) / 2)];
+  ok(vars > 100, '변주 ' + vars);
+  ok(short / vars < 0.15, `음 셋 아래 변주 ${(100 * short / vars).toFixed(0)}%`);
+  ok(ph2 / phN < 0.16, `2음 이하 문장 ${(100 * ph2 / phN).toFixed(0)}%`);
+  ok(snd / tot > 0.72, `소리 나는 몫 ${(100 * snd / tot).toFixed(0)}%`);
+  ok(med(gaps) <= 0.75, `이음매 첫머리 차이 가운데 ${med(gaps).toFixed(2)}박`);
 });
 test('판에 맞춘 흐름 (사용자: "판을 짤때 … 어디서 끝나는지 어떻게 진행되는지"): 줄거리 하나를 판 길이에 꼭 맞게 (네 마디 단위) · 판 첫 바퀴에서 그 줄거리로 시작', () => {
   for (const [total, bpm] of [[32, 140], [24, 120], [16, 200], [64, 180], [12, 100], [8, 90]]) {
