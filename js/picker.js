@@ -2,7 +2,8 @@
  * picker.js — 곡 고르기 창 (내 곡)
  *  12-17 밤: 내장 진행 · 연습용 · 스탠더드 · 추천곡 · 돌리기 · 내 진행을 지우고 '내 곡'만 (사용자: "이 어플은 리얼북에 지판달린정도로만 두자" · "모든곡 싹 지워")
  *  - 목록은 코드진행 편집 패널에서 [저장]한 곡. 찾기 칸에 적으면 이름 · 코드로 찾는다
- *  - 왼쪽 목록에서 고르면 오른쪽에 마디 차트(도수 포함). [이 곡 불러오기] 또는 Enter · 두 번 누르기로 바꾼다
+ *  - 목록에서 한 번 누르면 고르기. [이 곡 불러오기] 또는 Enter · 두 번 누르기로 바꾼다
+ *  - 아래 줄 'N / M' 옆 [이 곡 지우기]: 고른 곡을 내 곡에서 지운다 (물어보고). 12-24: 가려 둔 오른쪽 미리 보기(마디 차트) 안에만 있어서 못 지우던 것을 옮기고, 미리 보기는 코드째 지움
  *  - ProgPicker.open({ at, onUse(prog), onNew(), onDeleteSong(entry), onClose })
  *    at: 처음 고를 칸('song:<id>'). prog = { source: 'song', id, name, text, key }
  *  - 열 때 초점은 지금 곡 줄. 목록에서 글자를 치면 찾기 칸으로 가서 바로 찾는다 (12-04)
@@ -11,21 +12,10 @@
   'use strict';
   const TT = (root.TT = root.TT || {});
   const TH = TT.theory;
-  const LN = TT.lines;
   const $ = (id) => document.getElementById(id);
   const dlg = $('pickDlg');
   if (!dlg) return;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const keyLabel = (key) => TH.spellText(TH.keyTonic(key.pc, key.mode)) + (key.mode === 'minor' ? ' 마이너' : ' 메이저');
-  const keyShort = (key) => TH.spellText(TH.keyTonic(key.pc, key.mode)) + (key.mode === 'minor' ? 'm' : '');
-
-  function chordHTML(ch) {
-    const r = ch.root;
-    const acc = r.acc ? `<span class="acc">${r.acc > 0 ? '♯' : '♭'}</span>` : '';
-    const q = ch.suffix ? `<span class="q">${TH.pretty(ch.suffix)}</span>` : '';
-    const bass = ch.bass ? `<span class="bs">/${TH.spellText(ch.bass)}</span>` : '';
-    return `<span class="cs"><span class="l">${r.letter}</span>${acc}${q}${bass}</span>`;
-  }
 
   let opts = {};
   let selId = null;  // 'song:<id>'
@@ -54,38 +44,23 @@
     const searching = !!$('pkSearch').value.trim();
     if (!items.length) {
       $('pkList').innerHTML = `<p class="pk-empty">${searching ? '찾는 곡이 없어요.' : '아직 곡이 없어요. [새 빈 곡]으로 코드를 넣고, 코드진행 편집의 [저장]으로 남겨요.'}</p>`;
-      renderPreview(null);
+      renderFoot(null);
       return;
     }
     if (!items.some((it) => it.sel === selId)) selId = items[0].sel;
     $('pkList').innerHTML = '<h3 class="pk-group">내 곡</h3>' + items.map((it) => {
       const pv = preview(progOf(it));
       const on = it.sel === selId;
-      const now = it.sel === nowSel ? '<span class="pk-tags"><span class="pk-tag pk-now">지금 곡</span></span>' : '';
+      const now = it.sel === nowSel ? '<span class="pk-tags"><span class="pk-tag pk-tag-now">지금 곡</span></span>' : ''; // 딱지 이름은 아래 '지금 곡' 띠(.pk-now)와 겹치지 않게 (겹쳐서 띠의 격자 · 안쪽 여백이 딱지에 걸려 큰 금색 덩어리가 됐다, 12-24)
       return `<button type="button" class="pk-item${on ? ' is-sel' : ''}" data-sel="${esc(it.sel)}" aria-pressed="${on}" tabindex="${on ? 0 : -1}">`
         + `<span class="pk-name">${esc(it.name)}</span><span class="pk-bars">${pv.bars}마디</span><span class="pk-chords">${esc(pv.chords)}</span>${now}</button>`;
     }).join('');
-    renderPreview(items.find((it) => it.sel === selId));
+    renderFoot(items.find((it) => it.sel === selId));
   }
-  function renderPreview(it) {
-    const box = $('pkPreview');
-    if (!it) { box.innerHTML = ''; $('pkUse').disabled = true; $('pkSummary').textContent = ''; return; }
-    const prog = progOf(it);
-    const r = TH.parseProgression(prog.text);
-    const lk = LN.localKeys(r.slots.map((s) => s.chord), prog.key); // 잠깐 다른 키로 가는 곳은 그 키의 도수로
-    const bars = [];
-    r.slots.forEach((s, i) => { (bars[s.bar] = bars[s.bar] || []).push(Object.assign({ lk: lk[i] }, s)); });
-    const chart = bars.filter(Boolean).map((slots, b) => `<div class="pk-bar"><span class="pk-num">${b + 1}</span><div class="pk-slots">`
-      + slots.map((s) => `<span class="pk-slot" style="--beats:${s.beats}">${chordHTML(s.chord)}<span class="pk-roman">${esc(TH.romanOf(s.chord, s.lk.tonicized ? s.lk : prog.key))}${s.lk.tonicized && !LN.sameKey(s.lk, prog.key) ? `<i class="pk-lk">${esc(keyShort(s.lk))}</i>` : ''}</span></span>`).join('')
-      + '</div></div>').join('');
-    box.innerHTML = '<p class="pk-kicker">내 곡</p>'
-      + `<h3 class="pk-title">${esc(it.name)}</h3>`
-      + `<p class="pk-meta">${r.barCount}마디 · ${esc(keyLabel(prog.key))}</p>`
-      + `<div class="pk-chart">${chart}</div>`
-      + `<p class="pk-del"><button type="button" class="btn small" data-del-song="${esc(it.e.id)}">이 곡 지우기</button></p>`;
-    $('pkUse').disabled = false;
-    $('pkUse').textContent = '이 곡 불러오기';
-    $('pkSummary').textContent = `${items.findIndex((x) => x.sel === it.sel) + 1} / ${items.length}`;
+  // 아래 줄: 고른 곡이 몇째인지 · [이 곡 지우기] · [이 곡 불러오기]. 고른 곡이 없으면(빈 목록 · 찾는 곡 없음) 두 단추는 회색 — 숨기지 않는다
+  function renderFoot(it) {
+    $('pkUse').disabled = $('pkDel').disabled = !it;
+    $('pkSummary').textContent = it ? `${items.findIndex((x) => x.sel === it.sel) + 1} / ${items.length}` : '';
   }
   function select(sel, focus) {
     selId = sel;
@@ -99,7 +74,7 @@
         if (focus) b.focus({ preventScroll: true });
       }
     });
-    renderPreview(items.find((it) => it.sel === sel));
+    renderFoot(items.find((it) => it.sel === sel));
   }
 
   function open(o) {
@@ -172,15 +147,19 @@
       toTop();
     } else if (e.key === 'Backspace') { e.preventDefault(); $('pkSearch').focus(); }
   });
-  $('pkPreview').addEventListener('click', (e) => {
-    const del = e.target.closest('[data-del-song]');
-    if (!del) return;
-    const entry = TT.songLibrary.get(del.dataset.delSong);
+  // 이 곡 지우기: 목록에서 고른 곡을 (물어보고) 내 곡에서 지운다. 지운 뒤에는 그 자리의 다음 곡을 고른다 (맨 위로 튀지 않게 · 마지막 곡이었으면 그 앞 곡)
+  $('pkDel').addEventListener('click', () => {
+    const i = items.findIndex((x) => x.sel === selId);
+    const entry = i < 0 ? null : TT.songLibrary.get(items[i].e.id);
     if (!entry || !window.confirm(`‘${entry.name}’ 곡을 지울까요? 되돌릴 수 없어요.`)) return;
-    TT.songLibrary.remove(entry.id);
+    if (!TT.songLibrary.remove(entry.id)) return; // 못 지웠으면(저장소를 쓸 수 없는 환경) 목록도 지금 곡도 그대로
     if (opts.onDeleteSong) opts.onDeleteSong(entry);
-    selId = null;
+    const near = items[i + 1] || items[i - 1];
+    selId = near ? near.sel : null;
     renderList();
+    const el = $('pkList').querySelector('.pk-item.is-sel');
+    if (el) { el.scrollIntoView({ block: 'nearest' }); el.focus({ preventScroll: true }); } // 초점은 목록으로: 화살표 · Enter가 이어지고, Space · Enter가 지우기 단추를 또 누르지 않게
+    else $('pkSearch').focus({ preventScroll: true });
   });
   $('pkUse').addEventListener('click', use);
   $('pkNew').addEventListener('click', () => { const cb = opts.onNew; close(); if (cb) cb(); }); // 새 빈 곡 (12-13)

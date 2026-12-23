@@ -739,7 +739,16 @@
     if (TT._styleReady) syncStyle(); // '지금 곡' 띠 (12-23 밤)
     PK.open({
       at: pickSelNow(),
-      onDeleteSong: (x) => { if (song.saved && song.name === x.name) { song.saved = false; keepSong(); } },
+      /* 곡을 지웠다 (12-24, 창 아래 줄 [이 곡 지우기]): 지금 띄워 둔 곡이면 화면의 곡 · 치는 판은 그대로 두고 '저장 안 한 곡'으로만 ([저장]이 이름을 다시 묻는다).
+       *  셔플 주머니에서도 뺀다 (같은 이름으로 다시 저장하면 새 곡으로 쳐서 이번 바퀴에 들어가게). 앞뒤 곡 기록(songHist)은 꺼낼 때 목록에 없는 이름을 건너뛰니 그대로.
+       *  곡이 하나만 남으면 ⏮ ⏭ 가 회색이 되게 다시 맞춘다 */
+      onDeleteSong: (x) => {
+        if (song.saved && song.name === x.name) { song.saved = false; S.song = song.toJSON(); }
+        S.shufLeft = S.shufLeft.filter((n) => n !== x.name);
+        S.shufAll = S.shufAll.filter((n) => n !== x.name);
+        save();
+        syncSongNav();
+      },
       onUse: (p) => { const x = SONGS.get(p.id); if (x) loadSongEntry(x); },
       onNew: () => newEmptySong(),
       onClose: () => { if (keyboard && opener && opener.isConnected && opener.offsetParent) opener.focus({ preventScroll: true }); },
@@ -1437,7 +1446,7 @@
    *  다음 칸에 타겟이 아직 없으면 다음 코드의 음을 깔아 둔다 (그 칸으로 가서 누른다). 손 자리 · 컴핑 박스를 끌었으면(움직였으면) 누르기로 치지 않는다 */
   /* 새로 생긴 단추 표시 (12-19): data-new="이름"이 붙은 것은 아직 안 눌러 봤으면 분홍 테두리. 그 안을 한 번 누르면 알아본 것으로 쳐서 원래 색 (기기마다 · 자동 저장 DB로 두 컴퓨터가 같이) */
   /* 지금 새것 (12-19, 사용자: "새로 만들면 이제 걔만 핑크고 전에꺼는 원래색으로 돌려놔줘야지"): 이 목록에 든 것만 분홍. 새 기능을 만들 때마다 목록을 그것으로 바꾼다 (그 전 것은 원래 색) */
-  const NEW_NOW = ['jam-play', 'style-now']; // 12-23 밤 잼 파트너 줄의 [연주] (전 [사이 음] + [필인]) · 스타일 단추
+  const NEW_NOW = ['song-del']; // 12-24 곡 불러오기 창 아래 줄의 [이 곡 지우기] (그 전 것 — 잼 파트너 줄의 [연주] · 스타일 단추 — 는 원래 색으로)
   function markNew() { document.querySelectorAll('[data-new]').forEach((el) => el.classList.toggle('is-new', NEW_NOW.includes(el.dataset.new) && !S.seenNew.includes(el.dataset.new))); }
   document.addEventListener('click', (e) => {
     const el = e.target.closest && e.target.closest('[data-new]');
