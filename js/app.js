@@ -1,10 +1,13 @@
 /*
  * app.js — 화면과 재생 제어 (v2)
- *  - 프리: 지판 전체에 지금 코드의 스케일. 지금 코드의 3·7도(타겟)와 다음 코드의 3·7도(점선 고리)를 보며 자유롭게
- *  - 작곡: 곡(마디를 한 줄로)을 진행 줄 아래 패널에서 바로 만들고 고치며, 칸마다 목표음을 지판을 눌러 정한다.
- *    마디 범위(Shift)로 복사·끼워넣기·덮어쓰기·지우기·조옮김, 그 구간만 반복 재생 (내부 방식 이름은 'line')
- *  - 앱은 타겟을 골라 주지 않는다. 보여 주고(프리), 내가 고른 걸 기억하고 들려준다(작곡)
- *  - 재생: 전체 반복 / 구간 반복 / 한 번. 재생 중에는 고친 칸 = 지금 연주되는 칸. 진행 줄을 누르면 거기로 건너뛴다
+ *  모드 단추는 없다 (12-13). 코드진행 편집 패널을 열었는가가 곧 방식이고, 아래 주석의 '프리' · '작곡'은 그 두 상태의 옛 이름이다:
+ *  - 프리 (S.mode 'free', 패널 닫힘): 악보 → 지판 → 단추 줄(지판 · 잼 파트너 · 컴핑). 지판에서 지금 코드의 스케일 · 타겟(3·7도)과
+ *    다음 코드의 타겟(점선 고리)을 보며 반주 · 잼 파트너 위에서 친다
+ *  - 작곡 (S.mode 'line', 패널 열림 = 코드진행 편집): 곡(마디를 한 줄로)을 패널에서 만들고 고친다. 지판과 그 아래 줄은 접고 잼 파트너는 쉰다 (12-23 밤).
+ *    마디 범위(Shift)로 복사·끼워넣기·덮어쓰기·지우기·조옮김. 칸마다 지판을 눌러 찍던 목표음(진주 · 도수의 길)은 지웠다 (12-17 밤 · 12-21 밤)
+ *  - 재생: [시작]은 멈춘 판을 이어서, 새 판은 곡 불러오기 창의 [다시 짜기] · 곡 바꾸기 (12-21 밤). 반복을 고르는 단추는 없다 —
+ *    곡 전체 되풀이 / Shift로 붙잡은 구간 되풀이 / 처음부터 끝까지 고르면 한 번 (repeatMode).
+ *    재생 중에는 고친 칸 = 지금 연주되는 칸. 진행 줄을 누르면 거기로 건너뛴다
  */
 (function () {
   'use strict';
@@ -29,7 +32,7 @@
     voiceOff: {}, // 보이싱을 뺀 코드 종류 { 보이싱 id: { 코드 종류: true } } (사용자: "너무 이상하다 하는건 제외하기")
     voiceBan: [], // 연주 중에 뺀 손 모양 ['shape:줄@프렛차이 …'] (12-13)
     compShow: false, compSound: false, compBox: true, compAuto: false, compFeel: 'auto', compBoxLo: 5, // compBox: 박스로 자리 잡기 · compBoxLo: 그 박스의 검지 프렛 (네 프렛, 12-13). 리딩은 자동 하나 (예전 compLead: 가까이 · 탑노트)
-    // compAuto: 자동 텐션 (12-13: 끔 ~ 많이 게이지였다가 켜기 · 끄기로. 이유가 있을 때만 넣는다) // 컴핑 줄: 지판에 보이싱 · 반주를 보이싱으로 · 리딩 방식 ('near' 가까이(손 박스) · 'top' 탑노트)
+    // compAuto: 자동 텐션 (12-13: 끔 ~ 많이 게이지였다가 켜기 · 끄기로. 이유가 있을 때만 넣는다) // 컴핑 줄: 지판에 보이싱 · 반주를 보이싱으로 (리딩 고르기 '가까이 · 탑노트'는 12-13에 없애 자동 하나)
     chordView: 'chord', // 악보의 코드 보기 (12-12 밤): 'chord' 코드 이름 · 'degree' 키의 도수 (ii7 V7 Imaj7)
     jamHoldShape: '1-1', // 손 자리 모양 (12-12 밤): 'box' 네 프렛 박스(끌어 옮김) · '1-1' 6줄 폼 · '1-2' 5줄 폼 (곡의 키를 따라 저절로)
     scaleView: 'scale', targetSet: ['3', '7'], targetMode: 'guide', tensionColor: true, guideRing: true, rhythmKind: 'click', labelMode: 'note', showNext: true, scoreRows: 'one', panelOpen: true,
@@ -45,9 +48,9 @@
     panLen: 1, // 판 길이 (12-22, 사용자: "긴 생성모드 만들어줘도 괜찮을듯 예를들어 64마디 판이라던지 더 해도 될것같은데 대충 차에서 들어보면 곡이 몇번은 반복되면 좋겠다"): 기본 판의 1 · 2 · 4배
     shufLeft: [], shufAll: [], // 셔플 주머니 (12-22, 기기마다): 이번 바퀴에 아직 안 나온 곡 · 주머니를 채울 때 본 곡
     shuffle: false, // 셔플 (12-21 밤): 다음 곡을 무작위로 // 솔로(잼 파트너) 음량 (12-21 밤, 사용자: "솔로악기음 파라미터도 만들어줘"): 0.8이 예전 크기
-    // 반주 파트 음량 (위쪽 게이지). 1이 예전 크기
+    // 반주 파트 음량 (설정 EQ 탭의 게이지. 처음엔 위쪽 막대에 있었다). 1이 예전 크기
     chordVol: 1, bassVol: 1, clickVol: 1,
-    viewMore: false, // 지판 아래 [보기 ▾]를 펼쳐 두었나 (12-04)
+    viewMore: false, // [보기 ▾]를 펼쳐 두었나 (12-04. 12-09 밤에 설정 창으로 옮긴 뒤로는 늘 펼쳐 두고 단추는 숨김)
   };  const STORE = 'chordtone-target/v2';
   const OLD_STORE = 'chordtone-target/v1'; // 예전 버전 설정: 처음 한 번 템포·반주·드럼·진행을 옮겨 온다
   const readJSON = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
@@ -86,7 +89,7 @@
   if (!['auto', 'pad'].includes(S.chordStyle)) S.chordStyle = 'auto'; // 코드 리듬 (12-14)
   if (!['auto', 'shell', 'full', 'triad'].includes(S.compFeel)) S.compFeel = 'auto'; // 느낌 (12-13 다음날)
   S.compBoxLo = clampNum(S.compBoxLo, 1, FB.MAX_FRET - 3, 5, true);
-  S.voiceBan = Array.isArray(S.voiceBan) ? S.voiceBan.filter((k) => typeof k === 'string' && k.startsWith('shape:')) : []; // 처음 만든 '보이싱|종류|텐션' 열쇠는 너무 넓게 빼서 버림 // 패널이 닫혀 있으면 프리 (12-13: 모드 = 곡 편집 패널을 열었는가)
+  S.voiceBan = Array.isArray(S.voiceBan) ? S.voiceBan.filter((k) => typeof k === 'string' && k.startsWith('shape:')) : []; // 처음 만든 '보이싱|종류|텐션' 열쇠는 너무 넓게 빼서 버림
   S.bpm = clampNum(S.bpm, 40, 240, DEFAULTS.bpm, true);
   S.volume = clampNum(S.volume, 0, 1, DEFAULTS.volume);
   if (!['off', 'scale', 'penta', 'chord', 'guide'].includes(S.scaleView)) S.scaleView = DEFAULTS.scaleView; // 4음(four)은 12-21 밤 지움
@@ -106,8 +109,8 @@
   S.panAfter = ['next', 'stay', 'same'].includes(S.panAfter) ? S.panAfter : 'next'; // 12-21 밤: 'same' 같은 판 반복 (사용자: "한곡 새판반복이랑 한곡 같은곡 반복이 있어야겠구만!!!") // 판이 끝나면 (12-21, 사용자: "다음곡으로 넘어가는 모드랑 한곡 주구장창듣기" → "다음곡 한곡계속만 버튼 만들어두자"): 'next' 다음 곡 · 'stay' 같은 곡에서 다음 판을 멈추지 않고
   S.seenNew = Array.isArray(S.seenNew) ? S.seenNew.filter((x) => typeof x === 'string') : []; // 알아본 새 단추 (12-19)
   ['tensionColor', 'guideRing'].forEach((k) => { if (typeof S[k] !== 'boolean') S[k] = true; }); // 지판의 색: 텐션 청록 · 가이드톤 금색 고리
-  /* 타겟음: 끔 · 선택(지판에서 칸마다 눌러 고른 도수, 곡의 칸에 저장) · 코드톤(1 · 3 · 5 · 7도) · 가이드톤(3 · 7도) (12-17 밤, 사용자: "타겟음에 끔, 선택, 코드톤, 가이드톤 이 구분으로 진주를보여줘야겟는데" · "일단 타겟음을 각 코드에서 찍어야해") */
-  if (!['off', 'chord', 'guide'].includes(S.targetMode)) S.targetMode = 'guide'; // 같은 밤 잠깐 둔 [선택](custom · pick)은 지웠다: 도수의 길에서 칸마다 찍는다
+  /* 타겟음: 끔 · 코드톤(1 · 3 · 5 · 7도) · 가이드톤(3 · 7도). 12-17 밤에는 선택(지판에서 칸마다 눌러 고른 도수)까지 넷이었다 (사용자: "타겟음에 끔, 선택, 코드톤, 가이드톤 이 구분으로 진주를보여줘야겟는데" · "일단 타겟음을 각 코드에서 찍어야해") */
+  if (!['off', 'chord', 'guide'].includes(S.targetMode)) S.targetMode = 'guide'; // 같은 밤 잠깐 둔 [선택](custom · pick)은 지웠다 (그 뒤 칸마다 찍던 도수의 길도 12-21 밤에 지움)
   delete S.targetPick; // 같은 밤 잠깐 둔 '모든 칸에 같이' 고른 것 (칸마다로 바꿨다)
   const targetSetOf = (m) => (m === 'off' ? [] : m === 'chord' ? ['R', '3', '5', '7'] : ['3', '7']);
   S.targetSet = targetSetOf(S.targetMode);
@@ -146,7 +149,6 @@
   if (!['', 'straight', 'swing'].includes(S.drumFeel)) S.drumFeel = ''; // 곡의 스트레이트 · 스윙 (12-19): '' = 고른 패턴 본래 느낌
 
   // ---------- 진행 ----------
-  const keyLabel = (key) => TH.spellText(TH.keyTonic(key.pc, key.mode)) + (key.mode === 'minor' ? ' 마이너' : ' 메이저');
   let startNotice = '';
 
   // ---------- 상태 ----------
@@ -194,16 +196,24 @@
     el.classList.add('show');
     noticeTimer = setTimeout(() => el.classList.remove('show'), ms || 12000);
   }
+  /* 편집 패널 맨 위 한 줄 (12-24): 자리는 늘 잡혀 있고(CSS .lt-status) 한 줄을 안 넘는다 — 전에는 글이 뜰 때마다 패널 전체가 21 ~ 41px 내려갔다 7초 뒤 올라왔다.
+   *  화면에 이미 보이는 변화(범위를 골랐다 · 지웠다 · 끼워넣었다 · 반음 올렸다 · 키를 바꿨다 · 불러왔다 …)는 알리지 않는다. 남은 것은 복사 확인 · 링크로 보내기 · 오류.
+   *  그 줄이 지금 안 보이거나(패널을 내렸다 · 편집을 닫았다 · 창에 가렸다) 글이 한 줄을 넘으면(링크로 보내기) 위에 따로 뜨는 알림(notice)으로 넘긴다 */
   let ltTimer = 0;
   function ltStatus(msg) {
-    $('ltStatus').textContent = msg || '';
+    const el = $('ltStatus');
     clearTimeout(ltTimer);
-    if (msg) ltTimer = setTimeout(() => { $('ltStatus').textContent = ''; }, 7000);
+    el.textContent = msg || '';
+    if (!msg) return;
+    const r = el.getBoundingClientRect();
+    const seen = r.height > 0 && document.elementFromPoint(r.left + 4, r.top + r.height / 2) === el;
+    if (!seen || el.scrollWidth > el.clientWidth) { el.textContent = ''; notice(msg, msg.length > 40 ? 0 : 7000); return; }
+    ltTimer = setTimeout(() => { el.textContent = ''; }, 7000);
   }
 
   // ---------- 초점 ----------
   // 마우스로 누른 단추·라디오·체크 상자에 초점이 남으면 Space·화살표·숫자 키가 그리로 가서(메트로놈이 다시 켜지고,
-  // 방식이 바뀌고…) 시작·정지가 안 된다. 창 밖에서 마우스로 누른 것은 누른 다음 초점을 뺀다 (키보드로 누른 건 그대로)
+  // 보기가 바뀌고…) 시작·정지가 안 된다. 창 밖에서 마우스로 누른 것은 누른 다음 초점을 뺀다 (키보드로 누른 건 그대로)
   document.addEventListener('click', (e) => {
     if (!e.detail) return;
     const ae = document.activeElement;
@@ -217,7 +227,7 @@
     dlg.showModal();
     dlg.focus({ preventScroll: true });
   }
-  // 선택 칸(키·반복·드럼 패턴)과 라벨로 누른 라디오·체크 상자는 바뀐 다음에 초점을 뺀다 — 마우스로 바꿨을 때만
+  // 선택 칸(드럼 패턴·필인)과 라벨로 누른 라디오·체크 상자는 바뀐 다음에 초점을 뺀다 — 마우스로 바꿨을 때만
   // (라벨을 누르면 입력 칸은 click이 끝난 뒤에 초점을 받아서 위 click으로는 못 뺀다. 키보드로 고르는 건 그대로)
   // 템포 슬라이더·반주 게이지도 마우스로 놓으면(change) 초점을 뺀다: 남으면 Ctrl+S·Ctrl+Z·Delete가 안 먹고 ←→가 음량을 바꿨다
   let pointerSelect = null;
@@ -348,7 +358,7 @@
     if (!S.tensionColor || !S.guideRing) item.dots.forEach((d) => { if (!S.tensionColor && d.kind === 'tension') d.kind = 'chord'; if (!S.guideRing) d.guide = false; });
     /* 손 자리 (12-12, 사용자: "동일한 음이 박스 안과 밖에 동시에 있으면 박스 안에꺼로 표기해줘. 그럼 더더욱 정갈하게 보일꺼야"):
      *  박스(네 프렛) · 폼 안에서도 나는 음은 밖의 같은 음 자리(같은 음높이 · 다른 줄)를 그리지 않는다. 박스에서 안 나는 음(더 높거나 낮은 옥타브)은 밖에 그대로 */
-    if (holdOn()) { // 4음은 고른 자리 그대로
+    if (holdOn()) {
       const inBand = holdMidi();
       const dup = (p) => !holdInside(p) && inBand.has(FB.midiAt(p.string, p.fret));
       item.dots = item.dots.filter((d) => !dup(d));
@@ -419,13 +429,23 @@
       const total = Math.max(32, Math.ceil((list.length + 1) / 4) * 4);
       for (let b = list.length + 1; b < total; b++) cells += `<div class="tl-bar tl-blank" aria-hidden="true"><span class="tl-num">${b + 1}</span><div class="tl-slots"><span class="tl-void"></span></div></div>`;
     }
-    $('timeline').innerHTML = `<div class="tl-loop"><div class="tl-bars">${cells}</div></div>`;
+    /* 빈 곡의 빈 틀 (12-24): 곡이 없어도 악보 자리를 곡이 있을 때와 같은 높이로 잡아 둔다 — 두 줄 보기면 지금 줄 · 다음 줄, 여러 줄 보기면 한 줄.
+     *  전에는 악보 자리가 2px이라 곡을 불러오면 지판부터 아래가 168px 밀렸다. 편집 중 빈 마디 틀(tl-blank)과 같은 그림이고 눌러지지 않는다.
+     *  틀 안의 빈 칸은 진짜 칸과 같은 이름(tl-cell)에 안 보이는 코드 글자를 넣어서, 화면 폭마다 다른 칸 크기 규칙을 그대로 탄다. 그 위에 한 줄 안내 */
+    const blank = !isLine() && !list.length;
+    if (blank) {
+      const per = scorePerRow();
+      for (let b = 0; b < per * (rowsNow() === 'one' ? 2 : 1); b++) cells += `<div class="tl-bar tl-blank${b >= per ? ' next-row' : ''}" aria-hidden="true"><span class="tl-num">${b + 1}</span><div class="tl-slots"><span class="tl-cell tl-hollow" style="--beats:4"><span class="tl-sym"><span class="cs">&nbsp;</span></span></span></div></div>`;
+      cells += '<p class="tl-empty"><span>[곡 불러오기]로 곡을 고르거나 [코드진행 편집]으로 코드를 넣어요</span></p>';
+    }
+    $('playBtn').disabled = !list.length; // [시작]: 빈 곡이면 회색 — 눌러도 칠 것이 없다 (12-24, 전에는 금색인 채 눌러도 아무 일이 없었다)
+    $('timeline').innerHTML = `<div class="tl-loop"><div class="tl-bars${blank ? ' is-blank' : ''}">${cells}</div></div>`;
     $('timeline').classList.toggle('one-row', rowsNow() === 'one');
     $('stName').textContent = song ? songName() : ''; // 악보 위 곡 제목 · 키 (12-13)
     $('panMidi').disabled = !song || isEmpty(); // 미디로 받기: 빈 곡이면 회색 (12-22)
     const hasKey = !!song && !isEmpty();
-    $('kbRoot').innerHTML = hasKey ? keyRootHTML(song.key.pc, song.key.mode) : '–'; // 키 상자: 으뜸음 크게 · major / minor 작게
-    $('kbMode').textContent = hasKey ? (song.key.mode === 'minor' ? 'minor' : 'major') : '';
+    $('kbRoot').innerHTML = hasKey ? keyRootHTML(song.key.pc, song.key.mode) : '–'; // 키 상자: 으뜸음 크게 · 메이저 / 마이너 작게
+    $('kbMode').textContent = hasKey ? (song.key.mode === 'minor' ? '마이너' : '메이저') : ''; // 보이는 글만 한글로 (편집 판의 [메이저 ↔ 마이너] 단추 · 알림 글과 같은 말). 저장 값 · 곡 JSON은 그대로 'major' · 'minor'
     $('stKeyBox').classList.toggle('off', !hasKey);
     $('scoreSeg').querySelectorAll('button').forEach((b) => { press(b, b.dataset.rows === rowsNow()); b.disabled = isLine(); }); // 편집 중에는 늘 여러 줄 (단추는 회색)
     $('chordSeg').querySelectorAll('button').forEach((b) => press(b, b.dataset.view === S.chordView));
@@ -469,7 +489,8 @@
     });
     /* 한 줄 보기 (12-09 밤, 사용자: "악보를 위로 올려서 한 줄, 4개 마디 보는 걸로 … 악보 편집하거나 전체적으로 코드 보고 싶을 때는 악보 여러 줄 보기 모드"):
      *  지금 칸(작곡에서 멈춰 있으면 고른 칸)이 든 줄(4마디)만 보인다. 치는 대로 다음 줄로 넘어간다 */
-    if (rowsNow() === 'one') {
+    if (rowsNow() === 'one' && !n) rowShown = -1; // 빈 곡: 빈 틀은 renderTimeline이 지금 줄 · 다음 줄로 그려 둔 그대로 (넘길 줄이 없다, 12-24)
+    else if (rowsNow() === 'one') {
       const cur = isLine() && !playing ? sel : now;
       const bars = [...$('timeline').querySelectorAll('.tl-bars:not(.tl-ghost) > .tl-bar:not(.tl-wrap)')];
       const wraps = [...$('timeline').querySelectorAll('.tl-bars:not(.tl-ghost) > .tl-bar.tl-wrap')];
@@ -502,7 +523,7 @@
         }
         rowShown = row;
       }
-      const wrapNext = wrap && wraps.length > 0 && row === rows - 1; // 되감기는 아랫줄은 다음 테이크를 그린 한 벌로 (한 줄짜리 곡도)
+      const wrapNext = wrap && wraps.length > 0 && row === rows - 1; // 되감기는 아랫줄은 다음 바퀴 첫 줄을 그린 한 벌(tl-wrap)로 (한 줄짜리 곡도)
       bars.forEach((el, j) => { const r = Math.floor(j / per); const nx = r === next && !wrapNext; el.classList.toggle('off-row', r !== row && !nx); el.classList.toggle('next-row', nx); el.style.order = nx ? '2' : r === row ? '1' : ''; });
       // 한 줄짜리 곡(4마디 이하)에 기록이 없으면 아랫줄은 같은 마디의 되풀이일 뿐이라 자리만 두고 안 보이게 (12-13, 사용자: "4개마디밖에 없는건 다음회차도 어차피 반복이니까 … 공간은 가지고 있어야해 / 지금 4마디곡 켜봤는데 8마디같아서")
       const idle = rows === 1 && !wraps.some((el) => el.classList.contains('tk'));
@@ -734,7 +755,7 @@
     const minor = key.mode === 'minor';
     $('keyMode').textContent = minor ? '마이너' : '메이저';
   }
-  // 곡 고르기 창: 진행을 가져와 곡 시작, 또는 내 곡 불러오기 (프리·작곡 같이)
+  // 곡 불러오기 창: 내 곡 불러오기 · 새 빈 곡 · '지금 곡' 띠 (내장 진행 가져오기는 12-17 밤에 지움)
   // 키보드로 열었으면 닫을 때 연 단추로 초점을 돌려준다 (마우스면 Space가 시작·정지로 가게 그대로)
   // 지금 곡이 내 곡에 저장한 곡이면 고르기 창을 그 칸에서 연다. 아니면 null
   function pickSelNow() {
@@ -794,10 +815,7 @@
     let semis = mod(pc - song.key.pc, 12);
     if (semis > 6) semis -= 12;
     if (!song.transpose(semis)) return false;
-    afterSongEdit();
-    const sh = song.lastShift != null ? song.lastShift : semis;
-    const msg = `곡을 ${keyLabel(song.key)}로 옮겼어요 (코드·목표음 ${sh > 0 ? '+' : ''}${sh}반음).`;
-    if (isLine()) ltStatus(msg); // 프리에서는 알리지 않는다: 키 · 코드가 바뀐 것이 보인다
+    afterSongEdit(); // 알리지 않는다: 키 상자 · 코드가 바뀐 것이 보인다
     return true;
   }
   /* 키 상자의 열두 키 (12-13): 누르면 오른쪽으로 쭉 펼쳐져 위에 겹쳐 뜬다 (다른 것을 밀지 않는다). 고르면 곡을 그 키로 옮기고(가까운 쪽) 접힌다. 메이저 · 마이너는 그대로 */
@@ -810,7 +828,7 @@
     box.setAttribute('aria-expanded', String(open));
     if (!open) { list.classList.remove('open'); list.hidden = true; return; }
     const md = song.key.mode;
-    list.innerHTML = Array.from({ length: 12 }, (_, i) => mod(song.key.pc + i, 12)).map((pc) => `<button type="button" class="kb-item${pc === song.key.pc ? ' on' : ''}" data-pc="${pc}"><span class="kb-root">${keyRootHTML(pc, md)}</span><span class="kb-mode">${md === 'minor' ? 'minor' : 'major'}</span></button>`).join('');
+    list.innerHTML = Array.from({ length: 12 }, (_, i) => mod(song.key.pc + i, 12)).map((pc) => `<button type="button" class="kb-item${pc === song.key.pc ? ' on' : ''}" data-pc="${pc}"><span class="kb-root">${keyRootHTML(pc, md)}</span><span class="kb-mode">${md === 'minor' ? '마이너' : '메이저'}</span></button>`).join(''); // 키 상자와 같은 말 (보이는 글만)
     list.hidden = false;
     void list.offsetWidth;
     list.classList.add('open');
@@ -833,9 +851,7 @@
     const k = song.key;
     const to = k.mode === 'minor' ? { pc: mod(k.pc + 3, 12), mode: 'major' } : { pc: mod(k.pc - 3, 12), mode: 'minor' };
     if (!song.setKey(to)) return;
-    afterSongEdit();
-    const msg = `키를 ${keyLabel(song.key)}로 봐요. 코드는 그대로예요.`;
-    if (isLine()) ltStatus(msg); // 프리에서는 알리지 않는다: [메이저 · 마이너]와 키 칸이 바뀐다
+    afterSongEdit(); // 알리지 않는다: [메이저 · 마이너]와 키 상자가 바뀐다
   });
 
   // ---------- 방식 ----------
@@ -858,7 +874,7 @@
     if (was && !isEmpty()) play({ countIn: false, from: at });
   }
 
-  // ---------- 작곡: 곡 고치기 ----------
+  // ---------- 코드진행 편집 (옛 이름 작곡): 곡 고치기 ----------
   // 고치는 칸은 늘 sel (재생 중에는 sel이 지금 연주되는 칸을 따라간다). 곡의 고른 칸(song.cur)도 같이 맞춘다
   function select(i, { focus = false } = {}) {
     sel = Math.max(0, Math.min(song.length, i));
@@ -878,6 +894,7 @@
   // fromTop: 다른 곡으로 바꿨다 — 재생 중이었으면 새 곡 처음부터 (카운트인 설정대로)
   let songGen = 0; // 다른 곡을 불러올 때마다 하나씩 (12-22: 같은 곡이면 층 · 빠르기 · 코드를 고쳐도 [시작]은 같은 판을 이어서, 다른 곡이면 새 판)
   function afterSongEdit({ advance = false, select: at = null, structural = false, fromTop = false } = {}) {
+    ltStatus(''); // 곡이 바뀌면 패널 맨 위 알림 한 줄(복사했어요 …)은 지운다 (12-24: 전에는 다음 알림이 덮어썼다)
     if (TT._styleReady) setTimeout(syncStyle, 0); // 코드가 바뀌면 스타일 짐작도 (12-23)
     if (fromTop) { songGen++; loopBase = null; loopHold = null; }
     keepSong();
@@ -932,8 +949,7 @@
     markTimeline();
     renderLineTools();
     if (restart && playing) { const at = viewK; stop(); play({ countIn: false, from: rangeSpan() ? song.barSlots(rangeSpan()[0])[0] : at, keep: back }); }
-    syncLoopRow();
-    if (!quiet && range && isLine()) { const sp = rangeSpan(); ltStatus(`${sp[0] + 1}~${sp[1] + 1}마디를 골랐어요 (${sp[1] - sp[0] + 1}마디). Esc로 풀어요.`); }
+    syncLoopRow(); // 고른 범위는 알리지 않는다: 악보의 청록 칸과 패널의 [범위] 줄에 보인다 (12-24, 그래서 quiet는 이제 하는 일이 없다)
   }
   /* 구간 연습 줄 (12-23 밤, 사용자와 같이 정함: "2,3번 필요없어 / 1번 4번 만들면 되겠다!" · 좋아요로 재료에 무게 주기는 "본질이 흐려질것같네! 그건 기각!" ·
    *    문장 보기(붙잡은 문장을 지판에 미리 깔기)는 만들어 보고 "어우 문장보기 뭐야 ㅋㅋㅋ" → "일단빼자").
@@ -942,6 +958,7 @@
    *    구간을 붙잡으면 게이지는 맨 오른쪽 = 곡의 제 빠르기 (그냥 듣기). 낮추면 그 빠르기 (맨 왼쪽 40 BPM)에서 시작해 바퀴마다 S.loopStep BPM씩 (그대로 · +2 · +5 · +10), 제 빠르기에 닿으면 머문다. 켜고 끄는 단추는 없다.
    *    곡의 빠르기(S.bpm · 그루브)는 안 건드리고 재생 박 길이에만 곱한다. 게이지를 만지면 그 빠르기부터 다시, 멈췄다 [시작]하면 하던 데서. 게이지 자리는 저장하지 않는다 (붙잡을 때마다 제 빠르기) */
   const LOOP_MIN = 40;
+  const LOOP_HINT = 'Shift로 마디를 고르면 그 구간만 되풀이해요'; // 구간을 안 붙잡았을 때의 안내 글 (구간 연습 줄에서 가장 긴 글)
   let loopFrom = 100; // 게이지 (0 = 40 BPM ~ 100 = 곡의 제 빠르기)
   const loopStart = () => (S.bpm <= LOOP_MIN || loopFrom >= 100 ? S.bpm : Math.round(LOOP_MIN + (loopFrom / 100) * (S.bpm - LOOP_MIN)));
   let loopBpm = null; // 지금 구간의 빠르기 (null이면 게이지의 빠르기부터)
@@ -951,7 +968,8 @@
     if (!TT._loopReady) return; // 앱이 다 붙은 뒤부터 (처음 곡을 여는 동안엔 아직)
     const sp = rangeSpan(), on = !!sp && repeatMode() === 'range', slow = on && loopFrom < 100 && loopStart() < S.bpm;
     $('loopRow').classList.toggle('off', !on);
-    $('loopWhat').textContent = on ? `${barsText(sp)} 되풀이` : 'Shift로 마디를 고르면 그 구간만 되풀이해요';
+    $('loopWhat').dataset.wide = LOOP_HINT; // 칸 폭은 늘 안내 글 폭 (CSS가 이 글을 안 보이게 깔아 폭을 잡는다): 붙잡는 순간 뒤의 게이지 · 단추가 옮겨 가지 않게 (12-24)
+    $('loopWhat').textContent = on ? `${barsText(sp)} 되풀이` : LOOP_HINT;
     if (document.activeElement !== $('loopFrom') || !on) $('loopFrom').value = String(on ? loopFrom : 100);
     $('loopFromOut').textContent = slow ? `${loopStart()} BPM${S.loopStep ? '부터' : ''}` : '제 빠르기';
     $('loopStep').querySelectorAll('[data-step]').forEach((b) => { b.setAttribute('aria-pressed', String(Number(b.dataset.step) === S.loopStep)); b.disabled = !slow; }); // 제 빠르기면 올릴 게 없으니 회색
@@ -973,7 +991,7 @@
   }
   const barsText = (sp) => (sp[0] === sp[1] ? `${sp[0] + 1}마디` : `${sp[0] + 1}~${sp[1] + 1}마디`);
 
-  // ---------- 작곡 패널 그리기 ----------
+  // ---------- 코드진행 편집 패널 그리기 ----------
   const PATTERNS = window.TT.Draft.PATTERNS;
   const QUAL_GROUPS = [
     ['4화음', ['maj7', 'm7', '7', 'm7b5', 'dim7']],
@@ -1054,15 +1072,14 @@
     songAct(() => song.setSlotScale(song.editIndex, id, ts), { listen: true });
   });
 
-  // ---------- 작곡 패널 동작 ----------
+  // ---------- 코드진행 편집 패널 동작 ----------
   // 곡을 고치는 동작 하나: 바뀌었으면 다시 그리고, 고른 칸의 코드를 들려준다(멈춰 있을 때)
-  function songAct(fn, { listen = false, msg = null } = {}) {
+  function songAct(fn, { listen = false } = {}) {
     if (playing && isLine() && sel < song.length) song.selectIndex(sel); // 재생 중: 지금 연주되는 칸
     const r = fn();
     if (!r) return false;
     afterSongEdit();
     if (listen && !playing && song.length) previewChord(slotAt(atEnd() ? song.length - 1 : sel)); // 붙이는 중(끝 자리)이면 방금 붙인 칸을 들려준다
-    if (msg) ltStatus(typeof msg === 'function' ? msg(r) : msg);
     return r;
   }
   $('cmRoots').addEventListener('click', (e) => {
@@ -1086,14 +1103,14 @@
   $('cmDelBar').addEventListener('click', () => {
     const sp = targetBars();
     if (!sp) return;
-    if (songAct(() => song.deleteBars(sp[0], sp[1]), { msg: `${barsText(sp)}를 지웠어요. 되돌리기로 돌아갈 수 있어요.` })) setRange(null, { quiet: true });
+    if (songAct(() => song.deleteBars(sp[0], sp[1]))) setRange(null, { quiet: true });
   });
   function copyBars() {
     const sp = targetBars();
     if (!sp) return;
     const n = song.copyBars(sp[0], sp[1]);
     renderLineTools();
-    ltStatus(`${barsText(sp)}(${n}마디)를 복사했어요. 붙일 마디를 고르고 끼워넣기(뒤에) 또는 덮어쓰기(거기부터).`);
+    ltStatus(`${barsText(sp)}(${n}마디)를 복사했어요.`); // 복사는 화면만 봐서는 모른다 (한 줄에 들어가게 짧게: 붙이는 법은 [끼워넣기] · [덮어쓰기] 풍선말에)
   }
   function pasteBars(over) {
     if (!song.clip) return;
@@ -1101,16 +1118,14 @@
     const curBar = atEnd() ? song.barsTotal : song.posOf(sel).bar;
     const at = over ? (sp ? sp[0] : curBar) : (sp ? sp[1] + 1 : Math.min(song.barsTotal, curBar + 1));
     const n = song.clip.length;
-    if (songAct(() => (over ? song.pasteOver(at) : song.pasteInsert(at)), {
-      msg: over ? `${at + 1}마디부터 ${n}마디를 덮어썼어요.` : `${at + 1}마디 자리에 ${n}마디를 끼워넣었어요.`,
-    })) setRange({ a: at, b: at + n - 1 }, { quiet: true });
+    if (songAct(() => (over ? song.pasteOver(at) : song.pasteInsert(at)))) setRange({ a: at, b: at + n - 1 }, { quiet: true }); // 붙인 마디가 범위로 잡혀 보인다
   }
   $('cmCopy').addEventListener('click', copyBars);
   $('cmPaste').addEventListener('click', () => pasteBars(false));
   $('cmPasteOver').addEventListener('click', () => pasteBars(true));
   function shiftBars(semis) {
     const sp = targetBars();
-    if (sp) songAct(() => song.transposeBars(sp[0], sp[1], semis), { listen: !rangeSpan(), msg: `${barsText(sp)}를 반음 ${semis > 0 ? '올렸어요' : '내렸어요'} (코드·목표음).` });
+    if (sp) songAct(() => song.transposeBars(sp[0], sp[1], semis), { listen: !rangeSpan() });
   }
   $('cmDown').addEventListener('click', () => shiftBars(-1));
   $('cmUp').addEventListener('click', () => shiftBars(1));
@@ -1119,12 +1134,12 @@
     const r = song.setText($('cmText').value);
     if (r.errors) { $('cmTextErr').textContent = r.errors.slice(0, 3).join(' '); return; }
     $('cmTextErr').textContent = '';
-    if (!r.same) { afterSongEdit({ structural: true }); ltStatus('글로 고친 곡을 적용했어요.'); }
+    if (!r.same) afterSongEdit({ structural: true });
   }
   $('cmTextApply').addEventListener('click', applyText);
   $('cmText').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); applyText(); } });
 
-  // 미리 듣기 음량: 위쪽 게이지를 따른다 (꺼 둔 코드 · 베이스는 소리 내지 않는다)
+  // 미리 듣기 음량: 설정 EQ 탭의 게이지를 따른다 (꺼 둔 코드 · 베이스는 소리 내지 않는다)
   const previewVols = () => ({ chordVol: S.chords ? S.chordVol : 0, bassVol: S.bass ? S.bassVol : 0 });
 
   $('ltUndo').addEventListener('click', () => songUndo(false));
@@ -1133,18 +1148,17 @@
     if (!(redo ? song.redo() : song.undo())) return;
     afterSongEdit();
   }
-  // 새 빈 곡 (작곡의 [새 곡] · 곡 고르기 창의 [새 빈 곡]). 코드는 작곡에서 붙이니 프리였으면 작곡으로 바꾼다 (12-13)
+  // 새 빈 곡 (코드진행 편집 · 곡 불러오기 창의 [새 빈 곡]). 코드는 편집 패널에서 붙이니 닫혀 있었으면 패널을 연다 (12-13)
   function newEmptySong() {
     if (playing || starting) stop();
     if (!isLine()) setMode('line');
     if (!song.reset('')) return;
     song.saved = false;
     setRange(null, { quiet: true, restart: false });
-    afterSongEdit({ structural: true, select: 0, fromTop: true });
-    ltStatus('새 빈 곡이에요. 근음을 누르면 코드가 붙어요. 되돌리기로 앞 곡으로 돌아갈 수 있어요.');
+    afterSongEdit({ structural: true, select: 0, fromTop: true }); // 알리지 않는다: 악보가 비고, 패널의 [붙이기] 줄이 '빈 곡 · 근음을 누르면 코드가 붙어요'로 바뀐다
   }
   $('ltNew').addEventListener('click', () => newEmptySong());
-  // 내 곡 저장 (위쪽 [저장], Ctrl+S): 이미 저장한 곡이면 같은 이름에 덮어쓰고, 처음이면 이름을 묻는다
+  // 내 곡 저장 (코드진행 편집 맨 위 줄의 [저장], Ctrl+S): 이미 저장한 곡이면 같은 이름에 덮어쓰고, 처음이면 이름을 묻는다
   function saveSong({ ask = false } = {}) {
     if (!song.barsTotal) { notice('코드를 하나 이상 넣은 다음 저장해요.', 4000); return; }
     let name = song.saved && song.name && !ask ? song.name : null;
@@ -1184,10 +1198,7 @@
     song.select(0, 0);
     setRange(null, { quiet: true, restart: false });
     afterSongEdit({ structural: true, select: 0, fromTop: true });
-    if (quiet) return true;
-    const loaded = `‘${e.name}’을(를) 불러왔어요 (${grooveText()}). 되돌리기로 방금 곡으로 돌아갈 수 있어요.`;
-    if (isLine()) ltStatus(loaded); // 프리에서는 알리지 않는다: 곡 이름이 위쪽 막대에 보인다
-    return true;
+    return true; // 불러온 것은 알리지 않는다: 곡 제목 · 악보가 바뀐다 (12-24, 그래서 quiet는 이제 하는 일이 없다)
   }
 
   // ---------- 링크로 보내기 · 받기 (share.js) ----------
@@ -1201,8 +1212,8 @@
     const name = songName();
     const sent = '다른 기기에서 열면 그대로 열려요 (카톡 안 브라우저로 열리면 ⋮ → 다른 브라우저로 열기: 평소 쓰는 브라우저에 남게).';
     const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-    if (touch && navigator.share) { // 폰: 공유 창 (카톡 나와의 채팅 등)
-      try { await navigator.share({ title: `${name} · 기타 목표음 트레이너`, url }); ltStatus(`‘${name}’ 링크를 보냈어요. ${sent}`); return; }
+    if (touch && navigator.share) { // 폰: 공유 창 (카톡 나와의 채팅 등). 제목은 지금 앱 이름 '지파너'로 (예전 '기타 목표음 트레이너')
+      try { await navigator.share({ title: `${name} · 지파너`, url }); ltStatus(`‘${name}’ 링크를 보냈어요. ${sent}`); return; }
       catch (err) { if (err && err.name === 'AbortError') return; }
     }
     try { await navigator.clipboard.writeText(url); ltStatus(`‘${name}’ 링크를 복사했어요. 카톡 나와의 채팅 등에 붙여 넣어 두고 ${sent}`); }
@@ -1219,8 +1230,7 @@
     if (playing || starting) stopNow();
     if (!isLine()) setMode('line');
     if (!loadSongEntry({ name: String(d.name || ''), data: d }, { saved: false, quiet: true })) return;
-    const msg = `링크로 받은 ‘${songName()}’을(를) 열었어요. 위쪽 [저장]을 누르면 이 기기의 내 곡에 남아요. 되돌리기로 앞 곡으로 돌아갈 수 있어요.`;
-    ltStatus(msg);
+    const msg = `링크로 받은 ‘${songName()}’을(를) 열었어요. 코드진행 편집의 [저장]을 누르면 이 기기의 내 곡에 남아요. 되돌리기로 앞 곡으로 돌아갈 수 있어요.`; // [저장]은 위쪽 막대가 아니라 편집 패널 맨 위 줄에 있다 (바로 위에서 패널을 열어 둔다)
     notice(msg, 0);
   }
   window.addEventListener('hashchange', openSongLink);
@@ -1231,7 +1241,7 @@
     syncSubBtn();
     $('bpm').setAttribute('aria-valuetext', `${S.bpm} BPM`);
     syncLoopRow(); // 구간 연습 줄의 'NN BPM부터' · '지금 → 제 빠르기'는 곡의 빠르기를 따라간다
-    { /* 리듬 (12-09 밤, 사용자: "메트로놈 드럼 전환은 드럼머신 버튼에서 하자. 메트로놈 드럼으로 흡수!"): 위쪽에는 게이지 하나.
+    { /* 리듬 (12-09 밤, 사용자: "메트로놈 드럼 전환은 드럼머신 버튼에서 하자. 메트로놈 드럼으로 흡수!"): 게이지는 하나 (지금은 설정 EQ 탭의 한 줄).
        *  드럼이 켜져 있으면 드럼, 메트로놈이 켜져 있으면 메트로놈, 둘 다 꺼져 있으면 마지막에 고른 쪽(S.rhythmKind)의 단추 · 음량 */
       if (S.drums) S.rhythmKind = 'drums'; else if (S.click) S.rhythmKind = 'click';
       const dr = S.rhythmKind === 'drums';
@@ -1299,7 +1309,7 @@
     const on = S[vk] > 0;
     if (on !== S[k]) {
       S[k] = on;
-      if (k === 'drums' && on && S.click) S.click = false; // 드럼을 켜면 메트로놈은 끈다 (위쪽 게이지가 드럼으로 바뀌어 보여서 알리지 않는다)
+      if (k === 'drums' && on && S.click) S.click = false; // 드럼을 켜면 메트로놈은 끈다 (EQ 탭의 그 줄이 드럼으로 바뀌어 보여서 알리지 않는다)
       if (k === 'guideOn') { if (!on) board.jam(null); syncGuide(); } else grooveTouched(); // 솔로 = 잼 파트너 (12-21 밤)
     }
     save();
@@ -1450,10 +1460,6 @@
     holdBand();
   });
   const holdDragEnd = () => { if (!holdDrag) return; const moved = holdDrag.moved; const comp = holdDrag.comp; holdDrag = null; $('board').classList.remove('hold-dragging'); if (moved) save(); return moved; };
-  /* 도수의 길 (12-17 밤): 켜면 지판 누르기가 '지금 칸 코드의 타겟' 찍기 (사용자: "도수의 길에서 타겟을 누르는거잖아 헷갈리니까 타겟음 표의 선택은 지워버려").
-   *  한 코드에 타겟 하나 (사용자: "한코드당 한타겟음!"): 다른 음을 누르면 옮기고, 같은 자리를 또 누르면 끈다. 자리는 곡의 칸에 (목표음 target, 되돌리기 · 링크 · 저장에 같이).
-   *  지판: 지금 칸의 타겟 → 다음 칸의 타겟, 그 사이 음 = 지금 칸 코드의 스케일(고른 스케일, 없으면 키에 맞춘 기본) 가운데 두 음높이 사이.
-   *  다음 칸에 타겟이 아직 없으면 다음 코드의 음을 깔아 둔다 (그 칸으로 가서 누른다). 손 자리 · 컴핑 박스를 끌었으면(움직였으면) 누르기로 치지 않는다 */
   /* 새로 생긴 단추 표시 (12-19): data-new="이름"이 붙은 것은 아직 안 눌러 봤으면 분홍 테두리. 그 안을 한 번 누르면 알아본 것으로 쳐서 원래 색 (기기마다 · 자동 저장 DB로 두 컴퓨터가 같이) */
   /* 지금 새것 (12-19, 사용자: "새로 만들면 이제 걔만 핑크고 전에꺼는 원래색으로 돌려놔줘야지"): 이 목록에 든 것만 분홍. 새 기능을 만들 때마다 목록을 그것으로 바꾼다 (그 전 것은 원래 색) */
   const NEW_NOW = ['song-del']; // 12-24 곡 불러오기 창 아래 줄의 [이 곡 지우기] (그 전 것 — 잼 파트너 줄의 [연주] · 스타일 단추 — 는 원래 색으로)
@@ -1512,8 +1518,12 @@
     $('jamStyle').querySelectorAll('[data-style]').forEach((b) => { b.disabled = off; }); // 못 쓰는 동안은 회색 (12-24): 전에는 글만 나오고 칩은 밝아서, 같은 띠의 판 길이 칩(회색)과 달랐다. 색 단추([블루노트] …)와 같은 조건
     // 잼 파트너 줄의 스타일 단추 (12-23 밤): 지금 판의 스타일을 보여 주고, 누르면 이 창이 열린다. 치는 중이면 지금 판이 쓰는 것 (바꿔 둔 건 다음 판부터)
     const now = playing && guideCache.style != null ? guideCache.style : S.jamStyle, gb = $('guideStyle');
-    gb.textContent = STYLE_NAME[now || guess];
-    if (!now) { const t = document.createElement('span'); t.className = 'jd-auto'; t.textContent = '자동'; gb.appendChild(t); }
+    /* 단추 폭은 가장 긴 글에 맞춰 둔다 (12-24): '재즈 자동' ↔ '팝'으로 바뀔 때 폭이 44 ~ 71px로 바뀌어 옆 세로줄과 [판]이 밀렸다.
+     *  보이는 글(.jd-lab) 밑에 높이 0인 안 보이는 가장 긴 글(.jd-size = 가장 긴 이름 + 자동)을 깔아 그 폭이 단추 폭이 된다 (CSS .jd-style) */
+    const styleLab = (cls, name, auto) => { const el = document.createElement('span'); el.className = cls; el.textContent = name; if (auto) { const t = document.createElement('span'); t.className = 'jd-auto'; t.textContent = '자동'; el.appendChild(t); } return el; };
+    const widest = styleLab('jd-size', Object.values(STYLE_NAME).reduce((a, b) => (b.length > a.length ? b : a)), true);
+    widest.setAttribute('aria-hidden', 'true');
+    gb.replaceChildren(styleLab('jd-lab', STYLE_NAME[now || guess], !now), widest);
     gb.classList.toggle('is-dim', off);
   }
   $('guideStyle').addEventListener('click', (e) => openPicker(e));
@@ -1554,7 +1564,7 @@
     showDialog($('settingsDlg')); // 초점은 창 자체에 (자판으로 열었어도: 전에는 ×에 둬서 Space 한 번에 도로 닫혔다)
   }
   $('settingsBtn').addEventListener('click', openSettings);
-  // ---------- 폰 · 낮은 화면: 템포·반주 줄 접기 (CSS가 좁은 화면에서만 단추를 보이고 줄을 숨긴다) ----------
+  // ---------- 폰 · 낮은 화면: 템포 줄 접기 (CSS가 좁은 화면에서만 단추를 보이고 줄을 숨긴다) ----------
   function syncSubBtn() {
     $('subBpm').textContent = `${S.bpm} BPM`;
     const open = document.body.classList.contains('sub-open');
@@ -1676,9 +1686,10 @@
   $('setBoardForm').addEventListener('submit', (e) => e.preventDefault());
   $('settingsDlg').addEventListener('click', (e) => { if (e.target === $('settingsDlg')) $('settingsDlg').close(); }); // 바깥(어두운 곳)을 누르면 닫기
 
-  // ---------- 작곡 패널 (오른쪽. 모달이 아니다: 열어 둔 채 연주) ----------
-  /* 프리 · 작곡의 경계를 없앴다 (12-13): 모드 단추 대신 오른쪽 [◀ 작곡 패널]. 패널이 열려 있는 것 = 작곡, 닫힌 것 = 프리.
-   *  손잡이는 예전의 [◀ 작곡 패널] 그대로 (사용자: "작곡패널 단추를 그대로 가져오라고!!!") */
+  // ---------- 코드진행 편집 패널 (옛 이름 작곡 패널. 넓은 창은 오른쪽 · 좁은 창은 악보 아래. 모달이 아니다) ----------
+  /* 프리 · 작곡의 경계를 없앴다 (12-13): 모드 단추 대신 패널을 여닫는다. 패널이 열려 있는 것 = 작곡, 닫힌 것 = 프리.
+   *  여닫는 단추는 위쪽 막대 [코드진행 편집]과 패널 안 [접기 ▶]. 처음엔 오른쪽 끝 손잡이 [◀ 작곡 패널]이었고 (사용자: "작곡패널 단추를 그대로 가져오라고!!!") 같은 날 위쪽 막대로 옮겼다.
+   *  12-23 밤부터 여는 동안 지판과 그 아래 줄은 접고 잼 파트너는 쉰다 */
   function renderPanel() {
     const open = isLine();
     document.body.classList.toggle('panel-open', open);
@@ -1700,8 +1711,9 @@
   /* ---------- 컴핑 · 보이싱 (12-13, docs/comping.md · js/voicing.js) ----------
    *  사용자: "지판에서 점을 찍어서 만드는게 맞아. 코드 종류마다 보다는 메이져7코드가 기준이라면 그 기준에서 샾 플렛 이렇게쓸거야 단 이거는 절대 너무 이상하다 하는건 제외하기를 또 넣을꺼야"
    *  · "일단 반주기를 내가 만든 보이싱으로 세팅하는건데 소리야 끄든지 말든지" · "보이스리딩 잘 해주면 너무좋지" · "지금 솔로치는것처럼 다음코드 어떻게 칠지 딱 보이고 그러면 외우는데 좋겠지"
-   *  [보이싱] → 아래 판: 지판에 C maj7을 찍어 저장 → 코드 종류 칩(C7 · Cm7 …)으로 저절로 생긴 모양 보기 · ✕로 빼기.
-   *  컴핑 줄: [지판에 보이싱] 지금 · 다음 코드의 보이싱 · [반주를 보이싱으로] 반주의 코드 음을 그 보이싱으로 · 리딩 [가까이(손 박스) · 탑노트] */
+   *  컴핑 줄 [보이싱] → 설정의 보이싱 탭 (처음엔 화면 아래 판): 지판에 C maj7을 찍어 저장 → [보기] 칩(C7 · Cm7 …)으로 저절로 생긴 모양 보기 · 도수표의 ○ ✕로 줄 빼기.
+   *  컴핑 줄: [지판에 보이싱] 지금 · 다음 코드의 보이싱 · [반주를 보이싱으로] 반주의 코드 음을 그 보이싱으로 · 느낌 [자동 · 쉘 · 풀코드 · 3화음] · [박스로 자리 잡기] · [자동 텐션].
+   *  리딩은 자동 하나 (고르던 [가까이 · 탑노트]는 12-13에 없앰) */
   /* ---------- 보이싱 탭: 음마다 자리 매핑 (12-13) ----------
    *  사용자: "자리보기를 없애고 / 맨처음에는 C 자리만 보여서, 1도 고르기 부터 시작하는거야 / 그다음에 3도 3b도 고르기 각각 자리마다 일일히 눌러주는방식으로 매핑할래 /
    *  5도고르기 그다음에 7도고르기 하면 이제 내가 골라야하는 음만 집중해서 쳐보면서 세팅할 수 있겠지 / 그러면 고른 자리들은 또 흐리게 표기해주면 좋겠어"
@@ -1913,7 +1925,7 @@
       return `<li class="vgroup"><b>${g.kind ? `${esc(g.kind)} · ` : ''}${g.strs ? `${g.strs}줄 묶음` : '예전 보이싱'}</b>${g.skip.length ? ` <span class="sh-meta">${g.skip.join(' · ')}도 안 씀</span>` : ''} <span class="sh-meta">${items.length}개</span><ul>${items.map((it) => row(it, it.inv ? ++n : 0)).join('')}</ul></li>`;
     }).join('') : '<li class="sh-meta">아직 없어요. 1부터 차례로 찍고 [이 보이싱 저장].</li>';
   }
-  /* 설정의 [보이싱] 탭 (12-13, 사용자: "설정안에 보이싱 탭 하나 추가해줘 지판도 넣어줘 지판은 동그라미 안나와도 돼 지판만"): 탭에 있는 동안만 voiceOpen. 위쪽 [보이싱]은 설정을 그 탭으로 */
+  /* 설정의 [보이싱] 탭 (12-13, 사용자: "설정안에 보이싱 탭 하나 추가해줘 지판도 넣어줘 지판은 동그라미 안나와도 돼 지판만"): 탭에 있는 동안만 voiceOpen. 컴핑 줄의 [보이싱]은 설정을 그 탭으로 */
   let voiceBoard = null;
   function voiceRender() {
     if (voiceOpen) {
@@ -2234,13 +2246,13 @@
   $('settings').addEventListener('input', onSetting);
   $('settings').addEventListener('change', onSetting);
   $('settings').addEventListener('submit', (e) => e.preventDefault());
-  // EQ 창 (12-13): 소리 칸은 설정과 같은 처리 (onSetting), 반주 게이지는 .toggles의 처리가 그대로 따라온다
+  // EQ 탭 (12-13에 EQ 창으로 만들어 설정의 첫 탭으로 합침): 소리 칸은 설정과 같은 처리 (onSetting), 반주 게이지는 .toggles의 처리가 그대로 따라온다
   $('eqForm').addEventListener('input', onSetting);
   $('eqForm').addEventListener('change', onSetting);
   $('eqForm').addEventListener('submit', (e) => e.preventDefault());
   $('dmLive').addEventListener('change', onSetting);
   // 드럼머신: 고친 패턴을 적용하면 '편집한 패턴'으로 드럼을 켠다. 미리 듣기와 연습 재생이 겹치지 않게 재생은 멈춘다
-  // 드럼 설정은 모두 이 창에서: 패턴(불러오기·고치기·적용), 스윙, 그리고 '연습할 때'(필인·변주·사람처럼)
+  // 드럼머신 창: 패턴(불러오기·고치기·적용), 스윙, 그리고 '연습할 때'(변주·사람처럼·장면·베이스). 곡마다 패턴 · 스트레이트/스윙 · 필인은 코드진행 편집 '이 곡의 드럼'에서도 (12-19)
   $('openDrumsTop').addEventListener('click', (e) => {
     if (!byKeyboard(e)) e.currentTarget.blur();
     if (playing || starting) stop();
@@ -2297,9 +2309,9 @@
   function panOn() { return jamOn() && repeatMode() === 'all'; }
   function panBase(bars) { return bars === 12 ? 2 : bars < 16 ? Math.max(1, Math.round(32 / bars)) : 1; }
   function panCycles(bars) { return panBase(bars) * (S.panLen || 1); } // 판 길이 [기본 | 2배 | 4배] (12-22): 2배 · 4배면 연주자가 곡을 두 · 네 번 도는 동안 줄거리를 이어서 (잼 파트너는 기본 길이마다 줄거리 하나) // 함수 선언: 악보 그리기(앞쪽)에서도 부른다
-  /* [다음 곡 | 한 곡 계속] (12-21, 사용자: "다음곡으로 넘어가는 모드랑 한곡 주구장창듣기 있을건데" → "다음곡 한곡계속만 버튼 만들어두자 / 짧게 기본 길게는 냅둬봐 일단"):
-   *  다음 곡 = 판이 끝나면 맺고 쉬었다가 내 곡 목록의 다음 곡 · 한 곡 계속 = 판이 끝나도 멈추지 않고 같은 곡에서 다음 연주자가 새 판을 바로 (반주는 그대로 이어서).
-   *  판이 없을 때(잼 파트너를 껐거나 구간 반복)는 회색. 판 길이 [짧게 | 기본 | 길게]는 아직 안 만듦 */
+  /* 판이 끝나면 [다음 곡 | 새 판 | 같은 판] (12-21 [다음 곡 | 한 곡 계속]으로 시작, 사용자: "다음곡으로 넘어가는 모드랑 한곡 주구장창듣기 있을건데" → "다음곡 한곡계속만 버튼 만들어두자 / 짧게 기본 길게는 냅둬봐 일단"):
+   *  다음 곡 = 판이 끝나면 맺고 쉬었다가 내 곡 목록의 다음 곡 · 새 판(전 '한 곡 계속') = 판이 끝나도 멈추지 않고 같은 곡에서 다음 연주자가 새 판을 바로 (반주는 그대로 이어서) · 같은 판(12-21 밤) = 이 판을 처음부터 똑같이.
+   *  판이 없을 때(잼 파트너를 껐거나 구간 반복)는 회색. 판 길이는 12-22에 [기본 | 2배 | 4배]로 만들어 곡 불러오기 창 '지금 곡' 띠에 (panCycles) */
   function syncPanAfter() {
     const off = !S.guideOn || !!rangeSpan();
     const base = song && !isEmpty() ? panBase(barsPerCycle()) * barsPerCycle() : 32;
@@ -2509,6 +2521,12 @@
   }
   const togglePlay = () => { if (playing || starting) return stop(); return play(); }; // 컴핑 씨앗은 새 판일 때만 새로 (play 안에서, 12-21 밤: [시작]은 이어서 치기)
   $('playBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); togglePlay(); });
+  /* [시작] 폭 (12-24): 글이 시작 → 준비 중… → 정지로 바뀔 때 단추가 늘었다 줄며 옆(템포 줄 · 폰의 [셔플])이 밀렸다.
+   *  보이는 것(아이콘 + 글)을 한 묶음(.play-in)으로 싸고, 그 밑에 높이 0인 안 보이는 가장 긴 글 '▶ 준비 중…'(.play-size)을 깔아 단추 폭을 그 폭으로 못 박는다 (CSS .play-fit). 글꼴이 달라도 맞는다 */
+  { const b = $('playBtn'), wrap = document.createElement('span'), size = document.createElement('span');
+    wrap.className = 'play-in'; wrap.append(...b.childNodes);
+    size.className = 'play-in play-size'; size.setAttribute('aria-hidden', 'true'); size.innerHTML = '<span class="play-ico"></span><span>준비 중…</span>'; // play()가 적는 글과 같게
+    b.append(wrap, size); b.classList.add('play-fit'); }
   /* 이전 곡 · 다음 곡 · 셔플 · 다시 짜기 (12-21 밤, 사용자: "이렇게 되면 다음곡 이전곡 듣기도 있어도 되겠다 셔플도 ㅋㅋㅋㅋㅋ" · "재생이 바로 돌리기버튼이라서" → "시작해줘!!!"):
    *  다음 곡 = 내 곡 목록의 다음 곡 (셔플이면 목록을 한 바퀴 다 돌기 전엔 안 겹치게 무작위) · 이전 곡 = 방금 들은 곡 (들은 순서를 기억, 없으면 목록의 앞 곡).
    *  치는 중이면 그 곡을 바로 새 판으로, 멈춰 있으면 불러오기만. 판이 끝난 뒤의 '다음 곡'도 같은 순서를 쓴다. 다시 짜기 = 새 판 (치는 중이면 지금 칸부터 바로) */
@@ -2729,7 +2747,7 @@
     const hand = F.hand || 'pick';
     backing.soloSound = S.soloInst; backing.chordSound = S.chordInst; // 피아노로 듣기 (12-20 저녁, 12-21 밤 솔로 · 코드 따로)
     if (S.soloInst === 'piano' || S.chordInst === 'piano') backing.warmPiano();
-    backing.compTone = compToneNow(); // 기타 줄 · 예전 소리 (12-14) · 기타 줄은 휴지통 (12-16)
+    backing.compTone = compToneNow(); // 늘 예전 합성 소리 (기타 줄 소리는 12-17 밤에 지움, compToneNow)
     const tone = hand === 'finger' ? 'archtop' : 'nylon'; // 결: 손가락 화음은 재즈 아치탑 · 긁기는 나일론 (사용자 12-14)
     if (h.arp) { // 펼치기: 손가락으로 한 음씩 (아래 음부터 8분마다)
       const order = v.midis.map((m, i) => i).sort((x, y) => v.midis[x] - v.midis[y]);
@@ -3103,7 +3121,7 @@
     }
     const t = e.target;
     const field = t.closest && t.closest('input, select, textarea');
-    if (e.key === 'Escape' && range && !field) { e.preventDefault(); setRange(null); if (isLine()) ltStatus('범위를 풀었어요.'); return; }
+    if (e.key === 'Escape' && range && !field) { e.preventDefault(); setRange(null); return; } // 알리지 않는다: 악보의 범위 칸이 풀린 것이 보인다
     const mod2 = e.ctrlKey || e.metaKey;
     if (mod2 && !e.altKey && e.key.toLowerCase() === 's') { // 글 칸에서도: 브라우저의 '페이지 저장' 대신
       e.preventDefault();

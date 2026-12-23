@@ -162,7 +162,7 @@
       }
     });
     // 필인 다음 마디 1박: 크래시 + 킥
-    const study = (vary && opts.study) || null; // 공부 차수가 정한 것 (js/study.js, docs/study.md)
+    const study = (vary && opts.study) || null; // 공부 차수가 정한 것 (js/study.js, docs/study.md). 둘 다 12-17 밤에 연주자 모드와 같이 지워서 지금은 늘 null
     if (at.beat === 0 && pattern.crashAfterFill && pattern.fill && isFillBar(at.bar - 1, at.barCount, fill) && !(study && study.crashAfterFill === false)) {
       hits.push({ inst: 'crash', sub: 0, lvl: 2 });
       const k = hits.find((h) => h.inst === 'kick' && h.sub === 0);

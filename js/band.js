@@ -584,7 +584,7 @@
    *  target / nextTarget: 이 칸 / 다음 칸 목표음의 MIDI (작곡에서 반응을 켰을 때만, 아니면 null). move: 움직임 0~1 (처음 값 0.5)
    *  돌려주는 것 { notes: [{ beat(칸 안 박, 스윙 반영), dur(박), midi, vel }], last, state } */
   function bassLine(o) {
-    const { style = 'walk', chord, beats = 4, next = null, key, prev = null, state = null, rng = Math.random, swing = 0.5, fill = false, target = null, nextTarget = null, move = 0.5, at = 0, study = null } = o; // study: 9차 워킹 베이스 규칙 (연주자 모드, js/study.js rules.bass)
+    const { style = 'walk', chord, beats = 4, next = null, key, prev = null, state = null, rng = Math.random, swing = 0.5, fill = false, target = null, nextTarget = null, move = 0.5, at = 0, study = null } = o; // study: 9차 워킹 베이스 규칙 (연주자 모드, js/study.js rules.bass). 연주자 모드와 study.js는 12-17 밤에 지워서 지금은 넘기는 곳이 없다 (늘 null = 예전 그대로)
     const k = key || { pc: chord.rootPc, mode: 'major' };
     const avoid = target != null && inRange(target) ? target : null;
     const nextAvoid = nextTarget != null && inRange(nextTarget) ? nextTarget : null;

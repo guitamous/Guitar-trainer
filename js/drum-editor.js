@@ -94,7 +94,8 @@
     }).join('');
     $('dmGrid').innerHTML = `<table class="dm-table"><thead><tr><th class="dm-corner">${page === 'fill' ? '필인 마디' : '기본 리듬'}</th>${head}</tr></thead><tbody>${body}</tbody></table>`;
     const on = cellsOn(g, n);
-    const fillNote = page === 'fill' ? (cellsOn(pat.fill, D.STEPS) ? ' · 필인은 설정의 필인(4·8마디마다·진행 끝)에서 쳐요' : ' · 비워 두면 필인 없이') : '';
+    // 필인을 칠 마디(없음 · 4 · 8마디마다 · 곡 끝)는 12-19부터 코드진행 편집 '이 곡의 드럼' 줄에서 고른다 (예전 글은 '설정의 필인')
+    const fillNote = page === 'fill' ? (cellsOn(pat.fill, D.STEPS) ? " · 필인을 칠 마디는 코드진행 편집 '이 곡의 드럼'의 필인에서 골라요" : ' · 비워 두면 필인 없이') : '';
     $('dmSummary').textContent = `${pat.bars}마디 · ${pat.feel === 'swing' ? `스윙 ${Math.round(pat.swing * 100)}%` : '스트레이트'} · 켠 칸 ${on}개${fillNote}`;
     $('dmUndo').disabled = !undoStack.length;
     $('dmRedo').disabled = !redoStack.length;

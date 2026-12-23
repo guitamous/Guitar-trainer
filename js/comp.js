@@ -189,7 +189,7 @@
   function planBar(ctx, rng = Math.random) {
     const feel = PATTERNS[ctx.feel] ? ctx.feel : 'swing';
     const F = FEELS[feel];
-    const SC = !ctx.study ? null : ctx.study.byFeel && ctx.study.byFeel[feel] ? ctx.study.byFeel[feel] : !ctx.study.feels || ctx.study.feels.includes(feel) ? ctx.study : null; // 10차 규칙 (js/study.js rules.comp: 스윙) · 11차부터 느낌마다 byFeel (발라드), 없으면 예전 그대로
+    const SC = !ctx.study ? null : ctx.study.byFeel && ctx.study.byFeel[feel] ? ctx.study.byFeel[feel] : !ctx.study.feels || ctx.study.feels.includes(feel) ? ctx.study : null; // 10차 규칙 (js/study.js rules.comp: 스윙) · 11차부터 느낌마다 byFeel (발라드), 없으면 예전 그대로. 연주자 모드와 study.js는 12-17 밤에 지워서 지금은 늘 없음
     const segs = ctx.segs && ctx.segs.length ? ctx.segs : [{ at: 0, beats: 4, starts: true }];
     const fastBack = SC && SC.fastBack && ctx.bpm > F.fast ? SC.fastBack * Math.min(0.3, (ctx.bpm - F.fast) / 150) : 0; // 14차: 빠른 곡에서 densityOf가 줄인 몫을 조금 돌려준다 (실제 빠른 스윙 컴핑도 마디당 2.3번, 앱 1.7)
     const d = clamp((ctx.density == null ? 0.45 : ctx.density) + (SC && SC.densAdd ? SC.densAdd : 0) + fastBack, 0, 1);

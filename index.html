@@ -8,12 +8,12 @@
 </head>
 <body class="is-free">
   <div class="app">
-    <!-- 연주하면서 만지는 것: 시작, 재생 방식, 방식, 진행(곡), 키, 템포, 반주 켜고 끄기 -->
+    <!-- 위쪽 막대: 시작 · 템포 │ 판이 끝나면 │ 셔플 · ⏮ 곡 불러오기 ⏭ │ 코드진행 편집 │ 설정 · 자동 저장 폴더 (12-23 밤 UI 대청소 A. 템포는 마크업에선 아래 #tbSub, 화면 차례는 CSS order) -->
     <header class="topbar">
       <div class="tb-row tb-main">
-        <!-- 이전 곡 · 다음 곡 · 다시 짜기 · 셔플 (12-21 밤, 사용자: "다음곡 이전곡 듣기도 있어도 되겠다 셔플도" · "재생이 바로 돌리기버튼이라서"): [시작]은 같은 판을 이어서, 새 판은 [다시 짜기] -->
+        <!-- 이전 곡 · 다음 곡 · 셔플 (12-21 밤, 사용자: "다음곡 이전곡 듣기도 있어도 되겠다 셔플도" · "재생이 바로 돌리기버튼이라서"): [시작]은 같은 판을 이어서, 새 판은 [다시 짜기] (12-23 밤부터 곡 불러오기 창의 '지금 곡' 띠에) -->
         <button id="playBtn" class="btn primary play" type="button"><span class="play-ico" aria-hidden="true"></span><span id="playText">시작</span></button>
-        <!-- UI 정리 (12-21 밤, 사용자: "일단 그냥 메인에다가 만들어봐 아니면 되돌리면되지"): 재생에 관한 것은 위쪽 막대로 — 판이 끝나면 · 셔플 · 다시 짜기 -->
+        <!-- UI 정리 (12-21 밤, 사용자: "일단 그냥 메인에다가 만들어봐 아니면 되돌리면되지"): 재생에 관한 것은 위쪽 막대로 — 판이 끝나면 · 셔플 ([다시 짜기] · 판 길이는 12-23 밤 곡 불러오기 창으로) -->
         <!-- 판 무리 (12-23 밤 UI 대청소 A): 넓으면 한 줄에 그대로(display: contents), 창이 좁아 한 줄에 안 들어가면 이 무리만 통째로 둘째 줄 -->
         <span class="tb-pans">
         <span class="tb-pan"><span class="tb-pan-lab">판이 끝나면</span>
@@ -21,12 +21,12 @@
         </span>
         </span>
         <!-- 편집 판 (12-13): 켜고 끄는 단추, 설정과는 세로줄로 나눔 -->
-        <!-- 곡 불러오기 (12-19 밤, 사용자: "코드진행 편집 왼쪽에 곡불러오기 버튼 만들어줘 자꾸 여기누르려고하네.."): 악보 위 곡 제목을 누를 때와 같은 곡 고르기 창 -->
+        <!-- 곡 불러오기 (12-19 밤, 사용자: "코드진행 편집 왼쪽에 곡불러오기 버튼 만들어줘 자꾸 여기누르려고하네.."): 곡 고르기 창. 악보 위 곡 제목은 12-20부터 이름 바꾸기라서 풍선말의 '곡 제목을 눌러도 같아요'는 뺌 -->
         <!-- 이전 곡 · 다음 곡은 [곡 불러오기] 옆 (12-21 밤, 사용자: "이전곡 다음곡 넘기는건 곡 불러오기 옆에있어야겠다") -->
         <button id="shuffleBtn" class="btn small tb-nav" type="button" data-new="shuffle" aria-pressed="false" title="셔플: 다음 곡(단추와 판이 끝난 뒤)을 내 곡 목록에서 무작위로. 한 바퀴 다 돌기 전엔 같은 곡이 안 나와요">셔플</button>
         <span class="tb-songs"> <!-- 곡 무리 (12-23 밤 UI 대청소 A): 폰에서 이 넷이 한 줄을 통째로 -->
         <button id="prevSong" class="btn small tb-nav" type="button" data-new="song-nav" aria-label="이전 곡" title="이전 곡: 방금 들은 곡으로 (없으면 내 곡 목록의 앞 곡). 치는 중이면 바로 새 판으로">⏮︎</button>
-        <button id="loadBtn" class="btn small edit-btn" type="button" data-new="song-load2" aria-haspopup="dialog" title="내 곡 목록을 열어 곡을 불러와요 (악보 위 곡 제목을 눌러도 같아요)">곡 불러오기</button>
+        <button id="loadBtn" class="btn small edit-btn" type="button" data-new="song-load2" aria-haspopup="dialog" title="내 곡 목록을 열어 곡을 불러와요">곡 불러오기</button>
         <button id="nextSong" class="btn small tb-nav" type="button" data-new="song-nav" aria-label="다음 곡" title="다음 곡: 내 곡 목록의 다음 곡 (셔플이면 무작위). 치는 중이면 바로 새 판으로">⏭︎</button>
         <button id="panelBtn" class="btn small edit-btn" type="button" aria-pressed="false" aria-controls="lineTools" title="오른쪽 코드진행 편집을 열고 닫아요">코드진행 편집</button>
         </span>
@@ -34,7 +34,7 @@
         <button id="settingsBtn" class="btn small settings-btn" type="button" aria-haspopup="dialog">설정</button>
         <!-- 자동 저장 폴더 (12-13, 사용자: "폴더연결은 항시 해줘야하니까 설정 오른쪽에 항상 바로 놓자 폴더모양 네모나게 만들어줘"): 꺼짐 회색 · 연결됨 초록 · 허락 다시 노랑 -->
         <button id="syncBtn" class="btn small sync-btn" type="button" data-state="off" title="자동 저장 폴더 연결"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2h8.4A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle class="sync-dot" cx="17.5" cy="15.5" r="2.6"/></svg><span class="sr-only">자동 저장 폴더</span></button>
-        <button id="subBtn" class="btn small sub-btn" type="button" aria-controls="tbSub" aria-expanded="false" title="템포 · 반주 줄 펼치기 (좁은 화면)"><span id="subBpm"></span> ▾</button>
+        <button id="subBtn" class="btn small sub-btn" type="button" aria-controls="tbSub" aria-expanded="false" title="템포 줄 펼치기 (좁은 화면)"><span id="subBpm"></span> ▾</button> <!-- 펼치면 템포만 (반주 게이지는 설정 EQ 탭으로 가서 '반주 줄'은 없다) -->
       </div>
       <div class="tb-row tb-sub" id="tbSub">
         <div class="tempo" role="group" aria-label="템포">
@@ -53,7 +53,7 @@
       <div class="board-scroll" id="boardScroll">
         <svg id="board" class="board" role="img" aria-label="기타 지판 전체"></svg>
       </div>
-      <!-- 지판 아래: 범례와, 연주하면서 바꾸는 지판 표시 -->
+      <!-- 지판 아래: 범례 (지판 표시를 바꾸는 단추는 아래 지판 줄 #jamDials에) -->
       <div class="board-foot">
         <ul class="legend" id="legend" aria-label="지판 표시"></ul>
       </div>
@@ -110,7 +110,8 @@
           <span class="jd-hold" id="jdHoldWrap">
             <span class="jd-hold-lab" id="jdHoldLab" title="지판에 내 박스 · 폼을 보여 줘요. 박스는 지판의 띠를 끌어 옮겨요">손 자리</span>
             <!-- 손 자리 네 가지로 줄임 (12-13, 사용자: "손자리를 자유 기준 느슨 꽉 / 박스 6줄폼 5줄폼이 있는데 자유 박스 6줄폼 5줄폼만 으로 압축 … 기준 느슨 꽉을 없애버리는 방향인거야"):
-                 자유 = 멜로디를 위해 아무렇게나 · 박스 = 네 프렛 박스를 기준으로(끌어 옮김) · 6줄 폼 · 5줄 폼 = 폼 안에서, 습관은 폼을 잠깐 나갔다 들어올 수 있게(느슨) -->
+                 자유 = 묶지 않음 · 박스 = 네 프렛 박스(끌어 옮김) · 6줄 폼 · 5줄 폼 = 곡의 키를 따라 저절로 · 클래식(12-23) = 운지 법칙대로.
+                 손 자리는 고리 · 점 그림만 바꾸고 음은 안 바꾼다 (12-20). 여기 적혀 있던 '멜로디를 위해' · '습관은 느슨하게'는 12-17 밤에 지운 옛 잼 파트너의 뜻 -->
             <span class="seg-btns" id="jdHold" role="group" aria-labelledby="jdHoldLab">
               <button type="button" data-hand="free" aria-pressed="true" title="자유: 손 자리를 묶지 않아요 (지판 전체)">자유</button>
               <button type="button" data-hand="box" aria-pressed="false" title="박스: 지판에 네 프렛 박스를 보여 줘요. 박스 안에서 나는 음은 박스 안 자리에 (잼 파트너의 고리도). 지판의 띠를 끌어 옮겨요">박스</button>
@@ -130,14 +131,12 @@
             <span class="view-title" id="tgtTitle">타겟음</span>
             <!-- 타겟음 셋 (12-13, 사용자: "도수칩 가이드톤 빼고는 다 정리해버리자.. 자동 코드톤 가이드톤 이렇게 3개만 있으면 될것같다") -->
             <div class="seg-btns" id="tgtMode" role="group" aria-labelledby="tgtTitle">
-              <!-- 끔 (12-17 밤). 같은 밤 둔 [선택](지판을 눌러 고르기)은 지우고 도수의 길에서 칸마다 찍는다 (사용자: "타겟음 표의 선택은 지워버려") -->
-              <button type="button" data-tmode="off" aria-pressed="false" title="금색 진주 · 다음 코드 고리를 안 보여요">끔</button>
+              <!-- 끔 (12-17 밤). 같은 밤 둔 [선택](지판을 눌러 고르기)은 지웠다 (사용자: "타겟음 표의 선택은 지워버려"). 칸마다 찍던 도수의 길도 12-21 밤에 지웠다. 끄는 것은 금색 타겟 점과 다음 코드 고리 (풍선말의 '금색 진주'는 지운 목표음 진주 때 말) -->
+              <button type="button" data-tmode="off" aria-pressed="false" title="금색 타겟 점 · 다음 코드 고리를 안 보여요">끔</button>
               <button type="button" data-tmode="chord" aria-pressed="false" title="코드톤: 1 · 3 · 5 · 7도">코드톤</button>
               <button type="button" data-tmode="guide" aria-pressed="true" title="가이드톤: 3 · 7도 (6 코드는 6도)">가이드톤</button>
             </div>
           </span>
-          <!-- 도수의 길 (12-17 밤, 사용자: "첫번째 코드에서 찍은음이 내가 몇도인지 / 두번째 코드엣 찍은음이 내가 몇도인지 알려주고" · "내부의 길을 보여주라고"):
-               켜면 지판 누르기가 길 찍기 (첫 번째 = 출발: 지금 칸의 코드 기준 · 두 번째 = 도착: 다음 칸의 코드 기준 · 그 사이 음은 출발 코드의 스케일) -->
           <!-- 잼 파트너 (12-19, docs/guide.md): 가이드톤 친구로 다시 시작해 이름을 되돌림 (사용자: "가이드톤 친구를 잼파트너로 다시 이름을 바꾸고 발전시켜나가고싶어"). 뼈대는 3 · 7도, 단계 [코드톤] › [접근음] › [연주]로 살 (12-23 밤: 계단처럼 — 그 전엔 층마다 따로 켜고 끄기) -->
         </div>
         <!-- 잼 파트너 줄 (12-21 밤 UI 정리 → 12-23 밤 단계 · 색 · 스타일): 켜기 │ 단계 [코드톤] › [접근음] › [연주] │ 색 │ 스타일 │ 판.
@@ -166,12 +165,10 @@
           <button type="button" class="btn small jd-style" id="guideStyle" data-new="style-now" aria-haspopup="dialog" title="지금 판이 빌려 오는 재료 (재즈 · 모던 · 팝, 안 골랐으면 곡을 보고 짐작). 누르면 곡 불러오기 창이 열려요 — 거기서 고르고 [다시 짜기]. 스타일은 뼈대가 달라지는 일이라 판을 새로 짤 때만 바뀌어요">재즈</button>
           </span>
           <span class="cm-sep" aria-hidden="true"></span>
-          <button type="button" class="btn small" id="panBtn" aria-haspopup="dialog" title="판 구성: 재생을 시작할 때 잼 파트너가 통째로 지은 이번 판(연주자 한 명의 솔로, 곡 한 바퀴쯤)을 네 마디마다 — 구간 · 앞 아이디어를 받는 자리 · 끝맺음. 판이 끝나면 옆 단추대로 (다음 곡 · 한 곡 계속)">판</button>
+          <button type="button" class="btn small" id="panBtn" aria-haspopup="dialog" title="판 구성: 재생을 시작할 때 잼 파트너가 통째로 지은 이번 판(연주자 한 명의 솔로, 곡 한 바퀴쯤)을 네 마디마다 — 구간 · 앞 아이디어를 받는 자리 · 끝맺음. 판이 끝나면 위쪽 막대 '판이 끝나면'에서 고른 대로 (다음 곡 · 새 판 · 같은 판)">판</button> <!-- '판이 끝나면'은 12-21 밤 UI 정리에서 위쪽 막대로 갔고 단추도 셋이 됐다 (풍선말의 '옆 단추 · 한 곡 계속'은 그 전 것) -->
         </div>
         <!-- 컴핑 줄 (12-13, docs/comping.md · 사용자: "지금까지 만든건 솔로잉을 위한 머시기였어 이제는 컴핑을 위한 머시기를 만들꺼야"): 내 보이싱으로 곡을 잇고(보이스 리딩) 지판 · 반주에. 보이싱이 없으면 흐리게 -->
         <div class="jam-dials comp-row" id="compRow">
-          <!-- 연주 중에 바로 빼기 (12-13, 사용자: "연주 중간에 이 코드는 절대못쳐 하는것들 바로바로 쳐낼 수 있게 하고싶어 일단 컴핑 왼쪽에 뭔가 그런 버튼이 있었으면 좋겠다") -->
-          
           <span class="jd-row-title">컴핑</span>
           <button type="button" class="btn small" id="compShow" aria-pressed="false" title="지판에 지금 코드의 보이싱(진하게)과 다음 코드의 보이싱(점선)을 보여 줘요">지판에 보이싱</button>
           <button type="button" class="btn small" id="compSound" aria-pressed="false" title="반주의 코드 소리를 내 보이싱의 실제 기타 음으로 (반주 코드가 켜져 있을 때)">반주를 보이싱으로</button>
@@ -194,11 +191,11 @@
       <p class="howto" id="howto"></p>
     </main>
 
-    <!-- 왔다 갔다 하며 정하는 것: 소리·드럼·지판 표시·진행 편집 -->
+    <!-- 코드진행 편집 패널 (넓은 창은 오른쪽, 1100px 아래는 악보 밑): 곡 고치기 · 저장 · 이 곡의 드럼. 위쪽 [코드진행 편집]으로 여닫는다 -->
     <aside class="drawer side-panel line-only" id="lineTools" aria-labelledby="ltTitle">
       <div class="dr-head">
         <h2 class="dr-title" id="ltTitle">코드진행 편집</h2> <!-- 이름 (12-13, 사용자: "작곡패널 이름 : 코드진행 편집") -->
-        <button type="button" class="panel-close" id="panelClose" aria-label="작곡 패널 접기" title="접기 (오른쪽 [◀ 작곡 패널]로 다시 열어요)">접기 ▶</button>
+        <button type="button" class="panel-close" id="panelClose" aria-label="코드진행 편집 접기" title="접기 (위쪽 [코드진행 편집]으로 다시 열어요)">접기 ▶</button> <!-- 다시 여는 단추는 위쪽 막대 [코드진행 편집] (오른쪽 끝 손잡이 [◀ 작곡 패널]은 12-13에 없앰) -->
       </div>
       <div class="dr-body line-tools">
         <p class="lt-status" id="ltStatus" role="status"></p>
@@ -238,7 +235,7 @@
           <button type="button" class="btn small" id="cmDown" title="범위(없으면 고른 마디)를 반음 내리기">♭ 반음</button>
           <button type="button" class="btn small" id="cmUp" title="범위(없으면 고른 마디)를 반음 올리기">♯ 반음</button>
         </div>
-          <!-- 코드마다 스케일 (12-17 밤): 코드와 부딪히는 스케일은 회색. 고르면 코드에 그 스케일의 텐션도 적는다. 타겟 도수는 편집 판에서 빼고 지판 누르기로 (사용자: "편집에서 타겟도수를 빼고 오히려 그냥재생에서 타겟음을 지판에서 눌러서") -->
+          <!-- 코드마다 스케일 (12-17 밤): 코드와 부딪히는 스케일은 회색. 고르면 코드에 그 스케일의 텐션도 적는다. 타겟 도수는 편집 판에서 뺐다 (사용자: "편집에서 타겟도수를 빼고 오히려 그냥재생에서 타겟음을 지판에서 눌러서" — 그 지판 누르기(도수의 길)도 12-21 밤에 지움) -->
         <section class="cm-scale" aria-labelledby="cmScaleTitle">
           <div class="ed-pad-head"><span class="ed-pad-title" id="cmScaleTitle">스케일</span></div>
           <div class="cm-chips" id="cmScales" role="group" aria-labelledby="cmScaleTitle"></div>
@@ -393,12 +390,7 @@
   </div>
 
 
-  <!-- 곡 불러오기 (12-17 밤): 내 곡. 왼쪽 목록에서 고르면 오른쪽에 차트 -->
-  <!-- 길 표 (12-17 밤, 사용자: "인스턴트 성과지표같은걸 만들어볼까하는데" · "1옥타브음 표에서는 1도음 -> 1도음이 옥타브 내에있는거야 … 2옥타음 표에서는 … 내 한옥타브를 넘은 다음 만나는 다음코드의 1도음" · "상행하행도 필요하네"):
-       도수의 길에서 앞 칸 · 다음 칸 타겟을 찍으면 그 조합 칸이 저절로 켜진다. 음높이 기준이라 같은 길을 어느 자리에서 쳐도 같은 칸 -->
-  <!-- 옥타브 잇기 검수 (12-18, 사용자: "랜덤조합을 하나씩 보여주고 사용자는 전수검사하면서 제외제외 시켜나가볼까???" · "모양검수로 옥타브잇기 검수를 만들어줘"):
-       같은 코드의 두 옥타브를 모양 둘로. 코드 종류 · 아래 모양의 시작 줄마다 무작위 차례로 하나씩. 남기기 · 빼기는 키와 상관없이 그 코드 종류 전부에 -->
-  <!-- 판 구성표 (12-21, docs/guide.md '판 통째로 짓기') -->
+  <!-- 판 구성 창 (12-21, docs/guide.md '판 통째로 짓기'). class path-tbl · pt-…는 12-21 밤에 지운 길 표 창에서 물려받은 이름 -->
   <dialog class="editor path-tbl" id="panDlg" aria-labelledby="pnTitle" tabindex="-1">
     <div class="ed-wrap">
       <header class="ed-head">
@@ -408,10 +400,11 @@
         <button type="button" class="ed-x" id="pnClose" aria-label="닫기">×</button>
       </header>
       <div class="ed-body"><div id="panTable"></div>
-        <p class="hint">잼 파트너가 재생을 시작할 때 이번 판(연주자 한 명의 솔로)을 통째로 지은 모양이에요. 판이 끝나면 밴드와 같이 맺고, 내 곡 목록의 다음 곡으로 가요 (곡이 하나면 같은 곡에서 새 판). 구간 반복을 걸면 판 없이 계속 돌아요.</p>
+        <p class="hint">잼 파트너가 재생을 시작할 때 이번 판(연주자 한 명의 솔로)을 통째로 지은 모양이에요. 판이 끝나면 위쪽 막대 '판이 끝나면'에서 고른 대로 가요: [다음 곡]은 밴드와 같이 맺고 내 곡 목록의 다음 곡으로 (곡이 하나면 같은 곡에서 새 판), [새 판] · [같은 판]은 멈추지 않고 이어서 쳐요. 구간을 붙잡으면(Shift로 마디 고르기) 판은 멈춰 두고 그 구간만 되풀이해요.</p> <!-- 예전 글은 늘 '다음 곡으로 가요' (12-21 밤 [새 판] · [같은 판]이 생기기 전 것) -->
       </div>
     </div>
   </dialog>
+  <!-- 곡 불러오기 창 (12-17 밤부터 내 곡만): 목록에서 골라 불러온다. 아래 '지금 곡' 띠에 스타일 · 판 길이 · 다시 짜기 -->
   <dialog class="editor picker" id="pickDlg" aria-labelledby="pkTitle" tabindex="-1">
     <div class="ed-wrap">
       <header class="ed-head">
@@ -448,7 +441,7 @@
         <!-- 이 곡 지우기 (12-24): 가려 둔 미리 보기 칸 안에만 있어서 곡을 지울 길이 없었다 → 목록에서 고른 곡을 여기서. 고른 곡이 없으면 회색 (자리는 그대로) -->
         <button type="button" class="btn small pk-del" id="pkDel" data-new="song-del" disabled title="목록에서 고른 곡을 내 곡에서 지워요. 지우기 전에 한 번 물어봐요 (되돌릴 수 없어요). 지금 화면에 띄워 둔 곡이면 화면의 곡은 그대로 남아요">이 곡 지우기</button>
         <!-- 새 빈 곡 (12-13, 사용자: "편집해서 쓰기 이거 없애버려 작곡모드랑 기능이 겹치잖아 / 대신 그 위치에 새 빈곡 만들어줘") -->
-        <button type="button" class="btn" id="pkNew" title="코드가 없는 새 곡을 열어요 (작곡으로 바꿔서 코드를 붙여요). 되돌리기로 앞 곡으로">새 빈 곡</button>
+        <button type="button" class="btn" id="pkNew" title="코드가 없는 새 곡을 열어요 (코드진행 편집이 같이 열려요: 거기서 코드를 붙여요). 되돌리기로 앞 곡으로">새 빈 곡</button> <!-- '작곡' = 지금의 코드진행 편집 (12-13에 이름을 바꿈) -->
         <button type="button" class="btn primary" id="pkUse">이 곡 불러오기</button>
       </footer>
     </div>
@@ -513,8 +506,8 @@
               </select>
             </label>
           </div>
-          <p class="hint">베이스가 '드럼 따라'면 필인 마디 끝에서 다음 코드 근음으로 올라가는 필을 치고, '한 번' 재생의 마지막 코드는 근음을 길게 쳐요. 드럼 소리를 꺼도 고른 패턴과 필인을 따라요.</p>
-          <p class="hint">드럼을 켜면 메트로놈은 꺼지고(다시 켤 수 있어요) 카운트인은 스틱 소리로 나와요. 패턴을 바꾸려면 위쪽 [불러오기…]로 고르고 [이 패턴으로 연습] (곡마다 패턴 · 스트레이트/스윙은 코드진행 편집의 '이 곡의 드럼'에서도 골라요). 켜고 끄기와 음량은 위쪽 드럼 게이지에서.</p>
+          <p class="hint">베이스가 '드럼 따라'면 필인 마디 끝에서 다음 코드 근음으로 올라가는 필을 치고, 곡을 한 번만 칠 때(Shift로 첫 마디부터 끝 마디까지 고름)의 마지막 코드는 근음을 길게 쳐요. 드럼 소리를 꺼도 고른 패턴과 필인을 따라요.</p> <!-- '한 번'이라는 단추는 없다: 곡 전체를 구간으로 고르면 한 번만 친다 (app.js repeatMode) -->
+          <p class="hint">드럼을 켜면 메트로놈은 꺼지고(둘 중 하나: 이 창 맨 위 [메트로놈 | 드럼]으로 바꿔요) 카운트인은 스틱 소리로 나와요. 패턴을 바꾸려면 위쪽 [불러오기…]로 고르고 [이 패턴으로 연습] (곡마다 패턴 · 스트레이트/스윙은 코드진행 편집의 '이 곡의 드럼'에서도 골라요). 켜고 끄기와 음량은 설정 EQ 탭의 드럼 줄에서.</p> <!-- 드럼 게이지는 위쪽 막대에서 설정 EQ 탭으로 갔고, 메트로놈 · 드럼은 12-09 밤부터 단추 하나 (같이 못 켠다) -->
         </section>
         <p class="hint">칸을 누르면 끔 → 보통 → 세게 → 약하게 → 끔 차례로 바뀌어요(Shift를 누르고 누르면 바로 끔). 악기 이름을 누르면 그 소리만 들려요. 필인 마디는 코드진행 편집 '이 곡의 드럼'의 필인에서 고른 마디(4·8마디마다·곡 끝)에 기본 리듬 대신 쳐요. 스윙은 3번째 칸(&)을 늦추고, 2·4번째 칸(e·a)도 그에 맞춰 옮겨요.</p>
       </div>

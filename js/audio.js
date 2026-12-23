@@ -238,7 +238,7 @@
 
     // 목표음 고를 때 미리 듣기: 재생 버스와 따로 낸다 (멈춰 있어도 들리고, 새로 고르면 앞 소리는 끊는다)
     //  chord: 코드 보이싱 MIDI 배열(없으면 생략), bass: 베이스 MIDI, target: 목표음 MIDI(없으면 코드만)
-    //  chordVol·bassVol·targetVol: 파트 음량 (위쪽 게이지. 0이면 그 파트는 소리 내지 않는다)
+    //  chordVol·bassVol·targetVol: 파트 음량 (설정 EQ 탭의 게이지. 0이면 그 파트는 소리 내지 않는다)
     async preview({ chord = null, bass = null, target = null, dur = 1.4, chordVol = 1, bassVol = 1, targetVol = 1 }) {
       return this.previewSeq([{ chord, bass, target, dur, at: 0 }], { chordVol, bassVol, targetVol });
     }
@@ -313,7 +313,7 @@
       osc.stop(end + 0.3);
     }
 
-    // vol: 파트 음량 (위쪽 게이지, 0~1. 1이 예전 크기)
+    // vol: 파트 음량 (설정 EQ 탭의 게이지, 0~1. 1이 예전 크기)
     click(t, accent, vol = 1) {
       this._voice('sine', accent ? 96 : 89, t, 0.04, { peak: (accent ? 0.3 : 0.17) * vol, attack: 0.001, sustain: 0.001, decay: 0.012, release: 0.02 });
     }
@@ -606,7 +606,7 @@
       src.start(t, soft ? 0.015 : 0); // 이어 붙인 음은 튕긴 머리를 건너뛴다
       src.stop(end + 0.3);
     }
-    /* 멜로디 소리 (프리의 [멜로디 찍기]. 예전 학습 모드의 라인 소리): 목표음 소리보다 짧고 또렷하게 — 줄을 튕긴 것처럼 빨리 올라가서 조금 줄어든다.
+    /* 멜로디 소리 (12-17 밤에 지운 [멜로디 찍기]의 소리 · 예전 학습 모드의 라인 소리. 지금 앱은 부르지 않는다): 목표음 소리보다 짧고 또렷하게 — 줄을 튕긴 것처럼 빨리 올라가서 조금 줄어든다.
      * 삼각파 몸통 + 걸러 낸 사각파 조금(소리가 패드에 묻히지 않게), 음높이별 크기는 목표음 소리와 같은 식 */
     lead(t, dur, midi, vol = 1) { this._lead(midi, t, dur, vol, this.bus); }
     _lead(midi, t, dur, vol, out) {
