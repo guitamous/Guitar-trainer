@@ -1,4 +1,4 @@
-/* guide.js 단위 테스트 — node tests/guide.test.js (잼 파트너, 전 가이드톤 친구) */
+/* guide.js 단위 테스트 — node tests/guide.test.js (잼 파트너, 전 가이드톤 친구) · 하나만: ONLY='이름의 일부' node tests/guide.test.js */
 'use strict';
 const path = require('path');
 ['theory', 'fretboard', 'lines', 'jamdata', 'guide'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
@@ -6,7 +6,7 @@ const { guide: G, theory: TH, lines: LN } = globalThis.TT;
 G.setCalm(false); // 아래 시험들은 뼈대 전체(닻 · 채운 길 · 꾸밈 줄 · 필인)를 본다 — [코드톤]만 켰을 때의 느린 뼈대는 맨 아래 '단계' 시험에서 (12-23 밤)
 
 let pass = 0, fail = 0;
-function test(name, fn) { try { fn(); pass++; console.log('  ✓ ' + name); } catch (e) { fail++; console.log('  ✗ ' + name + '\n      ' + e.message); } }
+function test(name, fn) { if (process.env.ONLY && !name.includes(process.env.ONLY)) return; try { fn(); pass++; console.log('  ✓ ' + name); } catch (e) { fail++; console.log('  ✗ ' + name + '\n      ' + e.message); } }
 function ok(c, msg) { if (!c) throw new Error(msg || '조건 불만족'); }
 const rngOf = (seed) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const barsOf = (text) => text.split('|').map((x) => x.trim()).filter(Boolean).map((bar) => {
@@ -1302,6 +1302,58 @@ test('문장 설계도 3단계 — 빠른 줄의 자리 (실제: 줄의 18 ~ 21%
     a.bars.forEach((ns, bi) => ns.forEach((q) => { if (!(q.six || q.seq3)) return; const x = b.bars[bi].find((y) => Math.abs(y.at - q.at) < 1e-9); ok(x && (x.srun || x.midi === q.midi), '꾸밈 줄의 음은 그대로이거나 [사이 음]이 스케일 걸음으로'); }));
   }
 });
+test('한 솔로에 몰리지 않게 (12-23 밤 원코드 잼 — 한 코드가 길게 이어지는 곡은 맞는 실제 마디가 책에 몇 솔로뿐이라 한 솔로를 통째로 베끼다시피 했다: Dm7 한 코드 ♩160에서 빌린 마디의 69%가 한 솔로): 가장 많이 빌린 솔로의 몫이 40% 아래 (끄면 55% 넘게) · 빌려 온 솔로 수가 는다 · 코드가 움직이는 곡은 그대로 (가장 많이 빌린 솔로 12% 아래 · 켜고 끈 차이 3%p 안)', () => {
+  const run = (text, bpm, key, pen) => {
+    G.setSrc(pen);
+    const bars = withFn(barsOf(text), key), nb = bars.length, srcs = new Map(); let picks = 0, st = null;
+    try { for (let cyc = 0; cyc < 12; cyc++) { const r = G.planCycle(bars, { rng: rngOf(cyc * 31 + 5), state: st, nextFirst: bars[0].cells[0].chord, ct: true, fill: true, bpm, two: true, key, pan: { bars: nb, at: 0 } }); st = r.state; (r.plan || []).forEach((c) => { if (!c) return; picks++; srcs.set(c.s, (srcs.get(c.s) || 0) + 1); }); } } finally { G.setSrc(); }
+    return { top: Math.max(...srcs.values()) / picks, n: srcs.size };
+  };
+  const one = '| ' + Array.from({ length: 32 }, () => 'Dm7').join(' | ') + ' |', dm = { pc: 2, mode: 'minor' };
+  const on = run(one, 160, dm), off = run(one, 160, dm, 0);
+  ok(on.top < 0.4 && off.top > 0.55, `한 코드 곡: 가장 많이 빌린 솔로 ${(100 * on.top).toFixed(0)}% ↔ 끄면 ${(100 * off.top).toFixed(0)}%`);
+  ok(on.n > off.n, `빌려 온 솔로 ${on.n} ↔ ${off.n}곳`);
+  const mv = '| Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 | Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 | Gm7 | C7 | Fmaj7 | Fmaj7 | Am7 | D7 | Dm7 | G7 | Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 |', cM = { pc: 0, mode: 'major' };
+  const m1 = run(mv, 135, cM), m0 = run(mv, 135, cM, 0);
+  ok(m1.top < 0.12 && Math.abs(m1.top - m0.top) < 0.03, `움직이는 곡: 가장 많이 빌린 솔로 ${(100 * m1.top).toFixed(1)}% ↔ 끄면 ${(100 * m0.top).toFixed(1)}%`);
+});
+test('한 코드 곡에서는 앞 말을 더 받는다 (12-24 원코드 잼 — 실제: 곡이 통째로 한 코드인 솔로는 아이디어의 36%가 바로 앞 아이디어의 변주, 솔로마다 가운데 27%쯤 · 코드가 움직이는 데는 20% · 모드 곡의 8 ~ 31마디 구간은 22%로 차이 없음 — 근거가 세지 않아 솔로마다 고르게 본 쪽에 맞춤): Dm7 한 코드 곡에서 바로 앞의 변주가 아이디어의 21% 넘게 · 끈 것보다 4%p 넘게 (재 보면 32마디 26 ↔ 19% · 8마디 23 ↔ 14%) · 코드가 움직이는 곡 · 8 ~ 31마디 구간이 있는 곡(Dm7 16 · E♭m7 8 · Dm7 8)은 켜나 끄나 같은 줄', () => {
+  const run = (text, bpm, key, f, cycles) => {
+    G.setStatic(f);
+    const bars = withFn(barsOf(text), key), nb = bars.length, ms = { ideas: 0, imm: 0 }, shape = []; let st = null;
+    try { for (let cyc = 0; cyc < cycles; cyc++) { const r = G.planCycle(bars, { rng: rngOf(cyc * 37 + 11), state: st, nextFirst: bars[0].cells[0].chord, ct: true, fill: true, bpm, two: true, key, pan: { bars: nb, at: 0 } }); st = r.state; ms.ideas += r.mstat.ideas; ms.imm += r.mstat.imm; shape.push(JSON.stringify(r.bars.map((ns) => ns.map((q) => q.at + ':' + q.midi)))); } } finally { G.setStatic(); }
+    return { imm: ms.imm / ms.ideas, ideas: ms.ideas, shape: shape.join('|') };
+  };
+  const rep = (c, n) => Array.from({ length: n }, () => c).join(' | ');
+  const dm = { pc: 2, mode: 'minor' }, cM = { pc: 0, mode: 'major' };
+  for (const n of [32, 8]) { // 한 코드뿐인 곡은 마디 수와 상관없이
+    const one = '| ' + rep('Dm7', n) + ' |', cyc = n === 32 ? 24 : 96, on = run(one, 120, dm, undefined, cyc), off = run(one, 120, dm, 1, cyc);
+    ok(on.ideas > 500, '아이디어 ' + on.ideas);
+    ok(on.imm > 0.21 && on.imm > off.imm + 0.04, `한 코드 ${n}마디 곡: 바로 앞의 변주 ${(100 * on.imm).toFixed(1)}% ↔ 끄면 ${(100 * off.imm).toFixed(1)}%`);
+  }
+  const mv = '| Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 | Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 | Gm7 | C7 | Fmaj7 | Fmaj7 | Am7 | D7 | Dm7 | G7 | Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 |';
+  ok(run(mv, 135, cM, undefined, 6).shape === run(mv, 135, cM, 1, 6).shape, '코드가 움직이는 곡은 같은 줄');
+  const sw = '| ' + rep('Dm7', 16) + ' | ' + rep('Ebm7', 8) + ' | ' + rep('Dm7', 8) + ' |';
+  ok(run(sw, 140, dm, undefined, 6).shape === run(sw, 140, dm, 1, 6).shape, '8 ~ 31마디 구간이 있는 곡은 같은 줄');
+});
+test('곡선을 그 문장의 첫 음 높이로 (12-23 밤, 마디를 고르면서 바로 음까지 짓기 — 실제: 가운데보다 3 ~ 7반음 위에서 시작한 문장은 72%가 첫 음이 꼭대기 · 78%가 낮게 끝남): 가운데(E4)보다 3반음 넘게 위에서 시작한 문장에서 첫 음이 꼭대기(문장 음역 위 3분의 1)인 몫이 는다 (끈 것보다 2%p 넘게 — 재 보면 62 → 68%) · 첫 음보다 낮게 끝나는 몫은 안 준다 (74 → 78%) · 음 수는 그대로 (3% 안)', () => {
+  const shape = (on) => {
+    const run = s3Run(() => G.setTplLate(on), S3_SONGS, 300); G.setTplLate(true);
+    let n = 0, top = 0, low = 0, notes = 0;
+    run.f.forEach((f) => {
+      notes += f.length;
+      const P = []; let cur = null;
+      f.forEach((q, i) => { const pv = f[i - 1]; if (!cur || q.ps || (pv && pv.pe)) { cur = []; P.push(cur); } cur.push(q); });
+      P.forEach((p) => { if (p.length < 4 || p[0].midi - 64 < 3) return; const xs = p.map((q) => q.midi), mx = Math.max(...xs), mn = Math.min(...xs); if (mx === mn) return; n++; if ((xs[0] - mn) / (mx - mn) >= 2 / 3) top++; if (xs[xs.length - 1] < xs[0]) low++; });
+    });
+    return { n, top: top / n, low: low / n, notes };
+  };
+  const on = shape(true), off = shape(false);
+  ok(on.n > 600 && off.n > 600, `위에서 시작한 문장 ${on.n} · ${off.n}`);
+  ok(on.top > off.top + 0.02, `첫 음이 꼭대기 ${(100 * on.top).toFixed(1)}% ↔ 끈 것 ${(100 * off.top).toFixed(1)}%`);
+  ok(on.low > off.low - 0.01, `낮게 끝남 ${(100 * on.low).toFixed(1)}% ↔ 끈 것 ${(100 * off.low).toFixed(1)}%`);
+  ok(Math.abs(on.notes - off.notes) / off.notes < 0.03, `음 수 ${on.notes} ↔ ${off.notes}`);
+});
 test('문장 설계도 3단계 — 동기를 문장 단위로 (전문가 표시 바로 읽기: \'~\'는 붙임 · 더 앞은 번호 참조뿐): 표의 더 앞 몫 5% 아래 · 바로 앞 15 ~ 22% · 아이디어 가운데 바로 앞의 변주 14 ~ 24% · 더 앞 4% 아래 · 문장 안에서 시작하는 아이디어가 문장을 여는 아이디어보다 변주가 많다 (실제 29 ↔ 14%)', () => {
   const MD = globalThis.TT.motifData;
   ok(MD.far < 0.05 && MD.imm > 0.15 && MD.imm < 0.22, `표 바로 앞 ${MD.imm} · 더 앞 ${MD.far}`);
@@ -1379,6 +1431,7 @@ test('단계 2 — [접근음] (전 [꾸밈], 사용자: "딱 완전 코드톤�
   const T = { app: 0, last: 0, chrom: 0, bars: 0, half: 0 };
   stageRun(STAGE_SONGS, 30, (bars, [r1, r2, r3]) => {
     const f1 = flat4(r1), f2 = flat4(r2), f3 = flat4(r3); T.bars += bars.length;
+    const cutOrn = !!(r3.qa && r3.qa.cut && r3.qa.cut.includes('orn')); T.cyc = (T.cyc || 0) + 1; if (cutOrn) T.cut = (T.cut || 0) + 1; // 판 검수가 [연주] 쪽에서 그 바퀴의 접근음 층을 쉬게 한 바퀴 (7화음 칸 박 위에 코드톤 밖 음이 많을 때 — 드물다)
     ok(f2.filter((q) => !q.orn).length === f1.length, '접근음 말고는 [코드톤]과 같은 음');
     f2.forEach((q, i) => {
       if (!q.orn) { const x = sameAt(f1, q); ok(x && x.midi === q.midi, '타겟음 그대로'); return; }
@@ -1390,13 +1443,14 @@ test('단계 2 — [접근음] (전 [꾸밈], 사용자: "딱 완전 코드톤�
       ok(d <= 4 && (d >= 1 || k - i === 2), '타겟음에서 4반음 안 (' + d + ') — 두 음 접근의 첫 음은 타겟음과 같은 음일 수 있다 (도 시 도)');
       if (k === i + 1) { T.last++; ok(d <= 3, '마지막 접근음은 3반음 안 (' + d + ')'); if (B.s - q.s <= 0.5 + 1e-9) T.half++; if (d === 1) T.chrom++; } // 연주자가 접근음 꼴로 친 자리는 한 박 앞일 수도 있다
       ok(Math.abs(q.at - Math.round(q.at)) > 1e-9, '박 사이');
-      ok(!!sameAt(f3, q), '그 자리는 [연주]에도 음이 있다');
+      if (!cutOrn) ok(!!sameAt(f3, q), '그 자리는 [연주]에도 음이 있다');
       ok(chordAtNote4(bars, B, B.b).tones.some((t) => t.pc === pcOf(B.midi)), '코드톤으로 들어간다');
     });
   });
   ok(T.app / T.bars > 0.3 && T.app / T.bars < 1.2, '접근음 마디당 ' + (T.app / T.bars).toFixed(2));
   ok(T.chrom / T.last > 0.33, '반음 접근 ' + (100 * T.chrom / T.last).toFixed(0) + '%');
   ok(T.half / T.last > 0.85, '반 박 안에서 붙는 접근음 ' + (100 * T.half / T.last).toFixed(0) + '%');
+  ok((T.cut || 0) / T.cyc < 0.05, '판 검수가 [연주]에서 접근음을 쉬게 한 바퀴 ' + (T.cut || 0) + '/' + T.cyc);
 });
 test('단계 3 — [연주]는 타겟음 사이를 채운다 (전 [사이 음] + [필인], 사용자: "굳이 치기 어려운 코드톤사다리를 막 갖다 붙히는것보다는 실제연주처럼 사이음으로 그 사이들을 채우고 코드톤 플러스는 없어도 되겠다"): 자리는 뼈대 그대로 (필인이 촘촘해지고, 버려졌던 16분 짝이 되살아난다: 마디당 0.1 ~ 0.8 · 한 박에 셋까지) · 1 ~ 2반음 걸음 45% 넘게 (뼈대는 30% 아래, 실제 57%) · 닻 사이 스케일 걸음은 타겟음을 안 건드린다 · 7화음 칸 정박의 코드톤 밖 음(텐션 · 빠른 줄 빼고) 15% 아래 · 빠른 줄: 걸음 65 ~ 92% · 내려앉는 음에 한 걸음 · 줄 앞 음에서 2반음 안 45% 넘게 · 8반음 넘는 뜀 10% 아래 · 필인: 자리 그대로 · 빠르기 150 아래면 마지막 박이 16분 넷', () => {
   const T = { st3: 0, s3: 0, stS: 0, sS: 0, on7: 0, out7: 0, runs: 0, rst: 0, rs2: 0, ent: 0, e2: 0, e8: 0, fills: 0, f16: 0, walk: 0, srun: 0, res: 0, resStep: 0, resApp: 0, bars: 0 };
