@@ -210,6 +210,13 @@
     if (!ae || ae === document.body || (ae.closest && ae.closest('dialog'))) return;
     if (ae.matches('button, input[type="radio"], input[type="checkbox"], summary, [role="button"]')) ae.blur();
   });
+  /* 창을 열면 초점은 창 자체에 (12-24): showModal은 창 안 첫 단추에 초점을 줘서, 연 직후 Space(시작 · 정지 하려던 것)가 그 단추를 눌렀다 —
+   *  판 구성은 [미디로 받기](파일이 내려받아짐), 설정은 ×(닫힘). 창 자체에 두면 Space는 아무것도 안 누르고, Tab은 첫 단추부터, Esc는 그대로 닫는다
+   *  (창마다 tabindex="-1" · 테두리는 css의 dialog.editor:focus가 지운다. 곡 불러오기 창은 지금 곡 줄 · 찾기 칸에 두는 것이 맞아서 그대로) */
+  function showDialog(dlg) {
+    dlg.showModal();
+    dlg.focus({ preventScroll: true });
+  }
   // 선택 칸(키·반복·드럼 패턴)과 라벨로 누른 라디오·체크 상자는 바뀐 다음에 초점을 뺀다 — 마우스로 바꿨을 때만
   // (라벨을 누르면 입력 칸은 click이 끝난 뒤에 초점을 받아서 위 click으로는 못 뺀다. 키보드로 고르는 건 그대로)
   // 템포 슬라이더·반주 게이지도 마우스로 놓으면(change) 초점을 뺀다: 남으면 Ctrl+S·Ctrl+Z·Delete가 안 먹고 ←→가 음량을 바꿨다
@@ -675,12 +682,15 @@
   function renderLegend() {
     const view = viewNow();
     const off = view === 'off';
+    /* [타겟음] 단추도 본다 (12-24): 전에는 [지판에 보일 음]만 봐서, 타겟음을 꺼도 '타겟 끔'이 금색으로 켜져 있었다.
+     *  끔 = 금색 점 · 다음 코드 고리가 없다 · 코드톤 = 코드톤이 다 금색이라 흰 점이 없다 · [3·7도]만 보면서 타겟음을 끄면 3 · 7도가 흰 점으로 나온다 */
+    const tm = S.targetMode;
     const items = [
-      ['target', !targetIsGuide() ? `타겟 ${targetName()}` : '타겟 3·7도', off],
-      ['chord', '코드톤', off || view === 'guide'],
+      ['target', !targetIsGuide() ? `타겟 ${targetName()}` : '타겟 3·7도', off || tm === 'off'],
+      ['chord', '코드톤', off || tm === 'chord' || (view === 'guide' && tm !== 'off')],
       ['tension', '텐션', !(view === 'scale' || view === 'penta')],
       ['scale', '지나가는 음', !(view === 'scale' || view === 'penta')],
-      ['ring', '다음 코드 타겟', off || !S.showNext],
+      ['ring', '다음 코드 타겟', off || tm === 'off' || !S.showNext],
     ];
     $('legend').innerHTML = items.map(([c, t, dim]) => `<li class="lg-${c}${dim ? ' lg-off' : ''}">${t}</li>`).join('');
   }
@@ -1481,7 +1491,7 @@
     rows.push(S.panAfter === 'same' ? `<tr><td>${total + 1}마디 첫 박</td><td>같은 판</td><td></td><td>멈추지 않고 이 판을 처음부터 똑같이 다시 (같은 판 반복)</td><td></td></tr>` : S.panAfter === 'stay' ? `<tr><td>${total + 1}마디 첫 박</td><td>다음 판</td><td></td><td>멈추지 않고 같은 곡에서 다음 연주자가 새 판으로 이어받아요 (새 판 반복)</td><td></td></tr>` : `<tr><td>${total + 1}마디 첫 박</td><td>끝</td><td></td><td>밴드가 마지막 코드 · 잼 파트너는 그 코드의 1도(가끔 5 · 3도)로 맺어요 → 다음 곡</td><td></td></tr>`);
     out.innerHTML = `<table class="pt-grid pan-tbl"><thead><tr><th>자리</th><th>구간</th><th>음</th><th>앞 아이디어 받기</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
   }
-  $('panBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); renderPanTable(); $('panDlg').showModal(); });
+  $('panBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); renderPanTable(); showDialog($('panDlg')); });
   $('panLen').addEventListener('click', (e) => { const b = e.target.closest('button[data-len]'); if (!b || b.disabled) return; if (e.detail) b.blur(); S.panLen = Number(b.dataset.len); save(); syncPanAfter(); renderTimeline(); }); // 판 길이 (12-22): 다음 판부터 (치는 판은 그대로)
   $('panAfter').addEventListener('click', (e) => { const b = e.target.closest('button[data-after]'); if (!b || b.disabled) return; if (e.detail) b.blur(); S.panAfter = b.dataset.after; save(); syncPanAfter(); if ($('panDlg').open) renderPanTable(); }); // [다음 곡 | 새 판 | 같은 판] (12-21, 같은 판은 12-21 밤): 치는 중에 바꾸면 이번 판 끝에서부터
   $('pnClose').addEventListener('click', () => $('panDlg').close());
@@ -1499,6 +1509,7 @@
     $('pkReroll').disabled = empty;
     const off = !S.guideOn || !S.guideCt, held = playing && guideCache.style != null && guideCache.style !== S.jamStyle;
     $('pkNowHint').textContent = off ? '스타일은 [잼 파트너] · [코드톤]을 켰을 때 쓰여요.' : held ? '지금 치는 판은 그대로예요. [다시 짜기]를 누르거나 다음 판부터 바뀌어요.' : '';
+    $('jamStyle').querySelectorAll('[data-style]').forEach((b) => { b.disabled = off; }); // 못 쓰는 동안은 회색 (12-24): 전에는 글만 나오고 칩은 밝아서, 같은 띠의 판 길이 칩(회색)과 달랐다. 색 단추([블루노트] …)와 같은 조건
     // 잼 파트너 줄의 스타일 단추 (12-23 밤): 지금 판의 스타일을 보여 주고, 누르면 이 창이 열린다. 치는 중이면 지금 판이 쓰는 것 (바꿔 둔 건 다음 판부터)
     const now = playing && guideCache.style != null ? guideCache.style : S.jamStyle, gb = $('guideStyle');
     gb.textContent = STYLE_NAME[now || guess];
@@ -1508,7 +1519,7 @@
   $('guideStyle').addEventListener('click', (e) => openPicker(e));
   $('jamStyle').addEventListener('click', (e) => {
     const b = e.target.closest('[data-style]');
-    if (!b || b.dataset.style === S.jamStyle) return;
+    if (!b || b.disabled || b.dataset.style === S.jamStyle) return;
     if (e.detail) b.blur();
     S.jamStyle = b.dataset.style;
     save(); syncStyle(); grooveTouched();
@@ -1540,8 +1551,7 @@
     renderBackup();
     boardSnap = snapOf(); // 지판 설정: 열 때 값을 찍어 둔다 (저장하지 않고 닫으면 여기로 되돌린다)
     setTab('eq'); // 설정은 EQ 탭부터 (12-13)
-    $('settingsDlg').showModal();
-    if (settingsByKeyboard) $('drawerClose').focus({ preventScroll: true });
+    showDialog($('settingsDlg')); // 초점은 창 자체에 (자판으로 열었어도: 전에는 ×에 둬서 Space 한 번에 도로 닫혔다)
   }
   $('settingsBtn').addEventListener('click', openSettings);
   // ---------- 폰 · 낮은 화면: 템포·반주 줄 접기 (CSS가 좁은 화면에서만 단추를 보이고 줄을 숨긴다) ----------
@@ -1552,6 +1562,8 @@
     $('subBtn').lastChild.textContent = open ? ' ▴' : ' ▾';
   }
   $('subBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); document.body.classList.toggle('sub-open'); syncSubBtn(); });
+  // 펼친 템포 줄은 제목 · 키 상자 위에 겹쳐 뜬다 (css, 아래를 밀지 않게) → 키 상자의 열두 키처럼 밖을 누르면 접는다. 잡는 단계(true)에서 듣는다: 키 상자처럼 누름을 위로 안 올리는 단추를 눌러도 접히게
+  document.addEventListener('click', (e) => { if (document.body.classList.contains('sub-open') && !(e.target.closest && e.target.closest('#tbSub, #subBtn'))) { document.body.classList.remove('sub-open'); syncSubBtn(); } }, true);
   // ---------- 화면 꺼짐 막기: 재생하는 동안 (폰을 보면대에 세워 둘 때). https에서만 되고, 안 되면 그냥 넘어간다 ----------
   let wakeLock = null;
   let wakePending = false;
@@ -2072,7 +2084,7 @@
   }
   function syncComp() {
     const has = S.voicings.length > 0;
-    $('compRow').classList.toggle('off', !has);
+    // 보이싱이 없으면 못 쓰는 단추만 회색 (12-24): 전에는 줄에 .off를 붙여 통째로 흐렸다 — 줄 이름 · 눌러지는 [자동 텐션] · 보이싱을 만들러 가는 [보이싱] · 안내 글까지 (옛 지판 줄 규칙 .jam-dials.off가 이 줄에 걸려 있었다)
     ['compShow', 'compSound'].forEach((id) => { $(id).disabled = !has; $(id).setAttribute('aria-pressed', String(has && !!S[id])); });
     $('compBoxTog').disabled = !has;
     $('compFeel').querySelectorAll('[data-feel]').forEach((b) => { b.disabled = !has || (b.dataset.feel !== 'auto' && !feelHas(b.dataset.feel)); b.setAttribute('aria-pressed', String(b.dataset.feel === S.compFeel)); }); // 그 느낌의 보이싱이 없으면 흐리게
@@ -2386,7 +2398,8 @@
     cancelStart = false;
     let bus = null;
     try { bus = await backing.start(); }
-    catch (err) { if (pgen === playGen) { starting = false; $('playText').textContent = '시작'; $('status').textContent = err.message; } return; }
+    // 소리를 못 열면 알림으로 한 번 (12-24, 오류는 알리기로 한 것): 전에는 화면에 안 보이는 칸(#status)에만 적어서, 누른 사람은 '준비 중…'이 말없이 '시작'으로 돌아오는 것만 봤다. 알림은 화면 읽기에도 읽힌다 (role="status")
+    catch (err) { if (pgen === playGen) { starting = false; $('playText').textContent = '시작'; notice(`소리를 시작하지 못했어요. ${(err && err.message) || ''}`.trim(), 0); } return; }
     if (pgen !== playGen) { backing.stop(bus); return; } // 그사이 멈췄다가 다시 시작했다
     if (bus) backing.bus = bus; // 늦게 끝난 앞 준비가 출력을 바꿔 놓았을 수 있다
     starting = false;
@@ -3083,7 +3096,11 @@
 
   // ---------- 키보드 ----------
   document.addEventListener('keydown', (e) => {
-    if ((PK && PK.isOpen) || (DE && DE.isOpen) || $('settingsDlg').open || $('panDlg').open) return; // 창이 열려 있으면 창이 처리한다
+    if ((PK && PK.isOpen) || (DE && DE.isOpen) || $('settingsDlg').open || $('panDlg').open) { // 창이 열려 있으면 창이 처리한다
+      // 다만 초점이 단추 · 입력 칸이 아닌 창 자체에 있을 때(연 직후 · 창의 빈 곳을 누른 뒤)의 Space는 삼킨다: 그대로 두면 창 뒤의 화면이 한 쪽 내려간다 (12-24)
+      if (e.code === 'Space' && !(e.target.closest && e.target.closest('button, input, select, textarea, summary, a'))) e.preventDefault();
+      return;
+    }
     const t = e.target;
     const field = t.closest && t.closest('input, select, textarea');
     if (e.key === 'Escape' && range && !field) { e.preventDefault(); setRange(null); if (isLine()) ltStatus('범위를 풀었어요.'); return; }

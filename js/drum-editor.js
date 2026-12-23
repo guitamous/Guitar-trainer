@@ -67,7 +67,9 @@
     $('dmSwingOut').textContent = pat.feel === 'swing' ? `${Math.round(pat.swing * 100)}%${Math.abs(pat.swing - 2 / 3) < 0.01 ? ' (셋잇단)' : ''}` : '스트레이트';
     $('dmSwing').setAttribute('aria-valuetext', $('dmSwingOut').textContent);
     document.querySelectorAll('#dmPage button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.page === page)));
-    $('dmBarsField').hidden = page === 'fill';
+    // 필인 쪽은 늘 한 마디라 '길이'를 못 쓴다: 숨기지 않고 회색으로, 누를 수도 없게 (12-24). 전의 hidden은 .ed-keybox의 display: flex에 덮여서 평소처럼 밝았고 눌리기도 했다
+    $('dmBars').disabled = page === 'fill';
+    $('dmBarsField').title = page === 'fill' ? '필인은 늘 한 마디예요. 길이는 [기본 리듬] 쪽에서 바꿔요' : '';
     // 칸 머리: 마디·박 번호
     const head = Array.from({ length: n }, (_, i) => {
       const beat = Math.floor(i / 4) % 4;
@@ -332,6 +334,7 @@
     status('');
     render();
     dlg.showModal();
+    dlg.focus({ preventScroll: true }); // 초점은 창 자체에 (12-24): showModal은 첫 단추 [메트로놈]에 초점을 줘서, 연 직후 Space가 드럼을 메트로놈으로 바꿨다 (app.js showDialog와 같은 일)
   }
   TT.DrumEditor = { open, get isOpen() { return dlg.open; } };
 })(typeof window !== 'undefined' ? window : globalThis);

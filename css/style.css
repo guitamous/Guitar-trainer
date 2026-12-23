@@ -99,7 +99,6 @@ input[type="range"] { accent-color: var(--brass); }
 body.is-playing .play { background: transparent; color: var(--brass); }
 body.is-playing .play-ico::before { content: "■"; }
 
-.jam-dials.off > :not(#jdTgtWrap):not(#jdRowTitle):not(#jdHoldWrap) { opacity: .45; } /* 타겟음은 지판의 금색 점이기도 해서 잼 파트너를 꺼도 그대로 (12-13) */
 #jdShape.off { opacity: .4; }
 #viewWrap { display: inline-flex; flex: 0 0 auto; flex-wrap: nowrap; align-items: center; gap: 8px; margin: 0; } /* 지판 줄의 지판에 보일 음 (12-16 밤: 컴핑 줄에서 옮김) */
 #viewWrap #viewSeg { display: inline-flex; flex: 0 0 auto; width: auto; }
@@ -136,7 +135,7 @@ body.is-playing .play-ico::before { content: "■"; }
 .score-title { display: flex; flex-direction: column; justify-content: center; min-width: 0; margin: 0 auto 0 0; align-self: center; padding-right: 12px; } /* 악보 위 곡 제목 · 키: 왼쪽 정렬, 제목은 크게 · 키 · 마디는 작게 (12-13, 사용자: "딱 왼쪽정렬해서 제목은 제목답게, 키나 이런거는 부수적으로(?) 잘 보이게") */
 .score-title .st-name { max-width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font-size: clamp(20px, 2.2vw, 28px); font-weight: 900; letter-spacing: -.01em; -webkit-text-stroke: .35px currentColor; line-height: 1.15; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .score-title .st-name:hover { color: var(--brass); }
-.score-title { flex-direction: row; align-items: center; gap: 10px; }
+.score-title { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; } /* 가로로 놓으면서 위의 가운데 맞춤(세로로 쌓던 때의 것)이 가로 가운데가 됐다: 칸이 한 줄을 다 쓰는 폰에서 제목이 키 상자 옆이 아니라 가운데로 갔다 → 왼쪽부터 */
 
  /* 새 테이크: 톡 */
 @keyframes tb-pop { from { transform: scale(.55); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -200,6 +199,9 @@ body.is-playing .play-ico::before { content: "■"; }
 @media (max-width: 760px) {
   #eqForm .eq-mixer { grid-template-columns: 92px minmax(0, 1fr) 44px; }
   #eqForm .eq-mixer .mix-more, #eqForm .eq-mixer .mix-sel, #eqForm .eq-mixer .mix-note { grid-column: 2 / -1; margin-bottom: 8px; }
+  /* 코드 리듬 · 베이스 리듬 고르기(.mix-sel)는 폰에서도 위 줄대로 게이지 아래에 보인다: 위쪽 막대에 게이지가 있던 때의 '폰에서는 .mix-sel 숨기기' 한 줄이 EQ 탭의 이 둘을 지우고 있어서 그 줄을 지웠다 (코드 리듬은 여기 말고는 바꿀 데가 없다).
+   * % 글은 제 칸(44px)에 맞춘다: 모든 output의 min-width 4.6em(60px) 때문에 격자 오른쪽 끝 밖으로 16px 나가 있어서, 아래 고르기 칸과 끝이 안 맞았다 */
+  #eqForm .eq-mixer .mix-out { min-width: 0; }
   #eqForm .eq-line { grid-template-columns: 1fr; }
   #eqForm .eq-line > .hint, #eqForm .eq-foot { grid-column: 1; margin-left: 0; }
 }
@@ -328,8 +330,11 @@ body.panel-open .stage { padding-right: 448px; } /* 작곡 패널 자리 */
 .seg-btns { display: inline-flex; border: 1.5px solid var(--line); border-radius: 8px; overflow: hidden; }
 .seg-btns button { padding: 5px 11px; border: 0; border-right: 1px solid var(--line); background: none; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
 .seg-btns button:last-child { border-right: 0; }
-.seg-btns button:hover { color: var(--ink); }
+.seg-btns button:hover:where(:not(:disabled)) { color: var(--ink); } /* 못 쓰는 칸은 올려도 안 밝아진다 (:where = 우선순위는 그대로: 금색으로 채운 스타일 칩의 글자색을 안 덮게) */
 .seg-btns button[aria-pressed="true"] { background: rgba(232, 239, 238, .14); color: var(--ink); }
+/* 묶음 단추의 '못 씀'은 여기 하나로 (12-24, .btn:disabled와 같은 흐림): 전에는 id마다 따로 적어서(#panAfter · #panLen),
+   컴핑 느낌 · 곡 불러오기 창의 스타일 칩 · 보이싱 탭 '보기' 칩은 못 써도 쓸 수 있는 칸과 똑같이 보였다. #scoreSeg(.45)만 제 값 그대로 */
+.seg-btns button:disabled { opacity: .38; cursor: default; }
 .seg-btns button:focus-visible { outline-offset: -3px; }
 .seg-btns[hidden] { display: none; } /* 상자를 끄면 '타겟 3·7 | 1·3·5·7'과 1도 줄 단추를 숨긴다 (inline-flex가 hidden을 덮지 않게) */
 /* [보기 ▾]: 점 안 글자 · 진주 · 상자 단추를 접어 둔다 (12-04). 열면 한 줄을 다 쓰며 그 아래로 펼친다 */
@@ -598,10 +603,11 @@ tr.used .dm-inst { color: var(--ink); font-weight: 600; }
 .dm-table th[scope="row"], .dm-corner { position: sticky; left: 0; z-index: 1; background: var(--petrol); }
 
 /* ---------- 넓은 화면: 진행 줄 8마디씩 ---------- */
+/* 코드진행 편집 중(body.is-line)에는 4마디 그대로: 패널이 오른쪽 448px을 써서 8마디면 칸이 반(128px)으로 줄고 코드 글자가 옆 칸 위로 겹쳤다. :where라서 규칙의 무게는 예전 그대로 */
 @media (min-width: 1500px) {
-  .tl-bars { grid-template-columns: repeat(8, minmax(0, 1fr)); }
-  .tl-bar:nth-child(4n) { border-right: 0; }
-  .tl-bar:nth-child(8n) { border-right: 1px solid rgba(232, 239, 238, .42); }
+  :where(body:not(.is-line)) .tl-bars { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  :where(body:not(.is-line)) .tl-bar:nth-child(4n) { border-right: 0; }
+  :where(body:not(.is-line)) .tl-bar:nth-child(8n) { border-right: 1px solid rgba(232, 239, 238, .42); }
   .tl-bar.last { border-right: 4px double var(--ink); }
 }
 /* 좁은 화면: 작곡 패널은 오른쪽에 붙이지 않고 진행 줄 아래로 */
@@ -638,6 +644,9 @@ tr.used .dm-inst { color: var(--ink); font-weight: 600; }
 @media (max-width: 760px), (max-height: 500px) {
   .sub-btn { display: inline-flex; order: 4; font-variant-numeric: tabular-nums; }
   body:not(.sub-open) .tb-sub { display: none; }
+  /* 펼친 템포 줄은 위쪽 막대 바로 밑에 겹쳐 뜬다 (키 상자처럼, 아래를 밀지 않는다): 예전엔 막대의 넷째 줄이 되어 제목 · 악보 · 지판이 40px 내려갔다 올라왔다.
+   * 막대와 한 덩어리로 보이게 바탕 · 옆 여백은 막대 것 그대로. 밖을 누르면 접힌다 (app.js) */
+  .tb-sub { position: absolute; left: 0; right: 0; top: 100%; margin: 0; padding-block: 2px 8px; padding-inline: inherit; background: var(--petrol-deep); border-bottom: 1px solid var(--line); box-shadow: 0 10px 28px rgba(0, 0, 0, .45); }
 }
 /* 가로로 눕힌 폰 · 낮은 창: 위쪽 막대는 붙이지 않고, 지금 코드 표시를 작게 해서 지판이 첫 화면에 들어오게 */
 @media (max-height: 500px) {
@@ -649,15 +658,14 @@ tr.used .dm-inst { color: var(--ink); font-weight: 600; }
 }
 /* 가운데 너비 창: 앱 이름을 숨겨서 위 막대 첫 줄이 한 줄에 들어가게 (방식이 셋이 되면서 1280에서 넘쳤다, 2026-12-03) */
 /* 낮고 좁은 화면(가로 폰)만 위쪽 막대를 붙이지 않는다. 넓은 창은 오른쪽 패널이 막대 높이에 맞춰 붙어 있어서 그대로 */
-@media (max-height: 500px) and (max-width: 1100px) { .topbar { position: static; } }
+@media (max-height: 500px) and (max-width: 1100px) { .topbar { position: relative; } } /* static이 아니라 relative: 겹쳐 뜨는 템포 줄(.tb-sub)이 막대 밑에 자리를 잡게 */
 
 /* ---------- 좁은 화면 ---------- */
 @media (max-width: 760px) {
   /* 좁은 화면에서는 위쪽 막대가 화면을 많이 가리니 붙여 두지 않는다. 줄 순서: 시작·박·위치·설정 / 방식·키·반복 / 진행 / 템포·반주 */
-  .topbar { position: static; padding: 8px 12px 6px; }
+  .topbar { position: relative; padding: 8px 12px 6px; } /* 붙이지 않되 relative: 겹쳐 뜨는 템포 줄(.tb-sub)이 막대 밑에 자리를 잡게 */
   .tb-row { gap: 6px 8px; }
   .play { order: 1; min-width: 88px; padding: 10px 12px; }
-  .mix-sel { display: none; } /* 좁은 화면은 베이스 리듬을 드럼머신 창에서만 (게이지 줄이 한 줄 더 늘지 않게) */
   .repeat-seg { order: 7; }
   body.panel-open .stage { padding-right: 12px; }
   .pk-gsub { display: none; }
@@ -887,7 +895,12 @@ tr.used .dm-inst { color: var(--ink); font-weight: 600; }
 button.is-new, .is-new button { color: #ffb3e8; }
 .four-roll:disabled { opacity: .35; }
 .four-num { min-width: 7.5em; text-align: center; }
-.path-tbl { width: min(760px, calc(100vw - 32px)); }
+/* 판 구성 창은 760px (표가 다섯 칸뿐이라): 예전 선택자 .path-tbl은 dialog.editor(1000px)보다 약해서 안 먹고 1000px로 떴다. 폰(760 아래)은 dialog.editor의 화면 가득 그대로.
+ * 좁아진 머리에서 판 요약 글이 길면 [미디로 받기] · ×가 다음 줄로 떨어지지 않게, 글이 제 칸 안에서 꺾인다 */
+@media (min-width: 761px) {
+  dialog.editor.path-tbl { width: min(760px, calc(100vw - 32px)); }
+  .path-tbl .pt-count { flex: 1 1 0; min-width: 0; text-align: right; }
+}
 .pt-count { color: var(--muted); font-size: 13px; margin-left: auto; }
 .path-tbl #ptPair { width: auto; max-width: 60%; flex: 0 1 auto; }
 .pt-grid { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -912,7 +925,6 @@ button.is-new, .is-new button { color: #ffb3e8; }
 .tl-cell.agree { position: relative; border-color: rgba(200, 170, 255, .55); }
 .tl-cell.agree .tl-sym .cs, .tl-cell.agree.is-now .tl-sym .cs { color: #dcc8ff; }
 .tl-cell.agree::after { content: attr(data-ag); position: absolute; right: 8px; bottom: 5px; color: #dcc8ff; font: 700 10.5px/1 var(--ui); white-space: nowrap; pointer-events: none; }
-#panAfter button:disabled, #panLen button:disabled { opacity: .38; cursor: default; }
 .tl-rep { position: absolute; top: 0; right: 8px; color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; opacity: .85; pointer-events: none; }
 .guide-btn[aria-pressed="true"] { background: #c8a8ff; border-color: #c8a8ff; color: #1d1236; } /* 잼 파트너 (12-19, 전 가이드톤 친구): 지판의 파트너 음 고리와 같은 연보라 */
 .legend li.lg-off { opacity: .3; } /* 지금 지판에 안 나오는 것 (12-13) */
@@ -992,11 +1004,18 @@ button.is-new, .is-new button { color: #ffb3e8; }
 @media (max-width: 760px), (max-height: 500px) { .notice { top: 8px; } }
 
 /* ---------- 컴핑 · 보이싱 (12-13, docs/comping.md) ---------- */
-.comp-row.off > :not(.comp-view):not(#compAuto) { opacity: .5; } /* 보이싱이 없으면 컴핑 쪽만 흐리게 */
+/* 보이싱이 없으면 못 쓰는 단추만 회색 (12-24): 단추마다 :disabled로 흐려진다 (.btn · .seg-btns). 전에는 줄에 .off를 붙여 흐렸는데,
+   옛 지판 줄 규칙(.jam-dials.off — 없는 #jdRowTitle을 빼던 것)이 이 줄에 걸려 줄 이름 · [자동 텐션] · [보이싱] · 안내 글까지 흐려졌다. 두 규칙 다 지움 */
 .comp-row .btn[aria-pressed="true"] { border-color: #7fd1c7; color: #b9f0e8; background: rgba(127, 209, 199, .12); }
 .voice-sheet .voice-derived { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 
 .voice-sheet .shape-list li.sel { color: #b9f0e8; }
+/* 보이싱 탭 '보기' 칩 14개: 한 줄에 안 들어가면 꺾인다 (폰에서는 여덟 개가 잘려 못 눌렀다 — .seg-btns는 한 줄 + overflow: hidden).
+ * 꺾인 줄은 틀 끝까지 채우고(마지막 줄만 제 폭, ::after가 남는 폭을 가져감) 줄 사이에도 칸 줄을 긋는다: 칩마다 아래 · 오른쪽 테두리를 주고 1px씩 겹쳐서, 틀에 닿는 것은 밖으로 나가 가려진다 (한 줄에 다 들어가는 넓은 창에서는 예전 모습 그대로) */
+.voice-view { flex-wrap: wrap; }
+.voice-view button { flex: 1 1 auto; border-bottom: 1px solid var(--line); margin-bottom: -1px; }
+.voice-view button:last-child { border-right: 1px solid var(--line); margin-right: -1px; }
+.voice-view::after { content: ''; flex: 1000 1 0; }
 /* 지판의 보이싱: 지금 코드 = 진한 네모 · 다음 코드 = 점선 네모 */
 .voice-now rect { fill: #7fd1c7; stroke: #10242a; stroke-width: 2; }
 .voice-now text { fill: #0f2a2e; font-size: 12px; font-weight: 800; text-anchor: middle; }
@@ -1107,7 +1126,10 @@ button.is-new, .is-new button { color: #ffb3e8; }
 /* 넓은 화면 위쪽 막대를 다시 한 줄로 (12-23: 판 길이가 들어가 두 줄이 됐다): 템포 게이지가 남는 폭만 쓰고, 좁으면 단추 · 이름표를 조금 줄인다 */
 @media (min-width: 761px) and (min-height: 501px) {
   .topbar .tempo { flex: 1 1 120px; } /* min-width: 0을 주면 좁은 창에서 BPM 글자가 옆 단추 위로 넘친다 (12-23 밤 UI 대청소 A) */
-  .topbar .tempo .bpm-wrap { min-width: 60px; }
+  /* 최소 폭을 안 적으면(auto) 브라우저가 − + 를 32px씩으로 쳐서 206px로 잡는데, 실제로는 25px까지 줄어든다. 그 차이(14px) 때문에 창 폭 761 ~ 773에서 첫 줄이 넘친다고 쳐서 맨 끝 폴더 단추만 혼자 다음 줄로 떨어졌다
+   * → 실제로 줄어들 수 있는 폭을 적는다 (− 25 · 게이지 36 · + 25 · BPM 글 64 · 사이 18 = 168). 그 폭부터는 예전과 같다 */
+  .topbar .tempo { min-width: 172px; }
+  .topbar .tempo .bpm-wrap { min-width: 36px; }
   .topbar .tempo output { min-width: 4.6em; }
 }
 @media (min-width: 761px) and (max-width: 1599px) and (min-height: 501px) {
@@ -1195,5 +1217,6 @@ body.is-line .timeline { max-height: none; overflow: visible; } /* 지판이 접
 .loop-step { display: inline-flex; align-items: center; gap: 6px; }
 .loop-step .seg-btns button { padding-inline: 9px; font-variant-numeric: tabular-nums; }
 .loop-row:not(.off) .loop-step.idle { opacity: .45; }
+.loop-step .seg-btns button:disabled { opacity: 1; } /* 이 묶음은 이름표('바퀴마다')째 흐리게 한다 (위 두 줄): 묶음 단추 공통 규칙과 겹쳐 두 번 흐려지지 않게 */
 .loop-off { margin-left: auto; }
 @media (max-width: 760px) { .loop-row > .jd-row-title { flex: 1 1 100%; border-right: 0; } .loop-off { margin-left: 0; } .loop-what, .loop-now { min-width: 0; } }
