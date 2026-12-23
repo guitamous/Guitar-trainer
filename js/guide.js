@@ -354,6 +354,7 @@
   let END_ON = true, END_LOW = 2, END_STAY = 0.05; // 문장 끝 음 (12-22 밤, 아래 '문장 끝 음'): 켬 · 문장 음역 아래 3분의 1 위로 올라간 만큼 덜 · 원래 높이에서 멀어진 반음마다 덜
   /* 빠른 줄은 [연주]의 일 (12-23 밤, 아래 '빠른 줄을 스케일 걸음으로'): RUN_SC_P = [연주]를 켰을 때 꾸밈 줄(16분 줄 · 셋잇단 시퀀스) · 필인을 스케일 꼴로 바꿀 몫 · RUN_SKIP = 줄 안에서 코드톤끼리 3도로 건너뛸 때의 벌점 (0: 걸음과 같이 — 줄 안 걸음 76% · 3도 20%, 실제 65 · 25) · RUN_ONBEAT = 정박의 줄 음이 코드톤이 아닐 때의 벌점 */
   let APP_A = 0.65, APP_B = 0.25, APP_MAX = 0.9, APP_GAP = 1.5; // [접근음] 단계에서 타겟음 바로 앞 자리를 접근음으로 쓸 몫 = APP_A + APP_B × 세기 (0.15 ~ APP_MAX) · 접근음끼리 떨어질 박
+  let SIX16 = false; // 스트레이트 · 150 아래에서 연주자의 16분 엇박(e · a)을 뼈대의 16분 칸으로 세울지 (12-19 밤 ~ 12-23 밤 켬. 끔: 뼈대는 8분 칸, 16분은 [연주]의 되살리기가 이어진 짝으로만)
   let RES_P = 1, RES_T0 = 138, RES_T1 = 156, RES_MAX = 1.5; // [연주]: 버려졌던 16분 짝을 되살릴 몫 · 이 빠르기 아래는 다 · 이 빠르기에서 0 · 높이 점수의 문턱
   let HOME_SKEL = true, CORE_REP = true; // 단순한 곡: 1도 끝맺음 · 정박에 앉히기를 뼈대에서 · 솔라도레 · 내려오기는 타겟음을 안 건드림 (12-23 밤. false면 12-20대로 — 견주는 시험 · 도구용)
   let FILL_16 = 150; // [연주]의 필인: 이 빠르기 아래면 마지막 두 박을 16분으로 몰아친다
@@ -848,7 +849,11 @@
      *  재구성이 박마다 8분 · 셋잇단 칸으로 반올림하면서("16분음표야 32분음표야?" 뒤) 스트레이트에서도 16분 엇박(e · a)과 4박 a 당김이 지워졌다
      *  (잼 파트너 스트레이트 e · a 6%, 실제 스트레이트 솔로 23%). 스트레이트 · 빠르기 150 아래면 연주자가 e · a에 친 박은 16분 칸(1 e & a)으로 세운다.
      *  한 박을 넷 다 채우지는 않는다 (펑크 연습의 "다 치면 바쁘다, 빼서 엇박을 만든다": 코드톤 밖 e → 코드톤 밖 & → e → & 차례로 하나를 뺀다). 스윙은 그대로 */
-    const six16 = feel === 'straight' && T <= 150;
+    /* 12-23 밤: 스트레이트의 16분 엇박 칸은 끔 (SIX16). 들어 본 사용자: "1 5 6 4 에서는 딱 그 정신없이 어디서 쪼개야하지가 나온것같아" → "몰아치는건 아주좋은 연주고 / 엇박으로 튄다가 맞는것같아 약간 연주하다가 절은느낌으로 하는게 있거든? 자신없는 그루브".
+     *  잰 것: 16분이 낀 박이 재즈 ♩125 스윙 12% (빠른 줄 · 되살린 음 · 필인으로 뭉쳐서) ↔ 1564 ♩110 스트레이트 21% · ♩90 33% (연주자의 e · a가 마디당 0.9 ~ 1.4개 흩어져서 한두 음씩 튄다).
+     *  그래서 스트레이트도 스윙처럼 뼈대는 8분 칸에 세운다. 연주자가 잘게 친 자리는 [연주]의 되살리기가 앞뒤가 이어진 16분 짝으로만 돌려놓는다 (아래 '버려졌던 지나가는 음 되살리기'). 세트 · 필인 · 빠른 줄은 그대로.
+     *  쉰 뒤 문장 첫 음을 당기는 것도 &로만 (a로 당기면 한 음이 16분 앞에서 혼자 튄다). 8분 싱코페이션(& 당김 · 당김 뒤 빈 정박)은 그대로 */
+    const six16 = SIX16 && feel === 'straight' && T <= 150;
     const flat = [];
     const beatGrid = new Map(); // 박(바퀴 안) → 그 박의 칸 [0, 6] · [0, 4, 8] · [0]
     const devs = []; // 꾸밈 줄 { kind: '16' | '3', start, target, n | g }
@@ -1840,8 +1845,8 @@
      *  [접근음] 단계에서 연주자의 꼴로 읽히는 접근음이 넷 마디에 하나쯤뿐인 까닭이 이 버려진 음들이었다 (걸음 정보가 합쳐지며 뭉개진다). 그 자리에 그 연주자의 걸음 그대로(반음이면 반음 · 온음이면 스케일 한 걸음) 접근음을 놓는다.
      *  자리를 고르는 조건은 뼈대만 본다 (단계와 상관없이 같은 자리 — [접근음]에서 붙은 자리는 [연주]에도 그대로). 느린 뼈대에서는 접근음끼리 APP_GAP박 넘게. 몫 · 빠르기는 되살리기와 같은 주사위 */
     if (orn && RES_P > 0 && T < RES_T1) {
-      const tf = T <= RES_T0 ? 1 : (RES_T1 - T) / (RES_T1 - RES_T0);
-      resAt.forEach((ra) => {
+      const tf = T <= RES_T0 ? 1 : (RES_T1 - T) / (RES_T1 - RES_T0), E = [];
+      resAt.forEach((ra) => { // 자리 고르기: 뼈대만 본다 (단계와 상관없이 같은 목록 — 그래야 [접근음]에서 붙은 자리가 [연주]에도 있다)
         if (ra.used || ra.ivOut == null || Math.abs(ra.ivOut) < 1 || Math.abs(ra.ivOut) > 2 || Math.abs(ra.nextAt - (ra.beat + 0.25)) > 0.17) return;
         const x = ra.beat, kx = keyOf(x), bt = Math.floor(x + 1e-9);
         if (x < 0 || x >= NB || rP(kx, 171) >= RES_P * tf || gridAt(bt).length !== 2) return;
@@ -1849,14 +1854,18 @@
         if (qi <= 0) return;
         const B = played[qi], P = played[qi - 1];
         if (Math.abs(B.beat - x - 0.25) > 0.02 || !B.rep || B.phStart || B.dev || B.ten || B.midi == null || !isCt(B)) return; // 바로 뒤 16분 자리가 타겟음(코드톤)
-        if (x - P.beat < 0.24 || P.dev || played.filter((n) => Math.floor(n.beat + 1e-9) === bt).length >= 3) return; // 자리가 비어 있고 · 달리는 음 곁이 아니고 · 한 박에 셋까지
-        if (claimable(P) || P.orn || P.pass || P.pent) return; // 앞 음이 연주자의 사이 칸이면 말고 (그 칸이 지나가는 음 · 접근음이 되면 타겟음으로 풀리는 길을 끊는다 — 단계와 상관없이 같은 판단이게 칸의 갈래로)
-        if (played.some((n) => n.res && Math.abs(n.beat - x) < 0.3)) return;
+        if (x - P.beat < 0.24 || P.dev || played.filter((n) => Math.floor(n.beat + 1e-9) === bt).length + E.filter((e) => Math.floor(e.x + 1e-9) === bt).length >= 3) return; // 자리가 비어 있고 · 달리는 음 곁이 아니고 · 한 박에 셋까지
+        if (P.code >= 8 && !P.rep && !P.added && !P.dev && !P.devTarget) return; // 앞 음이 연주자의 사이 칸이면 말고 (그 칸이 지나가는 음 · 접근음 · 텐션이 되면 타겟음으로 풀리는 길을 끊는다 — 층이 그 칸을 어떻게 채웠는지가 아니라 칸의 갈래로 본다: 단계와 상관없이 같은 판단)
+        if (E.some((e) => Math.abs(e.x - x) < 0.3)) return;
         const sc = scaleAt(x);
         let m = scaleStep(B.midi, -ra.ivOut, sc);
         if (m === B.midi || m === P.skm) m = scaleStep(B.midi, ra.ivOut, sc); // 앞 음과 같은 음이면 타겟음 건너편에서
         if (m === B.midi || m === P.skm || Math.abs(m - P.skm) > 7) return; // 접근음으로 들어가는 뜀은 5도까지 (뼈대의 높이로 본다)
+        E.push({ ra, x, m });
+      });
+      E.forEach(({ ra, x, m }) => {
         if (calm && played.some((n) => n.orn && !n.calmDrop && Math.abs(n.beat - x) < APP_GAP - 1e-9)) return; // 느린 뼈대에서는 접근음끼리 떨어뜨린다 ([연주]에는 그 자리도 있다)
+        const qi = played.findIndex((n) => n.beat > x - 0.2), B = played[qi], P = played[qi - 1];
         const ch = chordAtBeat(x), t = ch.cell.chord.tones.find((y) => y.pc === mod(m, 12));
         P.len = Math.min(P.len, x - P.beat);
         played.splice(qi, 0, Object.assign({ tick: 0, dur: 3, code: 8, iv: 0, b: Math.floor(x / 4), beat: x, midi: m, degree: t ? t.degree : '', chord: ch.cell.chord, own: ch.at, len: B.beat - x, end0: B.beat, pred: m, added: true, res: true, orn: true, ornKind: 'res' }, feel !== 'straight' ? { wp: true } : {}));
@@ -2138,6 +2147,7 @@
         const Q = played[qi], P = played[qi - 1];
         if (Q.beat - x < 0.24 || Q.beat - x > 0.76 || x - P.beat < 0.24 || x - P.beat > 0.76) return; // 앞뒤 음이 반 박 남짓 안
         const far = Q.beat - x > 0.26; // 뒤 음이 바로 다음 16분 자리가 아니면 그 음을 끌게 되니 코드톤으로만
+        if (far && feel === 'straight') return; // 스트레이트에서는 바로 이어질 때만 (16분 하나가 혼자 튀면 절어 들린다 — 스윙은 그 자리가 셋잇단처럼 놓여서 괜찮다)
         if (Q.phStart || P.phEnd || P.dev || Q.dev || P.res || P.orn || P.pass || P.pent || Q.orn || Q.midi == null || P.midi == null) return; // 앞 음이 다음 음으로 풀리는 접근음 · 지나가는 음이면 그 사이에 끼우지 않는다 · 접근음 바로 앞에도 (뛰어 와서 붙는 꼴이 흐려진다)
         if (played.filter((n) => Math.floor(n.beat + 1e-9) === bt).length >= 3) return; // 한 박에 셋까지
         const ch = chordAtBeat(x), tones = ch.cell.chord.tones, sc = scaleAt(x), isC = (m) => tones.some((t) => t.pc === mod(m, 12)), cP = isCt(P), cQ = isCt(Q), dPQ = Q.midi - P.midi;
@@ -2376,5 +2386,5 @@
     const share = (f) => bars.reduce((a, bar) => a + bar.cells.reduce((x, c) => x + (f(c) ? c.beats : 0), 0), 0) / Math.max(1, bars.length * 4);
     return share((c) => !c.chord.tones.every((t) => KS.includes(t.pc))) < SIMPLE_NONDIA && share((c) => c.chord.tones.length === 3) > 0.5 ? 'pop' : 'jazz';
   }
-  TT.guide = { styleGuess, LO, HI, sparse, planCycle, panFlow, judgeCycle, setQa: (n) => { QA_REROLL = n; }, setCol: (a, b) => { COL_A = a; COL_B = b; }, setMotifK: (a, b) => { MOTIF_K = [a, b]; }, setImmF: (a) => { IMM_F = a; }, setIdeaW: (w) => { IDEA_W = w; }, setSeam: (k, tol) => { SEAM_K = k; SEAM_TOL = tol; }, setEnd: (on, low = END_LOW, stay = END_STAY) => { END_ON = !!on; END_LOW = low; END_STAY = stay; }, setDev: (on, open = DEV_OPEN, close = DEV_CLOSE, chain = DEV_CHAIN, dir = DEV_DIR, scale = DEV_SCALE) => { DEV_PH = !!on; DEV_OPEN = open; DEV_CLOSE = close; DEV_CHAIN = chain; DEV_DIR = dir; DEV_SCALE = scale; }, setCurve: (w, fcv = FILL_CV, fp = FILL_PRED, ck = CONT_K, on = true) => { CURVE_W = w; FILL_CV = fcv; FILL_PRED = fp; CONT_K = ck; CURVE_ON = !!on; }, setTplH: (on, sig = TPL_SIG, win = TPL_WIN) => { TPL_H = !!on; TPL_SIG = sig; TPL_WIN = win; }, setWalk: (up) => { WALK_UP = up; }, setCalm: (on) => { CALM_ON = !!on; }, setRes: (p, t0 = RES_T0, t1 = RES_T1, mx = RES_MAX) => { RES_P = p; RES_T0 = t0; RES_T1 = t1; RES_MAX = mx; }, setPop: (skel, rep2 = CORE_REP, move = CORE_MOVE) => { HOME_SKEL = !!skel; CORE_REP = !!rep2; CORE_MOVE = move; }, setApp: (a, b = APP_B, mx = APP_MAX) => { APP_A = a; APP_B = b; APP_MAX = mx; }, setWalkAll: (on, onb = WALK_ONB) => { WALK_ALL = !!on; WALK_ONB = onb; }, setRunSc: (p, skip = RUN_SKIP, onb = RUN_ONBEAT, ent = RUN_ENT, lad = RUN_LAD, turn = RUN_TURN, seq = RUN_SEQ) => { RUN_SC_P = p; RUN_SKIP = skip; RUN_ONBEAT = onb; RUN_ENT = ent; RUN_LAD = lad; RUN_TURN = turn; RUN_SEQ = seq; }, setPlan: (on, sil = PLAN_SIL, br = PLAN_BR, bmax = BRIDGE_MAX, bcalm = BRIDGE_CALM, late = TALK_LATE) => { PLAN_ON = !!on; PLAN_SIL = sil; PLAN_BR = br; BRIDGE_MAX = bmax; BRIDGE_CALM = bcalm; TALK_LATE = late; }, setHand: (e, up, dn, same) => { HAND_END = e; HAND_CEN_UP = up; HAND_CEN_DN = dn; SAME_P = same; }, candidates, famOf, funcOf, ctBook, popBook, setStyleW: (n) => { STYLE_W = n; }, setFlowK: (n) => { FLOW_K = n; }, setFlowTol: (n) => { FLOW_TOL = n; }, setRun: (m, l, br, kp, ri = RUN_IN) => { RUN_MAX = m; RUN_LEN = l; RUN_BREATH = br; RUN_KEEP = kp; RUN_IN = ri; }, extendFlow, FLOW_ROLES, FLOW_STORIES };
+  TT.guide = { styleGuess, LO, HI, sparse, planCycle, panFlow, judgeCycle, setQa: (n) => { QA_REROLL = n; }, setCol: (a, b) => { COL_A = a; COL_B = b; }, setMotifK: (a, b) => { MOTIF_K = [a, b]; }, setImmF: (a) => { IMM_F = a; }, setIdeaW: (w) => { IDEA_W = w; }, setSeam: (k, tol) => { SEAM_K = k; SEAM_TOL = tol; }, setEnd: (on, low = END_LOW, stay = END_STAY) => { END_ON = !!on; END_LOW = low; END_STAY = stay; }, setDev: (on, open = DEV_OPEN, close = DEV_CLOSE, chain = DEV_CHAIN, dir = DEV_DIR, scale = DEV_SCALE) => { DEV_PH = !!on; DEV_OPEN = open; DEV_CLOSE = close; DEV_CHAIN = chain; DEV_DIR = dir; DEV_SCALE = scale; }, setCurve: (w, fcv = FILL_CV, fp = FILL_PRED, ck = CONT_K, on = true) => { CURVE_W = w; FILL_CV = fcv; FILL_PRED = fp; CONT_K = ck; CURVE_ON = !!on; }, setTplH: (on, sig = TPL_SIG, win = TPL_WIN) => { TPL_H = !!on; TPL_SIG = sig; TPL_WIN = win; }, setWalk: (up) => { WALK_UP = up; }, setCalm: (on) => { CALM_ON = !!on; }, setSix16: (on) => { SIX16 = !!on; }, setRes: (p, t0 = RES_T0, t1 = RES_T1, mx = RES_MAX) => { RES_P = p; RES_T0 = t0; RES_T1 = t1; RES_MAX = mx; }, setPop: (skel, rep2 = CORE_REP, move = CORE_MOVE) => { HOME_SKEL = !!skel; CORE_REP = !!rep2; CORE_MOVE = move; }, setApp: (a, b = APP_B, mx = APP_MAX) => { APP_A = a; APP_B = b; APP_MAX = mx; }, setWalkAll: (on, onb = WALK_ONB) => { WALK_ALL = !!on; WALK_ONB = onb; }, setRunSc: (p, skip = RUN_SKIP, onb = RUN_ONBEAT, ent = RUN_ENT, lad = RUN_LAD, turn = RUN_TURN, seq = RUN_SEQ) => { RUN_SC_P = p; RUN_SKIP = skip; RUN_ONBEAT = onb; RUN_ENT = ent; RUN_LAD = lad; RUN_TURN = turn; RUN_SEQ = seq; }, setPlan: (on, sil = PLAN_SIL, br = PLAN_BR, bmax = BRIDGE_MAX, bcalm = BRIDGE_CALM, late = TALK_LATE) => { PLAN_ON = !!on; PLAN_SIL = sil; PLAN_BR = br; BRIDGE_MAX = bmax; BRIDGE_CALM = bcalm; TALK_LATE = late; }, setHand: (e, up, dn, same) => { HAND_END = e; HAND_CEN_UP = up; HAND_CEN_DN = dn; SAME_P = same; }, candidates, famOf, funcOf, ctBook, popBook, setStyleW: (n) => { STYLE_W = n; }, setFlowK: (n) => { FLOW_K = n; }, setFlowTol: (n) => { FLOW_TOL = n; }, setRun: (m, l, br, kp, ri = RUN_IN) => { RUN_MAX = m; RUN_LEN = l; RUN_BREATH = br; RUN_KEEP = kp; RUN_IN = ri; }, extendFlow, FLOW_ROLES, FLOW_STORIES };
 })(typeof window !== 'undefined' ? window : globalThis);

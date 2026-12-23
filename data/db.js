@@ -1,7 +1,7 @@
 /* 자동 저장 파일 (js/sync.js가 씀 · 손으로 고치지 않아요) */
 window.TT_DATA = window.TT_DATA || {};
 window.TT_DATA.db = {
- "savedAt": 1798032737628,
+ "savedAt": 1798033349419,
  "settings": {
   "bandScenes": true,
   "bassAutoV1": true,
@@ -30,7 +30,7 @@ window.TT_DATA.db = {
   "handMove": false,
   "handMoveBars": 8,
   "jamHold": "guide",
-  "jamHoldLo": 12,
+  "jamHoldLo": 7,
   "jamHoldShape": "box",
   "jamRec": false,
   "jamStyle": "",

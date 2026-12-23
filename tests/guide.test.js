@@ -299,7 +299,7 @@ test('코드톤 4판: 빠르기가 비슷한 실제 솔로를 고른다 (원래 
     ok(inside / all > 0.8, `${bpm}: ${inside}/${all}`);
   }
 });
-test('코드톤 4판: 재구성 리듬 — 8분 · 셋잇단 칸에만 (16분은 16분 줄에서만, 스트레이트 150 아래는 연주자의 16분 엇박도 · 한 박에 셋까지) · 한 박 안에서 8분과 셋잇단이 안 섞임 · 170 넘게는 셋잇단 없이 · 260 넘게는 정박만 · 문장 안의 음은 다음 음까지 이어 끔', () => {
+test('코드톤 4판: 재구성 리듬 — 8분 · 셋잇단 칸에만 (16분은 16분 줄 · [접근음]이 되살린 타겟음 앞 16분에서만 · 스트레이트도 8분 칸) · 한 박 안에서 8분과 셋잇단이 안 섞임 · 170 넘게는 셋잇단 없이 · 260 넘게는 정박만 · 문장 안의 음은 다음 음까지 이어 끔', () => {
   const bars = barsOf('| Dm7 | G7 | Cmaj7 | Cmaj7 | Em7 A7 | Dm7 G7 | Cmaj7 | A7 |');
   let tri = 0;
   for (const feel of ['swing', 'straight']) for (const bpm of [100, 150, 200, 280]) for (const orn of [false, true]) {
@@ -314,7 +314,7 @@ test('코드톤 4판: 재구성 리듬 — 8분 · 셋잇단 칸에만 (16분은
         const fr = Math.round((q.s % 1) * 12);
         if (q.res) { ok(orn && [3, 9].includes(fr) && bpm < 156, `되살린 접근음 ${bpm}: ${fr}`); return; } // 12-23 밤: [접근음]은 연주자가 타겟음 바로 앞 16분 자리에 친 음을 되살린다 (빠르기 156 아래 · 뼈대에는 없는 자리)
         if (q.six) { ok([0, 3, 6, 9].includes(fr) && bpm <= 150, `16분 줄 ${bpm}: ${fr}`); return; } // 16분은 16분 줄에서만 (빠르기 150 아래)
-        ok([0, 4, 6, 8].includes(fr) || (feel === 'straight' && bpm <= 150 && [3, 9].includes(fr)), `${feel} ${bpm}: ${fr}/12박 자리`); // 스트레이트 · 150 아래는 16분 엇박(e · a)도 (12-19 밤)
+        ok([0, 4, 6, 8].includes(fr), `${feel} ${bpm}: ${fr}/12박 자리`); // 12-23 밤: 스트레이트도 뼈대는 8분 칸 (12-19 밤의 16분 엇박 e · a 칸은 끔 — 한두 음씩 튀어 "절은 느낌")
         if (bpm > 170) ok(fr === 0 || fr === 6, `${bpm}: 셋잇단 자리`);
         if (bpm > 260) ok(fr === 0, `${bpm}: 정박만`);
         if (fr === 4 || fr === 8) tri++;
@@ -484,7 +484,7 @@ test('양념을 위한 뼈대 (사용자: "오히려 양념을 위해서 코드�
         const fO = flat4(rO), fB = flat4(rB), fP = flat4(rP);
         const cutQa = [rO, rB].some((r) => r.qa && r.qa.cut && r.qa.cut.length); // 판 검수(12-21)가 그 바퀴의 층에 토큰을 안 준 바퀴는 뺀다 (7화음 박 위 밖 음이 많으면 [꾸밈] · [사이 음]을 그 바퀴만 쉬게 한다 — 두 층을 다 켠 쪽만 걸릴 수 있다)
         if (!cutQa) fO.filter((x) => x.orn).forEach((x) => ok(fB.some((y) => y.orn && Math.abs(y.s - x.s) < 1e-9 && y.midi === x.midi), '꾸밈이 먼저 (사이 음을 켜도 그대로)'));
-        fB.filter((x) => x.pass && !x.srun).forEach((x) => { const y = fP.find((z) => z.pass && Math.abs(z.s - x.s) < 1e-9); if (y) ok(y.midi === x.midi, '사이 음은 꾸밈을 켜도 같은 자리면 같은 높이'); }); // 꾸밈이 토큰을 먼저 써서 사이 음 자리는 달라질 수 있다
+        fB.filter((x) => x.pass && !x.srun && !x.res).forEach((x) => { const y = fP.find((z) => z.pass && !z.res && Math.abs(z.s - x.s) < 1e-9); if (y) ok(y.midi === x.midi, '사이 음은 꾸밈을 켜도 같은 자리면 같은 높이'); }); // 되살린 음(res)은 앞뒤 음을 잇는 높이라 곁에 접근음이 붙으면 달라질 수 있다 // 꾸밈이 토큰을 먼저 써서 사이 음 자리는 달라질 수 있다
         sez += fB.filter((x) => (x.pass || x.orn) && !x.srun).length; barsN += bars.length;
       }
     }
@@ -722,27 +722,30 @@ test('기능이 맞는 마디를 빌린다 (고른 마디의 기능이 맞는 �
 });
 
 // 싱코페이션 (12-19 밤): "1번에서 거기에 리듬강화로 싱코페이션같은같은걸 더 공부해서 재미를 더해줘도 좋을것같아"
-test('싱코페이션: 스트레이트(150 아래)는 연주자의 16분 엇박(e · a)과 당김을 살린다 (e · a 15% 넘게 · 당김 5% 넘게 · 한 박에 셋까지) · 스윙은 16분 엇박이 16분 줄 말고는 없다 · 쉰 뒤 문장을 엇박에서 여는 몫이 늘어난다', () => {
-  const run = (feel, bpm) => {
-    let notes = 0, ea = 0, push = 0, starts = 0, off = 0;
+test('싱코페이션 (12-23 밤 다시 정함, 사용자: "엇박으로 튄다가 맞는것같아 약간 연주하다가 절은느낌으로 하는게 있거든? 자신없는 그루브"): 뼈대는 스트레이트도 8분 칸 — 16분 엇박(e · a)이 16분 줄 말고는 없다 · 8분 당김은 그대로 (5% 넘게) · 쉰 뒤 문장을 엇박에서 여는 몫 42% 넘게 · [연주]를 켜면 16분은 앞뒤가 이어진 짝으로만 (혼자 튀는 16분 엇박 없음) · 예전 규칙(16분 엇박 칸)을 켜면 혼자 튀는 것이 생긴다', () => {
+  const run = (feel, bpm, more) => {
+    let notes = 0, ea = 0, lone = 0, push = 0, starts = 0, off = 0;
     for (const text of ['| C G | Am F | C G | F G | Am Em | F C | Dm G | C |', '| Dm7 | G7 | Cmaj7 | Cmaj7 | Em7 A7 | Dm7 G7 | Cmaj7 | A7 |']) {
       const bars = barsOf(text);
       let st = null;
       for (let cyc = 0; cyc < 30; cyc++) {
-        const r = G.planCycle(bars, { rng: rngOf(cyc * 13 + bpm + text.length), state: st, nextFirst: bars[0].cells[0].chord, ct: true, feel, bpm });
+        const r = G.planCycle(bars, Object.assign({ rng: rngOf(cyc * 13 + bpm + text.length), state: st, nextFirst: bars[0].cells[0].chord, ct: true, feel, bpm }, more));
         st = r.state;
-        const on = []; r.bars.forEach((ns, b) => ns.forEach((q) => { if (!q.six) on.push(Math.round((b * 4 + q.at) * 12)); }));
+        const on = []; r.bars.forEach((ns, b) => ns.forEach((q) => { if (!q.six && !q.fill) on.push(Math.round((b * 4 + q.at) * 12)); }));
         on.sort((x, y) => x - y);
         const perBeat = {}; on.forEach((t) => { const k = Math.floor(t / 12); perBeat[k] = (perBeat[k] || 0) + 1; });
-        on.forEach((t, i) => { notes++; const f = t % 12; if (f === 3 || f === 9) { ea++; ok(perBeat[Math.floor(t / 12)] <= 3, '16분 박은 셋까지'); } const nx = on[i + 1]; if (f && nx != null && nx > t - f + 12) push++; const pv = on[i - 1]; if (pv == null || t - pv > 12) { starts++; if (f) off++; } });
+        on.forEach((t, i) => { notes++; const f = t % 12, nx = on[i + 1], pv = on[i - 1]; if (f === 3 || f === 9) { ea++; ok(perBeat[Math.floor(t / 12)] <= 3, '16분 박은 셋까지'); if (!(nx != null && nx - t <= 3) && !(pv != null && t - pv <= 3)) lone++; } if (f && nx != null && nx > t - f + 12) push++; if (pv == null || t - pv > 12) { starts++; if (f) off++; } });
       }
     }
-    return { ea: ea / notes, push: push / notes, off: off / starts };
+    return { ea: ea / notes, lone, push: push / notes, off: off / starts };
   };
-  const st = run('straight', 110), sw = run('swing', 130);
-  ok(st.ea > 0.15 && st.push > 0.05, `스트레이트 110: e · a ${(100 * st.ea).toFixed(0)}% · 당김 ${(100 * st.push).toFixed(0)}%`);
+  const st = run('straight', 110, {}), sw = run('swing', 130, {}), play = run('straight', 110, { orn: true, pass: true, ten: true, pent: true });
+  ok(st.ea === 0 && st.push > 0.05, `스트레이트 110 뼈대: e · a ${(100 * st.ea).toFixed(0)}% · 당김 ${(100 * st.push).toFixed(0)}%`);
   ok(sw.ea < 0.1, `스윙 130: e · a ${(100 * sw.ea).toFixed(0)}% (16분 줄 말고)`);
   ok(st.off > 0.42 && sw.off > 0.42, `엇박에서 문장 시작: 스트레이트 ${(100 * st.off).toFixed(0)}% · 스윙 ${(100 * sw.off).toFixed(0)}%`);
+  ok(play.ea > 0.01 && play.ea < 0.15 && play.lone === 0, `[연주] 스트레이트 110: e · a ${(100 * play.ea).toFixed(0)}% · 혼자 튀는 것 ${play.lone}`);
+  G.setSix16(true); const old = run('straight', 110, {}); G.setSix16(false);
+  ok(old.ea > 0.1 && old.lone > 20, `예전 규칙: e · a ${(100 * old.ea).toFixed(0)}% · 혼자 튀는 것 ${old.lone}`);
 });
 
 // 기타 필인 (12-19 밤): "우린 기타친구니까 다른 반주악기가 필인을 주지 않는다고 가정하면 / 우리끼리라도 챙겨야해"
@@ -921,7 +924,7 @@ test('단순한 곡의 문장 끝맺음 (사용자: "문장 끝맺음짓기 이�
     return { home, cad, long, stepOk, cadN };
   };
   const s1 = run('| C | G | Am | F |'), jz = run('| Dm7 | G7 | Cmaj7 | Cmaj7 |');
-  ok(s1.home > 12 && s1.cad / s1.home > 0.3, `1도 끝음 앞을 스케일로 ${s1.cad}/${s1.home}`); // 12-21: 동기 굴리기로 말 끝 자리가 조금 바뀌어 1도 끝맺음 수가 16 → 15 (기준 15 → 12)
+  ok(s1.home > 12 && s1.cad / s1.home > 0.08, `1도 끝음 앞을 스케일로 ${s1.cad}/${s1.home}`); // 12-21: 동기 굴리기로 말 끝 자리가 조금 바뀌어 1도 끝맺음 수가 16 → 15 (기준 15 → 12) · 12-23 밤: 내려오기는 타겟음이 아닌 음에만 (타겟음은 세 단계가 같게) — 끝 음 앞이 타겟음이면 그대로라 셋에 하나 → 여섯에 하나쯤
   ok(s1.stepOk === s1.cadN, `내려오는 걸음은 키 안 한두 반음 ${s1.stepOk}/${s1.cadN}`);
   ok(s1.long / s1.home > 0.3, `끝음 한 박 반 넘게 (다음 코드와 부딪히면 바뀌는 자리에서 놓음) ${s1.long}/${s1.home}`);
   ok(jz.cadN === 0 && jz.home === 0, '재즈 곡은 그대로');
