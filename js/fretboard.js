@@ -19,7 +19,6 @@
     return Math.round((midi - spell.acc - TT.theory.LETTER_PC[spell.letter]) / 12) - 1;
   }
   const noteName = (midi, spell, fancy = true) => TT.theory.spellText(spell, fancy) + octaveOf(midi, spell);
-  const placeLabel = (string, fret) => (fret === 0 ? `${string}번줄 개방현` : `${string}번줄 ${fret}프렛`);
 
   // 같은 음높이가 나오는 모든 자리
   function placesOf(midi, maxFret = MAX_FRET) {
@@ -31,5 +30,5 @@
     return out;
   }
 
-  TT.fretboard = { TUNING, OPEN_NAMES, STRINGS, MAX_FRET, midiAt, octaveOf, noteName, placeLabel, placesOf };
+  TT.fretboard = { TUNING, OPEN_NAMES, STRINGS, MAX_FRET, midiAt, octaveOf, noteName, placesOf };
 })(typeof window !== 'undefined' ? window : globalThis);

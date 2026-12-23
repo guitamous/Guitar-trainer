@@ -158,7 +158,6 @@
   let range = null;     // Shift로 고른 마디 범위 { a: 시작한 마디, b: 끝 마디 } (a > b일 수 있다)
   let timeline = null;  // 박 단위 시간표
   let viewK = 0;        // 화면에 보이는 칸 (한 바퀴를 넘어서도 이어서 센 번호)
-  let viewEv = null;    // 재생 중 화면에 마지막으로 그린 박 (scheduleBeat가 넣은 { k, info, … }). 멈추면 null
   let sel = 0;          // 작곡에서 고치는 칸 (0 ~ song.length. length는 끝 자리). 재생 중에는 지금 연주되는 칸
   let playing = false;
   let sched = null;
@@ -344,7 +343,6 @@
     return out;
   }
   // into: 다른 지판(설정의 미리 보기)에 그린다. over: 그동안만 바꿔 볼 설정 값 { tensionColor, guideRing }
-  let boardNow = null; // 마지막으로 그린 지판 { k, cells }
   function renderBoard(k, { into = null, over = null } = {}) {
     const keep = {};
     if (over) Object.keys(over).forEach((x) => { keep[x] = S[x]; S[x] = over[x]; });
@@ -352,7 +350,7 @@
     const n = slotAt(nextK(k));
     const sc = compChordFor(s); // 컴핑이 텐션을 붙였으면 그 스케일로 (12-13, 사용자: "그것도 맞춰보자 얼터드를 잘 이해하지 못했으니 스케일보면 알겠지")
     const dots = scaleDots(sc, s.key, s);
-    const item = { dots, rings: [], links: [], stepKey: `${isLine()}:${k}`, boxes: [] };
+    const item = { dots, rings: [], boxes: [] };
     if (S.showNext && viewNow() !== 'off') item.rings = ringsOf(compChordFor(n), new Set(dots.map(cellKey)), n.key, n); // 끔이면 다음 코드 타겟 고리도 안 그린다
     // 색 켜고 끄기 (사용자: "텐션 청록색 on off, 가이드톤 금색 고리 on off"): 끄면 그 음들도 다른 음처럼 회색 동그라미
     if (!S.tensionColor || !S.guideRing) item.dots.forEach((d) => { if (!S.tensionColor && d.kind === 'tension') d.kind = 'chord'; if (!S.guideRing) d.guide = false; });
@@ -364,7 +362,7 @@
       item.dots = item.dots.filter((d) => !dup(d));
       item.rings = item.rings.filter((r) => !dup(r));
       const f = holdForm();
-      if (f) item.boxes = item.boxes.concat([{ rows: f.rows, root: null, cut: f.cut, cls: 'hold' }]); // 폼의 테두리 (줄마다 이어 붙인 계단)
+      if (f) item.boxes = item.boxes.concat([{ rows: f.rows, cut: f.cut, cls: 'hold' }]); // 폼의 테두리 (줄마다 이어 붙인 계단)
     }
     if (S.compShow && S.voicings.length) { // 컴핑: 지금 코드의 보이싱 · 다음 코드의 보이싱 (보이스 리딩으로 고른 것)
       const vp = compPath(s.cycle);
@@ -373,7 +371,6 @@
     }
     if (into) { if (over) Object.assign(S, keep); into.render(item); return; } // 설정의 미리 보기: 그리기만
     board.render(item);
-    boardNow = { k, cells: new Set(item.dots.map(cellKey)) };
     board.compHand(compBoxOn() ? S.compBoxLo : null); // 가까이의 손 박스 (끌어 옮김)
     compNoteNow(s, sc);
     if (setBoardOpen()) setBoardShow(); // 지판 설정 탭이 열려 있으면 미리 보기도
@@ -384,8 +381,6 @@
     const guides = LN.guideTones(s.chord).map((g) => `${g.name}(${g.degree})`).join('·');
     return `기타 지판 전체. ${s.chord.symbol} 스케일, 타겟 ${guides}. 다음 ${n.chord.symbol}의 타겟 ${LN.guideTones(n.chord).map((g) => g.name).join('·')}`;
   }
-  // 좁은 화면에서 고른 목표음이 보이게 가로 스크롤
-  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const compToneNow = () => 'synth'; // 컴핑 소리: 예전 합성 소리 (기타 줄 소리는 12-16 휴지통 → 12-17 밤 지움: 사용자가 들어 보고 합성 소리가 제일 좋다고)
   /* 소리 고르기 (12-20 저녁, 사용자: "피아노로 듣기모드나 만들자 / 그냥 사운드 선택하는수준 정도로만"): 잼 파트너 · 컴핑을 기타(지금 소리) · 피아노로. 베이스 · 드럼은 그대로 */
   ['solo', 'chord'].forEach((w) => document.getElementById(w + 'SoundSeg').addEventListener('click', (e) => { // [기타 | 피아노]를 솔로 · 코드 따로 (12-21 밤)
@@ -593,7 +588,6 @@
   const VREF = TH.parseChord('Cmaj7');
   let voiceOpen = false;
   let voiceSelId = null; // 보고 고치는 저장한 보이싱
-  let voiceGrid = null; // 도수표: 고른 코드 { '3': 'b'|'n'|null, '5', '7', '9', '11', '13' } (처음은 CM7)
   let compCache = { base: null, map: new Map(), dir: new Map() }; // 바퀴마다의 컴핑 경로 · 탑노트 방향 (compPath)
   let compSeed = Math.floor(Math.random() * 1e6); // 이번 재생의 씨앗: 첫 바퀴의 출발 음역 · 방향 · 흔들림 · 얼터드 계획 ([시작]마다 새로)
   /* 마디 안 박 게이지 (12-09 밤, 사용자: "시작 옆에 박자 세 주는 거 있는데 거기까지 눈이 안 가 … 게이지가 차든지 마디에서 진행되는 게 보여야 해"):
@@ -682,7 +676,7 @@
   // 빈 곡: 지판은 비우고 위에 안내만
   function renderEmpty() {
     viewK = 0;
-    board.render({ dots: [], rings: [], links: [], stepKey: 'empty' });
+    board.render({ dots: [], rings: [] });
     board.setSoon(false);
     markTimeline();
   }
@@ -749,8 +743,6 @@
   // ---------- 진행 고르기·키 ----------
   const songName = () => song.name || '이름 없는 곡';
   function renderProgBits() {
-    const name = songName();
-    const bars = song.barsTotal;
     const key = keyNow();
     const minor = key.mode === 'minor';
     $('keyMode').textContent = minor ? '마이너' : '메이저';
@@ -1370,8 +1362,6 @@
   /* 지판 줄 (12-16 밤): 지판에 보일 음 · 손 자리 · 타겟음. UI가 없다가 갑자기 나타나지 않게 늘 자리를 잡아 둔다 */
   function syncDials() {
     $('jdHold').querySelectorAll('[data-hand]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.hand === handNow())));
-    $('jdShape').classList.toggle('off', !holdOn()); // 자유 · 클래식이면 흐리게 (숨기면 옆 단추가 밀린다, 12-13)
-    $('jdShape').querySelectorAll('[data-shape]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.shape === S.jamHoldShape)));
     holdBand();
   }
   /* 손 자리 (12-12, 사용자: "파트너의 손자리가 대충어디가있는지 보여주는거 고정할수가 있으려나? 지금은 자유모드, 고정모드하면 내가 드래그해서 자리를 옮길 수있어"):
@@ -1396,14 +1386,6 @@
     const sig = holdOn() ? `${S.jamHold}|${S.jamHoldShape}|${S.jamHoldLo}|${song ? song.key.pc + song.key.mode : ''}` : null;
     if (sig !== holdShown) { holdShown = sig; if (song && song.length) renderBoard(viewK); } // 빈 곡이면 그리지 않는다 (12-21: 처음 여는 기기에서 빈 곡으로 열리면 여기서 멈춰 앱 뒷부분이 안 붙었다) // 박스 밖의 같은 음 자리를 빼고 · 폼 테두리를 그리기 (옮기거나 바꾸거나 켜고 끌 때)
   }
-  $('jdShape').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-shape]');
-    if (!b || b.dataset.shape === S.jamHoldShape) return;
-    if (e.detail) b.blur();
-    S.jamHoldShape = b.dataset.shape;
-    save();
-    syncDials();
-  });
   // 손 자리 네 가지 (12-13): 자유 · 박스(= 기준 + 박스) · 6줄 폼 · 5줄 폼(= 느슨 + 폼). 속 값(jamHold · jamHoldShape)은 그대로 쓴다
   const HAND_SET = { free: ['free', null], box: ['guide', 'box'], '1-1': ['loose', '1-1'], '1-2': ['loose', '1-2'], classic: ['classic', null] };
   function handNow() { return S.jamHold === 'free' ? 'free' : S.jamHold === 'classic' ? 'classic' : S.jamHoldShape === 'box' ? 'box' : S.jamHoldShape; }
@@ -1459,7 +1441,7 @@
     holdDrag.moved = true;
     holdBand();
   });
-  const holdDragEnd = () => { if (!holdDrag) return; const moved = holdDrag.moved; const comp = holdDrag.comp; holdDrag = null; $('board').classList.remove('hold-dragging'); if (moved) save(); return moved; };
+  const holdDragEnd = () => { if (!holdDrag) return; const moved = holdDrag.moved; holdDrag = null; $('board').classList.remove('hold-dragging'); if (moved) save(); return moved; };
   /* 새로 생긴 단추 표시 (12-19): data-new="이름"이 붙은 것은 아직 안 눌러 봤으면 분홍 테두리. 그 안을 한 번 누르면 알아본 것으로 쳐서 원래 색 (기기마다 · 자동 저장 DB로 두 컴퓨터가 같이) */
   /* 지금 새것 (12-19, 사용자: "새로 만들면 이제 걔만 핑크고 전에꺼는 원래색으로 돌려놔줘야지"): 이 목록에 든 것만 분홍. 새 기능을 만들 때마다 목록을 그것으로 바꾼다 (그 전 것은 원래 색) */
   const NEW_NOW = ['song-del']; // 12-24 곡 불러오기 창 아래 줄의 [이 곡 지우기] (그 전 것 — 잼 파트너 줄의 [연주] · 스타일 단추 — 는 원래 색으로)
@@ -1722,32 +1704,14 @@
   let voiceMap = {}; // 찍는 중인 매핑 { 음: [줄, 프렛] } (C 기준)
   let voiceSkip = []; // 이 보이싱에서 안 쓰는 줄 (['5'] = 5도 안 씀: 셸 보이싱 · 파워코드면 3 · 7 · 9 · 11 · 13)
   let voiceViewSym = null; // 보기: 이 코드로 놓은 모양 (12-13, 사용자: "설정에서 보이싱 프리뷰로 볼때 Cmaj7폼으로 일단 보여주면 될것같아 그냥 다른모양도 보게 코드묶음도 다시 넣어볼까"). 보는 동안은 찍기(voiceStep) 멈춤
-  const VIEW_SYMS = ['Cmaj7', 'C7', 'Cm7', 'Cm7♭5', 'C6', 'C7sus4', 'C', 'Cm', 'Cmaj9', 'C13', 'C7(♭9)', 'C7(♯9)', 'Cm9', 'Cm11'];
   const viewLabel = (x) => x.replace('maj7', 'M7').replace('maj9', 'M9');
   let voiceStep = '1'; // 지금 찍는 도수 줄 ('1' · '3' · '5' · '7' · '9' · '11' · '13'). 그 줄의 음들(3이면 3 · ♭3)을 같이 보여 주고 둘 다 찍는다
   /* 줄 하나씩 (12-13, 사용자: "다른도수음을 누르는순간 다른도수는 해제되는거야 / 1도음은 시작이고 / 3도음누르면 1도음 잔상있고 (지금처럼) / 5도음 누르면 3도음 잔상만 남고 5도음고르기 집중모드로 들어가고 /
    *  근데 생각해보니까 어차피 해당 도수음마다 나란히 있으니까 3도랑 3b이랑 같이 보여주고 두개 찍어서 누를 수 있게해줘 / 그런식으로 3도고르고 5도고르고 7도고르고 9도고르고 11도 고르고 13도 고를꺼야!!!") */
   const VLINES = ['1', '3', '5', '7', '9', '11', '13'];
   const lineKeys = (L) => { const g = VO.GRID.find((x) => x[0] === L); return g ? g[1].map((v) => VO.gridKey(L, v)) : []; }; // 그 줄의 음들 (5면 5 · ♭5 · ♯5)
-  const prevLine = (L) => VLINES[VLINES.indexOf(L) - 1] || null;
-  const CORE = ['1', '3', '♭3', '5', '♭5', '♯5', '7', '♭7', '6'];
   const voiceSaved = () => (voiceSelId ? S.voicings.find((v) => v.id === voiceSelId) || null : null);
   const voiceTpl = () => (Object.keys(voiceMap).length ? { id: voiceSelId || 'draft', map: voiceMap, skip: voiceSkip } : null);
-  const voiceQChord = () => { if (!voiceGrid) voiceGrid = VO.GRID_EMPTY(); return VO.gridChord(voiceGrid); };
-  const LINES = ['1', '3', '5', '7']; // 도수표에서 차례로 고르는 줄 (텐션 줄은 골라도 되고 안 골라도 되고)
-  const gridKeys = () => VO.GRID.filter(([c]) => voiceGrid && voiceGrid[c]).map(([c]) => VO.gridKey(c, voiceGrid[c])); // 도수표에서 고른 음들
-  const nextLine = () => (voiceGrid ? LINES.find((c) => !voiceGrid[c]) || null : '1');
-  const voiceQ = () => { const c = voiceQChord(); return c.quality === 'maj7' && !c.tensions.length ? 'maj7' : c.quality; };
-  // 도수표의 코드로 모은 모양 (찍은 자리들 가운데쯤에 가까운 것)
-  function voiceVariant() {
-    const tpl = voiceTpl();
-    if (!tpl) return null;
-    const ps = VO.placements(tpl, voiceQChord());
-    if (!ps.length) return null;
-    const fr = Object.values(voiceMap).map((x) => x[1]);
-    const f0 = fr.reduce((a, b) => a + b, 0) / fr.length;
-    return ps.reduce((b, p) => (Math.abs((p.lo + p.hi) / 2 - f0) < Math.abs((b.lo + b.hi) / 2 - f0) ? p : b));
-  }
   const mappedOf = (keys) => keys.filter((k) => voiceMap[k]).map((k) => ({ string: voiceMap[k][0], fret: voiceMap[k][1], label: k }));
   // 보기: 그 코드에서 이 보이싱이 놓이는 모양 (적힌 텐션까지, 찍은 자리 가까이). 텐션 자리가 없으면 텐션 없는 모양 + missing
   function voiceViewShape() {
@@ -1887,9 +1851,7 @@
     $('voiceInv').disabled = !tpl || ['1', '3', '5', '7'].filter((k) => voiceMap[k] && !voiceSkip.includes(k)).length < 2;
     $('voiceStepOff').disabled = !voiceStep || !lineKeys(voiceStep).some((k) => voiceMap[k]);
     $('voiceLineNext').disabled = !voiceStep || voiceStep === '13';
-    const off = (voiceSelId && S.voiceOff[voiceSelId]) || {};
-    // 도수표 (12-13): 누르면 그 코드의 모양 보기
-    const ch = voiceQChord();
+    // 도수표 (12-13): 누르면 그 줄 찍기
     const cols = VO.gridCells(VO.GRID_EMPTY()); // 줄 하나씩 찍으니 고른 조합(어보이드 · 겹침)은 안 따진다
     const side = { s: '♯ +', n: '', b: '♭ −' };
     let grid = '<div class="vg-table" role="group" aria-label="도수표: 열마다 ♯ · ♮ · ♭">';
@@ -2451,7 +2413,6 @@
       timer: 0,
     };
     queue = [];
-    viewEv = null;
     bandLast = null;
     bandSt = null;
     compBar = null; compPrev = { anticipated: false, empty: false, name: null };
@@ -2490,7 +2451,6 @@
     queue = [];
     board.jam(null); // 잼 파트너 고리
     holdBand();
-    viewEv = null;
     document.body.classList.remove('is-playing');
     $('playText').textContent = '시작';
     barProgress(null);
@@ -3099,7 +3059,6 @@
       return;
     }
     if (ev.info.beatInSlot === 0 || $('status').textContent.startsWith('카운트인')) $('status').textContent = '';
-    viewEv = ev;
     if (ev.k !== viewK) {
       if (isLine()) { sel = mod(ev.k, song.length); song.selectIndex(sel); } // 재생 중에는 지금 연주되는 칸을 고친다
       renderStep(ev.k);

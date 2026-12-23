@@ -262,8 +262,6 @@
         return ok(flat5 ? '7b5' : '7');
     }
   }
-  // 예전 이름 그대로: 코드 종류 또는 null
-  const parseQuality = (raw) => readQuality(raw).quality || null;
 
   const accOf = (s) => (/[#♯]/.test(s) ? 1 : /[b♭]/.test(s) ? -1 : 0);
   // 코드 하나 → { chord } 또는 { error: '화면에 보여 줄 말' }
@@ -792,7 +790,7 @@
 
   TT.theory = {
     LETTERS, LETTER_PC, MAJOR_KEY_NAMES, MINOR_KEY_NAMES, QUALITIES, BEAT_SPLIT, SCALES, DEGREE_BY_SEMIS,
-    mod, pcOf, spellText, pretty, simplify, simplifyRoot, makeChord, parseQuality, readQuality, parseChord, readChord,
+    mod, pcOf, spellText, pretty, simplify, simplifyRoot, makeChord, readQuality, parseChord, readChord,
     splitTokens, parseProgression, progressionText, barText, keyTonic, keyName, degreeRoot, keyScale,
     transposeSpell, transposeRoot, transposeChord, transposeText, romanOf, diatonicQuality, chordScale,
     spellInKey, rootSpellFor, keyChordScale, spellInterval, tensionsOf, chordsWithGuideTone, chordsWithTone, chordCategory, CATEGORY,

@@ -100,8 +100,6 @@
     if (!tones) return [];
     return sc.color.filter((c) => tones.some((t) => t.degree === c && t.kind === 'tension'));
   }
-  // 타겟 도수 이름 맞추기 (♭3 · b3 · 3 → 같은 꼴로)
-  const normDeg = (d) => String(d == null ? '' : d).replace(/b/g, '♭').replace(/#/g, '♯');
 
-  TT.scales = { SCALES, byId, semisOf, fit, opens, tonesFor, colorTensions, normDeg };
+  TT.scales = { SCALES, byId, semisOf, fit, opens, tonesFor, colorTensions };
 })(typeof window !== 'undefined' ? window : globalThis);

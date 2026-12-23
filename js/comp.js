@@ -17,7 +17,6 @@
   // 드럼 패턴 → 컴핑 느낌 (내 패턴은 스윙 느낌이면 스윙, 아니면 8비트 팝)
   const FEEL_OF = { swing: 'swing', hat24: 'swing', two: 'two', shuffle: 'shuffle', ballad: 'ballad', bossa: 'bossa', rock8: 'pop8', funk16: 'funk' };
   const feelOf = (pattern) => (!pattern ? 'swing' : FEEL_OF[pattern.id] || (pattern.feel === 'swing' ? 'swing' : 'pop8'));
-  const FEEL_NAMES = { swing: '스윙', two: '투필', shuffle: '셔플', ballad: '발라드', bossa: '보사', pop8: '8비트', funk: '펑크' };
 
   // 리듬 조각: [자리(박), 길이(박), 세기, 표시] · a = 활동(0 쉼 ~ 1 바쁨). 표시 'u' 업 스트로크(위에서 아래로 · 조금 약하게) · 'arp' 펼치기 · 'm' 뮤트 스크래치(아주 짧고 약하게)
   const P = (name, a, hits, o = {}) => Object.freeze(Object.assign({ name, a, hits: hits.map(([at, len, v, f]) => Object.freeze({ at, len, v: v == null ? 0.8 : v, up: f === 'u', arp: f === 'arp', mute: f === 'm' })) }, o));
@@ -260,5 +259,5 @@
     return { name: pat.name, hits, anticipated: hits.some((h) => h.next), empty: hits.length === 0 };
   }
 
-  TT.comp = { FEEL_OF, FEEL_NAMES, FEELS, PATTERNS, EXTRA, feelOf, densityOf, energyAt, planBar, strokeOf, brightOf };
+  TT.comp = { FEEL_OF, FEELS, PATTERNS, EXTRA, feelOf, densityOf, energyAt, planBar, strokeOf, brightOf };
 })(typeof window !== 'undefined' ? window : globalThis);
