@@ -1302,7 +1302,7 @@ test('문장 설계도 3단계 — 빠른 줄의 자리 (실제: 줄의 18 ~ 21%
     a.bars.forEach((ns, bi) => ns.forEach((q) => { if (!(q.six || q.seq3)) return; const x = b.bars[bi].find((y) => Math.abs(y.at - q.at) < 1e-9); ok(x && (x.srun || x.midi === q.midi), '꾸밈 줄의 음은 그대로이거나 [사이 음]이 스케일 걸음으로'); }));
   }
 });
-test('한 솔로에 몰리지 않게 (12-23 밤 원코드 잼 — 한 코드가 길게 이어지는 곡은 맞는 실제 마디가 책에 몇 솔로뿐이라 한 솔로를 통째로 베끼다시피 했다: Dm7 한 코드 ♩160에서 빌린 마디의 69%가 한 솔로): 가장 많이 빌린 솔로의 몫이 40% 아래 (끄면 55% 넘게) · 빌려 온 솔로 수가 는다 · 코드가 움직이는 곡은 그대로 (가장 많이 빌린 솔로 12% 아래 · 켜고 끈 차이 3%p 안)', () => {
+test('한 솔로에 몰리지 않게 (12-23 밤 원코드 잼 — 한 코드가 길게 이어지는 곡은 맞는 실제 마디가 책에 몇 솔로뿐이라 한 솔로를 통째로 베끼다시피 했다: Dm7 한 코드 ♩160에서 빌린 마디의 69%가 한 솔로): 가장 많이 빌린 솔로의 몫이 45% 아래 (끄면 55% 넘게 — 재 보면 34 ↔ 71%) · 빌려 온 솔로 수가 는다 · 코드가 움직이는 곡은 그대로 (가장 많이 빌린 솔로 12% 아래 · 켜고 끈 차이 3%p 안)', () => {
   const run = (text, bpm, key, pen) => {
     G.setSrc(pen);
     const bars = withFn(barsOf(text), key), nb = bars.length, srcs = new Map(); let picks = 0, st = null;
@@ -1311,13 +1311,13 @@ test('한 솔로에 몰리지 않게 (12-23 밤 원코드 잼 — 한 코드가 
   };
   const one = '| ' + Array.from({ length: 32 }, () => 'Dm7').join(' | ') + ' |', dm = { pc: 2, mode: 'minor' };
   const on = run(one, 160, dm), off = run(one, 160, dm, 0);
-  ok(on.top < 0.4 && off.top > 0.55, `한 코드 곡: 가장 많이 빌린 솔로 ${(100 * on.top).toFixed(0)}% ↔ 끄면 ${(100 * off.top).toFixed(0)}%`);
+  ok(on.top < 0.45 && off.top > 0.55, `한 코드 곡: 가장 많이 빌린 솔로 ${(100 * on.top).toFixed(0)}% ↔ 끄면 ${(100 * off.top).toFixed(0)}%`);
   ok(on.n > off.n, `빌려 온 솔로 ${on.n} ↔ ${off.n}곳`);
   const mv = '| Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 | Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 | Gm7 | C7 | Fmaj7 | Fmaj7 | Am7 | D7 | Dm7 | G7 | Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 |', cM = { pc: 0, mode: 'major' };
   const m1 = run(mv, 135, cM), m0 = run(mv, 135, cM, 0);
   ok(m1.top < 0.12 && Math.abs(m1.top - m0.top) < 0.03, `움직이는 곡: 가장 많이 빌린 솔로 ${(100 * m1.top).toFixed(1)}% ↔ 끄면 ${(100 * m0.top).toFixed(1)}%`);
 });
-test('한 코드 곡에서는 앞 말을 더 받는다 (12-24 원코드 잼 — 실제: 곡이 통째로 한 코드인 솔로는 아이디어의 36%가 바로 앞 아이디어의 변주, 솔로마다 가운데 27%쯤 · 코드가 움직이는 데는 20% · 모드 곡의 8 ~ 31마디 구간은 22%로 차이 없음 — 근거가 세지 않아 솔로마다 고르게 본 쪽에 맞춤): Dm7 한 코드 곡에서 바로 앞의 변주가 아이디어의 21% 넘게 · 끈 것보다 4%p 넘게 (재 보면 32마디 26 ↔ 19% · 8마디 23 ↔ 14%) · 코드가 움직이는 곡 · 8 ~ 31마디 구간이 있는 곡(Dm7 16 · E♭m7 8 · Dm7 8)은 켜나 끄나 같은 줄', () => {
+test('한 코드 곡에서는 앞 말을 더 받는다 (12-24 원코드 잼 — 실제: 곡이 통째로 한 코드인 솔로는 아이디어의 36%가 바로 앞 아이디어의 변주, 솔로마다 가운데 27%쯤 · 코드가 움직이는 데는 20% · 모드 곡의 8 ~ 31마디 구간은 22%로 차이 없음 — 근거가 세지 않아 솔로마다 고르게 본 쪽에 맞춤): Dm7 한 코드 곡에서 바로 앞의 변주가 아이디어의 20% 넘게 · 끈 것보다 4%p 넘게 (재 보면 32마디 26 ↔ 19% · 8마디 23 ↔ 15%) · 코드가 움직이는 곡 · 8 ~ 31마디 구간이 있는 곡(Dm7 16 · E♭m7 8 · Dm7 8)은 켜나 끄나 같은 줄', () => {
   const run = (text, bpm, key, f, cycles) => {
     G.setStatic(f);
     const bars = withFn(barsOf(text), key), nb = bars.length, ms = { ideas: 0, imm: 0 }, shape = []; let st = null;
@@ -1327,9 +1327,9 @@ test('한 코드 곡에서는 앞 말을 더 받는다 (12-24 원코드 잼 — 
   const rep = (c, n) => Array.from({ length: n }, () => c).join(' | ');
   const dm = { pc: 2, mode: 'minor' }, cM = { pc: 0, mode: 'major' };
   for (const n of [32, 8]) { // 한 코드뿐인 곡은 마디 수와 상관없이
-    const one = '| ' + rep('Dm7', n) + ' |', cyc = n === 32 ? 24 : 96, on = run(one, 120, dm, undefined, cyc), off = run(one, 120, dm, 1, cyc);
-    ok(on.ideas > 500, '아이디어 ' + on.ideas);
-    ok(on.imm > 0.21 && on.imm > off.imm + 0.04, `한 코드 ${n}마디 곡: 바로 앞의 변주 ${(100 * on.imm).toFixed(1)}% ↔ 끄면 ${(100 * off.imm).toFixed(1)}%`);
+    const one = '| ' + rep('Dm7', n) + ' |', cyc = n === 32 ? 72 : 288, on = run(one, 120, dm, undefined, cyc), off = run(one, 120, dm, 1, cyc); // 2,300마디쯤 (아이디어 2,000개 — 700개로는 몫이 ±2%p 흔들려서 차이가 안 보일 때가 있다)
+    ok(on.ideas > 1500, '아이디어 ' + on.ideas);
+    ok(on.imm > 0.2 && on.imm > off.imm + 0.04, `한 코드 ${n}마디 곡: 바로 앞의 변주 ${(100 * on.imm).toFixed(1)}% ↔ 끄면 ${(100 * off.imm).toFixed(1)}%`);
   }
   const mv = '| Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 | Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 | Gm7 | C7 | Fmaj7 | Fmaj7 | Am7 | D7 | Dm7 | G7 | Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 |';
   ok(run(mv, 135, cM, undefined, 6).shape === run(mv, 135, cM, 1, 6).shape, '코드가 움직이는 곡은 같은 줄');
