@@ -138,21 +138,33 @@
           </span>
           <!-- 도수의 길 (12-17 밤, 사용자: "첫번째 코드에서 찍은음이 내가 몇도인지 / 두번째 코드엣 찍은음이 내가 몇도인지 알려주고" · "내부의 길을 보여주라고"):
                켜면 지판 누르기가 길 찍기 (첫 번째 = 출발: 지금 칸의 코드 기준 · 두 번째 = 도착: 다음 칸의 코드 기준 · 그 사이 음은 출발 코드의 스케일) -->
-          <!-- 잼 파트너 (12-19, docs/guide.md): 가이드톤 친구로 다시 시작해 이름을 되돌림 (사용자: "가이드톤 친구를 잼파트너로 다시 이름을 바꾸고 발전시켜나가고싶어"). 뼈대는 3 · 7도, [코드톤] · [사이 음] · [텐션] · [꾸밈]으로 살 (층마다 따로 켜고 끄기) -->
+          <!-- 잼 파트너 (12-19, docs/guide.md): 가이드톤 친구로 다시 시작해 이름을 되돌림 (사용자: "가이드톤 친구를 잼파트너로 다시 이름을 바꾸고 발전시켜나가고싶어"). 뼈대는 3 · 7도, 단계 [코드톤] › [접근음] › [연주]로 살 (12-23 밤: 계단처럼 — 그 전엔 층마다 따로 켜고 끄기) -->
         </div>
-        <!-- 잼 파트너 줄 (12-21 밤 UI 정리): 켜기 단추를 맨 앞에, 층 단추 · 판 구성을 한 줄에 -->
+        <!-- 잼 파트너 줄 (12-21 밤 UI 정리 → 12-23 밤 단계 · 색 · 스타일): 켜기 │ 단계 [코드톤] › [접근음] › [연주] │ 색 │ 스타일 │ 판.
+             사용자 (12-23 밤): "코드톤 / 접근음 / 사이음(이거를 이름을 바꾸긴해야겠다) / 색 이렇게 버튼순서로 가면 난이도순서로도 좋고" · "내생각엔 '연주'라는 말이 더 잘어울리는것같다 / 얘가 들어갈때부터는 연주의 범위가 되어가니까" ·
+             "버튼도 코드톤, 접근음, 연주 이걸 단계로 만들어서 접근음을 끄면 연주도 꺼지고, 연주를 키면 코드톤 접근음 연주 다 켜지고" · "어떤 스타일이 선택되어있는지 버튼을 넣어주면 좋겠다 / ui지금 복잡해져도 버튼카테고리로 소제목 하나씩 달아줘도 되고".
+             [필인]은 [연주]에 합침 ("1번은 둘이 같은거라고 생각하면 합쳐줘"). 설정 이름은 그대로 (guideCt · guideOrn = 접근음 · guidePass = 연주) -->
         <div class="jam-dials guide-row" id="guideRow">
           <span class="jd-row-title">잼 파트너</span>
-          <button type="button" class="btn small guide-btn" id="guideBtn" data-new="guide" aria-pressed="false" title="켜면 재생할 때 잼 파트너가 같이 쳐요. 뼈대는 코드마다 가이드톤(3 · 7도): 스윙이면 실제 재즈 솔로의 리듬으로, 스트레이트면 코드 바뀌는 자리마다. 옆 [코드톤] · [사이 음] · [텐션] · [꾸밈]으로 살을 붙여요">잼 파트너</button>
+          <button type="button" class="btn small guide-btn" id="guideBtn" data-new="guide" aria-pressed="false" title="켜면 재생할 때 잼 파트너가 같이 쳐요. 단계를 다 끄면 코드마다 가이드톤(3 · 7도)만 성기게 쳐요. 옆의 단계를 왼쪽부터 켜 가면 살이 붙어요">잼 파트너</button>
           <span class="cm-sep" aria-hidden="true"></span>
-          <button type="button" class="btn small guide-btn" id="guideCt" data-new="guide-ct" aria-pressed="false" title="달라붙는 음: 켜면 잼 파트너가 실제 재즈 연주자의 코드톤 선택(어느 박에 몇 도 · 치고 쉬는 곳 · 높낮이)을 빌려 와 내 코드로 옮겨 쳐요. 리듬은 8분 · 셋잇단으로 다시 세우고 가끔 16분 줄 · 셋잇단 시퀀스. 음은 다 코드톤(1 · 3 · 5 · 7도). 끄면 성긴 가이드톤 뼈대">코드톤</button> <!-- 12-19, 사용자: "3번은 코드톤이니 쫙 달라붙는음이고 / 오히려 꾸밈버튼이 안달라붙는쪽이네?!" -->
-          <button type="button" class="btn small guide-btn" id="guidePass" data-new="guide-pass" aria-pressed="false" title="가는 길 (양념): 켜면 빌려 온 연주자가 지나가는 음 · 이웃음을 친 자리를 그 꼴대로 채워요 (내 코드 위에서 앞뒤 코드톤을 잇는 스케일 음 · 반음). 끄면 그 자리는 코드톤으로 메워요. 음을 더하지 않아서 리듬은 그대로. 코드톤이 16분 · 셋잇단 시퀀스로 훑을 때는 안 나오고, 흐름이 잔잔하면 거의 없어요. [코드톤]을 켰을 때만 3화음 코드에서는 펜타 음(2 · 6도, 마이너면 4도)으로도 잇고, 몰아치는 자리에 펜타 시퀀스(넷 묶음 · 셋 묶음 · 돌기)도 앉혀요. 4화음에서는 펜타를 안 써요. 연주자가 박 위에 텐션(9 · 11 · 13)을 친 자리에는 같은 갈래의 텐션도 (12-20 오후 [텐션]을 합침, 따로 켜려면 설정의 휴지통에서 꺼내요).">사이 음</button> <!-- 12-19, 사용자: "사이음은 코드톤에 얹는 느낌으로 가자 … 사이음을 도중에 끄든 살리든 코드톤 연주는 똑같은거야" -->
-          <button type="button" class="btn small guide-btn" id="guideOrn" data-new="guide-orn" aria-pressed="true" title="들어가는 몸짓 (양념 · 안 달라붙는 음): [코드톤]을 켜면 빌려 온 연주자가 뛰어 와서 반음 · 한 걸음으로 코드톤에 든 자리(감싸기 · 반음 둘 · 못갖춘마디 포함)를 그 꼴대로 채워요. 끄면 그 자리는 코드톤으로 메워요. 코드톤이 훑을 때는 안 나오고, 흐름이 잔잔하면 거의 없어요. [코드톤]을 끄면 가이드톤 앞에 반음 접근 · 감싸기 · 스케일로 내려오기">꾸밈</button> <!-- 12-19 꾸밈 2판, 사용자: "사이음과 붙는 규칙은 비슷한데 서로 잘 타협해서 이건 사이음 이건 꾸밈음하면서 서로 역할배분을 잘하면 좋을것같아" -->
-          <button type="button" class="btn small guide-btn" id="guideFill" data-new="guide-fill" aria-pressed="true" title="필인: 켜면 잼 파트너가 흐름이 고조될 때(꼭대기로 갈 때) 한 마디쯤 코드톤 시퀀스로 밀고 올라가 다음 구간 첫 박에 내려앉고, 곡 한 바퀴 끝에서 가끔 두 박 턴어라운드로 첫 코드에 들어가요. 드럼 필인처럼 바뀌는 자리를 알려 주는 신호. [코드톤]을 켰을 때만">필인</button> <!-- 12-19 밤, 사용자: "우린 기타친구니까 다른 반주악기가 필인을 주지 않는다고 가정하면 / 우리끼리라도 챙겨야해" -->
+          <span class="jd-group" role="group" aria-labelledby="jdStepLab"><span class="jd-sub" id="jdStepLab">단계</span>
+          <button type="button" class="btn small guide-btn" id="guideCt" data-new="guide-ct" aria-pressed="false" title="1단계 — 타겟음 (뼈대): 실제 연주자가 코드톤을 친 자리 가운데 박마다 하나쯤(정박의 음 · 당겨 친 음)만 골라 느리게 쳐요. 음은 다 그 코드의 코드톤(1 · 3 · 5 · 7도). 빠른 줄도 채움도 없는 심심한 줄이에요. 끄면 [접근음] · [연주]도 꺼지고 성긴 가이드톤(3 · 7도)만 쳐요">코드톤</button> <!-- 12-19, 사용자: "3번은 코드톤이니 쫙 달라붙는음이고" · 12-23 밤: "코드톤이 심심해야 뼈대가 되고, 처음만난 노래에서 코드톤만 켰는데 신명나는 연주가 되면 당황스럽긴 하겠다" -->
+          <span class="jd-step" aria-hidden="true">›</span>
+          <button type="button" class="btn small guide-btn" id="guideOrn" data-new="guide-orn" aria-pressed="false" title="2단계 — 타겟음 앞에 붙는 음: 타겟음 바로 앞 자리(연주자가 음을 친 자리)에 접근음을 붙여요 — 반음 아래 · 스케일 위아래 음 · 감싸기. 타겟음은 1단계 그대로. 켜면 [코드톤]도 같이 켜지고, 끄면 [연주]도 꺼져요">접근음</button> <!-- 전 [꾸밈] (12-19). 12-23 밤, 사용자: "꾸밈이 아니라 뭐라불러 원래는 이거를???" → 접근음 · "딱 완전 코드톤에 꾸밈만 붙혀서 초보적인 연주에 알맞은것같기도 하고" -->
+          <span class="jd-step" aria-hidden="true">›</span>
+          <button type="button" class="btn small guide-btn" id="guidePass" data-new="jam-play" aria-pressed="false" title="3단계 — 타겟음 사이를 다 채워요: 스케일 걸음 · 지나가는 음 · 박 위 텐션 · 연주자가 16분으로 잘게 친 자리 · 빠른 줄(16분 · 셋잇단 — 가까우면 걸음, 멀면 아르페지오) · 턴어라운드와 고조 자리의 필인. 켜면 [코드톤] · [접근음]도 같이 켜져요. 타겟음은 그대로라 같은 판에서 켰다 껐다 견줄 수 있어요">연주</button> <!-- 전 [사이 음] (12-19: "사이음을 도중에 끄든 살리든 코드톤 연주는 똑같은거야") + [필인] (12-19 밤). 12-23 밤: "굳이 치기 어려운 코드톤사다리를 막 갖다 붙히는것보다는 실제연주처럼 사이음으로 그 사이들을 채우고 코드톤 플러스는 없어도 되겠다" -->
+          </span>
           <span class="cm-sep" aria-hidden="true"></span>
+          <span class="jd-group" role="group" aria-labelledby="jdColorLab"><span class="jd-sub" id="jdColorLab">색</span>
           <button type="button" class="btn small guide-btn" id="guideVar" data-new="guide-var" aria-pressed="false" title="블루노트: 키 하나로 가는 단순한 곡(키 밖 코드가 적은 곡)에서 가끔 블루노트를 짧게 넣어 다음 음으로 풀어요. 3도 앞에 b3 → 3, 4와 5 사이를 지나가는 b5. 문장에 하나쯤. 재즈 곡(키 밖 코드가 많은 곡)에서는 아무것도 안 해요. [코드톤]을 켰을 때만.">블루노트</button> <!-- 12-20 오후 [변주]로 만듦 → 사용자: "변주는 지금으로써는 블루노트 정도니까 블루노트라고 바꿔줘" -->
           <button type="button" class="btn small guide-btn" id="guideMi" data-new="guide-mi" aria-pressed="false" title="모달 인터체인지: 키 하나로 가는 단순한 곡에서 같은 으뜸음의 마이너 키 음을 잠깐 빌려 와 다음 음으로 풀어요. IV 위에서 b6 → 5 (마이너 iv의 색), I 위에서 내려갈 때 b7 → 6 (믹솔리디안 색). 문장에 하나쯤. 재즈 곡에서는 아무것도 안 해요. [코드톤]을 켰을 때만.">모달 인터체인지</button> <!-- 12-20 오후, 사용자: "모달인터체인지 버튼 얼터드 버튼 따로 만들어서 써보고 반영하든말든 해보자" -->
           <button type="button" class="btn small guide-btn" id="guideAlt" data-new="guide-alt" aria-pressed="false" title="얼터드: 마이너로 풀리는 도미넌트 7(마이너 251의 V7 → i, 세컨더리 V7 → ii · iii · vi도)에서 넷에 셋쯤, 그 마디 음의 3분의 1쯤을 얼터드(♭9 · ♯9 · ♭5 · ♭13)로 바꾸고 다음 코드톤으로 반음 · 온음 풀어요. 3도 · ♭7은 그대로. 메이저로 풀리는 도미넌트에서는 안 써요. [코드톤]을 켰을 때만.">얼터드</button>
+          </span>
+          <span class="cm-sep" aria-hidden="true"></span>
+          <span class="jd-group" role="group" aria-labelledby="jdStyleLab"><span class="jd-sub" id="jdStyleLab">스타일</span>
+          <button type="button" class="btn small jd-style" id="guideStyle" data-new="style-now" aria-haspopup="dialog" title="지금 판이 빌려 오는 재료 (재즈 · 모던 · 팝, 안 골랐으면 곡을 보고 짐작). 누르면 곡 불러오기 창이 열려요 — 거기서 고르고 [다시 짜기]. 스타일은 뼈대가 달라지는 일이라 판을 새로 짤 때만 바뀌어요">재즈</button>
+          </span>
           <span class="cm-sep" aria-hidden="true"></span>
           <button type="button" class="btn small" id="panBtn" aria-haspopup="dialog" title="판 구성: 재생을 시작할 때 잼 파트너가 통째로 지은 이번 판(연주자 한 명의 솔로, 곡 한 바퀴쯤)을 네 마디마다 — 구간 · 앞 아이디어를 받는 자리 · 끝맺음. 판이 끝나면 옆 단추대로 (다음 곡 · 한 곡 계속)">판</button>
         </div>

@@ -379,6 +379,13 @@ body.panel-open .stage { padding-right: 448px; } /* 작곡 패널 자리 */
 .cm-edit { gap: 6px; }
 .cm-edit .ed-pattern { margin-right: 2px; }
 .cm-sep { width: 1px; height: 22px; margin: 0 2px; background: var(--line); }
+/* 잼 파트너 줄의 묶음 소제목 · 단계 화살표 · 스타일 단추 (12-23 밤, 사용자: "버튼카테고리로 소제목 하나씩 달아줘도 되고 ( ?? ,색, 스타일 )") */
+.jd-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; } /* 소제목이 제 단추들과 같이 줄을 바꾸게 (폰에서 소제목만 줄 끝에 남지 않게) */
+.jd-sub { margin-right: -6px; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .02em; white-space: nowrap; }
+.jd-step { margin: 0 -8px; color: var(--muted); font-size: 14px; line-height: 1; user-select: none; }
+.jd-style { min-width: 3.4em; }
+.jd-style.is-dim { opacity: .55; }
+.jd-style .jd-auto { margin-left: 4px; font-size: 10.5px; font-weight: 700; opacity: .7; }
 .cm-pads { margin-top: 10px; padding-bottom: 4px; grid-template-columns: 1fr; gap: 12px; }
 .cm-pads .ed-key { min-width: 40px; padding: 8px 9px; }
 .cm-pads .ed-q { padding: 7px 9px; font-size: 13.5px; }

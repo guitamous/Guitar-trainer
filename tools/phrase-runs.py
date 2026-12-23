@@ -2,6 +2,7 @@
   python3 -I tools/phrase-runs.py          # 실제 솔로 ↔ 잼 파트너 나란히
   python3 -I tools/phrase-runs.py real     # 실제 솔로만
   python3 -I tools/phrase-runs.py gen      # 잼 파트너만 (node로 js/guide.js를 앱처럼 돌린다)
+  python3 -I tools/phrase-runs.py steps    # 빠른 줄의 걸음 · 들어가기 · 실어 나르기: 실제 ↔ 잼 파트너 뼈대(자리표시) ↔ [연주] (12-23 밤 '빠른 줄을 [사이 음]과 엮기' · '단계')
 사용자 (12-23): "문장짜임 이따가 나 쉴때 셀프로 만들어주면 되겠다!" → "그러면 문장짜임 제대로 한번 마무리지어보자 시작!"
 - 이 공부 전의 잼 파트너는 빠른 줄(16분 줄 · 셋잇단 시퀀스)을 마디마다 주사위로(흐름의 세기만큼), 동기 변주를 아이디어마다 주사위로 놓았다. 문장(숨에서 숨까지)의 어디인지는 안 봤다.
   이 도구로 세어서 만든 것: 줄을 앞 음 곁에서 출발시켜 실어 나르기 · 문장을 여는 줄 · 닫는 줄 · 잇따르는 줄 · 동기 표 바로잡기 · 문장 안 자리마다 받는 몫 (docs/guide.md).
@@ -153,6 +154,27 @@ def phrase_stats(P, rnd, label, tempo_of=None):
     return L
 
 
+def step_lines(P, label, flagsel=None):
+    """빠른 줄 안의 걸음(반음) · 줄 앞 음에서 줄 첫 음까지 · 내려앉은 음이 줄 앞 음에서 얼마나 멀어졌나 (한쪽으로 가는 줄)"""
+    leap, steps, carry = [], [], []
+    for p in P:
+        ns = p['ns']
+        if len(ns) < 2: continue
+        for (i, j, k) in find_runs(ns):
+            if flagsel is not None:
+                f = 0
+                for n in ns[i:j + 1]: f |= n.get('f', 0)
+                if not flagsel(f): continue
+            ps = [n['p'] for n in ns[i:j + 1]]
+            steps += [abs(b - a) for a, b in zip(ps, ps[1:])]
+            if i == 0: continue
+            leap.append(abs(ps[0] - ns[i - 1]['p']))
+            if all(b > a for a, b in zip(ps, ps[1:])) or all(b < a for a, b in zip(ps, ps[1:])): carry.append(abs(ps[-1] - ns[i - 1]['p']))
+    if not leap: return [f'■ {label}: 없음']
+    return [f'■ {label}: 줄 {len(leap)} · 줄 안 걸음 ' + dist(steps, [0, 3, 5, 99], ['2반음 안', '3 ~ 4', '5 넘게']) + ' · 줄 앞 음 → 첫 음 ' + dist(leap, [0, 3, 5, 8, 99], ['2 안', '3 ~ 4', '5 ~ 7', '8 넘게'])
+            + (f' · 한쪽으로 가는 줄이 실어 나른 폭 가운데 {med(carry):.0f}반음' if carry else '')]
+
+
 # ---------- 실제 ----------
 def real_phrases(solos, lo, hi, inst=None, only=None):
     P = []
@@ -235,6 +257,7 @@ GEN_JS = r"""
 const path = require('path'); const R = path.join(__ROOT__, 'js') + path.sep;
 ['theory', 'fretboard', 'lines', 'jamdata', 'guide', 'ctdata', 'popdata', 'motifdata', 'phrasedata'].forEach((f) => require(R + f + '.js'));
 const { guide: G, theory: TH, lines: LN } = globalThis.TT;
+if (G.setCalm) G.setCalm(false); // 이 도구는 뼈대 전체(닻 · 채운 길 · 꾸밈 줄 · 필인)를 잰다 — 12-23 밤부터 [코드톤]만 켜면 느린 타겟음만 나오므로 (docs/guide.md '단계')
 const rngOf = (seed) => () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const barsOf = (text) => text.split('|').map((x) => x.trim()).filter(Boolean).map((bar) => { const cs = bar.split(/\s+/); const beats = 4 / cs.length; return { cells: cs.map((c, i) => ({ chord: TH.parseChord(c), start: i * beats, beats })) }; });
 const modN = (n, m) => ((n % m) + m) % m;
@@ -311,6 +334,17 @@ def main():
         for l in motif_lines(real_motifs(solos, 90, 170), '스윙 · 쿨 ♩90 ~ 170'): print(l)
         for l in motif_lines(real_motifs(solos, group=None), '모든 갈래'): print(l)
         for l in motif_lines([r for r in real_motifs(solos, group=None) if inst.get(r['mid']) in ('g', 'p', 'vib')], '모든 갈래 · 기타 · 피아노 · 비브라폰'): print(l)
+    if mode == 'steps':  # 빠른 줄의 걸음: 실제 ↔ [코드톤] ↔ [사이 음]
+        solos = ML.load(DB)
+        for lo, hi in ((110, 150), (150, 190)):
+            for l in step_lines(real_phrases(solos, lo, hi), f'실제 ♩{lo} ~ {hi}'): print(l)
+        for name, opts in (('잼 파트너 뼈대 (코드톤 사다리 자리표시 · [연주]를 켜야 들린다)', '{}'), ('잼 파트너 [연주]', '{orn:true,pass:true,ten:true,pent:true}')):
+            P = gen_phrases(run_gen(bars=480, seeds=3, opts=opts))
+            for l in step_lines(P, name + ' — 빠른 줄 전부'): print(l)
+            for l in step_lines(P, name + ' — 16분 줄', lambda f: f & 1 and not f & 4): print(l)
+            for l in step_lines(P, name + ' — 셋잇단 시퀀스', lambda f: f & 2 and not f & 5): print(l)
+            for l in step_lines(P, name + ' — 빌린 마디의 셋잇단이 이어진 것', lambda f: not f & 15): print(l)
+        return
     if mode in ('both', 'gen'):
         runs = run_gen()
         print('==== 잼 파트너 [코드톤] · [필인]: 빠른 줄 (설계도 문장) ====')

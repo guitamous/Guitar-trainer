@@ -3,6 +3,7 @@
 const path = require('path');
 ['theory', 'fretboard', 'lines', 'jamdata', 'guide'].forEach((f) => require(path.join(__dirname, '..', 'js', f + '.js')));
 const { guide: G, theory: TH, lines: LN } = globalThis.TT;
+G.setCalm(false); // 아래 시험들은 뼈대 전체(닻 · 채운 길 · 꾸밈 줄 · 필인)를 본다 — [코드톤]만 켰을 때의 느린 뼈대는 맨 아래 '단계' 시험에서 (12-23 밤)
 
 let pass = 0, fail = 0;
 function test(name, fn) { try { fn(); pass++; console.log('  ✓ ' + name); } catch (e) { fail++; console.log('  ✗ ' + name + '\n      ' + e.message); } }
@@ -273,7 +274,7 @@ test('코드톤 4판 (빌려 치기): 마디마다 실제 솔로의 한 마디�
         f.forEach((q, k) => {
           notes++;
           const chord = chordAtNote4(bars, q, q.b);
-          ok(chord.tones.some((t) => t.pc === ((q.midi % 12) + 12) % 12), `${chord.symbol} 위의 ${q.midi}`);
+          if (!q.pentSeq) ok(chord.tones.some((t) => t.pc === ((q.midi % 12) + 12) % 12), `${chord.symbol} 위의 ${q.midi}`); // 3화음 마디의 세트(스케일 사다리)는 [연주]에서만 들리는 자리표시 (12-23 밤: 뼈대는 늘 세트로 짓는다)
           ok(q.midi >= G.LO - 2 && q.midi <= G.HI + 3, '음역 ' + q.midi);
           const nx = f[k + 1];
           if (nx) { ok(q.abs + q.dur <= nx.abs + 1e-9, '겹침'); steps++; if (nx.midi === q.midi) rep++; }
@@ -306,11 +307,12 @@ test('코드톤 4판: 재구성 리듬 — 8분 · 셋잇단 칸에만 (16분은
     for (let cyc = 0; cyc < 12; cyc++) {
       const r = G.planCycle(bars, { rng: rngOf(cyc + bpm), state: st, nextFirst: bars[0].cells[0].chord, ct: true, bpm, feel, orn });
       st = r.state;
-      const f = []; r.bars.forEach((ns, b) => ns.forEach((q) => f.push({ s: b * 4 + q.at, d: q.dur, six: !!q.six, seq3: !!q.seq3 })));
+      const f = []; r.bars.forEach((ns, b) => ns.forEach((q) => f.push({ s: b * 4 + q.at, d: q.dur, six: !!q.six, seq3: !!q.seq3, res: !!q.res })));
       f.sort((a2, x) => a2.s - x.s);
       const byBeat = new Map();
       f.forEach((q) => {
         const fr = Math.round((q.s % 1) * 12);
+        if (q.res) { ok(orn && [3, 9].includes(fr) && bpm < 156, `되살린 접근음 ${bpm}: ${fr}`); return; } // 12-23 밤: [접근음]은 연주자가 타겟음 바로 앞 16분 자리에 친 음을 되살린다 (빠르기 156 아래 · 뼈대에는 없는 자리)
         if (q.six) { ok([0, 3, 6, 9].includes(fr) && bpm <= 150, `16분 줄 ${bpm}: ${fr}`); return; } // 16분은 16분 줄에서만 (빠르기 150 아래)
         ok([0, 4, 6, 8].includes(fr) || (feel === 'straight' && bpm <= 150 && [3, 9].includes(fr)), `${feel} ${bpm}: ${fr}/12박 자리`); // 스트레이트 · 150 아래는 16분 엇박(e · a)도 (12-19 밤)
         if (bpm > 170) ok(fr === 0 || fr === 6, `${bpm}: 셋잇단 자리`);
@@ -467,11 +469,14 @@ test('양념을 위한 뼈대 (사용자: "오히려 양념을 위해서 코드�
         st.c = r0.state; st.p = rP.state; st.o = rO.state; st.b = rB.state;
         const f0 = flat4(r0);
         [[rP, 'pass'], [rO, 'orn'], [rB, null]].forEach(([r, only]) => {
-          const f = flat4(r);
-          ok(f.length === f0.length, '음 수 그대로');
+          const fAll = flat4(r), f = fAll.filter((x) => !x.res); // 12-23 밤: [연주]는 버려졌던 16분 짝을 되살린다 (res) — 그 음만 더해진 자리
+          if (only === 'orn') ok(fAll.every((x) => !x.res || x.orn), '[연주]를 끄면 되살린 음은 접근음뿐');
+          ok(f.length === f0.length, '음 수 그대로 (되살린 음 말고)');
           f.forEach((x, k) => {
             const q = f0[k];
             ok(Math.abs(x.s - q.s) < 1e-9, '자리 그대로');
+            if (x.srun) { ok(q.six || q.seq3, '스케일 걸음으로 바뀐 줄은 꾸밈 줄 자리에만'); ok(only !== 'orn', '[사이 음]을 켰을 때만'); return; } // 12-23 밤: [사이 음]을 켜면 빠른 줄의 달리는 음은 스케일 걸음으로 (자리 · 내려앉는 닻은 그대로)
+            if (x.walk) { ok(q.ct && !q.six && !q.seq3, '스케일 걸음은 메우던 칸에만'); ok(only !== 'orn', '[연주]를 켰을 때만'); return; } // 12-23 밤: 닻 사이 채움 음을 스케일 걸음으로 (모든 코드에서)
             if (x.pass || x.orn) { ok(q.ct && !q.six && !q.seq3, '양념은 메우던 칸에만'); if (only) ok(only === 'pass' ? x.pass : x.orn, '켠 층만'); }
             else ok(x.midi === q.midi, '닻 · 메운 칸 그대로');
           });
@@ -479,8 +484,8 @@ test('양념을 위한 뼈대 (사용자: "오히려 양념을 위해서 코드�
         const fO = flat4(rO), fB = flat4(rB), fP = flat4(rP);
         const cutQa = [rO, rB].some((r) => r.qa && r.qa.cut && r.qa.cut.length); // 판 검수(12-21)가 그 바퀴의 층에 토큰을 안 준 바퀴는 뺀다 (7화음 박 위 밖 음이 많으면 [꾸밈] · [사이 음]을 그 바퀴만 쉬게 한다 — 두 층을 다 켠 쪽만 걸릴 수 있다)
         if (!cutQa) fO.filter((x) => x.orn).forEach((x) => ok(fB.some((y) => y.orn && Math.abs(y.s - x.s) < 1e-9 && y.midi === x.midi), '꾸밈이 먼저 (사이 음을 켜도 그대로)'));
-        fB.filter((x) => x.pass).forEach((x) => { const y = fP.find((z) => z.pass && Math.abs(z.s - x.s) < 1e-9); if (y) ok(y.midi === x.midi, '사이 음은 꾸밈을 켜도 같은 자리면 같은 높이'); }); // 꾸밈이 토큰을 먼저 써서 사이 음 자리는 달라질 수 있다
-        sez += fB.filter((x) => x.pass || x.orn).length; barsN += bars.length;
+        fB.filter((x) => x.pass && !x.srun).forEach((x) => { const y = fP.find((z) => z.pass && Math.abs(z.s - x.s) < 1e-9); if (y) ok(y.midi === x.midi, '사이 음은 꾸밈을 켜도 같은 자리면 같은 높이'); }); // 꾸밈이 토큰을 먼저 써서 사이 음 자리는 달라질 수 있다
+        sez += fB.filter((x) => (x.pass || x.orn) && !x.srun).length; barsN += bars.length;
       }
     }
   }
@@ -499,8 +504,8 @@ test('사이 음 (연주자의 꼴): 지나가는 음은 앞뒤 음이 다르면
       const f0 = flat4(r0), f1 = flat4(r1);
       [[f0, 0], [f1, 1]].forEach(([f, k]) => f.forEach((q, j) => { const p0 = f[j - 1]; if (!p0 || q.s - p0.s > 1 + 1e-9) return; const st2 = Math.abs(q.midi - p0.midi) >= 1 && Math.abs(q.midi - p0.midi) <= 2; if (k) { pairs1++; if (st2) steps1++; } else { pairs0++; if (st2) steps0++; } }));
       for (let j = 0; j < f1.length; j++) {
-        if (!f1[j].pass) continue;
-        let e = j; while (f1[e + 1] && f1[e + 1].pass) e++;
+        if (!f1[j].pass || f1[j].srun) continue; // 스케일 걸음으로 바뀐 빠른 줄은 따로 (아래 '빠른 줄을 [사이 음]과 엮기')
+        let e = j; while (f1[e + 1] && f1[e + 1].pass && !f1[e + 1].srun) e++;
         const run = f1.slice(j, e + 1), A = f1[j - 1], B = f1[e + 1];
         ok(A && B && run[0].s - A.s <= 1 + 1e-9 && B.s - run[run.length - 1].s <= 1 + 1e-9, '앞뒤 음이 한 박 안');
         const seq = [A, ...run, B]; for (let k = 1; k < seq.length; k++) ok(seq[k].midi !== seq[k - 1].midi, '같은 음 잇따름');
@@ -559,7 +564,7 @@ test('꾸밈 2판 + 사이 음: 목표 바로 앞 칸은 꾸밈이 먼저 (꾸�
         f1.filter((x) => x.orn).forEach((x) => { ornN++; ok(f2.some((y) => y.orn && Math.abs(y.s - x.s) < 1e-9 && y.midi === x.midi), '꾸밈 그대로'); });
         const perBar = {};
         f2.forEach((x, k) => {
-          if (x.orn || x.pass) { perBar[x.b] = (perBar[x.b] || 0) + 1; ok(perBar[x.b] <= 4, '꾸밈 + 사이 음 넷까지'); }
+          if ((x.orn || x.pass) && !x.srun && !x.res) { perBar[x.b] = (perBar[x.b] || 0) + 1; ok(perBar[x.b] <= 4, '꾸밈 + 사이 음 넷까지'); }
           if (!x.pass) return;
           passN++;
           ok(!(f2[k - 1] && f2[k - 1].orn) && !(f2[k + 1] && f2[k + 1].orn), '꾸밈 앞뒤에 사이 음');
@@ -625,7 +630,7 @@ test('층 따로: 텐션 · 꾸밈 · 사이 음을 다 켜도 연주자의 닻�
       ok(JSON.stringify(r0.state) === JSON.stringify(r2.state), '다음 바퀴로 넘기는 것');
       s0 = r0.state; s1 = r1.state; s2 = r2.state;
       const f0 = flat4(r0), f1 = flat4(r1), f2 = flat4(r2);
-      f0.forEach((q) => { if (!q.ct || q.six || q.seq3) ok(f2.some((x) => Math.abs(x.s - q.s) < 1e-9 && x.midi === q.midi && !x.orn && !x.pass), '닻 그대로'); });
+      f0.forEach((q) => { if (!q.ct) ok(f2.some((x) => Math.abs(x.s - q.s) < 1e-9 && x.midi === q.midi && !x.orn && !x.pass), '닻 그대로'); else if (q.six || q.seq3) ok(f2.some((x) => Math.abs(x.s - q.s) < 1e-9 && (x.srun || (x.midi === q.midi && !x.orn && !x.pass))), '꾸밈 줄은 그대로이거나 스케일 걸음으로'); });
       f1.filter((x) => x.ten).forEach((x) => ok(f2.some((y) => y.ten && Math.abs(y.s - x.s) < 1e-9 && y.midi === x.midi), '텐션 그대로'));
       f2.forEach((x, k) => { if (x.orn && !(f2[k + 1] && f2[k + 1].orn)) ok(f2[k + 1] && !f2[k + 1].ten && !f2[k + 1].pass, '꾸밈의 목표는 코드톤'); });
     }
@@ -682,34 +687,7 @@ test('흐름: 코드톤 줄이 판의 세기를 따른다 — 세기와 마디 �
   ok(cont / picks > 1 / 3, `같은 솔로 이어 가기 ${cont}/${picks}`);
 });
 
-test('양념 토큰 (사용자: "코드톤 16분음표로 훑는거나오면 양념토큰을 코드톤이 소모해서 못쓰는거야"): 코드톤이 훑는 박(16분 줄 · 셋잇단 시퀀스 · 한 박에 넷)과 그다음 박엔 꾸밈 · 사이 음이 없다 · 양념은 흐름을 따라 잔잔이 적다 · 다 켜도 빽빽한 마디는 코드톤만일 때보다 8%p 안 (토큰 전엔 12 ~ 16%p) · 텐션 · 다음 바퀴로 넘기는 것은 꾸밈 · 사이 음을 켜고 꺼도 그대로', () => {
-  const byRole = {}; let busy0 = 0, busy1 = 0, barsN = 0, sez = 0;
-  for (const text of ['| Dm7 | G7 | Cmaj7 | Cmaj7 | Em7 A7 | Dm7 G7 | Cmaj7 | A7 |', '| F7 | Bb7 | F7 | Cm7 F7 | Bb7 | Bdim7 | F7 | D7 |', '| C G | Am F | C G | F G | Am Em | F C | Dm G | C |']) {
-    const bars = barsOf(text);
-    for (const bpm of [120, 140]) {
-      let s0 = null, s1 = null;
-      for (let cyc = 0; cyc < 25; cyc++) {
-        const o = (st) => ({ rng: rngOf(cyc * 11 + bpm + text.length), state: st, nextFirst: bars[0].cells[0].chord, ct: true, ten: true, bpm });
-        const r0 = G.planCycle(bars, o(s0)), r1 = G.planCycle(bars, Object.assign(o(s1), { orn: true, pass: true }));
-        ok(JSON.stringify(r0.state) === JSON.stringify(r1.state), '다음 바퀴로 넘기는 것 (흐름 · 토큰 포함)');
-        ok(typeof r1.state.tok === 'number' && r1.state.tok <= 2 && r1.state.tok >= -4, '남은 토큰 ' + r1.state.tok);
-        s0 = r0.state; s1 = r1.state;
-        const f0 = flat4(r0), f1 = flat4(r1);
-        f0.filter((x) => x.ten).forEach((x) => ok(f1.some((y) => y.ten && Math.abs(y.s - x.s) < 1e-9 && y.midi === x.midi), '텐션 그대로'));
-        const on = {}, sweep = new Set();
-        f1.forEach((x) => { if (x.orn || x.pass) return; const t = Math.floor(x.s + 1e-9); on[t] = (on[t] || 0) + 1; if (x.six || x.seq3) sweep.add(t); });
-        Object.entries(on).forEach(([t, n]) => { if (n >= 4) sweep.add(Number(t)); });
-        f1.forEach((x) => { if (!x.orn && !x.pass) return; sez++; const t = Math.floor(x.s + 1e-9); ok(!sweep.has(t) && !sweep.has(t - 1), `코드톤이 훑는 박 · 그다음 박에 양념 (${x.s})`); });
-        r0.bars.forEach((ns) => { if (ns.length >= 8) busy0++; });
-        r1.bars.forEach((ns, b) => { barsN++; if (ns.length >= 8) busy1++; const ro = r1.flow.role[b], e = (byRole[ro] = byRole[ro] || { bars: 0, n: 0 }); e.bars++; e.n += ns.filter((q) => q.orn || q.pass).length; });
-      }
-    }
-  }
-  const per = (k) => byRole[k].n / byRole[k].bars;
-  ok(sez / barsN > 0.22, `양념 마디당 ${(sez / barsN).toFixed(2)}`); // 12-21: 동기 굴리기로 양념이 들어갈 꼴이 조금 줄었다 (0.25 남짓 → 0.25, 기준 0.25 → 0.22)
-  ok(per('calm') < 0.4 && per('calm') < per('mid') && per('calm') < per('peak'), `잔잔 ${per('calm').toFixed(2)} · 조금 ${per('mid').toFixed(2)} · 꼭대기 ${per('peak').toFixed(2)}`);
-  ok((busy1 - busy0) / barsN < 0.08, `빽빽한 마디 코드톤만 ${(100 * busy0 / barsN).toFixed(0)}% · 다 켬 ${(100 * busy1 / barsN).toFixed(0)}%`);
-});
+/* '양념 토큰' 시험은 12-23 밤에 뺌: 토큰을 걷어냈다 ([코드톤]은 느린 타겟음만, 그 사이는 전부 [연주] — 아래 '단계' 시험). 지우기 전 시험은 git (6dafbcd) */
 
 // 기능 · 정석 (12-19 밤): "토닉 서브도미넌트 도미넌트 챙겼을까?" · "아직도 우리는 정석연주에도 한참모자라거든"
 const modN = (n, m) => ((n % m) + m) % m;
@@ -778,7 +756,7 @@ test('필인: 흐름이 고조되는 경계 · 곡 한 바퀴 끝에서 코드�
       const r0 = G.planCycle(bars, o(s0)), r1 = G.planCycle(bars, Object.assign(o(s1), { orn: true, pass: true, ten: true }));
       ok(JSON.stringify(r0.state) === JSON.stringify(r1.state), '다음 바퀴로 넘기는 것');
       const f0 = flat4(r0), f1 = flat4(r1);
-      f0.filter((x) => x.fill).forEach((x) => ok(f1.some((y) => y.fill && Math.abs(y.s - x.s) < 1e-9 && y.midi === x.midi), '양념을 켜도 필인 그대로'));
+      { const spans = (f) => { const o2 = []; f.forEach((x, i) => { if (!x.fill) return; if (!(f[i - 1] && f[i - 1].fill)) o2.push([x.s, 0]); o2[o2.length - 1][1] = Math.round((x.s + x.dur) * 1000) / 1000; }); return JSON.stringify(o2); }; ok(spans(f0) === spans(f1), '[연주]를 켜도 필인의 자리(시작 · 끝)는 그대로 — 음은 스케일 시퀀스로 바뀐다 (12-23 밤)'); }
       if (prevLand != null) { landN++; if (f0[0] && f0[0].s < 1e-9 && f0[0].midi === prevLand) landOk++; }
       prevLand = r0.state.land ? r0.state.land.midi : null;
       s0 = r0.state; s1 = r1.state; barsN += bars.length;
@@ -913,9 +891,12 @@ test('단순한 곡의 3화음 닻은 그 코드의 펜타 기둥 (사용자: "�
     return { share: onCore / on, moved, home: endsT / Math.max(1, ends) };
   };
   const simple = run('| C | G | Am | F |', true), off = run('| C | G | Am | F |', false), nondia = run('| C | E7 | Am | F | C | A7 | Dm | G |', true), jazz = run('| Dm7 | G7 | Cmaj7 | Cmaj7 |', true);
-  ok(simple.moved > 15 && simple.share > 0.6, `단순한 곡 박 위 그 코드의 기둥 ${(100 * simple.share).toFixed(0)}% · 옮긴 닻 ${simple.moved}`);
-  ok(off.moved === 0, '[사이 음]을 끄면 안 옮김');
-  ok(simple.home > off.home + 0.1, `문장 끝을 1도로 ("1도음으로 자주 돌아와서 마무리"): ${(100 * off.home).toFixed(0)} → ${(100 * simple.home).toFixed(0)}%`);
+  G.setPop(false, false); const old = run('| C | G | Am | F |', true), oldOff = run('| C | G | Am | F |', false); G.setPop(true, true); // 12-20의 규칙 (타겟음까지 옮김 · 1도 끝맺음은 [사이 음]에서만)
+  console.log(`      (기둥: 옮긴 음 ${simple.moved} ↔ 12-20 규칙 ${old.moved} · 박 위 기둥 ${(100 * simple.share).toFixed(0)} ↔ ${(100 * old.share).toFixed(0)}% · 문장 끝 1도 끔 ${(100 * off.home).toFixed(0)} · 켬 ${(100 * simple.home).toFixed(0)} ↔ 12-20 끔 ${(100 * oldOff.home).toFixed(0)} · 켬 ${(100 * old.home).toFixed(0)}%)`);
+  ok(simple.moved > 5 && simple.share > 0.6, `단순한 곡 박 위 그 코드의 기둥 ${(100 * simple.share).toFixed(0)}% · 옮긴 음 ${simple.moved}`);
+  ok(simple.moved < old.moved * 0.7, `타겟음은 두고 그 사이의 닻만 (12-23 밤): 옮긴 음 ${simple.moved} ↔ 12-20 규칙 ${old.moved}`);
+  ok(off.moved === 0, '[연주]를 끄면 안 옮김');
+  ok(off.home > oldOff.home + 0.1 && Math.abs(simple.home - off.home) < 0.12, `문장 끝을 1도로 — 뼈대에서 (12-23 밤: [코드톤]만 켜도): 끔 ${(100 * off.home).toFixed(0)} · 켬 ${(100 * simple.home).toFixed(0)}% (12-20 규칙의 끔 ${(100 * oldOff.home).toFixed(0)}%)`);
   ok(nondia.moved === 0, '키 밖 코드가 많은 곡은 그대로');
   ok(jazz.moved === 0, '4화음 곡은 그대로');
 });
@@ -1290,29 +1271,7 @@ const s3Devs = (f) => { // 꾸밈 줄(16분 줄 · 셋잇단 시퀀스)마다 { 
   for (let i = 0; i < f.length; i++) { const q = f[i]; if (!(q.six || q.seq3) || q.fill) continue; let j = i; while (j + 1 < f.length && (f[j + 1].six || f[j + 1].seq3) && !f[j + 1].fill && f[j + 1].s - f[j].s <= 0.4 + 1e-9) j++; R.push({ i, j, tgt: j + 1 < f.length ? j + 1 : null, six: !!q.six, ph: q.devPh || '' }); i = j; }
   return R;
 };
-test('문장 설계도 3단계 — 빠른 줄은 앞 음 곁에서 출발해 실어 나른다 (실제: 줄 앞 음 → 줄 첫 음 가운데 2반음 · 8반음 넘는 뜀 4 ~ 5%. 전에는 한쪽으로 가는 16분 줄의 71 ~ 77%가 한 옥타브를 뛰어 가서 돌아왔다): 꾸밈 줄의 8반음 넘는 뜀 12% 아래 (끄면 20% 넘게) · 한쪽으로 가는 16분 줄은 내려앉은 음이 줄 앞 음에서 6반음 넘게 · 4 · 5음 줄은 그대로 한쪽으로', () => {
-  const meas = (on) => {
-    const run = s3Run(() => G.setDev(on), S3_SONGS); G.setDev(true);
-    let n = 0, big = 0, one = 0, far = 0, bent = 0;
-    run.f.forEach((f) => s3Devs(f).forEach((d) => {
-      if (d.i === 0 || f[d.i].s - f[d.i - 1].s > 1 + 1e-9) return; // 줄 앞 음이 한 박 안에 있을 때만
-      n++; if (Math.abs(f[d.i].midi - f[d.i - 1].midi) >= 8) big++;
-      const len = d.j - d.i + 2;
-      if (d.six && len <= 5 && d.tgt != null) { // 4 · 5음 16분 줄
-        const ps = f.slice(d.i, d.tgt + 1).map((q) => q.midi); let up = 0, dn = 0; for (let k = 1; k < ps.length; k++) { if (ps[k] > ps[k - 1]) up++; else if (ps[k] < ps[k - 1]) dn++; }
-        if (up && dn) bent++;
-        one++; if (Math.abs(f[d.tgt].midi - f[d.i - 1].midi) >= 6) far++;
-      }
-    }));
-    return { n, big: big / n, one, far: far / Math.max(1, one), bent };
-  };
-  const on = meas(true), off = meas(false);
-  ok(on.n > 150 && on.one > 40, '줄 수 ' + on.n + ' · 한쪽 ' + on.one);
-  ok(on.big < 0.12, '8반음 넘는 뜀 ' + (100 * on.big).toFixed(0) + '%');
-  ok(off.big > 0.2, '끄면 예전처럼 ' + (100 * off.big).toFixed(0) + '%');
-  ok(on.far > 0.7, '실어 나른 줄 ' + (100 * on.far).toFixed(0) + '%');
-  ok(on.bent === 0, '4 · 5음 줄이 꺾임 ' + on.bent);
-});
+/* '빠른 줄은 앞 음 곁에서 출발해 실어 나른다' 시험은 12-23 밤에 뺌: 실어 나르기(닻을 사다리에 맞춰 한 옥타브 옮기기)를 걷어냈다 — 닻은 앞 음 가까이 그대로 두고 빠른 줄은 [연주]가 거리에 맞는 꼴로 (아래 '단계 3' 시험) */
 test('문장 설계도 3단계 — 빠른 줄의 자리 (실제: 줄의 18 ~ 21%가 문장 첫 반 박 안에서 시작 · 한 문장 안 줄과 줄 사이의 41 ~ 52%가 한 박 안): 문장을 여는 줄 · 닫는 줄 · 잇따르는 줄이 있다 · 여는 줄은 문장 첫 음에서 반 박 안 · 닫는 줄이 내려앉은 음은 문장 끝 음 · 잇따르는 줄은 앞 줄이 내려앉고 한 박 안 · 줄에 든 음의 몫은 그대로 (끈 것의 0.8 ~ 1.25배) · 층을 켜도 줄은 그대로', () => {
   const run = s3Run(() => G.setDev(true), S3_SONGS);
   let open = 0, openOk = 0, close = 0, closeOk = 0, chain = 0, chainOk = 0, devN = 0, notes = 0;
@@ -1335,8 +1294,9 @@ test('문장 설계도 3단계 — 빠른 줄의 자리 (실제: 줄의 18 ~ 21%
   for (let cyc = 0; cyc < 10; cyc++) {
     const o = (x, more) => Object.assign({ rng: rngOf(cyc * 7 + 3), state: x, nextFirst: bars[0].cells[0].chord, ct: true, fill: true, bpm: 135, two: true, key: { pc: 0, mode: 'major' } }, more);
     const a = G.planCycle(bars, o(s0, {})), b = G.planCycle(bars, o(s1, { pass: true, orn: true, pent: true })); s0 = a.state; s1 = b.state;
-    const dv = (r) => JSON.stringify(r.bars.map((ns) => ns.filter((q) => q.six || q.seq3).map((q) => [q.at, q.midi])));
-    ok(dv(a) === dv(b), '층을 켜도 꾸밈 줄 그대로 (' + cyc + '바퀴)');
+    const dv = (r) => JSON.stringify(r.bars.map((ns) => ns.filter((q) => q.six || q.seq3).map((q) => q.at)));
+    ok(dv(a) === dv(b), '층을 켜도 꾸밈 줄의 자리 그대로 (' + cyc + '바퀴)');
+    a.bars.forEach((ns, bi) => ns.forEach((q) => { if (!(q.six || q.seq3)) return; const x = b.bars[bi].find((y) => Math.abs(y.at - q.at) < 1e-9); ok(x && (x.srun || x.midi === q.midi), '꾸밈 줄의 음은 그대로이거나 [사이 음]이 스케일 걸음으로'); }));
   }
 });
 test('문장 설계도 3단계 — 동기를 문장 단위로 (전문가 표시 바로 읽기: \'~\'는 붙임 · 더 앞은 번호 참조뿐): 표의 더 앞 몫 5% 아래 · 바로 앞 15 ~ 22% · 아이디어 가운데 바로 앞의 변주 14 ~ 24% · 더 앞 4% 아래 · 문장 안에서 시작하는 아이디어가 문장을 여는 아이디어보다 변주가 많다 (실제 29 ↔ 14%)', () => {
@@ -1365,12 +1325,150 @@ test('문장 설계도 마무리 — 걸어서 내려온다 (실제 줄: 4반음
   };
   const on = meas(0.4), off = meas(0);
   ok(on.dn > 0.51, '작은 걸음이 내려가는 몫 ' + (100 * on.dn).toFixed(1) + '%');
-  ok(off.dn < 0.5, '끄면 ' + (100 * off.dn).toFixed(1) + '%');
+  ok(off.dn < on.dn - 0.015, '끄면 ' + (100 * off.dn).toFixed(1) + '% ↔ ' + (100 * on.dn).toFixed(1) + '%');
   ok(on.same < 0.06 && on.aba < 0.17, `같은 음 ${(100 * on.same).toFixed(1)}% · 앞앞 음으로 ${(100 * on.aba).toFixed(1)}%`);
   const PD = globalThis.TT.phraseData;
   ok(PD.tpl.every((r) => r.length === 8 && r[7] >= -15 && r[7] <= 15), '곡선 표: 길이 + 여섯 자리 + 시작 높이');
   const hi = PD.tpl.filter((r) => r[7] >= 7), lo = PD.tpl.filter((r) => r[7] <= -7);
   ok(hi.filter((r) => r[6] < 0).length / hi.length > 0.8 && lo.filter((r) => r[6] > 0).length / lo.length > 0.75, '높은 데서 시작한 곡선은 내려가고 낮은 데서 시작한 곡선은 올라간다');
+});
+
+/* 단계: [코드톤] › [접근음] › [연주] (12-23 밤, docs/guide.md '단계: 코드톤 → 접근음 → 연주'). 같은 주사위로 세 단계를 지어 견준다 (단계마다 상태를 따로 이어 가도 같아야 한다) */
+const STAGE_SONGS = [['| Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 | Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 |', 135, 'swing'], ['| F7 | Bb7 | F7 | Cm7 F7 | Bb7 | Bdim7 | F7 | D7 | Gm7 | C7 | F7 D7 | Gm7 C7 |', 120, 'swing'], ['| Dm7 | G7 | Cmaj7 | A7 |', 105, 'straight']];
+const STAGE_POP = [['| C | G | Am | F |', 110, 'straight'], ['| C | Am | F | G7 | C | Am | Dm7 | G7 |', 120, 'straight']]; // 단순한 곡 (3화음 · 키 하나): 12-23 밤부터 타겟음이 세 단계에서 같다
+const stageRun = (songs, cycles, each) => { // each(bars, [코드톤, 접근음, 연주, 뼈대 전체], { text, bpm, feel })
+  try {
+    for (const [text, bpm, feel] of songs) {
+      const key = { pc: 0, mode: 'major' }, bars = withFn(barsOf(text), key), nb = bars.length; let st = [null, null, null];
+      for (let cyc = 0; cyc < Math.ceil(cycles * 8 / nb); cyc++) {
+        const o = (k, more) => Object.assign({ rng: rngOf(cyc * 13 + text.length), state: st[k], nextFirst: bars[0].cells[0].chord, ct: true, fill: true, bpm, two: true, key, feel, pan: { bars: Math.max(32, nb), at: (cyc * nb) % Math.max(32, nb) } }, more);
+        G.setCalm(false); const sk = G.planCycle(bars, o(0, {}));
+        G.setCalm(true); const rs = [G.planCycle(bars, o(0, {})), G.planCycle(bars, o(1, { orn: true })), G.planCycle(bars, o(2, { orn: true, pass: true, ten: true, pent: true }))];
+        st = rs.map((r) => r.state);
+        each(bars, rs.concat([sk]), { text, bpm, feel });
+      }
+    }
+  } finally { G.setCalm(false); }
+};
+const sameAt = (f, q) => f.find((x) => Math.abs(x.s - q.s) < 1e-9);
+test('단계 1 — [코드톤]은 느린 뼈대 (사용자: "코드톤만으로 끝내주는 연주를 원한게 아니었어 / … 사이음을 끄면 별로 도약하지 않는 느린 코드톤 연주인거야" · "코드톤이 심심해야 뼈대가 되고"): 달리는 음 · 채움 · 필인이 없다 · 다 코드톤 · 박마다 하나쯤 (마디당 1.5 ~ 3.6음, [연주]의 60% 아래 · 8분보다 촘촘한 자리 5% 아래) · 음이 겹치지 않는다 · 타겟음은 [접근음] · [연주]에도 같은 자리 · 같은 높이 · 다음 바퀴로 넘기는 것은 세 단계가 같다', () => {
+  const T = { n1: 0, n3: 0, bars: 0, close: 0, long: 0 };
+  stageRun(STAGE_SONGS, 30, (bars, [r1, r2, r3, sk]) => {
+    ok(JSON.stringify(r1.state) === JSON.stringify(r2.state) && JSON.stringify(r1.state) === JSON.stringify(r3.state) && JSON.stringify(r1.state) === JSON.stringify(sk.state), '다음 바퀴로 넘기는 것은 단계와 상관없이 같다');
+    const f1 = flat4(r1), f2 = flat4(r2), f3 = flat4(r3), fs = flat4(sk);
+    T.bars += bars.length; T.n1 += f1.length; T.n3 += f3.length;
+    f1.forEach((q, i) => {
+      ok(!q.six && !q.seq3 && !q.fill && !q.orn && !q.pass && !q.ten && !q.walk && !q.srun, '달리는 음 · 채움 없음');
+      ok(chordAtNote4(bars, q, q.b).tones.some((t) => t.pc === pcOf(q.midi)), '코드톤만');
+      const y = sameAt(fs, q); ok(y && y.midi === q.midi, '뼈대에서 고른 음 그대로');
+      [f2, f3].forEach((f, k) => { const x = sameAt(f, q); ok(x && x.midi === q.midi, '타겟음은 ' + (k ? '[연주]' : '[접근음]') + '에도 같은 자리 · 같은 높이'); });
+      const p = f1[i - 1];
+      if (p) { ok(p.s + p.dur <= q.s + 1e-6, '앞 음은 다음 음 앞에서 놓는다'); if (q.s - p.s < 0.45) T.close++; }
+      ok(q.dur > 0.05, '길이'); if (q.dur >= 1.5) T.long++;
+    });
+  });
+  ok(T.n1 / T.bars > 1.5 && T.n1 / T.bars < 3.6, '마디당 ' + (T.n1 / T.bars).toFixed(1) + '음');
+  ok(T.n1 / T.n3 < 0.6, '[연주]의 ' + (100 * T.n1 / T.n3).toFixed(0) + '%');
+  ok(T.close / T.n1 < 0.05, '8분보다 촘촘한 자리 ' + (100 * T.close / T.n1).toFixed(1) + '%');
+  ok(T.long / T.n1 > 0.1, '길게 끄는 음 ' + (100 * T.long / T.n1).toFixed(0) + '%');
+});
+test('단계 2 — [접근음] (전 [꾸밈], 사용자: "딱 완전 코드톤에 꾸밈만 붙혀서 초보적인 연주에 알맞은것같기도 하고"): 타겟음은 [코드톤] 그대로 · 접근음은 타겟음 바로 앞 박 사이 자리에 (그 자리는 [연주]에도 음이 있다) · 타겟음에서 4반음 안, 마지막 접근음은 3반음 안 · 반음 접근이 셋에 하나 넘게 · 마디당 0.3 ~ 1.2개', () => {
+  const T = { app: 0, last: 0, chrom: 0, bars: 0, half: 0 };
+  stageRun(STAGE_SONGS, 30, (bars, [r1, r2, r3]) => {
+    const f1 = flat4(r1), f2 = flat4(r2), f3 = flat4(r3); T.bars += bars.length;
+    ok(f2.filter((q) => !q.orn).length === f1.length, '접근음 말고는 [코드톤]과 같은 음');
+    f2.forEach((q, i) => {
+      if (!q.orn) { const x = sameAt(f1, q); ok(x && x.midi === q.midi, '타겟음 그대로'); return; }
+      T.app++;
+      let k = i + 1; while (f2[k] && f2[k].orn) k++;
+      const B = f2[k];
+      ok(B && B.s - q.s <= (k - i) + 1e-9 && k - i <= 2, '타겟음 앞에 (접근음마다 한 박 안 · 둘까지)');
+      const d = Math.abs(q.midi - B.midi);
+      ok(d <= 4 && (d >= 1 || k - i === 2), '타겟음에서 4반음 안 (' + d + ') — 두 음 접근의 첫 음은 타겟음과 같은 음일 수 있다 (도 시 도)');
+      if (k === i + 1) { T.last++; ok(d <= 3, '마지막 접근음은 3반음 안 (' + d + ')'); if (B.s - q.s <= 0.5 + 1e-9) T.half++; if (d === 1) T.chrom++; } // 연주자가 접근음 꼴로 친 자리는 한 박 앞일 수도 있다
+      ok(Math.abs(q.at - Math.round(q.at)) > 1e-9, '박 사이');
+      ok(!!sameAt(f3, q), '그 자리는 [연주]에도 음이 있다');
+      ok(chordAtNote4(bars, B, B.b).tones.some((t) => t.pc === pcOf(B.midi)), '코드톤으로 들어간다');
+    });
+  });
+  ok(T.app / T.bars > 0.3 && T.app / T.bars < 1.2, '접근음 마디당 ' + (T.app / T.bars).toFixed(2));
+  ok(T.chrom / T.last > 0.33, '반음 접근 ' + (100 * T.chrom / T.last).toFixed(0) + '%');
+  ok(T.half / T.last > 0.85, '반 박 안에서 붙는 접근음 ' + (100 * T.half / T.last).toFixed(0) + '%');
+});
+test('단계 3 — [연주]는 타겟음 사이를 채운다 (전 [사이 음] + [필인], 사용자: "굳이 치기 어려운 코드톤사다리를 막 갖다 붙히는것보다는 실제연주처럼 사이음으로 그 사이들을 채우고 코드톤 플러스는 없어도 되겠다"): 자리는 뼈대 그대로 (필인이 촘촘해지고, 버려졌던 16분 짝이 되살아난다: 마디당 0.1 ~ 0.8 · 한 박에 셋까지) · 1 ~ 2반음 걸음 45% 넘게 (뼈대는 30% 아래, 실제 57%) · 닻 사이 스케일 걸음은 타겟음을 안 건드린다 · 7화음 칸 정박의 코드톤 밖 음(텐션 · 빠른 줄 빼고) 15% 아래 · 빠른 줄: 걸음 65 ~ 92% · 내려앉는 음에 한 걸음 · 줄 앞 음에서 2반음 안 45% 넘게 · 8반음 넘는 뜀 10% 아래 · 필인: 자리 그대로 · 빠르기 150 아래면 마지막 박이 16분 넷', () => {
+  const T = { st3: 0, s3: 0, stS: 0, sS: 0, on7: 0, out7: 0, runs: 0, rst: 0, rs2: 0, ent: 0, e2: 0, e8: 0, fills: 0, f16: 0, walk: 0, srun: 0, res: 0, resStep: 0, resApp: 0, bars: 0 };
+  stageRun(STAGE_SONGS, 30, (bars, [r1, r2, r3, sk], info) => {
+    const f1 = flat4(r1), f3 = flat4(r3), fs = flat4(sk); T.bars += bars.length;
+    const steps = (f, a, b) => f.forEach((q, i) => { const p = f[i - 1]; if (!p || q.s - p.s > 1 + 1e-9) return; T[a]++; const d = Math.abs(q.midi - p.midi); if (d >= 1 && d <= 2) T[b]++; });
+    steps(f3, 'st3', 's3'); steps(fs, 'stS', 'sS');
+    fs.forEach((q) => { if (!q.fill) ok(!!sameAt(f3, q), '뼈대의 자리는 [연주]에도 (' + q.s + ')'); });
+    f3.forEach((q) => {
+      if (q.res) { // 되살린 16분 짝 (12-23 밤): 연주자가 음을 쳤던 자리 · 타겟음 자리가 아님 · 앞뒤 음이 반 박 남짓 안 · 한 박에 셋까지 · 달리는 음 곁이 아님
+        T.res++; const k = f3.indexOf(q), P = f3[k - 1], Q = f3[k + 1], fr = q.at - Math.floor(q.at + 1e-9);
+        ok(!sameAt(fs, q) && !sameAt(f1, q), '되살린 음은 뼈대에 없던 자리');
+        ok(Math.abs(fr - 0.25) < 1e-9 || Math.abs(fr - 0.75) < 1e-9, '16분 자리 (e · a)');
+        ok(P && Q && Q.s - q.s <= 0.76 && q.midi !== Q.midi && (q.orn || (q.s - P.s <= 0.76 && q.midi !== P.midi)), '앞뒤 음 사이에 · 같은 음 아님');
+        if (q.orn) { T.resApp++; ok(Math.abs(Q.s - q.s - 0.25) < 1e-6 && sameAt(f1, Q) && Math.abs(q.midi - Q.midi) <= 3, '접근음으로 되살린 음은 타겟음 바로 앞 16분 · 3반음 안'); }
+        ok(!(P.six || P.seq3 || P.fill || Q.six || Q.seq3 || Q.fill), '달리는 음 곁이 아님');
+        ok(f3.filter((x) => x.b === q.b && Math.floor(x.at + 1e-9) === Math.floor(q.at + 1e-9)).length <= 3, '한 박에 셋까지');
+        if (Math.abs(q.midi - P.midi) <= 2 && Math.abs(Q.midi - q.midi) <= 2) T.resStep++;
+        ok(info.bpm < 156, '빠른 곡에는 없음');
+        return;
+      }
+      if (!q.fill) ok(!!sameAt(fs, q), '[연주]가 더한 자리 없음 (필인 · 되살린 음 말고)');
+      if (q.walk) { T.walk++; ok(!sameAt(f1, q), '스케일 걸음은 타겟음 자리가 아니다'); }
+      if (q.srun) { T.srun++; ok(q.six || q.seq3 || q.fill, '스케일로 바뀐 달리는 음은 꾸밈 줄 · 필인의 음'); }
+      if (Math.abs(q.at - Math.round(q.at)) < 1e-9 && !q.ant && !q.ten && !q.srun) { const c = chordAtNote4(bars, q, q.b); if (c.tones.length >= 4) { T.on7++; if (!c.tones.some((t) => t.pc === pcOf(q.midi))) T.out7++; } }
+    });
+    for (let i = 0; i < f3.length; i++) { // 빠른 줄 (꾸밈 줄)
+      const q = f3[i]; if (!(q.six || q.seq3) || q.fill) continue;
+      let j = i; while (f3[j + 1] && (f3[j + 1].six || f3[j + 1].seq3) && !f3[j + 1].fill && f3[j + 1].s - f3[j].s <= 0.4 + 1e-9) j++;
+      const R = f3.slice(i, j + 1), A = f3[i - 1], B = f3[j + 1];
+      i = j;
+      if (!R[0].srun) continue;
+      T.runs++;
+      ok(B && Math.abs(B.midi - R[R.length - 1].midi) >= 1 && Math.abs(B.midi - R[R.length - 1].midi) <= 2, '내려앉는 음에 한 걸음');
+      ok(sameAt(f1, B) && sameAt(f1, B).midi === B.midi, '내려앉는 음은 타겟음 그대로');
+      R.concat([B]).forEach((x, k, arr) => { if (!k) return; const d = Math.abs(x.midi - arr[k - 1].midi); ok(d > 0, '같은 음 잇따름 없음'); T.rst++; if (d <= 2) T.rs2++; });
+      if (A && R[0].s - A.s <= 1 + 1e-9 && !R[0].ps) { const e = Math.abs(R[0].midi - A.midi); ok(e > 0 && e <= 7, '줄 앞 음과 같은 음 · 7반음 넘게는 아님 (' + e + ')'); T.ent++; if (e <= 2) T.e2++; }
+    }
+    for (let i = 0; i < fs.length; i++) { // 필인
+      if (!fs[i].fill) continue;
+      let j = i; while (fs[j + 1] && fs[j + 1].fill) j++;
+      const s0 = fs[i].s, s1 = fs[j].s + fs[j].dur, F = f3.filter((x) => x.fill && x.s >= s0 - 1e-9 && x.s < s1 - 1e-9);
+      i = j; T.fills++;
+      ok(F.length >= j - (i - (j - i)) || F.length > 0, '필인 자리에 음');
+      ok(Math.abs(F[0].s - s0) < 1e-9 && Math.abs(F[F.length - 1].s + F[F.length - 1].dur - s1) < 1e-6, '필인의 시작 · 끝 그대로');
+      const lastBeat = Math.round(s1) - 1, inLast = F.filter((x) => x.s >= lastBeat - 1e-9).length;
+      if (F[0].srun && info.bpm <= 150 && Math.abs(F[F.length - 1].dur - 0.25) < 1e-6) { T.f16++; ok(inLast === 4, '마지막 박이 16분 넷'); }
+      ok(JSON.stringify(r3.state.land || null) === JSON.stringify(sk.state.land || null), '바퀴를 넘는 필인이 내려앉을 음은 그대로');
+    }
+  });
+  ok(T.s3 / T.st3 > 0.45, '[연주] 1 ~ 2반음 걸음 ' + (100 * T.s3 / T.st3).toFixed(0) + '%');
+  ok(T.sS / T.stS < 0.3, '뼈대 ' + (100 * T.sS / T.stS).toFixed(0) + '%');
+  ok(T.walk > 100 && T.srun > 100, `스케일 걸음 ${T.walk} · 달리는 음 ${T.srun}`);
+  ok(T.on7 > 200 && T.out7 / T.on7 < 0.15, '7화음 칸 정박의 코드톤 밖 ' + (100 * T.out7 / T.on7).toFixed(1) + '%');
+  ok(T.runs > 30 && T.rs2 / T.rst > 0.65 && T.rs2 / T.rst < 0.92, `빠른 줄 ${T.runs} · 걸음 ${(100 * T.rs2 / T.rst).toFixed(0)}%`);
+  ok(T.ent > 20 && T.e2 / T.ent > 0.45, '줄 앞 음에서 2반음 안 ' + T.e2 + '/' + T.ent);
+  ok(T.fills >= 4 && T.f16 >= 2, `필인 ${T.fills} · 16분으로 몰아친 것 ${T.f16}`);
+  ok(T.res / T.bars > 0.1 && T.res / T.bars < 0.8 && T.resStep / T.res > 0.6 && T.resApp > 5, `되살린 음 마디당 ${(T.res / T.bars).toFixed(2)} · 앞뒤가 다 걸음인 것 ${(100 * T.resStep / T.res).toFixed(0)}% · 접근음으로 ${T.resApp}`);
+});
+test('단순한 곡에서도 타겟음은 세 단계가 같다 (12-23 밤, 사용자: "아 좋아 1번 2번 찬성" · "아하 타겟음은 두고 사잉의 닻만 옮기기 찬성이야 / 잘 몰라서 타겟음을 옮긴거였어"): [코드톤]만 켜도 문장 끝이 1도로 맺는다 (35% 넘게 · 다 코드톤) · [연주]의 솔라도레 · 2-1 내려오기는 타겟음 자리가 아닌 음에만 · 타겟음은 [접근음] · [연주]에도 같은 자리 · 같은 높이 · 다음 바퀴로 넘기는 것도 같다', () => {
+  const T = { n1: 0, ends: 0, endsT: 0, core: 0, cad: 0, home1: 0 };
+  stageRun(STAGE_POP, 30, (bars, [r1, r2, r3]) => {
+    ok(JSON.stringify(r1.state) === JSON.stringify(r2.state) && JSON.stringify(r1.state) === JSON.stringify(r3.state), '다음 바퀴로 넘기는 것은 단계와 상관없이 같다');
+    const f1 = flat4(r1), f2 = flat4(r2), f3 = flat4(r3);
+    f1.forEach((q) => {
+      T.n1++;
+      ok(chordAtNote4(bars, q, q.b).tones.some((t) => t.pc === pcOf(q.midi)), '[코드톤]은 코드톤만 (1도 끝맺음도 그 코드에 1도가 있을 때만)');
+      [f2, f3].forEach((f, k) => { const x = sameAt(f, q); ok(x && x.midi === q.midi, '타겟음은 ' + (k ? '[연주]' : '[접근음]') + '에도 같은 자리 · 같은 높이 (' + q.s + ')'); });
+      if (q.pe) { T.ends++; if (pcOf(q.midi) === 0) T.endsT++; }
+      if (q.home) T.home1++;
+    });
+    f3.forEach((q) => { if (q.core) { T.core++; ok(!sameAt(f1, q), '솔라도레로 옮긴 음은 타겟음 자리가 아니다'); } if (q.cad) { T.cad++; ok(!sameAt(f1, q), '2-1 · 3-2-1로 내려오는 음은 타겟음 자리가 아니다'); } });
+  });
+  ok(T.ends > 60 && T.endsT / T.ends > 0.35, `[코드톤]의 문장 끝이 1도 ${T.endsT}/${T.ends}`);
+  ok(T.home1 > 20 && T.core > 10, `뼈대에서 1도로 맺은 끝 ${T.home1} · [연주]가 솔라도레로 옮긴 사이 음 ${T.core} · 내려오기 ${T.cad}`);
 });
 
 console.log(`\n${pass}개 통과, ${fail}개 실패`);

@@ -93,13 +93,13 @@
   if (!['degree', 'key', 'note'].includes(S.labelMode)) S.labelMode = DEFAULTS.labelMode;
   if (!['click', 'drums'].includes(S.rhythmKind)) S.rhythmKind = S.drums ? 'drums' : 'click';
   S.guideOn = !!S.guideOn; // 잼 파트너 (12-19, 가이드톤 친구에서 이름을 되돌림. 설정 이름은 그대로)
-  S.guideOrn = S.guideOrn !== false; // 잼 파트너의 꾸밈 (12-19, 처음 켜짐)
-  S.guideCt = !!S.guideCt; // 잼 파트너의 코드톤 (12-19, 처음 꺼짐)
-  S.guidePass = !!S.guidePass; // 잼 파트너의 사이 음 (12-19, 처음 꺼짐 · 코드톤에 얹는 층)
+  S.guideCt = !!S.guideCt; // 잼 파트너 1단계 [코드톤] (12-19, 처음 꺼짐)
+  S.guidePass = !!S.guidePass && S.guideCt; // 3단계 [연주] (전 [사이 음], 12-19 · 12-23 밤 이름 · 뜻 바뀜)
+  S.guideOrn = S.guideCt && (S.guidePass || !!S.guideOrn); // 2단계 [접근음] (전 [꾸밈]). 단계는 계단: 연주 ⊃ 접근음 ⊃ 코드톤 (12-23 밤) — 예전 설정도 여기서 계단에 맞춘다
   S.guideVar = !!S.guideVar; // 잼 파트너의 [블루노트] (12-20 오후 [변주]로 만들어 이름을 바꿈, 처음 꺼짐 · b3 · b5, 키 하나인 곡에서만)
   S.guideMi = !!S.guideMi; // 잼 파트너의 [모달 인터체인지] (12-20 오후, 처음 꺼짐 · b6 · b7, 키 하나인 곡에서만)
   S.guideAlt = !!S.guideAlt; // 잼 파트너의 [얼터드] (12-20 오후, 처음 꺼짐 · V7 → I에서 연주자가 친 얼터드 그대로)
-  S.guideFill = S.guideFill !== false; // 잼 파트너의 필인 (12-19 밤, 처음 켜짐 · 흐름이 고조될 때 · 곡 한 바퀴 끝에서)
+  delete S.guideFill; // [필인] 단추는 [연주]에 합침 (12-23 밤)
   S.panLen = [1, 2, 4].includes(S.panLen) ? S.panLen : 1;
   S.shufLeft = Array.isArray(S.shufLeft) ? S.shufLeft.filter((x) => typeof x === 'string') : [];
   S.shufAll = Array.isArray(S.shufAll) ? S.shufAll.filter((x) => typeof x === 'string') : [];
@@ -1437,7 +1437,7 @@
    *  다음 칸에 타겟이 아직 없으면 다음 코드의 음을 깔아 둔다 (그 칸으로 가서 누른다). 손 자리 · 컴핑 박스를 끌었으면(움직였으면) 누르기로 치지 않는다 */
   /* 새로 생긴 단추 표시 (12-19): data-new="이름"이 붙은 것은 아직 안 눌러 봤으면 분홍 테두리. 그 안을 한 번 누르면 알아본 것으로 쳐서 원래 색 (기기마다 · 자동 저장 DB로 두 컴퓨터가 같이) */
   /* 지금 새것 (12-19, 사용자: "새로 만들면 이제 걔만 핑크고 전에꺼는 원래색으로 돌려놔줘야지"): 이 목록에 든 것만 분홍. 새 기능을 만들 때마다 목록을 그것으로 바꾼다 (그 전 것은 원래 색) */
-  const NEW_NOW = ['loop-tempo', 'song-load2']; // 12-23 밤 구간 연습 줄의 빠르기 게이지 · 곡 불러오기 창의 스타일 · 다시 짜기
+  const NEW_NOW = ['jam-play', 'style-now']; // 12-23 밤 잼 파트너 줄의 [연주] (전 [사이 음] + [필인]) · 스타일 단추
   function markNew() { document.querySelectorAll('[data-new]').forEach((el) => el.classList.toggle('is-new', NEW_NOW.includes(el.dataset.new) && !S.seenNew.includes(el.dataset.new))); }
   document.addEventListener('click', (e) => {
     const el = e.target.closest && e.target.closest('[data-new]');
@@ -1490,7 +1490,13 @@
     $('pkReroll').disabled = empty;
     const off = !S.guideOn || !S.guideCt, held = playing && guideCache.style != null && guideCache.style !== S.jamStyle;
     $('pkNowHint').textContent = off ? '스타일은 [잼 파트너] · [코드톤]을 켰을 때 쓰여요.' : held ? '지금 치는 판은 그대로예요. [다시 짜기]를 누르거나 다음 판부터 바뀌어요.' : '';
+    // 잼 파트너 줄의 스타일 단추 (12-23 밤): 지금 판의 스타일을 보여 주고, 누르면 이 창이 열린다. 치는 중이면 지금 판이 쓰는 것 (바꿔 둔 건 다음 판부터)
+    const now = playing && guideCache.style != null ? guideCache.style : S.jamStyle, gb = $('guideStyle');
+    gb.textContent = STYLE_NAME[now || guess];
+    if (!now) { const t = document.createElement('span'); t.className = 'jd-auto'; t.textContent = '자동'; gb.appendChild(t); }
+    gb.classList.toggle('is-dim', off);
   }
+  $('guideStyle').addEventListener('click', (e) => openPicker(e));
   $('jamStyle').addEventListener('click', (e) => {
     const b = e.target.closest('[data-style]');
     if (!b || b.dataset.style === S.jamStyle) return;
@@ -1499,15 +1505,17 @@
     save(); syncStyle(); grooveTouched();
   });
   TT._styleReady = true;
-  const syncGuide = () => { syncStyle(); $('guideBtn').setAttribute('aria-pressed', String(!!S.guideOn)); { const st = $('soloTog'); if (st) { st.setAttribute('aria-pressed', String(!!S.guideOn)); st.closest('.mix').classList.toggle('is-off', !S.guideOn); } } [['guideCt', 'guideCt'], ['guidePass', 'guidePass'], ['guideOrn', 'guideOrn'], ['guideVar', 'guideVar'], ['guideMi', 'guideMi'], ['guideAlt', 'guideAlt'], ['guideFill', 'guideFill']].forEach(([id, k]) => { $(id).setAttribute('aria-pressed', String(!!S[k])); $(id).disabled = !S.guideOn; }); $('guidePass').disabled = $('guideVar').disabled = $('guideMi').disabled = $('guideAlt').disabled = $('guideFill').disabled = !S.guideOn || !S.guideCt; syncPanAfter(); }; // 사이 음 · 텐션은 코드톤 줄에 얹는 층이라 [코드톤]을 켰을 때만
+  /* 단계 (12-23 밤): [코드톤] › [접근음] › [연주]는 계단 — 위 단계를 켜면 아래 단계도 켜지고, 아래 단계를 끄면 위 단계도 꺼진다.
+   *  (12-19에 "층마다 따로 켜고 끄기 (사다리 아님)"로 정했던 것을 사용자가 뒤집음: "뒤집는거 맞아. 단계쪽이 좋다고 동의한다!!!") 색은 지금처럼 따로, [코드톤]을 켰을 때만 */
+  const syncGuide = () => { syncStyle(); $('guideBtn').setAttribute('aria-pressed', String(!!S.guideOn)); { const st = $('soloTog'); if (st) { st.setAttribute('aria-pressed', String(!!S.guideOn)); st.closest('.mix').classList.toggle('is-off', !S.guideOn); } } [['guideCt', 'guideCt'], ['guidePass', 'guidePass'], ['guideOrn', 'guideOrn'], ['guideVar', 'guideVar'], ['guideMi', 'guideMi'], ['guideAlt', 'guideAlt']].forEach(([id, k]) => { $(id).setAttribute('aria-pressed', String(!!S[k])); $(id).disabled = !S.guideOn; }); $('guideVar').disabled = $('guideMi').disabled = $('guideAlt').disabled = !S.guideOn || !S.guideCt; syncPanAfter(); }; // 색은 코드톤 줄에 얹는 것이라 [코드톤]을 켰을 때만 (단계 단추는 위 단계를 누르면 아래도 켜지니 늘 누를 수 있다)
   $('guideBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.guideOn = !S.guideOn; if (!S.guideOn) board.jam(null); save(); syncGuide(); });
-  $('guideOrn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.guideOrn = !S.guideOrn; save(); syncGuide(); }); // 꾸밈: 켜면 가이드톤 앞에 반음 접근 · 감싸기 · 스케일로 내려오기, [코드톤]을 켜면 연주자가 접근음을 친 자리를 그 꼴대로 (12-19 밤 양념을 위한 뼈대)
-  $('guideCt').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.guideCt = !S.guideCt; save(); syncGuide(); }); // 코드톤 (달라붙는 음): 켜면 실제 연주자의 코드톤을 빌려 친다 (12-19)
-  $('guidePass').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.guidePass = !S.guidePass; save(); syncGuide(); }); // 사이 음 (12-19): [코드톤]을 켰을 때 연주자가 지나가는 음 · 이웃음을 친 자리를 그 꼴대로 (12-19 밤 양념을 위한 뼈대)
+  const setStep = (n) => { S.guideCt = n >= 1; S.guideOrn = n >= 2; S.guidePass = n >= 3; save(); syncGuide(); }; // 0 가이드톤만 · 1 코드톤 · 2 접근음 · 3 연주
+  $('guideCt').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); setStep(S.guideCt ? 0 : 1); }); // 1단계: 타겟음 (끄면 다 꺼짐)
+  $('guideOrn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); setStep(S.guideOrn ? 1 : 2); }); // 2단계: 접근음 (끄면 [연주]도)
+  $('guidePass').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); setStep(S.guidePass ? 2 : 3); }); // 3단계: 연주 (켜면 셋 다)
   $('guideVar').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.guideVar = !S.guideVar; save(); syncGuide(); }); // 블루노트 (12-20 오후): 키 하나인 곡에 b3 · b5
   $('guideMi').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.guideMi = !S.guideMi; save(); syncGuide(); }); // 모달 인터체인지 (12-20 오후): 키 하나인 곡에 b6 · b7
   $('guideAlt').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.guideAlt = !S.guideAlt; save(); syncGuide(); }); // 얼터드 (12-20 오후): V7 → I에서 연주자가 친 얼터드
-  $('guideFill').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.guideFill = !S.guideFill; save(); syncGuide(); }); // 필인 (12-19 밤): 흐름이 고조될 때 · 곡 한 바퀴 끝에서 다음 구간 첫 박으로 // 텐션 (12-19): 빌려 온 연주자가 박 위에 텐션을 친 자리에 같은 갈래의 텐션을 내 코드로
   syncGuide();
   $('board').addEventListener('pointerup', () => { holdDragEnd(); }); // 손 자리 박스 끌기 끝 (지판 누르기로 찍던 도수의 길은 12-21 밤 지움)
   $('board').addEventListener('pointercancel', holdDragEnd);
@@ -2736,7 +2744,7 @@
   }
   function guideSig() { // 잼 파트너 줄을 다시 지어야 하는지 가르는 열쇠 (곡 · 층 · 키 · 느낌 · 빠르기 띠)
     const feel = drumPat && drumPat.feel === 'straight' ? 'straight' : 'swing';
-    return JSON.stringify(song.toJSON().bars) + '|' + S.guideOrn + '|' + S.guideCt + '|' + S.guidePass + '|' + S.guidePass + '|' + S.guideFill + '|' + S.guideVar + S.guideMi + S.guideAlt + '|' + song.key.pc + song.key.mode + '|' + feel; // 빠르기는 빼고 (12-22: 판마다 정한 띠, guideCache.band)
+    return JSON.stringify(song.toJSON().bars) + '|' + S.guideOrn + '|' + S.guideCt + '|' + S.guidePass + '|' + S.guideVar + S.guideMi + S.guideAlt + '|' + song.key.pc + song.key.mode + '|' + feel; // 빠르기는 빼고 (12-22: 판마다 정한 띠, guideCache.band)
   }
   function guidePlan(c) {
     if (!TT.guide || !song || !song.length) return null;
@@ -2749,7 +2757,7 @@
       let seed = guideCache.seed + cc * 7919;
       const rng = () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let tt = Math.imul(seed ^ (seed >>> 15), 1 | seed); tt = (tt + Math.imul(tt ^ (tt >>> 7), 61 | tt)) ^ tt; return ((tt ^ (tt >>> 14)) >>> 0) / 4294967296; };
       const prev = cc > 0 ? guideCache.cycles[cc - 1].state : null;
-      guideCache.cycles.push(TT.guide.planCycle(bars, { rng, state: prev, nextFirst: bars[0].cells[0].chord, orn: S.guideOrn, ct: S.guideCt, pass: S.guidePass && S.guideCt, ten: S.guidePass && S.guideCt, blue: S.guideVar && S.guideCt, mi: S.guideMi && S.guideCt, alt: S.guideAlt && S.guideCt, style: (guideCache.style != null ? guideCache.style : S.jamStyle) || null, /* 스타일은 판을 새로 짤 때 정한다 (12-23, 사용자: "치는중에 스타일칩을 바꾸면 그때 새로짜는거야? 그건 우리 새로짜기 정책에 안맞는데") */ fill: S.guideFill && S.guideCt, pent: S.guidePass && S.guideCt, key: { pc: song.key.pc, mode: song.key.mode }, two: true, pan: sched && sched.pan ? { bars: sched.pan.cycles * bars.length, at: (cc % sched.pan.cycles) * bars.length, n: sched.pan.n || 1 } : null, /* 판 (12-21): 판 첫 바퀴에서 판 길이에 맞춘 줄거리 (한 곡 계속이면 판마다 새로) */ /* 펜타는 [사이 음] 안에 (12-20, 사용자: "사이음, 텐션, 펜타가 서로 같은계열이고 / 꾸밈은 논다이아토닉쓰는 꾸밈단계": 3화음 칸에서만) */ feel, /* 두 마디 묶음이 기본 (12-20 아침, 사용자: "두마디만이 아니라 섞어서 잘 치는거 얘기하는거지? 승인!": 맞는 자리가 없으면 한 마디씩) */ bpm: band * 15 }));
+      guideCache.cycles.push(TT.guide.planCycle(bars, { rng, state: prev, nextFirst: bars[0].cells[0].chord, orn: S.guideOrn && S.guideCt, ct: S.guideCt, pass: S.guidePass && S.guideCt, ten: S.guidePass && S.guideCt, blue: S.guideVar && S.guideCt, mi: S.guideMi && S.guideCt, alt: S.guideAlt && S.guideCt, style: (guideCache.style != null ? guideCache.style : S.jamStyle) || null, /* 스타일은 판을 새로 짤 때 정한다 (12-23, 사용자: "치는중에 스타일칩을 바꾸면 그때 새로짜는거야? 그건 우리 새로짜기 정책에 안맞는데") */ fill: S.guideCt /* 필인은 늘 뼈대에 짓고 [연주]를 켰을 때만 들린다 (12-23 밤) */, pent: S.guidePass && S.guideCt, key: { pc: song.key.pc, mode: song.key.mode }, two: true, pan: sched && sched.pan ? { bars: sched.pan.cycles * bars.length, at: (cc % sched.pan.cycles) * bars.length, n: sched.pan.n || 1 } : null, /* 판 (12-21): 판 첫 바퀴에서 판 길이에 맞춘 줄거리 (한 곡 계속이면 판마다 새로) */ /* 펜타는 [사이 음] 안에 (12-20, 사용자: "사이음, 텐션, 펜타가 서로 같은계열이고 / 꾸밈은 논다이아토닉쓰는 꾸밈단계": 3화음 칸에서만) */ feel, /* 두 마디 묶음이 기본 (12-20 아침, 사용자: "두마디만이 아니라 섞어서 잘 치는거 얘기하는거지? 승인!": 맞는 자리가 없으면 한 마디씩) */ bpm: band * 15 }));
     }
     return guideCache.cycles[c];
   }
