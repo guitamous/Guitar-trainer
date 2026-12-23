@@ -1,8 +1,11 @@
 /*
  * draft.js — 진행 편집 초안 (화면 없이 도는 모델. 편집 창은 이걸 그리기만 한다)
  *  - 마디 = 코드 칸 1~4개, 칸들의 박을 더하면 4박
- *  - 단추 입력: 근음 단추는 고른 칸에 쓴다. 방금 근음으로 채운 칸에서 또 누르면 다음 칸으로(끝이면 새 마디를 붙여서) 넘어가 쓴다.
- *    근음만 누르면 키에 맞는 4화음이 먼저 들어가서, C 키 ii–V–I은 D·G·C·C 네 번이면 된다
+ *  - 단추 입력 (12-23 밤 다시 정함, 사용자: "기준이 애매해서 자꾸 수정하려는데 새로 생성되고 새로 생성하려는데 수정되고 이런느낌이라서"): 커서 자리가 곧 하는 일.
+ *    커서가 코드 칸 위 = 고치기 (근음 · 종류 · ♭♯ 모두 그 칸만, 몇 번을 눌러도 안 넘어간다) · 커서가 끝 자리('＋ 코드 붙이기') = 붙이기 (근음을 누를 때마다 새 마디가 붙고 커서는 계속 끝 자리).
+ *    끝 자리에서 종류 · ♭♯ · 박 나누기 · 칸 지우기는 방금 붙인 마지막 칸에 (글 쓸 때 커서 바로 앞 글자처럼: editPos · editSlot).
+ *    예전(12-23까지)에는 '방금 근음으로 채운 칸에서 또 누르면 다음 칸으로 넘어가 덮어쓴다'(justFilled)였는데 그 상태가 화면에 안 보였다.
+ *    근음만 누르면 키에 맞는 4화음이 먼저 들어가서, C 키 ii–V–I은 끝 자리에서 D·G·C·C 네 번이면 된다
  *  - 글 입력과 오간다 (toText / setText). 되돌리기·다시
  *  - 칸마다 들고 다니던 멜로디(melody) · 프리셋 불러오기(loadPreset)는 12-17 밤에 지웠다 (그 멜로디를 만들던 탐구 · 진행 목록을 지우며)
  */
@@ -22,8 +25,7 @@
       this.name = name;
       this.key = normKey(key);
       this.bars = bars;             // [[{ root: {letter, acc}, quality, beats, tail, bass, autoQ }]]
-      this.cur = { bar: 0, slot: 0 }; // bar === bars.length 이면 끝의 '새 마디' 자리
-      this.justFilled = false;      // 방금 근음으로 채웠으면 다음 근음은 다음 칸에
+      this.cur = { bar: 0, slot: 0 }; // bar === bars.length 이면 끝의 '새 마디' 자리 (붙이기)
       this.autoQuality = true;      // 근음만 누르면 키에 맞는 종류
       this.lastQuality = 'maj7';    // autoQuality를 끄면 이 종류로
       this.undoStack = [];
@@ -50,6 +52,9 @@
     chord(s) { return TH().makeChord(s.root, s.quality, { tail: s.tail, bass: s.bass }); }
     get atEnd() { return this.cur.bar >= this.bars.length; }
     get slot() { return this.atEnd ? null : this.bars[this.cur.bar][this.cur.slot]; }
+    // 손보는 칸 (종류 · ♭♯ · 박 나누기가 닿는 곳): 코드 칸 위면 그 칸, 끝 자리(붙이기)면 방금 붙인 마지막 칸
+    get editPos() { const n = this.bars.length; return this.atEnd && n ? { bar: n - 1, slot: this.bars[n - 1].length - 1 } : this.cur; }
+    get editSlot() { const p = this.editPos; return p.bar < this.bars.length ? this.bars[p.bar][p.slot] : null; }
     get canUndo() { return this.undoStack.length > 0; }
     get canRedo() { return this.redoStack.length > 0; }
     patternOf(bi) { return this.bars[bi] ? this.bars[bi].map((s) => s.beats) : null; }
@@ -62,7 +67,7 @@
 
     // ---------- 되돌리기 (이름은 빼고 마디·칸·키) ----------
     _state() { return clone({ bars: this.bars, cur: this.cur, key: this.key }); }
-    _load(st) { this.bars = st.bars; this.cur = st.cur; this.key = st.key; this.justFilled = false; }
+    _load(st) { this.bars = st.bars; this.cur = st.cur; this.key = st.key; }
     _record() {
       this.undoStack.push(this._state());
       if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
@@ -95,39 +100,32 @@
       const b = Math.max(0, Math.min(this.bars.length, Math.floor(bar) || 0));
       const s = b < this.bars.length ? Math.max(0, Math.min(this.bars[b].length - 1, Math.floor(slot) || 0)) : 0;
       this.cur = { bar: b, slot: s };
-      this.justFilled = false;
     }
     move(delta) {
       const pos = this._positions();
       this.cur = Object.assign({}, pos[Math.max(0, Math.min(pos.length - 1, this._index() + delta))]);
-      this.justFilled = false;
     }
 
     // ---------- 단추 입력 ----------
     _quality(spell) {
       return this.autoQuality ? TH().diatonicQuality(TH().pcOf(spell), this.key) : this.lastQuality;
     }
-    // 근음: 방금 채운 칸이면 다음 칸으로, 끝 자리면 새 마디를 붙여서 쓴다
+    // 근음: 코드 칸 위면 그 칸만 바꾼다 (안 넘어간다) · 끝 자리면 새 마디를 붙이고 커서는 계속 끝 자리 (이어서 누르면 계속 붙는다)
     setRoot(spell) {
       this._record();
-      if (this.justFilled) {
-        const pos = this._positions();
-        this.cur = Object.assign({}, pos[Math.min(pos.length - 1, this._index() + 1)]);
-      }
       const s = { root: { letter: spell.letter, acc: spell.acc || 0 }, quality: this._quality(spell), beats: 4, tail: null, bass: null, autoQ: this.autoQuality };
       if (this.atEnd) {
         this.bars.push([s]);
-        this.cur = { bar: this.bars.length - 1, slot: 0 };
+        this.cur = { bar: this.bars.length, slot: 0 };
       } else {
         s.beats = this.slot.beats;
         this.bars[this.cur.bar][this.cur.slot] = s;
       }
-      this.justFilled = true;
       return true;
     }
-    // ♭·♯: 고른 칸 근음을 반음 내리거나 올린다. 같은 쪽을 한 번 더 누르면 제자리
+    // ♭·♯: 손보는 칸(끝 자리면 방금 붙인 칸) 근음을 반음 내리거나 올린다. 같은 쪽을 한 번 더 누르면 제자리
     alter(dir) {
-      const s = this.slot;
+      const s = this.editSlot;
       if (!s) return false;
       this._record();
       const back = s.alt === dir; // 바로 앞에 같은 쪽을 눌렀으면 제자리로
@@ -138,11 +136,11 @@
       if (s.autoQ && this.autoQuality) s.quality = this._quality(s.root);
       return true;
     }
-    // 코드 종류: 고른 칸에. 끝 자리면 다음에 쓸 종류로만 기억
+    // 코드 종류: 손보는 칸에 (끝 자리면 방금 붙인 칸). 빈 곡이면 다음에 쓸 종류로만 기억
     setQuality(q) {
       if (!TH().QUALITIES[q]) return false;
       this.lastQuality = q;
-      const s = this.slot;
+      const s = this.editSlot;
       if (!s) return false;
       this._record();
       s.quality = q;
@@ -152,15 +150,15 @@
     }
 
     // ---------- 마디 ----------
-    // 박 나누기: 칸이 늘면 마지막 코드를 복사해 채우고 새 칸을 고른다
+    // 박 나누기: 칸이 늘면 마지막 코드를 복사해 채우고 새 칸을 고른다 (끝 자리에서 나누면 마지막 마디를 나누고 새 칸으로 — 그 칸을 고친 뒤 다시 끝 자리로 가서 붙인다)
     setPattern(pattern) {
-      const bar = this.bars[this.cur.bar];
+      const atEnd = this.atEnd, bi = atEnd ? this.bars.length - 1 : this.cur.bar, bar = this.bars[bi];
       if (!bar || pattern.reduce((a, b) => a + b, 0) !== 4) return false;
       this._record();
       const old = bar.length;
-      this.bars[this.cur.bar] = pattern.map((beats, i) => Object.assign(clone(bar[Math.min(i, old - 1)]), { beats }));
-      this.cur.slot = pattern.length > old ? old : Math.min(this.cur.slot, pattern.length - 1);
-      this.justFilled = false;
+      this.bars[bi] = pattern.map((beats, i) => Object.assign(clone(bar[Math.min(i, old - 1)]), { beats }));
+      if (pattern.length > old) this.cur = { bar: bi, slot: old };
+      else if (!atEnd) this.cur.slot = Math.min(this.cur.slot, pattern.length - 1);
       return true;
     }
     duplicateBar() {
@@ -169,7 +167,6 @@
       this._record();
       this.bars.splice(this.cur.bar + 1, 0, clone(bar));
       this.cur = { bar: this.cur.bar + 1, slot: 0 };
-      this.justFilled = false;
       return true;
     }
     deleteBar() {
@@ -179,7 +176,6 @@
       this._record();
       this.bars.splice(bi, 1);
       this.cur = fromEnd ? { bar: this.bars.length, slot: 0 } : { bar: Math.min(bi, this.bars.length), slot: 0 };
-      this.justFilled = false;
       return true;
     }
     // 칸 지우기: 박은 앞 칸(첫 칸이면 뒤 칸)이 가져간다. 칸이 하나뿐이면 마디째. 끝 자리에서는 바로 앞 칸을 지운다
@@ -200,7 +196,6 @@
         this.cur.slot = into;
       }
       if (fromEnd) this.cur = { bar: this.bars.length, slot: 0 };
-      this.justFilled = false;
       return true;
     }
     clear() {
@@ -208,7 +203,6 @@
       this._record();
       this.bars = [];
       this.cur = { bar: 0, slot: 0 };
-      this.justFilled = false;
       return true;
     }
 

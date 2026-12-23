@@ -92,6 +92,7 @@
       return n + Math.min(slot, this.bars[bar].length - 1);
     }
     get curIndex() { return this.indexOf(this.cur.bar, this.cur.slot); }
+    get editIndex() { const p = this.editPos; return this.indexOf(p.bar, p.slot); } // 손보는 칸 번호 (끝 자리면 마지막 칸, 빈 곡이면 0 = length)
     selectIndex(i) { const p = this.posOf(i); this.select(p.bar, p.slot); }
     // 마디 b의 칸 번호 범위 [first, last]
     barSlots(b) { const first = this.indexOf(b, 0); return [first, first + this.bars[b].length - 1]; }
@@ -168,14 +169,11 @@
     }
 
     // ---------- 초안 동작에 목표음 지키기 ----------
-    // 근음: 그 칸을 새 코드로 바꿔도 목표음 자리는 그대로 (도수만 새 코드 기준으로)
+    // 근음: 그 칸을 새 코드로 바꿔도 목표음 자리는 그대로 (도수만 새 코드 기준으로). 끝 자리면 새 마디가 붙는다 (커서는 계속 끝 자리, draft.js)
     setRoot(spell) {
-      let pos = this.cur;
-      if (this.justFilled) { const p = this._positions(); pos = p[Math.min(p.length - 1, this._index() + 1)]; }
-      const was = pos.bar < this.bars.length ? this.bars[pos.bar][pos.slot] : null;
-      const old = was ? was.target || null : null;
+      const end = this.atEnd, was = end ? null : this.slot, old = was ? was.target || null : null;
       super.setRoot(spell);
-      const s = this.slot;
+      const s = end ? this.editSlot : this.slot;
       if (s) { s.target = copyPlace(old); delete s.scale; delete s.shape; } // 새 코드: 스케일 · 4음 모양은 비운다
       return true;
     }
@@ -223,10 +221,10 @@
 
     // 박 나누기: 늘어난 칸은 목표음 없이
     setPattern(pattern) {
-      const bar = this.bars[this.cur.bar];
+      const bi = this.atEnd ? this.bars.length - 1 : this.cur.bar, bar = this.bars[bi]; // 끝 자리면 마지막 마디
       const old = bar ? bar.length : 0;
       if (!super.setPattern(pattern)) return false;
-      this.bars[this.cur.bar].forEach((s, i) => { if (i >= old) s.target = null; });
+      this.bars[bi].forEach((s, i) => { if (i >= old) s.target = null; });
       return true;
     }
     // 글로 바꾸기: 칸 순서대로 목표음을 그대로 (칸이 줄면 뒤쪽은 버린다)
@@ -254,7 +252,6 @@
       this.bars = [];
       this.name = name;
       this.cur = { bar: 0, slot: 0 };
-      this.justFilled = false;
       return true;
     }
 
@@ -279,7 +276,6 @@
       this._record();
       this.bars.splice(i, 0, ...clone(this.clip));
       this.cur = { bar: i, slot: 0 };
-      this.justFilled = false;
       return true;
     }
     // 마디 at부터 덮어쓰기 (끝을 넘으면 늘어난다)
@@ -289,7 +285,6 @@
       this._record();
       this.bars.splice(i, Math.min(this.clip.length, this.bars.length - i), ...clone(this.clip));
       this.cur = { bar: i, slot: 0 };
-      this.justFilled = false;
       return true;
     }
     deleteBars(a, b) {
@@ -298,7 +293,6 @@
       this._record();
       this.bars.splice(sp[0], sp[1] - sp[0] + 1);
       this.cur = { bar: Math.min(sp[0], this.bars.length), slot: 0 };
-      this.justFilled = false;
       return true;
     }
     // 목표음만 지우기 (코드는 그대로, 그 칸에서 시작하는 솔로 잇기는 같이). 지운 칸 수

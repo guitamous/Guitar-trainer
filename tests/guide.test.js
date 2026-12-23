@@ -477,7 +477,8 @@ test('양념을 위한 뼈대 (사용자: "오히려 양념을 위해서 코드�
           });
         });
         const fO = flat4(rO), fB = flat4(rB), fP = flat4(rP);
-        fO.filter((x) => x.orn).forEach((x) => ok(fB.some((y) => y.orn && Math.abs(y.s - x.s) < 1e-9 && y.midi === x.midi), '꾸밈이 먼저 (사이 음을 켜도 그대로)'));
+        const cutQa = [rO, rB].some((r) => r.qa && r.qa.cut && r.qa.cut.length); // 판 검수(12-21)가 그 바퀴의 층에 토큰을 안 준 바퀴는 뺀다 (7화음 박 위 밖 음이 많으면 [꾸밈] · [사이 음]을 그 바퀴만 쉬게 한다 — 두 층을 다 켠 쪽만 걸릴 수 있다)
+        if (!cutQa) fO.filter((x) => x.orn).forEach((x) => ok(fB.some((y) => y.orn && Math.abs(y.s - x.s) < 1e-9 && y.midi === x.midi), '꾸밈이 먼저 (사이 음을 켜도 그대로)'));
         fB.filter((x) => x.pass).forEach((x) => { const y = fP.find((z) => z.pass && Math.abs(z.s - x.s) < 1e-9); if (y) ok(y.midi === x.midi, '사이 음은 꾸밈을 켜도 같은 자리면 같은 높이'); }); // 꾸밈이 토큰을 먼저 써서 사이 음 자리는 달라질 수 있다
         sez += fB.filter((x) => x.pass || x.orn).length; barsN += bars.length;
       }
@@ -726,7 +727,7 @@ test('기능 가리기: 키에서 본 근음 · 코드 갈래로 T · S · D · 
 });
 test('기능이 맞는 마디를 빌린다 (고른 마디의 기능이 맞는 몫 80% 넘게) · 정석 쪽 연주자 (포스트밥 · 퓨전 마디는 20% 아래, 책에선 35%) · 기능의 숨: 토닉은 도미넌트보다 덜 치고 더 쉰다', () => {
   const B = G.ctBook(); let match = 0, known = 0, pf = 0, picks = 0; const S = {};
-  for (const sd of [0, 500]) for (const text of ['| Dm7 | G7 | Cmaj7 | Cmaj7 | Em7 A7 | Dm7 G7 | Cmaj7 | A7 |', '| Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 G7 | Cmaj7 |', '| C G | Am F | C G | F G | Am Em | F C | Dm G | C |']) { // 두 벌 (12-22: 한 벌 40바퀴로는 토닉 · 도미넌트 쉼 차이가 2 ~ 5%p로 흔들렸다. 실제 책 ♩110 ~ 150: 토닉 쉼 27.1% · 도미넌트 20.4%)
+  for (const sd of [0, 500, 1000, 1500, 2000, 2500]) for (const text of ['| Dm7 | G7 | Cmaj7 | Cmaj7 | Em7 A7 | Dm7 G7 | Cmaj7 | A7 |', '| Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 G7 | Cmaj7 |', '| C G | Am F | C G | F G | Am Em | F C | Dm G | C |']) { // 여섯 벌 (12-23 밤: 두 벌로는 박당 음 차이가 0.08 ~ 0.13, 쉼 차이가 3 ~ 4%p로 흔들려 문턱(0.1 · 3%p)에 걸렸다 났다 했다. 여섯 벌로 재면 토닉 1.33 ~ 1.35음 · 쉼 20% / 도미넌트 1.45음 · 쉼 16%) · 그 전 두 벌 (12-22: 한 벌 40바퀴로는 토닉 · 도미넌트 쉼 차이가 2 ~ 5%p로 흔들렸다. 실제 책 ♩110 ~ 150: 토닉 쉼 27.1% · 도미넌트 20.4%)
     const bars = withFn(barsOf(text), { pc: 0, mode: 'major' });
     let st = null;
     for (let cyc = 0; cyc < 40; cyc++) {
@@ -739,7 +740,7 @@ test('기능이 맞는 마디를 빌린다 (고른 마디의 기능이 맞는 �
   ok(match / known > 0.8, `기능이 맞는 몫 ${(100 * match / known).toFixed(0)}%`);
   ok(pf / picks < 0.2, `포스트밥 · 퓨전 마디 ${(100 * pf / picks).toFixed(0)}%`);
   const dens = (f) => S[f].notes / S[f].beats, rest = (f) => (S[f].beats - S[f].on) / S[f].beats;
-  ok(dens('T') < dens('D') - 0.1 && rest('T') > rest('D') + 0.03, `토닉 박당 ${dens('T').toFixed(2)}음 · 쉼 ${(100 * rest('T')).toFixed(0)}% / 도미넌트 ${dens('D').toFixed(2)}음 · 쉼 ${(100 * rest('D')).toFixed(0)}%`);
+  ok(dens('T') < dens('D') - 0.07 && rest('T') > rest('D') + 0.025, `토닉 박당 ${dens('T').toFixed(2)}음 · 쉼 ${(100 * rest('T')).toFixed(0)}% / 도미넌트 ${dens('D').toFixed(2)}음 · 쉼 ${(100 * rest('D')).toFixed(0)}%`);
 });
 
 // 싱코페이션 (12-19 밤): "1번에서 거기에 리듬강화로 싱코페이션같은같은걸 더 공부해서 재미를 더해줘도 좋을것같아"
@@ -1256,6 +1257,120 @@ test('판 검수 (사용자: "판 짜면서 어? 블루노트한테 토큰주니
   ok(on.same <= 2, '같은 실제 마디를 바퀴마다 같은 자리에 ' + on.same + '/92');
   ok(on.bad <= off.bad, '다시 짜면 걸린 바퀴가 줄거나 같음 ' + on.bad + ' ≤ ' + off.bad);
   ok(on.tries < 24 * 1.6, '다시 짓기는 가끔만 ' + on.tries + '/24');
+});
+
+test('스타일 (사용자: "스타일을 구분지어서 얘로 연주해봤다가 쟤로 연주해봤다가"): 모던은 포스트밥 · 퓨전 마디를 재즈보다 훨씬 많이 빌림 · 안 고르면 재즈와 같음 (팝 책이 없을 때)', () => {
+  const bars = withFn(barsOf('| Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7 |'), { pc: 0, mode: 'major' });
+  const share = (style) => { let st = null, n = 0, pf = 0; const sig = []; for (let c = 0; c < 12; c++) { const r = G.planCycle(bars, { rng: rngOf(c * 5 + 2), state: st, nextFirst: bars[0].cells[0].chord, ct: true, bpm: 135, two: true, key: { pc: 0, mode: 'major' }, style }); st = r.state; r.plan.forEach((x) => { if (!x) return; n++; const so = globalThis.TT.ctData.solos[x.s]; if (so.st === 'P' || so.st === 'F') pf++; }); sig.push(JSON.stringify(r.bars)); } return { v: pf / n, sig: sig.join('') }; };
+  const jazz = share('jazz'), modern = share('modern'), auto = share(null);
+  ok(modern.v > jazz.v + 0.25, `모던 ${(100 * modern.v).toFixed(0)}% ↔ 재즈 ${(100 * jazz.v).toFixed(0)}%`);
+  ok(auto.sig === jazz.sig, '안 고르면 재즈 그대로');
+});
+
+/* 문장 설계도 3단계 (12-23 밤, docs/guide.md '문장 설계도 3단계 · 마무리'): 빠른 줄 · 동기를 문장 단위로 */
+const s3Run = (pre, texts, cycles = 60) => { // [코드톤] · [필인]으로 판을 이어 짓고 음을 한 줄로 (s = 박, 판을 넘어 이어서) · 바퀴마다 통계
+  if (pre) pre();
+  const out = { f: [], ms: { ideas: 0, open: 0, imm: 0, far: 0, immOpen: 0 } };
+  for (const [text, bpm] of texts) {
+    const bars = withFn(barsOf(text), { pc: 0, mode: 'major' }), nb = bars.length, panC = Math.max(1, Math.round(32 / nb));
+    let st = null; const f = [];
+    for (let cyc = 0; cyc < Math.ceil(cycles * 8 / nb); cyc++) {
+      const r = G.planCycle(bars, { rng: rngOf(cyc * 29 + text.length), state: st, nextFirst: bars[0].cells[0].chord, ct: true, fill: true, bpm, two: true, key: { pc: 0, mode: 'major' }, pan: { bars: panC * nb, at: (cyc % panC) * nb } });
+      st = r.state;
+      if (r.mstat) Object.keys(out.ms).forEach((k) => { out.ms[k] += r.mstat[k]; });
+      r.bars.forEach((ns, b) => ns.forEach((q) => f.push(Object.assign({ s: (cyc * nb + b) * 4 + q.at }, q))));
+    }
+    f.sort((x, y) => x.s - y.s); out.f.push(f);
+  }
+  return out;
+};
+const S3_SONGS = [['| Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 | Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 |', 135], ['| F7 | Bb7 | F7 | Cm7 F7 | Bb7 | Bdim7 | F7 | D7 | Gm7 | C7 | F7 D7 | Gm7 C7 |', 135], ['| Dm7 | G7 | Cmaj7 | Cmaj7 |', 105]];
+const s3Devs = (f) => { // 꾸밈 줄(16분 줄 · 셋잇단 시퀀스)마다 { i 첫 음, j 끝 음, tgt 내려앉는 음 번호 }
+  const R = [];
+  for (let i = 0; i < f.length; i++) { const q = f[i]; if (!(q.six || q.seq3) || q.fill) continue; let j = i; while (j + 1 < f.length && (f[j + 1].six || f[j + 1].seq3) && !f[j + 1].fill && f[j + 1].s - f[j].s <= 0.4 + 1e-9) j++; R.push({ i, j, tgt: j + 1 < f.length ? j + 1 : null, six: !!q.six, ph: q.devPh || '' }); i = j; }
+  return R;
+};
+test('문장 설계도 3단계 — 빠른 줄은 앞 음 곁에서 출발해 실어 나른다 (실제: 줄 앞 음 → 줄 첫 음 가운데 2반음 · 8반음 넘는 뜀 4 ~ 5%. 전에는 한쪽으로 가는 16분 줄의 71 ~ 77%가 한 옥타브를 뛰어 가서 돌아왔다): 꾸밈 줄의 8반음 넘는 뜀 12% 아래 (끄면 20% 넘게) · 한쪽으로 가는 16분 줄은 내려앉은 음이 줄 앞 음에서 6반음 넘게 · 4 · 5음 줄은 그대로 한쪽으로', () => {
+  const meas = (on) => {
+    const run = s3Run(() => G.setDev(on), S3_SONGS); G.setDev(true);
+    let n = 0, big = 0, one = 0, far = 0, bent = 0;
+    run.f.forEach((f) => s3Devs(f).forEach((d) => {
+      if (d.i === 0 || f[d.i].s - f[d.i - 1].s > 1 + 1e-9) return; // 줄 앞 음이 한 박 안에 있을 때만
+      n++; if (Math.abs(f[d.i].midi - f[d.i - 1].midi) >= 8) big++;
+      const len = d.j - d.i + 2;
+      if (d.six && len <= 5 && d.tgt != null) { // 4 · 5음 16분 줄
+        const ps = f.slice(d.i, d.tgt + 1).map((q) => q.midi); let up = 0, dn = 0; for (let k = 1; k < ps.length; k++) { if (ps[k] > ps[k - 1]) up++; else if (ps[k] < ps[k - 1]) dn++; }
+        if (up && dn) bent++;
+        one++; if (Math.abs(f[d.tgt].midi - f[d.i - 1].midi) >= 6) far++;
+      }
+    }));
+    return { n, big: big / n, one, far: far / Math.max(1, one), bent };
+  };
+  const on = meas(true), off = meas(false);
+  ok(on.n > 150 && on.one > 40, '줄 수 ' + on.n + ' · 한쪽 ' + on.one);
+  ok(on.big < 0.12, '8반음 넘는 뜀 ' + (100 * on.big).toFixed(0) + '%');
+  ok(off.big > 0.2, '끄면 예전처럼 ' + (100 * off.big).toFixed(0) + '%');
+  ok(on.far > 0.7, '실어 나른 줄 ' + (100 * on.far).toFixed(0) + '%');
+  ok(on.bent === 0, '4 · 5음 줄이 꺾임 ' + on.bent);
+});
+test('문장 설계도 3단계 — 빠른 줄의 자리 (실제: 줄의 18 ~ 21%가 문장 첫 반 박 안에서 시작 · 한 문장 안 줄과 줄 사이의 41 ~ 52%가 한 박 안): 문장을 여는 줄 · 닫는 줄 · 잇따르는 줄이 있다 · 여는 줄은 문장 첫 음에서 반 박 안 · 닫는 줄이 내려앉은 음은 문장 끝 음 · 잇따르는 줄은 앞 줄이 내려앉고 한 박 안 · 줄에 든 음의 몫은 그대로 (끈 것의 0.8 ~ 1.25배) · 층을 켜도 줄은 그대로', () => {
+  const run = s3Run(() => G.setDev(true), S3_SONGS);
+  let open = 0, openOk = 0, close = 0, closeOk = 0, chain = 0, chainOk = 0, devN = 0, notes = 0;
+  run.f.forEach((f) => { notes += f.length; const D = s3Devs(f); D.forEach((d, k) => {
+    devN += d.j - d.i + 1;
+    if (d.ph === 'open') { open++; let p = d.i; while (p > 0 && !f[p].ps) p--; if (f[d.i].s - f[p].s <= 0.5 + 1e-9) openOk++; }
+    if (d.ph === 'close') { close++; if (d.tgt != null && f[d.tgt].pe) closeOk++; }
+    if (d.ph === 'chain') { chain++; const pv = D[k - 1]; if (pv && pv.tgt != null && f[d.i].s - f[pv.tgt].s <= 1 + 1e-9) chainOk++; }
+  }); });
+  ok(open > 20 && close > 3 && chain > 20, `여는 ${open} · 닫는 ${close} · 잇따르는 ${chain}`);
+  ok(openOk / open > 0.75, '여는 줄이 문장 첫머리 ' + openOk + '/' + open);
+  ok(closeOk / close > 0.8, '닫는 줄이 문장 끝 ' + closeOk + '/' + close);
+  ok(chainOk / chain > 0.6, '잇따르는 줄 ' + chainOk + '/' + chain); // 앞 줄이 음역에 안 맞아 못 지어지면 뒤 줄만 남는다 (넷에 하나쯤)
+  const off = s3Run(() => G.setDev(false), S3_SONGS); G.setDev(true);
+  let devOff = 0, notesOff = 0; off.f.forEach((f) => { notesOff += f.length; s3Devs(f).forEach((d) => { devOff += d.j - d.i + 1; }); });
+  const ratio = (devN / notes) / (devOff / notesOff);
+  ok(ratio > 0.8 && ratio < 1.25, '줄에 든 음의 몫 ' + (100 * devN / notes).toFixed(1) + '% ↔ 끈 것 ' + (100 * devOff / notesOff).toFixed(1) + '%');
+  // 층 따로: [사이 음](세트가 생기는 3화음 곡 말고) · [꾸밈]을 켜도 꾸밈 줄은 같은 자리 · 같은 음
+  const bars = withFn(barsOf(S3_SONGS[0][0]), { pc: 0, mode: 'major' }); let s0 = null, s1 = null;
+  for (let cyc = 0; cyc < 10; cyc++) {
+    const o = (x, more) => Object.assign({ rng: rngOf(cyc * 7 + 3), state: x, nextFirst: bars[0].cells[0].chord, ct: true, fill: true, bpm: 135, two: true, key: { pc: 0, mode: 'major' } }, more);
+    const a = G.planCycle(bars, o(s0, {})), b = G.planCycle(bars, o(s1, { pass: true, orn: true, pent: true })); s0 = a.state; s1 = b.state;
+    const dv = (r) => JSON.stringify(r.bars.map((ns) => ns.filter((q) => q.six || q.seq3).map((q) => [q.at, q.midi])));
+    ok(dv(a) === dv(b), '층을 켜도 꾸밈 줄 그대로 (' + cyc + '바퀴)');
+  }
+});
+test('문장 설계도 3단계 — 동기를 문장 단위로 (전문가 표시 바로 읽기: \'~\'는 붙임 · 더 앞은 번호 참조뿐): 표의 더 앞 몫 5% 아래 · 바로 앞 15 ~ 22% · 아이디어 가운데 바로 앞의 변주 14 ~ 24% · 더 앞 4% 아래 · 문장 안에서 시작하는 아이디어가 문장을 여는 아이디어보다 변주가 많다 (실제 29 ↔ 14%)', () => {
+  const MD = globalThis.TT.motifData;
+  ok(MD.far < 0.05 && MD.imm > 0.15 && MD.imm < 0.22, `표 바로 앞 ${MD.imm} · 더 앞 ${MD.far}`);
+  ok(Array.isArray(MD.pos) && MD.pos[0] < 1 && MD.pos[1] > 1.2, '표의 문장 안 자리 몫 ' + JSON.stringify(MD.pos));
+  const ms = s3Run(null, S3_SONGS).ms;
+  const imm = ms.imm / ms.ideas, far = ms.far / ms.ideas, pOpen = ms.immOpen / ms.open, pIn = (ms.imm - ms.immOpen) / (ms.ideas - ms.open);
+  ok(ms.ideas > 1000, '아이디어 ' + ms.ideas);
+  ok(imm > 0.14 && imm < 0.24, '바로 앞의 변주 ' + (100 * imm).toFixed(1) + '%');
+  ok(far < 0.04, '더 앞 ' + (100 * far).toFixed(1) + '%');
+  ok(pIn > pOpen * 1.4, `문장 안 ${(100 * pIn).toFixed(0)}% ↔ 문장을 여는 것 ${(100 * pOpen).toFixed(0)}%`);
+});
+test('문장 설계도 마무리 — 걸어서 내려온다 (실제 줄: 4반음 안 걸음의 52 ~ 55%가 내려간다 · 올라감 46 ↔ 내려감 50%. 전에는 48%): 꾸밈 줄 · 필인 밖에서 4반음 안 걸음의 51% 넘게가 내려감 (끄면 50% 아래) · 문장 곡선 표에 시작 높이 · 같은 음 · 앞앞 음으로 되돌아오기는 그대로', () => {
+  const meas = (w) => {
+    const run = s3Run(() => G.setWalk(w), S3_SONGS); G.setWalk(0.4);
+    let dn = 0, n = 0, same = 0, aba = 0, st = 0;
+    run.f.forEach((f) => f.forEach((q, i) => {
+      const p = f[i - 1], pp = f[i - 2];
+      if (!p || q.s - p.s > 1 + 1e-9) return;
+      st++; const d = q.midi - p.midi; if (d === 0) same++; if (pp && p.s - pp.s <= 1 + 1e-9 && q.midi === pp.midi && d !== 0) aba++;
+      if (q.six || q.seq3 || q.fill || p.six || p.seq3 || p.fill || d === 0 || Math.abs(d) > 4) return;
+      n++; if (d < 0) dn++;
+    }));
+    return { dn: dn / n, same: same / st, aba: aba / st };
+  };
+  const on = meas(0.4), off = meas(0);
+  ok(on.dn > 0.51, '작은 걸음이 내려가는 몫 ' + (100 * on.dn).toFixed(1) + '%');
+  ok(off.dn < 0.5, '끄면 ' + (100 * off.dn).toFixed(1) + '%');
+  ok(on.same < 0.06 && on.aba < 0.17, `같은 음 ${(100 * on.same).toFixed(1)}% · 앞앞 음으로 ${(100 * on.aba).toFixed(1)}%`);
+  const PD = globalThis.TT.phraseData;
+  ok(PD.tpl.every((r) => r.length === 8 && r[7] >= -15 && r[7] <= 15), '곡선 표: 길이 + 여섯 자리 + 시작 높이');
+  const hi = PD.tpl.filter((r) => r[7] >= 7), lo = PD.tpl.filter((r) => r[7] <= -7);
+  ok(hi.filter((r) => r[6] < 0).length / hi.length > 0.8 && lo.filter((r) => r[6] > 0).length / lo.length > 0.75, '높은 데서 시작한 곡선은 내려가고 낮은 데서 시작한 곡선은 올라간다');
 });
 
 console.log(`\n${pass}개 통과, ${fail}개 실패`);

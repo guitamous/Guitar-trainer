@@ -326,7 +326,25 @@ test('근음만 네 번: C 키 ii–V–I (D·G·C·C → Dm7 | G7 | Cmaj7 | Cma
   const d = new Draft({ key: C_MAJOR });
   ['D', 'G', 'C', 'C'].forEach((n) => d.setRoot(sp(n)));
   eq(d.toText(), '| Dm7 | G7 | Cmaj7 | Cmaj7 |');
-  ok(d.atEnd === false && d.cur.bar === 3, '마지막 칸에 있어야 함');
+  ok(d.atEnd === true && d.cur.bar === 4, '붙이는 동안 커서는 계속 끝 자리');
+  eq([d.editPos.bar, d.editPos.slot], [3, 0], '손보는 칸 = 방금 붙인 마지막 칸');
+});
+test('커서 자리가 곧 하는 일 (12-23 밤, 사용자: "수정하려는데 새로 생성되고 새로 생성하려는데 수정되고"): 코드 칸 위에서는 근음을 몇 번 눌러도 그 칸만 바뀌고 안 넘어감 · 끝 자리에서는 누를 때마다 붙음', () => {
+  const d = Draft.fromText('| Dm7 | G7 | Cmaj7 |', C_MAJOR).draft;
+  d.select(0, 0);
+  d.setRoot(sp('E')); d.setRoot(sp('A')); d.setRoot(sp('F')); // 고치고 또 고쳐도 첫 칸만
+  eq(d.toText(), '| Fmaj7 | G7 | Cmaj7 |');
+  eq([d.cur.bar, d.cur.slot, d.atEnd], [0, 0, false]);
+  d.select(2, 0); // 마지막 칸 위: 붙지 않고 그 칸이 바뀐다
+  d.setRoot(sp('A'));
+  eq(d.toText(), '| Fmaj7 | G7 | Am7 |');
+  d.select(3, 0); // 끝 자리: 붙는다
+  d.setRoot(sp('D')); d.setRoot(sp('G'));
+  eq([d.toText(), d.atEnd], ['| Fmaj7 | G7 | Am7 | Dm7 | G7 |', true]);
+  d.setQuality('7sus4'); d.alter(-1); // 끝 자리에서 종류 · ♭♯은 방금 붙인 칸에
+  eq(d.toText(), '| Fmaj7 | G7 | Am7 | Dm7 | Gb7sus4 |');
+  d.undo(); d.undo(); d.undo();
+  eq([d.toText(), d.atEnd], ['| Fmaj7 | G7 | Am7 | Dm7 |', true], '되돌려도 끝 자리');
 });
 test('근음 다음 종류 단추는 방금 넣은 코드를 바꾸고, 다음 근음은 다음 칸으로', () => {
   const d = new Draft({ key: C_MAJOR });
@@ -339,13 +357,15 @@ test('근음 다음 종류 단추는 방금 넣은 코드를 바꾸고, 다음 �
 test('박 나누기: 2·2로 나누면 새 칸이 골라져서 근음이 그 칸에 들어감', () => {
   const d = new Draft({ key: C_MAJOR });
   d.setRoot(sp('E'));
-  d.setPattern([2, 2]);
-  eq([d.cur.bar, d.cur.slot, d.justFilled], [0, 1, false]);
+  d.setPattern([2, 2]); // 끝 자리에서 나누면 방금 붙인 마디가 나뉘고 새 칸이 골라진다
+  eq([d.cur.bar, d.cur.slot, d.atEnd], [0, 1, false]);
   d.setRoot(sp('A'));
   d.setQuality('7');
+  d.select(1, 0); // 다시 끝 자리로 ('.' 키) → 붙이기
   d.setRoot(sp('D'));
   d.setPattern([2, 2]);
   d.setRoot(sp('G'));
+  d.select(2, 0);
   d.setRoot(sp('C'));
   eq(d.toText(), '| Em7 A7 | Dm7 G7 | Cmaj7 |');
   d.select(0, 0);
@@ -1026,6 +1046,9 @@ console.log('작곡 모드 곡 (song.js)');
     g.selectIndex(g.length);
     g.setRoot({ letter: 'C', acc: 0 });
     eq(syms(g), 'Dm7 B♭7 Cmaj7');
+    eq([g.curIndex, g.editIndex, g.length], [3, 2, 3], '붙인 뒤 커서는 끝 자리 · 손보는 칸은 방금 붙인 칸');
+    g.setPattern([2, 2]); // 끝 자리에서 나누기: 마지막 마디가 나뉘고 새 칸은 목표음 없이 골라진다
+    eq([g.toSlots().map((x) => x.beats).join(' '), g.curIndex, !!g.view(3).target], ['4 4 2 2', 3, false]);
   });
   test('박 나누기로 늘어난 칸은 목표음 없음', () => {
     const g = mk('| Cmaj7 |');

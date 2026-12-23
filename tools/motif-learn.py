@@ -5,7 +5,11 @@
 사용자 (12-21): "원래 연주는 같은 동기를 계속 이용해먹어서 뭔가 정갈함이 있었는데 / 우리는 계속 새로운 말을 하니까 어수선한것같긴 했어"
   · "단순히 공부만 하는게 아니라 우리 버전으로 동기를 굴려야하잖아 / 만약에 동기 굴리는데 우리 시스템적인 재료가 부족하다면 만들어나가야해"
 - 자료: Weimar Jazz Database (ODbL 1.0)의 전문가 중간 분석(MLA) 아이디어 칸 (sections IDEA). 앞 아이디어를 받는 표시:
-  '#' 바로 앞의 변주 · '#+' '#-' 위 · 아래로 옮긴 변주 · '##' 거의 그대로 · '~' 더 앞의 아이디어를 다시 (어느 것인지는 안 적혀 있어 가장 닮은 것을 찾는다)
+  '#' 바로 앞의 변주 · '#+' '#-' 위 · 아래로 옮긴 변주 · '##' 거의 그대로 · '#N' N번째 아이디어를 받음 (더 앞).
+  '~'는 받는 표시가 아니다 — 앞 아이디어에 쉬지 않고 바로 붙여 말했다는 표시 (같은 문장 안에서 이어 말함).
+  **12-23 밤 바로잡음**: 12-21에는 '~'를 '더 앞의 아이디어를 다시'로 읽어, 닮은 것을 찾아 '더 앞을 받는 몫 14%'로 셌다. tools/phrase-runs.py로 세어 보니 '~' 아이디어는
+  앞 아이디어 끝 음에서 가운데 0.67박 뒤에 시작하고 문장을 여는 일이 3%뿐 (표시 없는 아이디어는 2.5박 뒤 · 83%) — 붙임 표시였다. 진짜 '더 앞'은 번호가 적힌 '#N'뿐 (2%).
+  고친 몫 (스윙 · 쿨): 바로 앞의 변주 19% (그 가운데 붙여 말한 것 22%) · 더 앞 2% · 새 아이디어 80%
 - 변주를 받은 것과 나란히 놓고: 리듬(박 안 자리 · 첫 음에서 잰 시각) · 음정(첫 음 옮김 · 음정 차례 그대로 / 윤곽만) · 코드톤 역할(그 순간 코드의 R · 3 · 5 · 7 · 그 밖) · 박 자리 · 코드가 바뀌었나
 - 4/4 솔로만, 프리 재즈는 뺀다. 갈래 묶음: 스윙 · 쿨 / 비밥 갈래(비밥 · 하드밥 · 포스트밥 · 퓨전) / 트래디셔널
 """
@@ -50,7 +54,7 @@ def chord_of(s):
 
 
 def parse_label(v):
-    """'~#-lick' → (먼 앞 참조?, '#' 갈래 ('' · '#' · '##' · '#+' · '#-'), 몸 갈래 lick/line/melody …, 번호 참조 N 또는 None)
+    """'~#-lick' → (앞에 바로 붙었나 '~', '#' 갈래 ('' · '#' · '##' · '#+' · '#-'), 몸 갈래 lick/line/melody …, 번호 참조 N 또는 None)
     '#16lick'의 16은 그 솔로의 16번째 아이디어를 받는다는 뜻 (바로 앞이 아니다)"""
     t = v.startswith('~')
     x = v[1:] if t else v
@@ -195,24 +199,17 @@ def main():
         run = 0
         for k, u in enumerate(units):
             ref = None
-            if u['h'] and not u['t'] and u['num'] is not None and 0 < u['num'] <= k:
-                ref = units[u['num'] - 1]  # 번호 참조 (1부터)
-            elif u['h'] and not u['t'] and k > 0:
+            far = bool(u['h']) and u['num'] is not None and 0 < u['num'] < k  # 번호 참조 (1부터): 바로 앞이 아닌 더 앞의 아이디어
+            if far:
+                ref = units[u['num'] - 1]
+            elif u['h'] and k > 0:
                 ref = units[k - 1]
-            elif u['t'] and k > 1:  # 더 앞: 앞 열두 칸 안에서 가장 닮은 것 (리듬 + 윤곽)
-                best = None
-                for j in range(max(0, k - 12), k - 1):
-                    x = compare(units[j]['ns'], u['ns'])
-                    sc = x['rhythm'] + x['contour'] + (0.5 if x['exact'] >= 0.8 else 0)
-                    if best is None or sc > best[0]:
-                        best = (sc, j)
-                ref = units[best[1]] if best else None
-            lab = ('~' if u['t'] else '') + (u['h'] or '')
+            lab = ('N' if far else '') + (u['h'] or '')  # 'N…' = 더 앞 (번호). '~'(붙임)는 받는 표시가 아니라서 안 센다
             by[g][lab or 'new'] += 1
             by['all'][lab or 'new'] += 1
             if not lab:
                 kinds_new[g][u['kind']] += 1
-            if u['h'] and not u['t']:
+            if u['h'] and not far:
                 run += 1
             else:
                 if run:
@@ -237,9 +234,9 @@ def main():
         P = pairs[g]
         if not P:
             continue
-        P1 = [x for x in P if not x['lab'].startswith('~')]
-        P2 = [x for x in P if x['lab'].startswith('~')]
-        for name, Q in (('바로 앞 (#)', P1), ('더 앞 (~)', P2)):
+        P1 = [x for x in P if not x['lab'].startswith('N')]
+        P2 = [x for x in P if x['lab'].startswith('N')]
+        for name, Q in (('바로 앞 (#)', P1), ('더 앞 (#N)', P2)):
             if not Q:
                 continue
             cls = collections.Counter(x['cls'] for x in Q)
@@ -314,59 +311,70 @@ def arc(solos):
 
 
 def make_js(solos, group='swingcool'):
-    """엔진이 읽는 표 → js/motifdata.js (손으로 고치지 않음): 받는 몫 (바로 앞 · 더 앞) · 이어 받는 줄 길이 · 첫 음 옮김 · 변주 갈래 · 솔로 안 토막마다 받는 몫"""
+    """엔진이 읽는 표 → js/motifdata.js (손으로 고치지 않음): 받는 몫 (바로 앞 · 더 앞) · 이어 받는 줄 길이 · 첫 음 옮김 · 변주 갈래 · 솔로 안 토막마다 받는 몫 · 문장 안 자리마다 받는 몫
+    12-23 밤: '~'는 붙임 표시라 받는 것으로 안 센다 (위 머리글). 더 앞 = 번호 참조('#N')만 — 스윙 · 쿨에 58개뿐이라 그 옮김 · 갈래 몫은 모든 갈래의 번호 참조(247개)에서"""
     import json
     cnt = collections.Counter(); chains = collections.Counter(); T = {'imm': collections.Counter(), 'far': collections.Counter()}; ops = {'imm': collections.Counter(), 'far': collections.Counter()}
     segs = collections.defaultdict(lambda: [0, 0])
+    pos = {'open': [0, 0], 'in': [0, 0]}; glue = [0, 0]; back = []
     for mid, so in solos.items():
-        if so['group'] != group:
-            continue
         units = []
         for s0, e0, v in so['ideas']:
             ns = unit_notes(so, s0, e0)
             if ns:
                 t, h, kind, num = parse_label(v)
-                units.append({'ns': ns, 't': t, 'h': h, 'num': num})
+                units.append({'ns': ns, 'glue': t, 'h': h, 'num': num, 's': s0})
         if not units:
             continue
+        ph_start = set(s0 for s0, e0, v in so['phrases'])
         b0 = units[0]['ns'][0]['bar']; b1 = units[-1]['ns'][-1]['bar']
         run = 0
         for k, u in enumerate(units):
             ref, typ = None, None
-            if u['h'] and not u['t']:
-                ref = units[u['num'] - 1] if u['num'] and 0 < u['num'] <= k else (units[k - 1] if k else None); typ = 'imm'
-            elif u['t'] and k > 1:
-                best = None
-                for j in range(max(0, k - 12), k - 1):
-                    x = compare(units[j]['ns'], u['ns']); sc = x['rhythm'] + x['contour'] + (0.5 if x['exact'] >= 0.8 else 0)
-                    if best is None or sc > best[0]:
-                        best = (sc, j)
-                ref = units[best[1]] if best else None; typ = 'far'
+            if u['h'] and u['num'] is not None and 0 < u['num'] < k:
+                ref = units[u['num'] - 1]; typ = 'far'
+            elif u['h'] and k:
+                ref = units[k - 1]; typ = 'imm'
+            if typ == 'far' and ref:  # 더 앞의 옮김 · 갈래는 모든 갈래에서 (스윙 · 쿨만으로는 적다)
+                x = compare(ref['ns'], u['ns']); a = abs(x['T'])
+                T['far'][0 if a == 0 else 1 if a <= 2 else 2 if a <= 4 else 3 if a <= 7 else 4] += 1
+                ops['far'][classify(x)] += 1
+                back.append(u['ns'][0]['at'] - ref['ns'][0]['at'])
+            if so['group'] != group:
+                continue
             cnt[typ or 'new'] += 1
             sg = min(7, int(8 * (u['ns'][0]['bar'] - b0) / max(1, b1 - b0 + 1)))
             segs[sg][0] += 1 if ref else 0; segs[sg][1] += 1
+            pk = 'open' if u['s'] in ph_start else 'in'
+            pos[pk][1] += 1; pos[pk][0] += typ == 'imm'
             if typ == 'imm':
+                glue[1] += 1; glue[0] += bool(u['glue'])
                 run += 1
             else:
                 if run:
                     chains[min(run, 4)] += 1
                 run = 0
-            if ref:
+            if typ == 'imm' and ref:
                 x = compare(ref['ns'], u['ns'])
                 a = abs(x['T'])
                 T[typ][0 if a == 0 else 1 if a <= 2 else 2 if a <= 4 else 3 if a <= 7 else 4] += 1
                 ops[typ][classify(x)] += 1
-        if run:
+        if run and so['group'] == group:
             chains[min(run, 4)] += 1
     tot = sum(cnt.values())
     norm = lambda c, keys: [[k, round(c[k] / max(1, sum(c[x] for x in keys)), 3)] for k in keys]
     OPS = ['rhythm', 'contour', 'head', 'bend', 'transpose', 'fit', 'repeat']
-    out = {'group': group, 'ideas': tot, 'imm': round(cnt['imm'] / tot, 3), 'far': round(cnt['far'] / tot, 3),
+    imm = cnt['imm'] / tot
+    out = {'group': group, 'ideas': tot, 'imm': round(imm, 3), 'far': round(cnt['far'] / tot, 3),
            'chain': norm(chains, [1, 2, 3, 4]), 'T': {k: norm(T[k], [0, 1, 2, 3, 4]) for k in T}, 'Tsize': [[0, 0], [1, 2], [3, 4], [5, 7], [8, 12]],
-           'ops': {k: norm(ops[k], OPS) for k in ops}, 'seg': [round(segs[k][0] / max(1, segs[k][1]), 3) for k in range(8)]}
+           'ops': {k: norm(ops[k], OPS) for k in ops}, 'seg': [round(segs[k][0] / max(1, segs[k][1]), 3) for k in range(8)],
+           'pos': [round(pos['open'][0] / max(1, pos['open'][1]) / imm, 3), round(pos['in'][0] / max(1, pos['in'][1]) / imm, 3)],
+           'glue': round(glue[0] / max(1, glue[1]), 3), 'farBack': round(st.median(back)) if back else 64}
     js = ('/* 동기 굴리기 표: tools/motif-learn.py가 실제 재즈 솔로(Weimar Jazz Database · ODbL, 전문가 아이디어 표시)에서 뽑는다 (손으로 고치지 않음).\n'
-          ' * imm · far = 아이디어가 바로 앞 · 더 앞(4마디 넘게)의 아이디어를 받는 몫 · chain = 바로 앞을 잇따라 받는 줄 길이 · T = 첫 음 옮김 칸(Tsize 반음) 몫 ·\n'
-          ' * ops = 변주 갈래 몫 (rhythm 리듬 그대로 · contour 윤곽 그대로 · head 앞만 · bend 조금 휜 같은 모양 · transpose 그대로 옮기기 · fit 같은 도수 · repeat 그대로) · seg = 솔로 여덟 토막마다 받는 몫 */\n'
+          ' * imm · far = 아이디어가 바로 앞 · 더 앞(번호로 적힌 것)의 아이디어를 받는 몫 · chain = 바로 앞을 잇따라 받는 줄 길이 · T = 첫 음 옮김 칸(Tsize 반음) 몫 ·\n'
+          ' * ops = 변주 갈래 몫 (rhythm 리듬 그대로 · contour 윤곽 그대로 · head 앞만 · bend 조금 휜 같은 모양 · transpose 그대로 옮기기 · fit 같은 도수 · repeat 그대로) · seg = 솔로 여덟 토막마다 받는 몫 ·\n'
+          ' * pos = 문장을 여는 아이디어 · 문장 안에서 시작하는 아이디어가 바로 앞을 받는 몫 (imm의 몇 배) · glue = 바로 앞의 변주 가운데 쉬지 않고 붙여 말한 몫 · farBack = 더 앞을 받을 때 몇 박 앞인가 (가운데).\n'
+          " * 12-23 밤: '~' 표시는 '더 앞을 받음'이 아니라 '앞에 바로 붙음'이었다 — far 0.144 → 번호 참조만 (motif-learn.py 머리글) */\n"
           '(function (root) {\n  root.TT = root.TT || {};\n  root.TT.motifData = ' + json.dumps(out, ensure_ascii=False, separators=(',', ':')) + ';\n})(typeof window !== \'undefined\' ? window : globalThis);\n')
     open(os.path.join('js', 'motifdata.js'), 'w', encoding='utf-8', newline='\r\n').write(js)
     print('js/motifdata.js', out)

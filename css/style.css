@@ -1,5 +1,5 @@
 /*
- * 코드톤 타겟 트레이너 v2 — 화면
+ * 지파너 (예전 이름 코드톤 타겟 트레이너 v2) — 화면
  * 페트롤 블루 바탕, 로즈우드 지판, 황동색 타겟. 코드 기호는 리드시트처럼 루트 크게, 종류는 작게 올려서.
  * 위: 연주하면서 만지는 것(시작·방식·진행·키·템포·반주 단추) / 가운데: 연주하면서 보는 것 / 서랍: 가끔 정하는 것
  */
@@ -94,7 +94,6 @@ input[type="range"] { accent-color: var(--brass); }
 .tb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .tb-sub { margin-top: 8px; }
 .sub-btn { display: none; } /* 좁은 · 낮은 화면에서만 (아래) */
-.brand { margin: 0 6px 0 0; font: 700 13px/1.2 var(--ui); color: var(--muted); }
 .play { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 108px; padding: 10px 16px; }
 .play-ico::before { content: "▶"; font-size: 12px; }
 body.is-playing .play { background: transparent; color: var(--brass); }
@@ -212,27 +211,9 @@ body.is-playing .play-ico::before { content: "■"; }
 @keyframes jam-fade { 0% { opacity: 1; } 65% { opacity: .9; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .board .jam-note { animation-timing-function: steps(1, end); } }
 /* 재생 때 붙는 '· N바퀴째'까지 미리 자리를 잡아 반복·방식·곡 단추가 밀리지 않게. '12/12마디 · 10바퀴째'가 9.4em, 1280 작곡 화면에서 한 줄로 남는 폭은 10em까지 */
-.pos { min-width: 9.5em; color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.mode-switch { display: inline-flex; padding: 3px; border: 1.5px solid var(--line); border-radius: 9px; }
-.mode-switch label { position: relative; cursor: pointer; }
-.mode-switch span { display: block; padding: 6px 12px; border-radius: 6px; text-align: center; font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; }
-.mode-switch label:hover span { color: var(--ink); }
-.mode-switch input:checked + span { background: var(--brass); color: var(--brass-ink); }
-.mode-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
-.mode-switch input:focus-visible + span { outline: 2px solid var(--brass); outline-offset: 2px; }
-.prog-btn[hidden], .tb-field[hidden], .pos[hidden], .jam-show[hidden], .mode-switch[hidden], .box-lab[hidden] { display: none !important; }
+.jam-show[hidden], .box-lab[hidden] { display: none !important; }
 .jd-tgt { display: inline-flex; align-items: center; gap: 6px; } /* 잼 줄의 타겟음 (12-13) */
 .jd-row-title { margin-right: 4px; padding-right: 10px; border-right: 1px solid var(--line); color: var(--ink); font-size: 13px; font-weight: 800; white-space: nowrap; } /* 잼 줄 제목 (12-13) */
-.prog-btn {
-  display: inline-flex; align-items: baseline; gap: 8px; max-width: 340px; min-width: 0;
-  padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 8px; background: rgba(232, 239, 238, .04); cursor: pointer; text-align: left;
-}
-.prog-btn:hover { border-color: var(--brass); }
-.pb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 14.5px; }
-.pb-meta { flex: none; color: var(--muted); font-size: 12.5px; }
-.pb-caret { flex: none; color: var(--muted); font-size: 12px; }
-.tb-field { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
-.tb-field select { width: auto; padding: 6px 8px; font-size: 14px; }
 .settings-btn { margin-left: auto; }
 .btn.sync-btn { padding: 5px; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); } /* 자동 저장 폴더 (12-13): [설정] 오른쪽 네모. [설정]과 같은 높이의 정사각형 (아이콘 = 글줄 높이) */
 .sync-btn svg { display: block; width: 19px; height: 19px; }
@@ -646,8 +627,10 @@ tr.used .dm-inst { color: var(--ink); font-weight: 600; }
   .tb-sub { margin-top: 0; }
   .topbar .eq-btn { order: 98; margin-left: auto; } /* [EQ] · [설정]은 맨 끝에 나란히 */
   .topbar .edit-btn, .topbar .shape-btns { order: 96; }
-  .topbar #prevSong, .topbar #nextSong { order: 96; } /* 이전 곡 · 다음 곡은 [곡 불러오기] 양옆 (12-21 밤) */
-  .topbar #prevSong { margin-left: auto; }
+  .topbar #prevSong, .topbar #nextSong, .topbar #shuffleBtn { order: 96; } /* 이전 곡 · 다음 곡은 [곡 불러오기] 양옆 (12-21 밤) · [셔플]은 그 앞 (12-23 밤 UI 대청소 A: 곡 넘기는 것끼리) */
+  .topbar #shuffleBtn { margin-left: auto; }
+  .topbar .play { order: -2; }
+  .topbar .tempo { order: -1; } /* 템포는 [시작] 바로 옆 (12-23 밤) */
   .topbar #loadBtn { margin-left: 0; } /* [곡 불러오기] · 편집 단추 둘 · 세로줄 · [설정]이 오른쪽 끝에 (12-19 밤: 오른쪽 무리의 첫 단추가 [곡 불러오기]로) */
   .topbar .tb-divider { order: 97; }
   .topbar .settings-btn { order: 99; margin-left: 0; }
@@ -669,18 +652,12 @@ tr.used .dm-inst { color: var(--ink); font-weight: 600; }
 /* 가로로 눕힌 폰 · 낮은 창: 위쪽 막대는 붙이지 않고, 지금 코드 표시를 작게 해서 지판이 첫 화면에 들어오게 */
 @media (max-height: 500px) {
   .topbar { padding: 6px 16px 4px; }
-  .brand { display: none; }
   .tb-row { gap: 6px 10px; }
   .stage { padding-top: 8px; }
   /* 한 줄에 들어가게: 위치 글은 숨기고(지금 코드 표시에 같은 정보) 재생 방식 · 곡 이름은 작게 */
-  .pos { display: none; }
   .repeat-seg button { padding: 5px 7px; font-size: 12px; }
-  .mode-switch span { padding: 5px 7px; font-size: 13px; }
-  .prog-btn { max-width: 130px; }
-  .tb-field > span { display: none; } /* '키' 글자: 고르기 상자에 키 이름이 보인다 (방식이 셋이 되면서 한 줄에 넣으려고) */
 }
 /* 가운데 너비 창: 앱 이름을 숨겨서 위 막대 첫 줄이 한 줄에 들어가게 (방식이 셋이 되면서 1280에서 넘쳤다, 2026-12-03) */
-@media (max-width: 1500px) { .brand { display: none; } }
 /* 낮고 좁은 화면(가로 폰)만 위쪽 막대를 붙이지 않는다. 넓은 창은 오른쪽 패널이 막대 높이에 맞춰 붙어 있어서 그대로 */
 @media (max-height: 500px) and (max-width: 1100px) { .topbar { position: static; } }
 
@@ -689,21 +666,13 @@ tr.used .dm-inst { color: var(--ink); font-weight: 600; }
   /* 좁은 화면에서는 위쪽 막대가 화면을 많이 가리니 붙여 두지 않는다. 줄 순서: 시작·박·위치·설정 / 방식·키·반복 / 진행 / 템포·반주 */
   .topbar { position: static; padding: 8px 12px 6px; }
   .tb-row { gap: 6px 8px; }
-  .brand { display: none; }
   .play { order: 1; min-width: 88px; padding: 10px 12px; }
-  .pos { order: 3; min-width: 0; font-size: 12.5px; }
-  .pos-cyc { display: none; }
   .mix-sel { display: none; } /* 좁은 화면은 베이스 리듬을 드럼머신 창에서만 (게이지 줄이 한 줄 더 늘지 않게) */
   .repeat-seg { order: 7; }
   body.panel-open .stage { padding-right: 12px; }
   .pk-gsub { display: none; }
   .settings-btn { order: 4; margin-left: auto; }
   .sync-btn { order: 4; }
-  .mode-switch { order: 5; }
-  .mode-switch span { padding: 6px 9px; font-size: 13.5px; }
-  .tb-field { order: 6; gap: 4px; font-size: 12px; }
-  .tb-field select { padding: 5px 4px; font-size: 13.5px; }
-  .prog-btn { order: 8; flex: 1 1 100%; max-width: none; }
   .tb-sub { flex-wrap: wrap; }
   .tempo { flex: 1 1 100%; max-width: none; }
   .toggles { flex-wrap: wrap; }
@@ -990,15 +959,9 @@ button.is-new, .is-new button { color: #ffb3e8; }
   .tb-main > * { order: 20; }
   .btn.primary.play { order: 1; min-width: 74px; padding: 9px 11px; }
   .jam-tog { order: 2; gap: 6px; padding: 6px 10px 6px 9px; }
-  .pos { display: none; }
   .sub-btn { order: 4; padding: 8px 9px; }
   .settings-btn { order: 5; margin-left: auto; padding: 8px 10px; }
   .sync-btn { order: 5; }
-  .prog-btn { order: 6; flex: 1 1 100%; max-width: none; }
-  .mode-switch { order: 7; }
-  .mode-switch span { padding: 6px 8px; font-size: 13.5px; }
-  .tb-field { order: 8; }
-  .tb-field > span { display: none; } /* '키' 글자: 고르기 상자에 키 이름이 보인다 */
   .key-mode { order: 9; min-width: 0; padding: 8px 9px; }
   .repeat-seg { order: 11; margin-left: auto; }
   .repeat-seg button { padding: 6px 7px; }
@@ -1127,7 +1090,6 @@ button.is-new, .is-new button { color: #ffb3e8; }
 @media (max-width: 760px) {
   /* 위쪽 막대 세 줄: [시작] [다시 짜기] [셔플] [BPM ▾] [설정] [폴더] / [⏮] [곡 불러오기] [⏭] [코드진행 편집] / 판이 끝나면 [다음 곡 | 새 판 | 같은 판] */
   .topbar .play { order: 1; }
-  .topbar #rerollBtn { order: 2; }
   .topbar #shuffleBtn { order: 3; }
   .topbar .sub-btn { order: 4; }
   .topbar .settings-btn { order: 5; margin-left: auto; }
@@ -1154,3 +1116,93 @@ button.is-new, .is-new button { color: #ffb3e8; }
   .lt-song .key-mode { order: 0; padding: 8px 12px; }
   .lt-top { top: 0; }
 }
+/* 잼 파트너 스타일 칩 (12-23): 안 골랐으면(곡을 보고 짐작) 눌린 칸을 점선 테두리로 */
+/* 넓은 화면 위쪽 막대를 다시 한 줄로 (12-23: 판 길이가 들어가 두 줄이 됐다): 템포 게이지가 남는 폭만 쓰고, 좁으면 단추 · 이름표를 조금 줄인다 */
+@media (min-width: 761px) and (min-height: 501px) {
+  .topbar .tempo { flex: 1 1 120px; } /* min-width: 0을 주면 좁은 창에서 BPM 글자가 옆 단추 위로 넘친다 (12-23 밤 UI 대청소 A) */
+  .topbar .tempo .bpm-wrap { min-width: 60px; }
+  .topbar .tempo output { min-width: 4.6em; }
+}
+@media (min-width: 761px) and (max-width: 1599px) and (min-height: 501px) {
+  .topbar .tb-pan { margin-left: 0; gap: 4px; }
+  .topbar .tb-pan .seg-btns button { padding-inline: 8px; }
+  .topbar .tb-nav { padding-inline: 8px; min-width: 32px; }
+  .topbar .edit-btn { min-width: 0; padding-inline: 10px; }
+}
+/* 위쪽 막대가 한 줄에 안 들어가는 창 (12-23 밤 UI 대청소 A: 1220 아래에서 단추가 아무 데서나 꺾여 폴더 단추만 둘째 줄로 떨어지던 것):
+ *  첫 줄 = [시작] 템포 … ⏮ [곡 불러오기] ⏭ [코드진행 편집] | [설정] [폴더], 둘째 줄 = 판 무리 (판 길이 · 판이 끝나면 · 셔플) 통째로 */
+.tb-pans { display: contents; }
+.tb-songs { display: contents; }
+@media (max-width: 760px) { /* 폰: [시작] [셔플] [BPM ▾] … [설정] [폴더] / ⏮ [곡 불러오기] ⏭ [코드진행 편집] / 판 길이 / 판이 끝나면. 위쪽 [다시 짜기]를 없앤 뒤 ⏮가 첫 줄로 올라가고 폴더가 둘째 줄 끝으로 밀리던 것 */
+  .topbar .tb-songs { display: flex; align-items: center; gap: 6px; order: 7; flex: 1 1 100%; min-width: 0; }
+  .topbar .sync-btn { order: 5; }
+}
+@media (min-width: 761px) and (max-width: 999px) and (min-height: 501px) {
+  .topbar .tb-pans { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; order: 200; flex: 1 1 100%; }
+}
+/* ---------- 코드진행 편집 정리 2 (12-23 밤): 지금 하는 일 한 줄 · 칸 / 마디 줄 · 붙이는 중 표시 ---------- */
+.lt-now { flex-wrap: nowrap; align-items: center; gap: 8px; margin-top: 6px; padding: 8px 10px; min-height: 40px; border: 1px solid var(--line); border-radius: 8px; background: rgba(232, 239, 238, .03); }
+.lt-mode { flex: 0 0 auto; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 800; }
+.lt-now[data-mode="edit"] { border-color: rgba(143, 216, 200, .45); }
+.lt-now[data-mode="edit"] .lt-mode { background: rgba(143, 216, 200, .16); color: var(--glass); }
+.lt-now[data-mode="add"] { border-color: rgba(241, 181, 69, .5); }
+.lt-now[data-mode="add"] .lt-mode { background: rgba(241, 181, 69, .18); color: var(--brass); }
+.lt-now[data-mode="range"] .lt-mode { background: rgba(232, 239, 238, .1); color: var(--ink); }
+.lt-now .cm-where { margin-right: 0; color: var(--ink); font-size: 13.5px; line-height: 1.35; }
+.cm-edit { position: relative; padding-left: calc(2.6em + 8px); } /* 이름표는 왼쪽에 따로, 단추가 꺾여도 단추끼리 줄이 맞게 */
+.cm-edit .lt-key-lab { position: absolute; left: 0; top: 7px; min-width: 2.6em; margin-left: 0; color: var(--muted); }
+.line-tools > #ltChordsPane > .cm-scale { margin-top: 14px; }
+body.is-line .tl-bar-add .tl-cell.tl-add.is-sel { border-style: solid; border-color: var(--brass); color: var(--brass); background: rgba(241, 181, 69, .1); } /* 붙이는 중: 커서가 '＋ 코드 붙이기' */
+body.is-line .tl-cell.is-tail { box-shadow: inset 0 -3px 0 rgba(241, 181, 69, .8); } /* 붙이는 중: 종류 · ♭♯ · 박 나누기가 닿는 방금 붙인 칸 */
+/* 코드진행 편집 중에는 지판과 그 아래 줄(지판 · 잼 파트너 · 컴핑)을 안 보인다 (12-23 밤, 사용자: "지판과 그 하위 인터페이스는 안보여도 될것같은데?") — 악보(여러 줄)와 편집 패널만 */
+body.is-line .board-scroll, body.is-line .board-foot, body.is-line #jamDials, body.is-line #guideRow, body.is-line #compRow, body.is-line #loopRow { display: none; } /* 구간 연습 줄도 (사용자: "구간연습도 숨겨도 되고!") */
+#scoreSeg button:disabled { opacity: .45; cursor: default; }
+/* 편집 중 빈 마디 틀 (12-23 밤): ＋ 뒤로 32마디까지, 그림만 */
+.tl-bar.tl-blank { border-left-color: rgba(232, 239, 238, .16); }
+.tl-bar.tl-blank .tl-num { opacity: .35; }
+.tl-void { flex: 1; min-height: 52px; border-bottom: 1px dashed rgba(232, 239, 238, .1); }
+body.is-line .timeline { max-height: none; overflow: visible; } /* 지판이 접혀서 자리가 넉넉하다: 악보를 다 펼친다 */
+@media (max-width: 760px) { .guide-row .cm-sep { display: none; } } /* 폰: 잼 파트너 줄의 묶음 세로줄이 줄 끝에 혼자 걸리지 않게 */
+/* ---------- 곡 불러오기 창의 '지금 곡' 띠 (12-23 밤): 스타일 · 다시 짜기 ---------- */
+.pk-now { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 20px; padding: 14px 18px; border-top: 1px solid var(--line); background: linear-gradient(180deg, rgba(241, 181, 69, .07), rgba(241, 181, 69, .02)); }
+.pk-now-song { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.pk-now-lab { flex: 0 0 auto; color: var(--brass); font-size: 11.5px; font-weight: 800; letter-spacing: .04em; }
+.pk-now-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 17px/1.3 var(--ui); color: var(--ink); }
+.pk-now-meta { flex: 0 0 auto; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.pk-now-ctl { display: flex; align-items: center; gap: 10px; }
+.pk-len { display: inline-flex; align-items: center; gap: 10px; margin-right: 6px; }
+.pt-count + #panMidi { margin-left: 12px; }
+.pk-now-ctl .pk-now-lab { color: var(--muted); font-weight: 700; letter-spacing: 0; font-size: 12.5px; }
+.pk-style button { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 62px; min-height: 42px; padding: 4px 12px; line-height: 1.15; }
+.pk-style button b { font-size: 13.5px; font-weight: 700; }
+.pk-style button i { font-style: normal; font-size: 10.5px; color: var(--muted); }
+.pk-style button[aria-pressed="true"] { background: var(--brass); border-color: var(--brass); color: var(--brass-ink); }
+.pk-style button[aria-pressed="true"] i { color: var(--brass-ink); opacity: .75; }
+.pk-reroll { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 8px 16px; border-color: rgba(241, 181, 69, .6); color: var(--brass); font-weight: 700; white-space: nowrap; }
+.pk-reroll:hover:not(:disabled) { background: rgba(241, 181, 69, .14); }
+.pk-reroll:disabled { opacity: .4; }
+.pk-reroll-ico { font-size: 17px; line-height: 1; }
+.pk-now-hint { grid-column: 1 / -1; min-height: 1.4em; margin: 0; color: var(--muted); font-size: 12px; text-align: right; }
+@media (max-width: 760px) {
+  .pk-now { grid-template-columns: 1fr; padding: 10px 12px; }
+  .pk-now-ctl { flex-wrap: wrap; }
+  .pk-now-ctl .pk-now-lab { flex: 1 1 100%; }
+  .pk-style { flex: 1 1 auto; display: flex; }
+  .pk-style button { flex: 1 1 0; min-width: 0; }
+  .pk-now-hint { text-align: left; }
+}
+/* ---------- 구간 연습 줄 (12-23 밤): 빠르기 게이지 (제 빠르기에서 낮추면 느리게부터) · 바퀴마다 몇 BPM ---------- */
+.loop-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 2px 0 12px; min-height: 34px; font-size: 12.5px; color: var(--muted); }
+.loop-row > .jd-row-title { flex: 0 0 auto; min-width: 5.2em; }
+.loop-row.off > :not(.jd-row-title):not(.loop-what) { opacity: .4; }
+.loop-what { min-width: 13em; color: var(--ink); }
+.loop-row.off .loop-what { color: var(--muted); }
+.loop-now { min-width: 9.5em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.loop-from { display: inline-flex; align-items: center; gap: 8px; padding: 3px 8px; margin-inline: -8px 0; }
+.loop-from input { width: 150px; margin: 0; accent-color: var(--brass); }
+.loop-from output { min-width: 6.2em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.loop-step { display: inline-flex; align-items: center; gap: 6px; }
+.loop-step .seg-btns button { padding-inline: 9px; font-variant-numeric: tabular-nums; }
+.loop-row:not(.off) .loop-step.idle { opacity: .45; }
+.loop-off { margin-left: auto; }
+@media (max-width: 760px) { .loop-row > .jd-row-title { flex: 1 1 100%; border-right: 0; } .loop-off { margin-left: 0; } .loop-what, .loop-now { min-width: 0; } }
