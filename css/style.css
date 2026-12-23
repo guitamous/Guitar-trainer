@@ -413,22 +413,22 @@ dialog.editor.settings-dlg { width: min(900px, calc(100vw - 32px)); } /* 지판 
 .settings-body fieldset { margin: 0 0 22px; padding: 0; border: 0; min-width: 0; }
 .settings-body legend { margin-bottom: 10px; padding: 0; font: 700 15px var(--ui); }
 
-/* 설정의 보이싱 탭 (.shape-sheet.voice-sheet. 12-13에 화면 아래 '보이싱 만들기 판'으로 만들어 이름이 sheet) */
-.shape-sheet .bl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
-.shape-sheet .shape-sep { flex: 1; }
+/* 설정의 보이싱 탭 (.voice-sheet. 12-13에 화면 아래 '보이싱 만들기 판'으로 만들어 이름이 sheet) */
+.voice-sheet .bl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.voice-sheet .shape-sep { flex: 1; }
 
-.shape-sheet .sh-name { color: hsl(var(--wh, 200), 80%, 72%); font-size: 14px; }
+.voice-sheet .sh-name { color: hsl(var(--wh, 200), 80%, 72%); font-size: 14px; }
 
-.shape-sheet .sh-meta { color: var(--muted); }
+.voice-sheet .sh-meta { color: var(--muted); }
 
-.shape-sheet .sh-avoid { color: #ff9b8a; font-weight: 700; }
+.voice-sheet .sh-avoid { color: #ff9b8a; font-weight: 700; }
 
-.shape-sheet .shape-saved { margin-top: 6px; }
-.shape-sheet .shape-saved summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
-.shape-sheet .sh-tip { margin-left: 14px; opacity: .75; }
+.voice-sheet .shape-saved { margin-top: 6px; }
+.voice-sheet .shape-saved summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
+.voice-sheet .sh-tip { margin-left: 14px; opacity: .75; }
 
-.shape-sheet .shape-list { max-height: 150px; overflow-y: auto; margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
-.shape-sheet .shape-list li { margin: 3px 0; }
+.voice-sheet .shape-list { max-height: 150px; overflow-y: auto; margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
+.voice-sheet .shape-list li { margin: 3px 0; }
 
  /* 누르기 쉽게 */ /* 판에 가려지는 만큼 아래를 비워 끝까지 밀어 볼 수 있게 */
 
@@ -755,8 +755,8 @@ button.is-new, .is-new button { color: #ffb3e8; }
 /* 판 구성 창은 760px (표가 다섯 칸뿐이라): 예전 선택자 .path-tbl은 dialog.editor(1000px)보다 약해서 안 먹고 1000px로 떴다. 폰(760 아래)은 dialog.editor의 화면 가득 그대로.
  * 좁아진 머리에서 판 요약 글이 길면 [미디로 받기] · ×가 다음 줄로 떨어지지 않게, 글이 제 칸 안에서 꺾인다 */
 @media (min-width: 761px) {
-  dialog.editor.path-tbl { width: min(760px, calc(100vw - 32px)); }
-  .path-tbl .pt-count { flex: 1 1 0; min-width: 0; text-align: right; }
+  dialog.editor.pan-dlg { width: min(760px, calc(100vw - 32px)); }
+  .pan-dlg .pt-count { flex: 1 1 0; min-width: 0; text-align: right; }
 }
 .pt-count { color: var(--muted); font-size: 13px; margin-left: auto; }
 .pt-grid { width: 100%; border-collapse: collapse; font-size: 13px; }

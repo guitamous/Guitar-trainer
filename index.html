@@ -265,10 +265,10 @@
       </div>
     </aside>
     <!-- 설정: 가끔 정하는 것 (모달) -->
-    <dialog class="editor settings-dlg" id="settingsDlg" aria-labelledby="drawerTitle" tabindex="-1">
+    <dialog class="editor settings-dlg" id="settingsDlg" aria-labelledby="settingsTitle" tabindex="-1">
       <div class="ed-wrap">
         <header class="ed-head">
-          <h2 class="ed-title" id="drawerTitle">설정</h2>
+          <h2 class="ed-title" id="settingsTitle">설정</h2>
           <button type="button" class="ed-x" id="drawerClose" aria-label="설정 닫기">×</button>
         </header>
         <!-- 설정 탭 (12-13, 사용자: "설정에서 탭을 만들어주고 지판설정이라는 탭을 만들어서 지판을 또 똑같이 안에다가 그려줘 / 색 텐션 청록 가이드톤 금색 고리 이거 거기다가 집어넣어서 … 설정에서 눌러보고 반영? 저장? 하면 저장되게끔") -->
@@ -308,7 +308,7 @@
         </fieldset>
       </form>
         <!-- 보이싱 탭 (12-13): 점 없는 지판에 C maj7 보이싱을 찍는다 (사용자: "지판에서 점을 찍어서 만드는게 맞아. 코드 종류마다 보다는 메이져7코드가 기준이라면 그 기준에서 샾 플렛 이렇게쓸거야 단 이거는 절대 너무 이상하다 하는건 제외하기를 또 넣을꺼야") -->
-        <div class="dr-body set-voice-pane shape-sheet voice-sheet" id="setVoicePane" hidden>
+        <div class="dr-body set-voice-pane voice-sheet" id="setVoicePane" hidden>
           <p class="so-hint" id="voiceNow"></p>
           <!-- 보기 (12-13, 사용자: "설정에서 보이싱 프리뷰로 볼때 Cmaj7폼으로 일단 보여주면 될것같아 그냥 다른모양도 보게 코드묶음도 다시 넣어볼까"): 고른 보이싱을 그 코드로 놓은 모양 -->
           <div class="bl-row voice-view-row"><span class="so-hint">보기</span><span class="seg-btns voice-view" id="voiceView" role="group" aria-label="이 보이싱을 이 코드로 놓은 모양 보기"><button type="button" data-vview="Cmaj7" aria-pressed="false">CM7</button><button type="button" data-vview="C7" aria-pressed="false">C7</button><button type="button" data-vview="Cm7" aria-pressed="false">Cm7</button><button type="button" data-vview="Cm7♭5" aria-pressed="false">Cm7♭5</button><button type="button" data-vview="C6" aria-pressed="false">C6</button><button type="button" data-vview="C7sus4" aria-pressed="false">C7sus4</button><button type="button" data-vview="C" aria-pressed="false">C</button><button type="button" data-vview="Cm" aria-pressed="false">Cm</button><button type="button" data-vview="Cmaj9" aria-pressed="false">CM9</button><button type="button" data-vview="C13" aria-pressed="false">C13</button><button type="button" data-vview="C7(♭9)" aria-pressed="false">C7(♭9)</button><button type="button" data-vview="C7(♯9)" aria-pressed="false">C7(♯9)</button><button type="button" data-vview="Cm9" aria-pressed="false">Cm9</button><button type="button" data-vview="Cm11" aria-pressed="false">Cm11</button></span></div>
@@ -384,8 +384,8 @@
   </div>
 
 
-  <!-- 판 구성 창 (12-21, docs/guide.md '판 통째로 짓기'). class path-tbl · pt-…는 12-21 밤에 지운 길 표 창에서 물려받은 이름 -->
-  <dialog class="editor path-tbl" id="panDlg" aria-labelledby="pnTitle" tabindex="-1">
+  <!-- 판 구성 창 (12-21, docs/guide.md '판 통째로 짓기'). 표 안의 pt-…는 12-21 밤에 지운 길 표 창에서 물려받은 이름 (창의 class는 12-24에 pan-dlg로) -->
+  <dialog class="editor pan-dlg" id="panDlg" aria-labelledby="pnTitle" tabindex="-1">
     <div class="ed-wrap">
       <header class="ed-head">
         <h2 class="ed-title" id="pnTitle">판 구성</h2>
