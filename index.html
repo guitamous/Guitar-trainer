@@ -166,14 +166,24 @@
         <div class="jam-dials comp-row" id="compRow">
           <span class="jd-row-title">컴핑</span>
           <!-- 컴핑 파트너 (12-24, docs/comping.md '컴핑 파트너'. 사용자: "잼 파트너의 단계처럼, / 컴핑 파트너의 단계를 만들어서 처음에 쉘보이싱으로 1 37 음만 짚어주다가 / 단계를 거듭하면서 막 다채로운 보이싱을 만들고 어쩌구 하는거지"):
-               코드 소리는 컴핑 파트너가 낸다 (끄면 드럼 · 베이스만). 켜면 쉘(6 · 5번줄 근음)로 짚고 코드가 바뀔 때 한 번씩 길게. 단계는 뼈대(쉘) 위에 얹기만.
+               코드 소리는 컴핑 파트너가 낸다 (끄면 드럼 · 베이스만). 켜면 옆의 손잡이대로 코드를 짚고 코드가 바뀔 때 한 번씩 길게.
                예전 컴핑 줄(지판에 보이싱 · 반주를 보이싱으로 · 느낌 · 자동 텐션 · [보이싱] 탭)은 12-24에 지움 (사용자: "응 싹빼고 처음부터 반주는 처음부터 만든다고 생각해볼게") -->
-          <button type="button" class="btn small" id="compPartner" data-new="comp-partner" aria-pressed="false" title="컴핑 파트너: 같이 따라 치며 컴핑을 익혀요. 코드 소리는 컴핑 파트너가 내요 (끄면 드럼 · 베이스만). 켜면 쉘(근음 · 3도 · 7도)로 짚고, 코드가 바뀔 때 한 번씩 길게 쳐요. 지판에 지금 코드(진하게)와 다음 코드(점선)가 보여요. 옆의 단계를 켜면 살이 붙어요">컴핑 파트너</button>
-          <span class="jd-group" role="group" aria-labelledby="cpStepLab"><span class="jd-sub" id="cpStepLab">단계</span>
-          <button type="button" class="btn small" id="compSt1" data-new="comp-partner" aria-pressed="false" title="1단계 — 쉘: 근음 · 3도 · 7도 세 음만 (6번줄 근음 · 5번줄 근음 모양). 3화음은 근음 · 3도">쉘</button>
-          <span class="jd-step" aria-hidden="true">›</span>
-          <button type="button" class="btn small" id="compSt2" data-new="comp-partner" aria-pressed="false" title="2단계 — 탑노트: 쉘은 그대로 두고 바로 윗줄(2번줄)에 한 음을 얹어요 (지판의 밝은 네모). 9 · 13 같은 텐션이나 5도 — 맨 위 음이 반음 · 온음으로 이어지게 골라요. 끄면 쉘만">탑노트</button>
+          <button type="button" class="btn small" id="compPartner" data-new="comp-partner" aria-pressed="false" title="컴핑 파트너: 같이 따라 치며 컴핑을 익혀요. 코드 소리는 컴핑 파트너가 내요 (끄면 드럼 · 베이스만). 켜면 코드를 짚고, 코드가 바뀔 때 한 번씩 길게 쳐요. 지판에 지금 코드(진하게)와 다음 코드(점선)가 보여요. 어떻게 잡을지는 옆의 손잡이로">컴핑 파트너</button>
+          <span class="cm-sep" aria-hidden="true"></span>
+          <!-- 손잡이 (12-24 저녁, 사용자: "자동 / 바레코드 or 쉘폼 / 오픈코드는 on off" · "베이스를 칠것인가 탑노트를 고려할것인가 이걸 따로 on off로 둬야할것같은데?" — 낮의 단계 [쉘] › [탑노트]를 바꿈) -->
+          <span class="jd-group" role="group" aria-labelledby="cpShapeLab"><span class="jd-sub" id="cpShapeLab">모양</span>
+          <span class="seg-btns" id="compShape" role="group" aria-label="코드 모양" data-new="comp-handles">
+            <button type="button" data-shape="auto" aria-pressed="true" title="자동: 바레와 쉘을 섞어 손이 덜 움직이는 쪽으로 (7도 코드는 쉘, 3화음은 바레가 먼저)">자동</button>
+            <button type="button" data-shape="barre" aria-pressed="false" title="바레: 6번줄 근음 폼(G = 355433) · 5번줄 근음 폼(C = x35553). 7도 코드도 같은 자리의 바레로 (바레로 못 잡는 코드는 쉘로)">바레</button>
+            <button type="button" data-shape="shell" aria-pressed="false" title="쉘: 근음 · 3도 · 7도 세 음 (6번줄 근음 · 5번줄 근음). 3화음은 근음 · 3도 · 5도">쉘</button>
           </span>
+          <button type="button" class="btn small" id="compOpen" data-new="comp-handles" aria-pressed="false" title="오픈코드: 켜면 오픈으로 잡을 수 있는 코드(C · G · D · A · E · Am · Em · Dm과 그 7도 코드들 …)는 오픈 코드로. 오픈 모양이 없는 코드는 옆에서 고른 모양으로">오픈코드</button>
+          </span>
+          <span class="cm-sep" aria-hidden="true"></span>
+          <button type="button" class="btn small" id="compBass" data-new="comp-handles" aria-pressed="true" title="베이스: 켜면 맨 아래에 근음을 짚어요 (악보에 G/B처럼 적혀 있으면 그 음). 끄면 근음을 뺀 윗폼만 — 베이스가 따로 있거나 위쪽 줄끼리만 칠 때">베이스</button>
+          <button type="button" class="btn small" id="compBassLine" data-new="comp-handles" aria-pressed="false" title="베이스 라인: 3화음에서 베이스가 반음 · 온음으로 이어지면 3도나 5도를 아래에 깔아요 (C → G/B → Am). 7도 코드는 근음 그대로. [베이스]를 켰을 때만">베이스 라인</button>
+          <span class="cm-sep" aria-hidden="true"></span>
+          <button type="button" class="btn small" id="compTop" data-new="comp-handles" aria-pressed="false" title="탑 라인: 손 자리는 그대로 두고 맨 위 음이 반음 · 온음으로 이어지게 골라요. 쉘에는 윗줄에 한 음을 얹고(밝은 네모: 9 · 13 같은 텐션이나 5도), 바레는 위쪽 줄을 덜 쳐요">탑 라인</button>
           <span class="cm-sep" aria-hidden="true"></span>
           <button type="button" class="btn small" id="compBoxTog" aria-pressed="true" title="켜면 지판의 금색 점선 박스(네 프렛 · 좌우 한 프렛) 안에서만 잡아요. 박스를 끌어 자리를 옮겨요. 끄면 자리가 자유롭게 흘러가요">박스로 자리 잡기</button>
           <span class="so-hint" id="compNote"></span>
