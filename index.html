@@ -166,28 +166,16 @@
         <div class="jam-dials comp-row" id="compRow">
           <span class="jd-row-title">컴핑</span>
           <!-- 컴핑 파트너 (12-24, docs/comping.md '컴핑 파트너'. 사용자: "잼 파트너의 단계처럼, / 컴핑 파트너의 단계를 만들어서 처음에 쉘보이싱으로 1 37 음만 짚어주다가 / 단계를 거듭하면서 막 다채로운 보이싱을 만들고 어쩌구 하는거지"):
-               켜면 내 보이싱 대신 쉘(6 · 5번줄 근음)로 짚고 코드가 바뀔 때 한 번씩 길게 쳐요. 단계는 뼈대(쉘) 위에 얹기만 해요 -->
-          <button type="button" class="btn small" id="compPartner" data-new="comp-partner" aria-pressed="false" title="컴핑 파트너: 같이 따라 치며 컴핑을 익혀요. 켜면 내 보이싱 대신 쉘(근음 · 3도 · 7도)로 짚고, 코드가 바뀔 때 한 번씩 길게 쳐요. 지판에 지금 코드(진하게)와 다음 코드(점선)가 보여요. 옆의 단계를 켜면 살이 붙어요">컴핑 파트너</button>
+               코드 소리는 컴핑 파트너가 낸다 (끄면 드럼 · 베이스만). 켜면 쉘(6 · 5번줄 근음)로 짚고 코드가 바뀔 때 한 번씩 길게. 단계는 뼈대(쉘) 위에 얹기만.
+               예전 컴핑 줄(지판에 보이싱 · 반주를 보이싱으로 · 느낌 · 자동 텐션 · [보이싱] 탭)은 12-24에 지움 (사용자: "응 싹빼고 처음부터 반주는 처음부터 만든다고 생각해볼게") -->
+          <button type="button" class="btn small" id="compPartner" data-new="comp-partner" aria-pressed="false" title="컴핑 파트너: 같이 따라 치며 컴핑을 익혀요. 코드 소리는 컴핑 파트너가 내요 (끄면 드럼 · 베이스만). 켜면 쉘(근음 · 3도 · 7도)로 짚고, 코드가 바뀔 때 한 번씩 길게 쳐요. 지판에 지금 코드(진하게)와 다음 코드(점선)가 보여요. 옆의 단계를 켜면 살이 붙어요">컴핑 파트너</button>
           <span class="jd-group" role="group" aria-labelledby="cpStepLab"><span class="jd-sub" id="cpStepLab">단계</span>
           <button type="button" class="btn small" id="compSt1" data-new="comp-partner" aria-pressed="false" title="1단계 — 쉘: 근음 · 3도 · 7도 세 음만 (6번줄 근음 · 5번줄 근음 모양). 3화음은 근음 · 3도">쉘</button>
           <span class="jd-step" aria-hidden="true">›</span>
           <button type="button" class="btn small" id="compSt2" data-new="comp-partner" aria-pressed="false" title="2단계 — 탑노트: 쉘은 그대로 두고 바로 윗줄(2번줄)에 한 음을 얹어요 (지판의 밝은 네모). 9 · 13 같은 텐션이나 5도 — 맨 위 음이 반음 · 온음으로 이어지게 골라요. 끄면 쉘만">탑노트</button>
           </span>
           <span class="cm-sep" aria-hidden="true"></span>
-          <button type="button" class="btn small" id="compShow" aria-pressed="false" title="지판에 지금 코드의 보이싱(진하게)과 다음 코드의 보이싱(점선)을 보여 줘요">지판에 보이싱</button>
-          <button type="button" class="btn small" id="compSound" aria-pressed="false" title="반주의 코드 소리를 내 보이싱의 실제 기타 음으로 (반주 코드가 켜져 있을 때)">반주를 보이싱으로</button>
-          <!-- 리딩 = 자동 하나 + 박스로 자리 잡기 (12-13, 사용자: "탑노트라는 말보다는 또 자동이라는 말이 맞는것같애" · "어차피 같은자리에서 리딩연습을 하는게 좋겠다") -->
-          <!-- 느낌 (12-13 다음날, 사용자: "간간히 쉘보이싱 느낌 풀코드느낌 이런 여러가지 느낌을 원할때가 있잖아") -->
-          <span class="seg-btns" id="compFeel" role="group" aria-label="컴핑 느낌" title="리딩은 늘 자동: 맨 위 음은 3 · 7도로 반음 · 온음씩 잇고(가이드톤 라인), 손은 덜 움직이게, 바퀴마다 다른 라인. 여기서는 어떤 느낌의 보이싱으로 칠지">
-            <button type="button" data-feel="auto" aria-pressed="true" title="자동: 쉘 · 풀코드 · 3화음을 섞되 한 느낌을 오래 끌어요">자동</button>
-            <button type="button" data-feel="shell" aria-pressed="false" title="쉘: 세 음(1 · 3 · 7)으로 가볍게 (6 · 5번줄 근음)">쉘</button>
-            <button type="button" data-feel="full" aria-pressed="false" title="풀코드: 네 음(드롭2 · 드롭3)으로 꽉">풀코드</button>
-            <button type="button" data-feel="triad" aria-pressed="false" title="3화음: 높은 줄의 세 음으로 짧고 밝게 (7도 코드에도 3화음)">3화음</button>
-          </span>
           <button type="button" class="btn small" id="compBoxTog" aria-pressed="true" title="켜면 지판의 금색 점선 박스(네 프렛 · 좌우 한 프렛) 안에서만 잡아요. 박스를 끌어 자리를 옮겨요. 끄면 자리가 자유롭게 흘러가요">박스로 자리 잡기</button>
-          <!-- 자동 텐션 (12-13, 사용자: "텐션 단계 이렇게 나누지말고 자동텐션 그저 on off 로 해서 잼파트너랑 타협봐서 쓰고싶다 하면 쓰고 말고 하면될것같은데?") -->
-          <button type="button" class="btn small" id="compAuto" aria-pressed="false" title="자동 텐션: 이유가 있을 때만 텐션을 넣어요 (라인이 매끄러워지는 자리 · 도미넌트의 얼터드). 끄면 악보에 적힌 텐션만">자동 텐션</button>
-          <button id="voiceBtn" class="btn small edit-btn" type="button" aria-pressed="false" aria-controls="setVoicePane" title="설정의 [보이싱] 탭을 열어요: 지판에 C maj7 보이싱을 찍으면 다른 코드 종류는 저절로">보이싱</button> <!-- 컴핑 (12-13) -->
           <span class="so-hint" id="compNote"></span>
         </div>
 
@@ -286,7 +274,6 @@
           <button type="button" data-stab="eq" aria-pressed="true">EQ</button>
           <button type="button" data-stab="main" aria-pressed="false">일반</button>
           <button type="button" data-stab="board" aria-pressed="false">지판 설정</button>
-          <button type="button" data-stab="voice" aria-pressed="false">보이싱</button> <!-- 12-13, 사용자: "설정안에 보이싱 탭 하나 추가해줘 지판도 넣어줘 지판은 동그라미 안나와도 돼 지판만" --> <!-- 12-13, 사용자: "습관박물관은 설정 잼파트너탭 안으로 들어가게해줘" -->
         </div></div>
         <!-- EQ 탭 (12-13, 사용자: "설정이랑 EQ 합쳐주고 설정 들어가면 제일먼저 EQ설정 탭이 뜨게끔") -->
         <form id="eqForm" class="dr-body settings-body eq-body" autocomplete="off">
@@ -295,7 +282,7 @@
           <legend>음량</legend>
           <div class="toggles eq-mixer" role="group" aria-label="반주 · 솔로 켜고 끄기와 음량">
           <!-- 게이지: 이름을 누르면 켜고 끄기(음량은 그대로), 게이지로 음량. 0까지 내리면 꺼진다 -->
-          <div class="mix"><button type="button" class="tog" data-key="chords" aria-pressed="true">코드</button><input type="range" class="mix-vol" data-vol="chordVol" min="0" max="1" step="0.05" aria-label="코드 음량"><output class="mix-out" aria-hidden="true"></output><select class="mix-more mix-sel" id="chordStyleTop" aria-label="코드 리듬" title="코드 리듬. 길게: 칸마다 한 번 길게 (예전 소리). 드럼 따라: 드럼 패턴의 느낌으로 끊어 치기 (스윙 찰스턴 · 앞당김, 보사, 8비트 스트로크, 펑크 칩 …). 드럼 소리를 꺼도 고른 패턴을 따라요"><option value="auto">드럼 따라</option><option value="pad">길게</option></select></div>
+          <div class="mix"><button type="button" class="tog" data-key="chords" aria-pressed="true">코드</button><input type="range" class="mix-vol" data-vol="chordVol" min="0" max="1" step="0.05" aria-label="코드 음량"><output class="mix-out" aria-hidden="true"></output><span class="mix-note">컴핑 파트너</span></div>
           <div class="mix"><button type="button" class="tog" data-key="bass" aria-pressed="true">베이스</button><input type="range" class="mix-vol" data-vol="bassVol" min="0" max="1" step="0.05" aria-label="베이스 음량"><output class="mix-out" aria-hidden="true"></output><select class="mix-more mix-sel" id="bassStyleTop" aria-label="베이스 리듬" title="베이스 리듬. 단순: 1박 근음 · 3박 5도. 드럼 따라: 드럼 패턴에 맞춰 (스윙이면 워킹, 투필 · 셔플 부기 · 발라드 · 보사 · 8비트 · 펑크). 드럼 소리를 꺼도 고른 패턴을 따라요"><option value="simple">단순</option><option value="auto">드럼 따라</option></select></div>
           <!-- 리듬: 메트로놈이나 드럼 하나 (12-09 밤). 어느 쪽인지는 드럼머신 창에서 바꾼다. 단추 · 게이지는 지금 고른 쪽의 켜기 · 음량 -->
           <div class="mix"><button type="button" class="tog" id="rhythmTog" data-key="click" aria-pressed="true">메트로놈</button><input type="range" class="mix-vol" id="rhythmVol" data-vol="clickVol" min="0" max="1" step="0.05" aria-label="메트로놈 음량"><output class="mix-out" aria-hidden="true"></output><button type="button" class="mix-more" id="openDrumsTop" title="드럼머신 열기 (메트로놈 · 드럼 바꾸기, 패턴 만들고 고치기)">드럼머신…</button></div>
@@ -317,18 +304,6 @@
           <p class="hint eq-foot">드럼 패턴 · 베이스 리듬은 [드럼머신…]에서, 필인은 코드진행 편집의 '이 곡의 드럼'에서.</p>
         </fieldset>
       </form>
-        <!-- 보이싱 탭 (12-13): 점 없는 지판에 C maj7 보이싱을 찍는다 (사용자: "지판에서 점을 찍어서 만드는게 맞아. 코드 종류마다 보다는 메이져7코드가 기준이라면 그 기준에서 샾 플렛 이렇게쓸거야 단 이거는 절대 너무 이상하다 하는건 제외하기를 또 넣을꺼야") -->
-        <div class="dr-body set-voice-pane voice-sheet" id="setVoicePane" hidden>
-          <p class="so-hint" id="voiceNow"></p>
-          <!-- 보기 (12-13, 사용자: "설정에서 보이싱 프리뷰로 볼때 Cmaj7폼으로 일단 보여주면 될것같아 그냥 다른모양도 보게 코드묶음도 다시 넣어볼까"): 고른 보이싱을 그 코드로 놓은 모양 -->
-          <div class="bl-row voice-view-row"><span class="so-hint">보기</span><span class="seg-btns voice-view" id="voiceView" role="group" aria-label="이 보이싱을 이 코드로 놓은 모양 보기"><button type="button" data-vview="Cmaj7" aria-pressed="false">CM7</button><button type="button" data-vview="C7" aria-pressed="false">C7</button><button type="button" data-vview="Cm7" aria-pressed="false">Cm7</button><button type="button" data-vview="Cm7♭5" aria-pressed="false">Cm7♭5</button><button type="button" data-vview="C6" aria-pressed="false">C6</button><button type="button" data-vview="C7sus4" aria-pressed="false">C7sus4</button><button type="button" data-vview="C" aria-pressed="false">C</button><button type="button" data-vview="Cm" aria-pressed="false">Cm</button><button type="button" data-vview="Cmaj9" aria-pressed="false">CM9</button><button type="button" data-vview="C13" aria-pressed="false">C13</button><button type="button" data-vview="C7(♭9)" aria-pressed="false">C7(♭9)</button><button type="button" data-vview="C7(♯9)" aria-pressed="false">C7(♯9)</button><button type="button" data-vview="Cm9" aria-pressed="false">Cm9</button><button type="button" data-vview="Cm11" aria-pressed="false">Cm11</button></span></div>
-          <div class="set-board-wrap"><svg id="voiceBoard" class="board set-board voice-board" role="img" aria-label="보이싱 찍는 지판 (C 기준: 음마다 자리)"></svg></div>
-          <!-- 음마다 자리 매핑 (12-13, 사용자: "자리보기를 없애고 맨처음에는 C 자리만 보여서, 1도 고르기 부터 시작하는거야 그다음에 3도 3b도 고르기 각각 자리마다 일일히 눌러주는방식으로 매핑할래 5도고르기 그다음에 7도고르기 … 고른 자리들은 또 흐리게") -->
-          <div class="bl-row"><span class="so-hint">도수표에서 줄을 누르면 그 줄의 음들(3이면 3 · ♭3)이 지판에 같이 나와요. 다 찍고 [다음 줄]</span><span class="shape-sep"></span><button type="button" class="btn small" id="voiceStepOff" title="이 줄에서 찍은 자리를 다 지워요">이 줄 지우기</button><button type="button" class="btn small" id="voiceLineNext" title="다음 도수 줄로 (1 → 3 → 5 → 7 → 9 → 11 → 13)">다음 줄 →</button></div>
-          <div class="bl-row"><button type="button" class="btn small" id="voiceNew" title="찍던 것을 비우고 새 보이싱을 처음부터 찍어요 (저장한 것은 그대로)">새 보이싱</button><button type="button" class="btn small" id="voicePlay" title="찍은 소리를 들어 봐요">들어 보기</button><button type="button" class="btn small" id="voiceInv" title="줄마다 그 음을 같은 줄의 다음 도수로 (1 → 3 → 5 → 7 → 1, 안 쓰는 줄은 건너뜀) 뒤집은 자리바꿈을 위 · 아래로 만들어 내 보이싱에 더해요. 자리바꿈이 있어야 리딩이 가까이 이어져요">자리바꿈 만들기</button><span class="shape-sep"></span><button type="button" class="btn small" id="voicePresets" title="내 보이싱을 기본 원형(쉘 · 드롭2 · 드롭3 · 3화음, 자리바꿈 · 텐션 자리까지)으로 바꿔요">원형 다시 넣기</button><button type="button" class="btn small primary" id="voiceSave">이 보이싱 저장</button></div>
-          <div class="voice-derived" id="voiceDerived" aria-label="도수표: 코드 고르기"></div>
-          <details class="shape-saved" open><summary><span id="voiceListSum">내 보이싱</span><span class="sh-tip">눌러서 다시 펼쳐 고치기</span></summary><ul class="shape-list" id="voiceList"></ul></details>
-        </div>
         <div class="dr-body set-board-pane" id="setBoardPane" hidden>
           <p class="hint">눌러 보면 아래 지판(과 뒤의 연주 화면)에 바로 보여요. [저장]을 눌러야 남고, 저장하지 않고 닫으면 처음대로 돌아가요.</p>
           <div class="set-board-wrap"><svg id="setBoard" class="board set-board" role="img" aria-label="지판 설정 미리 보기"></svg></div>

@@ -128,7 +128,7 @@
         (voice.next || []).forEach((q) => { const p = sq(q, 12); out.push(`<g class="voice-next${q.top ? ' voice-top' : ''}">${p.rect}<text x="${p.x}" y="${r1(p.y + 3.8)}">${esc(q.label || '')}</text></g>`); });
         const now = (voice.now || []).slice().sort((a, b) => a.string - b.string);
         if (now.length > 1) out.push(`<polyline class="voice-line" points="${now.map((q) => `${r1(xOf(q.fret))},${yOf(q.string)}`).join(' ')}"/>`);
-        now.forEach((q) => { const p = sq(q, 13); out.push(`<g class="voice-now${voice.edit ? ' voice-edit' : ''}${q.top ? ' voice-top' : ''}">${p.rect}<text x="${p.x}" y="${r1(p.y + 4.2)}">${esc(q.label || '')}</text></g>`); });
+        now.forEach((q) => { const p = sq(q, 13); out.push(`<g class="voice-now${q.top ? ' voice-top' : ''}">${p.rect}<text x="${p.x}" y="${r1(p.y + 4.2)}">${esc(q.label || '')}</text></g>`); });
       }
       this.dyn.innerHTML = out.join('');
     }
