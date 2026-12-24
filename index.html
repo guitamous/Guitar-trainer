@@ -183,7 +183,7 @@
       <p class="howto" id="howto"></p>
     </main>
 
-    <!-- 코드진행 편집 패널 (넓은 창은 오른쪽, 1100px 아래는 악보 밑): 곡 고치기 · 저장 · 이 곡의 드럼. 위쪽 [코드진행 편집]으로 여닫는다 -->
+    <!-- 코드진행 편집 패널 (넓은 창은 오른쪽, 1100px 아래는 악보 밑): 곡 고치기 · 저장 · 곡의 느낌. 위쪽 [코드진행 편집]으로 여닫는다 -->
     <aside class="drawer side-panel line-only" id="lineTools" aria-labelledby="ltTitle">
       <div class="dr-head">
         <h2 class="dr-title" id="ltTitle">코드진행 편집</h2> <!-- 이름 (12-13, 사용자: "작곡패널 이름 : 코드진행 편집") -->
@@ -239,18 +239,18 @@
           <p class="error" id="cmTextErr" role="alert"></p>
           <p class="hint">곡 전체를 글로 고쳐요. 마디는 | 로 나눠요. 한 마디에 코드 2개면 2박씩, 3개면 2·1·1박, 4개면 1박씩. '/'는 앞 코드를 한 박 더.</p>
         </details>
-        <!-- 이 곡의 드럼 (12-19, 사용자: "코드진행 편집하는곳에서 해당 곡 드럼 설정할 수 있게해야겠다" · "그래도 스트레이트인지 스윙인지는 고르게해줘야지"): 곡에 저장, 재생 중에도 다음 박부터 -->
+        <!-- 곡의 느낌 (12-24, 사용자: "그러면 곡의 느낌으로 위치를 변경해줘 드럼이 이제 곡의느낌을 보고 따라오는 개념으로"): 느낌 · [스트레이트 | 스윙] · 스윙 정도는 곡의 것이고 드럼 · 베이스 · 두 파트너가 그걸 따른다. 드럼을 켜고 끄는 건 EQ · 드럼머신에서 (여기서 느낌을 골라도 드럼이 켜지지 않는다). 처음엔 '곡' 칸(곡의 느낌) (12-19, 사용자: "코드진행 편집하는곳에서 해당 곡 드럼 설정할 수 있게해야겠다" · "그래도 스트레이트인지 스윙인지는 고르게해줘야지"): 곡에 저장, 재생 중에도 다음 박부터 -->
         <div class="lt-sec-title">곡</div>
         <div class="lt-row lt-song"><span class="lt-key-lab">키</span><button type="button" class="btn small key-mode" id="keyMode" title="이 곡의 키를 메이저 · 마이너로 바꿔요. 같은 음을 쓰는 키로 바뀌고(C 메이저 ↔ A 마이너) 코드는 그대로예요">메이저</button><span class="lt-grow"></span><button type="button" class="btn small" id="ltNew">새 빈 곡</button><button type="button" class="btn small" id="ltShare" title="이 곡(템포 · 드럼까지)을 링크 하나로. 카톡 나와의 채팅 등에 보내 두고 다른 기기에서 열면 그대로 열려요">링크로 보내기</button></div>
         <div class="lt-row lt-drums" id="ltDrums" role="group" aria-labelledby="ltDrumsLab" data-new="song-drums">
-          <span class="lt-key-lab" id="ltDrumsLab">드럼</span>
-          <select id="ltDrumPat" aria-label="이 곡의 드럼 패턴" title="고르면 재생 중에도 다음 박부터 바뀌고 이 곡에 저장돼요. 베이스 · 코드 리듬이 '드럼 따라'면 같이 바뀌어요. 패턴을 새로 찍고 고치는 건 설정의 [드럼머신…]에서"></select>
+          <span class="lt-key-lab" id="ltDrumsLab">느낌</span>
+          <select id="ltDrumPat" aria-label="이 곡의 느낌" title="이 곡의 느낌이에요. 드럼 · 베이스 · 잼 파트너가 이 느낌을 따라가요 (드럼 소리를 꺼도). 고르면 재생 중에도 다음 박부터 바뀌고 이 곡에 저장돼요. 드럼을 켜고 끄는 건 설정의 EQ에서, 드럼 패턴을 새로 찍고 고치는 건 [드럼머신…]에서"></select>
           <div class="ed-toggle" id="ltDrumFeel" role="group" aria-label="스트레이트 · 스윙">
             <button type="button" data-feel="straight" aria-pressed="false" title="8분음표를 고르게. 드럼 · 베이스 · 코드 · 잼 파트너가 같이">스트레이트</button>
             <button type="button" data-feel="swing" aria-pressed="false" title="8분음표 뒷박을 늦게 (옆 게이지로 얼마나). 드럼 · 베이스 · 코드 · 잼 파트너가 같이">스윙</button>
           </div>
           <span class="lt-swing"><input type="range" id="ltDrumSwing" min="51" max="75" step="1" aria-label="스윙 정도"><output id="ltDrumSwingOut" for="ltDrumSwing"></output></span>
-          <label class="ed-keybox lt-fill"><span>필인</span>
+          <label class="ed-keybox lt-fill" title="드럼 필인을 넣을 마디 (드럼이 켜져 있을 때)"><span>드럼 필인</span>
             <select id="ltDrumFill" aria-label="필인">
               <option value="none">없음</option>
               <option value="4">4마디마다</option>
@@ -301,7 +301,7 @@
             <label><input type="checkbox" id="countIn"> 시작할 때 한 마디 카운트인</label>
             <label><input type="checkbox" id="quiet"> 조용히 듣기 (작게 틀어도 약한 음·저음이 들리게 압축)</label>
           </div></div>
-          <p class="hint eq-foot">드럼 패턴 · 베이스 리듬은 [드럼머신…]에서, 필인은 코드진행 편집의 '이 곡의 드럼'에서.</p>
+          <p class="hint eq-foot">드럼 패턴 · 베이스 리듬은 [드럼머신…]에서, 곡의 느낌(스윙 · 보사 · 8비트 …)과 드럼 필인은 코드진행 편집의 '곡' 칸에서.</p>
         </fieldset>
       </form>
         <div class="dr-body set-board-pane" id="setBoardPane" hidden>
@@ -486,9 +486,9 @@
             </label>
           </div>
           <p class="hint">베이스가 '드럼 따라'면 필인 마디 끝에서 다음 코드 근음으로 올라가는 필을 치고, 곡을 한 번만 칠 때(Shift로 첫 마디부터 끝 마디까지 고름)의 마지막 코드는 근음을 길게 쳐요. 드럼 소리를 꺼도 고른 패턴과 필인을 따라요.</p> <!-- '한 번'이라는 단추는 없다: 곡 전체를 구간으로 고르면 한 번만 친다 (app.js repeatMode) -->
-          <p class="hint">드럼을 켜면 메트로놈은 꺼지고(둘 중 하나: 이 창 맨 위 [메트로놈 | 드럼]으로 바꿔요) 카운트인은 스틱 소리로 나와요. 패턴을 바꾸려면 위쪽 [불러오기…]로 고르고 [이 패턴으로 연습] (곡마다 패턴 · 스트레이트/스윙은 코드진행 편집의 '이 곡의 드럼'에서도 골라요). 켜고 끄기와 음량은 설정 EQ 탭의 드럼 줄에서.</p> <!-- 드럼 게이지는 위쪽 막대에서 설정 EQ 탭으로 갔고, 메트로놈 · 드럼은 12-09 밤부터 단추 하나 (같이 못 켠다) -->
+          <p class="hint">드럼을 켜면 메트로놈은 꺼지고(둘 중 하나: 이 창 맨 위 [메트로놈 | 드럼]으로 바꿔요) 카운트인은 스틱 소리로 나와요. 패턴을 바꾸려면 위쪽 [불러오기…]로 고르고 [이 패턴으로 연습] (곡마다 패턴 · 스트레이트/스윙은 코드진행 편집의 '곡' 칸(곡의 느낌)에서도 골라요). 켜고 끄기와 음량은 설정 EQ 탭의 드럼 줄에서.</p> <!-- 드럼 게이지는 위쪽 막대에서 설정 EQ 탭으로 갔고, 메트로놈 · 드럼은 12-09 밤부터 단추 하나 (같이 못 켠다) -->
         </section>
-        <p class="hint">칸을 누르면 끔 → 보통 → 세게 → 약하게 → 끔 차례로 바뀌어요(Shift를 누르고 누르면 바로 끔). 악기 이름을 누르면 그 소리만 들려요. 필인 마디는 코드진행 편집 '이 곡의 드럼'의 필인에서 고른 마디(4·8마디마다·곡 끝)에 기본 리듬 대신 쳐요. 스윙은 3번째 칸(&)을 늦추고, 2·4번째 칸(e·a)도 그에 맞춰 옮겨요.</p>
+        <p class="hint">칸을 누르면 끔 → 보통 → 세게 → 약하게 → 끔 차례로 바뀌어요(Shift를 누르고 누르면 바로 끔). 악기 이름을 누르면 그 소리만 들려요. 필인 마디는 코드진행 편집 '곡' 칸의 드럼 필인에서 고른 마디(4·8마디마다·곡 끝)에 기본 리듬 대신 쳐요. 스윙은 3번째 칸(&)을 늦추고, 2·4번째 칸(e·a)도 그에 맞춰 옮겨요.</p>
       </div>
 
       <footer class="ed-foot">

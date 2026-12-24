@@ -1671,6 +1671,7 @@
   if (window.ResizeObserver) new ResizeObserver(topbarH).observe(document.querySelector('.topbar'));
   topbarH();
 
+  const songFeel = () => COMP.feelOf(drumPat); // 곡의 느낌 (스윙 · 투필 · 셔플 · 발라드 · 보사 · 8비트 팝 · 펑크): 편집 패널 '곡' 칸의 느낌. 드럼도 이걸 따른다
   function compChords() { const out = []; for (let i = 0; i < song.length; i++) out.push(song.view(i).chord); return out; }
   function viewCycle() { return song && song.length ? Math.floor(viewK / Math.max(1, cycleLen())) : 0; } // 보는 칸이 몇째 바퀴인가 (곡이 아직 없으면 0)
   /* 컴핑 파트너 (12-24, docs/comping.md '컴핑 파트너'. 사용자: "컴핑 파트너에서는 처음에는 잼파트너를 안쓰고 컴핑아이디어 얻는??? 같은 컴핑을 치고 들으면서 컴핑역량을 키우는역할이야"
@@ -1752,7 +1753,10 @@
   // 드럼 패턴 다시 찾기 (없는 패턴이면 기본 패턴). 패턴은 드럼머신 창에서 고른다
   function fillDrumSelect() { refreshDrumPattern(); }
   const swingText = (v) => (v <= 50 ? '스트레이트' : `${v}%${v === 67 ? ' (셋잇단)' : ''}`);
-  /* 이 곡의 드럼 (12-19, 코드진행 편집 패널 아래쪽): 패턴 · [스트레이트 | 스윙] · 스윙 정도 · 필인. 곡에 저장되고(grooveTouched → song.groove) 재생 중에도 다음 박부터.
+  /* 곡의 느낌 (12-24, 사용자: "그러면 곡의 느낌으로 위치를 변경해줘 드럼이 이제 곡의느낌을 보고 따라오는 개념으로"): 느낌(스윙 · 투필 · 발라드 · 보사 · 셔플 · 8비트 · 펑크 …) · [스트레이트 | 스윙] · 스윙 정도는 곡의 것.
+   *  드럼 · 베이스 · 잼 파트너 · 컴핑 파트너가 그 느낌을 따른다 (songFeel). 여기서 느낌을 골라도 드럼이 켜지거나 꺼지지 않는다 — 드럼 켜고 끄기는 EQ · 드럼머신 창.
+   *  담는 자리는 그대로 S.drumPattern · S.drumFeel · S.drumSwing (곡 JSON의 그루브 이름을 안 바꾸려고). 줄 끝의 필인만 드럼 것.
+   *  처음엔 '이 곡의 드럼' (12-19, 코드진행 편집 패널 아래쪽): 패턴 · [스트레이트 | 스윙] · 스윙 정도 · 필인. 곡에 저장되고(grooveTouched → song.groove) 재생 중에도 다음 박부터.
    *  사용자: "코드진행 편집하는곳에서 해당 곡 드럼 설정할 수 있게해야겠다" · "그래도 스트레이트인지 스윙인지는 고르게해줘야지" (어느 패턴이든 고를 수 있게).
    *  패턴을 고르면 그 패턴 본래 느낌으로 돌아간다. 베이스 · 컴핑 · 장면의 스타일은 기본 패턴이면 패턴 이름을 따라서, 느낌을 바꾸면 스윙 시간만 바뀐다 */
   let songDrumSig = null; // 목록을 다시 채울지 (내 패턴 · 고친 패턴이 바뀔 때만)
@@ -1763,12 +1767,12 @@
     const sig = mine.map((p) => p.id + ':' + p.name).join('|') + (S.drumPattern === 'custom' ? '|custom' : '');
     if (sig !== songDrumSig) {
       songDrumSig = sig;
-      sel.innerHTML = '<option value="click">드럼 없이 (메트로놈)</option><optgroup label="기본 패턴">'
+      sel.innerHTML = '<optgroup label="느낌">'
         + DR.PRESETS.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('') + '</optgroup>'
-        + (mine.length ? '<optgroup label="내 패턴">' + mine.map((p) => `<option value="mine:${esc(p.id)}">${esc(p.name)}</option>`).join('') + '</optgroup>' : '')
+        + (mine.length ? '<optgroup label="내 드럼 패턴">' + mine.map((p) => `<option value="mine:${esc(p.id)}">${esc(p.name)}</option>`).join('') + '</optgroup>' : '')
         + (S.drumPattern === 'custom' ? '<option value="custom">드럼머신에서 고친 패턴</option>' : '');
     }
-    sel.value = S.rhythmKind === 'drums' ? S.drumPattern : 'click';
+    sel.value = S.drumPattern;
     const feel = drumPat ? drumPat.feel : 'swing';
     $('ltDrumFeel').querySelectorAll('[data-feel]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.feel === feel)));
     const sw = $('ltDrumSwing');
@@ -1789,16 +1793,8 @@
     grooveTouched();
   }
   $('ltDrumPat').addEventListener('change', (e) => {
-    const v = e.target.value;
-    if (v === 'click') { // 드럼 없이: 리듬은 메트로놈 (밴드는 고른 패턴을 그대로 따른다)
-      S.rhythmKind = 'click'; S.drums = false; S.click = true;
-      if (!(S.clickVol > 0)) S.clickVol = DEFAULTS.clickVol;
-    } else {
-      S.drumPattern = v;
-      S.drumFeel = ''; // 고른 패턴 본래 느낌으로
-      S.rhythmKind = 'drums'; S.drums = true; S.click = false; // 드럼을 켜면 메트로놈은 끈다 (알리지 않는다)
-      if (!(S.drumVolume > 0)) S.drumVolume = DEFAULTS.drumVolume;
-    }
+    S.drumPattern = e.target.value; // 느낌만 바꾼다: 드럼 · 메트로놈을 켜고 끄지 않는다 (12-24)
+    S.drumFeel = ''; // 고른 느낌 본래의 스트레이트 · 스윙으로
     songDrumsChanged();
   });
   $('ltDrumFeel').addEventListener('click', (e) => {
@@ -2314,7 +2310,7 @@
     const hits = segs.map((sg, li) => (sg.starts || sg.at === 0 ? { at: sg.at, len: sg.beats, v: 0.8, seg: li, next: false, up: false, arp: false, mute: false } : null)).filter(Boolean);
     const lastK = segs.length ? segs[segs.length - 1].k : null;
     if (sched.once && segs.length && mod(lastK, cycleLen()) === sched.win.last) { const h = hits[hits.length - 1]; if (h && h.seg === segs.length - 1) { h.len = 4 - h.at + 1.5; h.v = 0.86; } } // '한 번'의 마지막 코드는 길게 울리고 끝낸다
-    return { bar: absBar, plan: { hits }, segs, next: null, feel: COMP.feelOf(drumPat) };
+    return { bar: absBar, plan: { hits }, segs, next: null, feel: songFeel() };
   }
   // 칸의 컴핑 음: 컴핑 파트너가 고른 모양 (얹은 맨 위 음은 텐션이어도 작게 하지 않는다 — 그 음이 주인공)
   function compVoice(sl) {
