@@ -125,10 +125,10 @@
       });
       if (voice) {
         const sq = (q, r) => { const x = r1(xOf(q.fret)), y = yOf(q.string); return { x, y, rect: `<rect x="${r1(x - r)}" y="${r1(y - r)}" width="${2 * r}" height="${2 * r}" rx="5"/>` }; };
-        (voice.next || []).forEach((q) => { const p = sq(q, 12); out.push(`<g class="voice-next">${p.rect}<text x="${p.x}" y="${r1(p.y + 3.8)}">${esc(q.label || '')}</text></g>`); });
+        (voice.next || []).forEach((q) => { const p = sq(q, 12); out.push(`<g class="voice-next${q.top ? ' voice-top' : ''}">${p.rect}<text x="${p.x}" y="${r1(p.y + 3.8)}">${esc(q.label || '')}</text></g>`); });
         const now = (voice.now || []).slice().sort((a, b) => a.string - b.string);
         if (now.length > 1) out.push(`<polyline class="voice-line" points="${now.map((q) => `${r1(xOf(q.fret))},${yOf(q.string)}`).join(' ')}"/>`);
-        now.forEach((q) => { const p = sq(q, 13); out.push(`<g class="voice-now${voice.edit ? ' voice-edit' : ''}">${p.rect}<text x="${p.x}" y="${r1(p.y + 4.2)}">${esc(q.label || '')}</text></g>`); });
+        now.forEach((q) => { const p = sq(q, 13); out.push(`<g class="voice-now${voice.edit ? ' voice-edit' : ''}${q.top ? ' voice-top' : ''}">${p.rect}<text x="${p.x}" y="${r1(p.y + 4.2)}">${esc(q.label || '')}</text></g>`); });
       }
       this.dyn.innerHTML = out.join('');
     }

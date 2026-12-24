@@ -165,6 +165,15 @@
         <!-- 컴핑 줄 (12-13, docs/comping.md · 사용자: "지금까지 만든건 솔로잉을 위한 머시기였어 이제는 컴핑을 위한 머시기를 만들꺼야"): 내 보이싱으로 곡을 잇고(보이스 리딩) 지판 · 반주에. 보이싱이 없으면 흐리게 -->
         <div class="jam-dials comp-row" id="compRow">
           <span class="jd-row-title">컴핑</span>
+          <!-- 컴핑 파트너 (12-24, docs/comping.md '컴핑 파트너'. 사용자: "잼 파트너의 단계처럼, / 컴핑 파트너의 단계를 만들어서 처음에 쉘보이싱으로 1 37 음만 짚어주다가 / 단계를 거듭하면서 막 다채로운 보이싱을 만들고 어쩌구 하는거지"):
+               켜면 내 보이싱 대신 쉘(6 · 5번줄 근음)로 짚고 코드가 바뀔 때 한 번씩 길게 쳐요. 단계는 뼈대(쉘) 위에 얹기만 해요 -->
+          <button type="button" class="btn small" id="compPartner" data-new="comp-partner" aria-pressed="false" title="컴핑 파트너: 같이 따라 치며 컴핑을 익혀요. 켜면 내 보이싱 대신 쉘(근음 · 3도 · 7도)로 짚고, 코드가 바뀔 때 한 번씩 길게 쳐요. 지판에 지금 코드(진하게)와 다음 코드(점선)가 보여요. 옆의 단계를 켜면 살이 붙어요">컴핑 파트너</button>
+          <span class="jd-group" role="group" aria-labelledby="cpStepLab"><span class="jd-sub" id="cpStepLab">단계</span>
+          <button type="button" class="btn small" id="compSt1" data-new="comp-partner" aria-pressed="false" title="1단계 — 쉘: 근음 · 3도 · 7도 세 음만 (6번줄 근음 · 5번줄 근음 모양). 3화음은 근음 · 3도">쉘</button>
+          <span class="jd-step" aria-hidden="true">›</span>
+          <button type="button" class="btn small" id="compSt2" data-new="comp-partner" aria-pressed="false" title="2단계 — 탑노트: 쉘은 그대로 두고 바로 윗줄(2번줄)에 한 음을 얹어요 (지판의 밝은 네모). 9 · 13 같은 텐션이나 5도 — 맨 위 음이 반음 · 온음으로 이어지게 골라요. 끄면 쉘만">탑노트</button>
+          </span>
+          <span class="cm-sep" aria-hidden="true"></span>
           <button type="button" class="btn small" id="compShow" aria-pressed="false" title="지판에 지금 코드의 보이싱(진하게)과 다음 코드의 보이싱(점선)을 보여 줘요">지판에 보이싱</button>
           <button type="button" class="btn small" id="compSound" aria-pressed="false" title="반주의 코드 소리를 내 보이싱의 실제 기타 음으로 (반주 코드가 켜져 있을 때)">반주를 보이싱으로</button>
           <!-- 리딩 = 자동 하나 + 박스로 자리 잡기 (12-13, 사용자: "탑노트라는 말보다는 또 자동이라는 말이 맞는것같애" · "어차피 같은자리에서 리딩연습을 하는게 좋겠다") -->

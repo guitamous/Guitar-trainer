@@ -1672,5 +1672,19 @@ test('더블타임 — [연주]의 빽빽함: 느린 곡에서 마디당 음이 
   ok(d100.lone < m100.lone - 0.01 && d100.lone < 0.04, `숨 안에 혼자 선 음 ♩100: ${(100 * d100.lone).toFixed(1)}% (변주를 그대로 두면 ${(100 * m100.lone).toFixed(1)}%)`);
 });
 
+test('더블타임 — 키 밖 색은 곡의 빠르기로: 엔진이 ♩190을 넘는 ♩105 곡에서도 [블루노트] · [모달 인터체인지]가 나온다 (12-24 검토: 엔진 빠르기로 재서 0개였다) · 곡의 16분보다 짧은 색은 없다', () => {
+  const key = { pc: 0, mode: 'major' }, bars = withFn(barsOf('| C | G | Am | F |'), key);
+  let vari = 0, short = 0;
+  for (let seed = 1; seed <= 3; seed++) {
+    let state = null;
+    for (let cyc = 0; cyc < 8; cyc++) {
+      const r = G.planCycle(bars, { rng: rngOf(seed * 100 + cyc), state, nextFirst: bars[0].cells[0].chord, bpm: 105, key, feel: 'straight', two: true, fill: true, ct: true, orn: true, pass: true, ten: true, pent: true, blue: true, mi: true, dt: true, pan: { bars: 32, at: (cyc * 4) % 32 } });
+      state = r.state; r.bars.forEach((ns) => ns.forEach((q) => { if (q.vari) { vari++; if (q.dur < 0.25 - 1e-6) short++; } }));
+    }
+  }
+  ok(vari >= 6, `키 밖 색 ${vari}개`);
+  ok(short === 0, `짧은 색 ${short}개`);
+});
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

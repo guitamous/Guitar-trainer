@@ -333,5 +333,45 @@ test('낮은 음역 간격(lowMud): 표대로 — 5번줄 쉘 x324(C3 · E3)는 
   ok(V.lowMud([c(6, 3), c(5, 2), c(4, 3)]) > 2, '3 2 3 (G2 · B2)');
 });
 
+/* 컴핑 파트너 (12-24, voicing.js partnerShells · topLine · docs/comping.md '컴핑 파트너'): 1단계 쉘 · 2단계 쉘 그대로 + 윗줄 한 음 */
+const PT = (txt, key, o = {}) => { const cs = txt.split(' ').map(ch); const sh = V.lead(cs, V.partnerShells(), Object.assign({ mode: 'top', startTop: 60, bare: true }, o.lead || {})); return { cs, sh, top: V.topLine(sh, cs, Object.assign({ keys: cs.map(() => key) }, o.top || {})) }; };
+const fretsOf = (x) => [6, 5, 4, 3, 2, 1].map((st) => { const c = x.cand.cells.find((q) => q.string === st); return c ? c.fret : 'x'; }).join(' ');
+test('컴핑 파트너 1단계 — 쉘: 원형은 643줄 · 543줄 둘 · ii–V–I은 x535 → 3x34 → x324 (근음 · 3 · 7도만) · 적힌 텐션도 안 넣는다', () => {
+  eq(V.partnerShells().map((p) => p.id), ['p00', 'p20']);
+  const { sh } = PT('Dm7 G7 Cmaj7', { pc: 0, mode: 'major' });
+  eq(sh.map(fretsOf), ['x 5 3 5 x x', '3 x 3 4 x x', 'x 3 2 4 x x']);
+  const w = PT('Dm7 G7(b9) Cmaj7', { pc: 0, mode: 'major' }).sh;
+  ok(w.every((x) => x.cand.cells.length === 3 && x.cand.cells.every((c) => ['1', '3', '♭3', '7', '♭7'].includes(c.label))), '쉘은 1 · 3 · 7만');
+});
+test('컴핑 파트너 2단계 — 탑노트: 쉘은 그대로 · 바로 윗줄에 한 음 · 손은 네 프렛 안 · ii–V–I은 9 → 13 → 9 (미 · 미 · 레) · 맨 위 음은 코드톤이거나 키 안의 텐션', () => {
+  const key = { pc: 0, mode: 'major' }, r = PT('Dm7 G7 Cmaj7', key);
+  eq(r.top.map(fretsOf), ['x 5 3 5 5 x', '3 x 3 4 5 x', 'x 3 2 4 3 x']);
+  eq(r.top.map((x) => x.cand.topAdd), ['9', '13', '9']);
+  for (const txt of ['Cmaj7 Am7 Dm7 G7 Em7 A7 Dm7 G7', 'Dm7b5 G7 Cm7 Cm7 Fm7 Bb7 Ebmaj7 G7(b9)', 'C G Am F', 'Cdim7 F6 E7 Am6 D7sus4 G7 Cmaj7 C7', 'F7 Bb7 F7 Cm7 F7 Bb7 Bdim7 F7 D7 Gm7 C7']) for (const jitter of [1, 2, 3, 4]) {
+    const k = /Cm7/.test(txt) && !/F7 Bb7 F7/.test(txt) ? { pc: 0, mode: 'minor' } : key, p = PT(txt, k, { top: { jitter } });
+    p.top.forEach((x, i) => {
+      const s0 = p.sh[i], top = x.cand.cells.filter((c) => c.top);
+      eq(x.cand.cells.filter((c) => !c.top), s0.cand.cells, '쉘은 그대로'); eq(x.shell, s0);
+      ok(top.length === 1, `${txt} ${i}: 얹은 음 하나 (${top.length})`);
+      const t = top[0], fr = x.cand.cells.map((c) => c.fret).filter((f2) => f2 > 0);
+      eq(t.string, Math.min(...s0.cand.cells.map((c) => c.string)) - 1, '바로 윗줄');
+      ok(Math.max(...fr) - Math.min(...fr) <= 3 && V.fingers(x.cand.cells) <= 4, '네 프렛 · 네 손가락 안');
+      ok(t.midi === x.cand.top && t.midi > s0.cand.top, '맨 위 음');
+      const c = p.cs[i], semis = (((t.midi - c.rootPc) % 12) + 12) % 12, allowed = c.tones.map((q) => (((q.pc - c.rootPc) % 12) + 12) % 12).concat(V.tensionsFor(c, p.cs[(i + 1) % p.cs.length]).concat(V.writtenTensions(c)).map((n) => ({ '9': 2, '11': 5, '13': 9, '♭9': 1, '♯9': 3, '♯11': 6, '♭13': 8 })[n]));
+      ok(allowed.includes(semis), `${c.symbol}: 얹은 음 ${t.label}`);
+    });
+    const tops = p.top.map((x) => x.cand.top), jumps = tops.slice(1).filter((m, i) => Math.abs(m - tops[i]) > 4).length;
+    ok(jumps <= 1, `${txt}: 맨 위 음이 4반음 넘게 뛰는 자리 ${jumps}`);
+  }
+});
+test('컴핑 파트너 2단계 — 적힌 텐션이 손에 닿으면 그 음이 맨 위 · 3화음은 5도부터 (화음을 먼저 채운다) · iii의 9도(키 밖)는 안 얹는다 · 같은 씨앗이면 같은 줄', () => {
+  const key = { pc: 0, mode: 'major' };
+  eq(PT('Dm7 G7(13) Cmaj7', key).top[1].cand.topAdd, '13');
+  const tri = PT('C G Am F', key).top.map((x) => x.cand.topAdd);
+  ok(tri.filter((x) => x === '5').length >= 3, '3화음의 맨 위 음: ' + tri.join(' '));
+  for (const jitter of [1, 2, 3, 4, 5, 6]) { const e = PT('Cmaj7 Em7 Am7 Dm7', key, { top: { jitter } }).top[1]; ok(e.cand.topAdd !== '9', 'Em7 위에 F♯은 안 얹는다'); }
+  eq(PT('Cmaj7 Am7 Dm7 G7', key, { top: { jitter: 7 } }).top.map(fretsOf), PT('Cmaj7 Am7 Dm7 G7', key, { top: { jitter: 7 } }).top.map(fretsOf));
+});
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 if (fail) process.exit(1);

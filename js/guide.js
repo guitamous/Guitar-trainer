@@ -176,9 +176,9 @@
    *  - 스윙은 앱이 엔진 쪽 박에서 입힌다: 음에 dt: 1이 있으면 곡의 자리 x → 엔진 자리 2x에서 지금처럼(sx · wp의 뜻은 엔진 쪽 그대로) → 반으로
    *  - 엔진은 '두 배 빠른 곡'으로서 스스로 맞다 (빠른 줄의 빠르기 한계 · 되살리기 · 빌릴 마디의 빠르기 · 숨 · 동기의 기억은 다 엔진 쪽 박 · 빠르기로 맞는 값).
    *    곡 기준이어야 하는 것만 planLearned 안에서 손본다 (U = 2): 판의 흐름(곡의 마디로 짓고 편다) · 문장 길이 표를 찾는 빠르기 · 타겟음(곡의 박마다 하나) · 접근음 사이 ·
-   *    한 코드가 길게 이어지는 마디 수 · 필인 사이 · 코드가 바뀌는 자리(마디 줄에서 갈린 칸의 뒤쪽은 바뀌는 자리가 아니다) · 색의 앞뒤 한 마디 · 동기 변주가 숨으로 안 들어가게.
+   *    한 코드가 길게 이어지는 마디 수 · 필인 사이 · 코드가 바뀌는 자리(마디 줄에서 갈린 칸의 뒤쪽은 바뀌는 자리가 아니다) · 색의 앞뒤 한 마디 · 색의 빠르기 문턱(190) · 동기 변주가 숨으로 안 들어가게.
    *    그대로 둔 것(엔진의 박 · 마디 · 빠르기): 빠른 줄 · 되살리기 · 필인 길이의 빠르기 문턱 · 길게 이어 가기(RUN_MAX) · 최근에 빌린 마디(USED_N) · 한 솔로의 몫 · 말할 자리의 틈 메우기(BRIDGE_*) ·
-   *    끝 음 끌기(END_HOLD · END_LEN) · 동기의 기억(박) · 색 토큰(박마다) · 색의 빠르기 문턱(190: 곡 ♩95 넘게는 [블루노트] · [모달 인터체인지]가 안 나온다) · 판 검수의 구멍 · 되풀이 · 셈여림의 박 */
+   *    끝 음 끌기(END_HOLD · END_LEN) · 동기의 기억(박) · 색 토큰(박마다) · 판 검수의 구멍 · 되풀이 · 셈여림의 박 */
   let DT_PLAN = true, DT_GRID = true, DT_MOTIF = true; // 문장 길이 · 숨 표를 곡의 실제 빠르기로 찾기 (false면 엔진 빠르기) · 타겟음을 곡의 8분 칸에서만 (false면 가장 가까운 닻) · 동기 변주가 계획한 숨으로 안 들어가게 — 아래 planLearned, 시험 · 도구용 setDt
   const doubleBars = (bars) => { // 곡의 마디 하나 → 엔진 마디 둘 (칸의 박 · 자리를 두 배로, 마디 줄에서 가른다. 갈린 칸의 뒤쪽은 dtCont: 같은 칸이 이어지는 것)
     const out = [];
@@ -2352,7 +2352,7 @@
      *  12-21 밤 (사용자: "블루노트 끄니까 열심히치네" → "비활성화가 아니라 토큰을 안주면 되는거 아닌가?" → "시작!"): 곡 전체로 켜고 끄지 않고 자리마다 자격을 보고 토큰을 준다.
      *   자격: 3화음 칸이고 앞뒤 한 마디 안의 코드가 다 키 안 (7화음 · 세컨더리가 많은 곡은 저절로 토큰 0) · 블루스 결(I · IV · V 도미넌트 7이 박의 BLUES_MIN 넘게)이면 그 도미넌트 칸에서도 [블루노트].
      *   색 하나 = 색 토큰 하나 (따로 차오르는 통, 아래 spendC). 토큰이 없으면 그 자리는 그냥 지나간다 */
-    if ((blue || mi) && key && KEYSC && !(bpm > 190)) {
+    if ((blue || mi) && key && KEYSC && !(bpmS > 190)) { // 빠르기 문턱은 곡의 빠르기로 (더블타임이면 엔진은 두 배라, 엔진 빠르기로 재면 ♩98 ~ 112 곡에서 두 단추가 조용히 죽었다: 12-24 검토)
       const T = key.mode === 'minor' ? mod(key.pc, 12) : keyMaj, major = key.mode !== 'minor';
       const deg = (m) => mod(m - T, 12), rootDeg = (x) => mod(x.chord.rootPc - T, 12);
       const isMaj = (x) => x.chord.tones.length === 3 && x.chord.tones.some((t) => mod(t.pc - x.chord.rootPc, 12) === 4);
@@ -2362,7 +2362,7 @@
       const okTriad = (x) => x.chord.tones.length === 3 && regionDia(x.beat), okBlue = (x) => okTriad(x) || (bluesy && famOf(x.chord) === 'd' && [0, 5, 7].includes(rootDeg(x)));
       const free = (x) => x && !x.dev && !x.devTarget && !x.fillN && !x.six && !x.tri3 && !x.pseq && !x.vari;
       const fastAt = (beat) => { const t = Math.floor(beat + 1e-9); return t >= 0 && t < NB && (fastB[t] || (t > 0 && fastB[t - 1])); };
-      const gl = feel === 'swing' ? 1 / 3 : 0.25;
+      const gl = feel === 'swing' ? 1 / 3 : bpm > 190 ? 0.5 : 0.25; // 색 음 하나의 길이. 더블타임으로 엔진이 190을 넘으면 곡의 32분(70ms쯤)이 되니 곡의 16분으로
       const cands = [];
       played.forEach((n, i) => {
         if (!free(n) || fastAt(n.beat)) return;

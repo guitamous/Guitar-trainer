@@ -32,6 +32,7 @@
     voicings: [], // 컴핑 (12-13, docs/comping.md): 내 보이싱 [{ id, name, notes: [[줄, 도수], …] }] (C maj7 기준으로 찍은 줄마다의 도수: voicing.js)
     voiceOff: {}, // 보이싱을 뺀 코드 종류 { 보이싱 id: { 코드 종류: true } } (사용자: "너무 이상하다 하는건 제외하기")
     voiceBan: [], // 연주 중에 뺀 손 모양 ['shape:줄@프렛차이 …'] (12-13)
+    compPartner: false, compStage: 1, // 컴핑 파트너 (12-24): 켜면 쉘로 짚고 코드마다 한 번 · 단계 1 쉘 · 2 탑노트 (docs/comping.md '컴핑 파트너')
     compShow: false, compSound: false, compBox: true, compAuto: false, compFeel: 'auto', compBoxLo: 5, // compBox: 박스로 자리 잡기 · compBoxLo: 그 박스의 검지 프렛 (네 프렛, 12-13). 리딩은 자동 하나 (예전 compLead: 가까이 · 탑노트)
     // compAuto: 자동 텐션 (12-13: 끔 ~ 많이 게이지였다가 켜기 · 끄기로. 이유가 있을 때만 넣는다) // 컴핑 줄: 지판에 보이싱 · 반주를 보이싱으로 (리딩 고르기 '가까이 · 탑노트'는 12-13에 없애 자동 하나)
     chordView: 'chord', // 악보의 코드 보기 (12-12 밤): 'chord' 코드 이름 · 'degree' 키의 도수 (ii7 V7 Imaj7)
@@ -88,6 +89,7 @@
   if (!S.bassAutoV1) { S.bassStyle = 'auto'; S.bassAutoV1 = true; } // 베이스를 '드럼 따라'로 한 번 옮긴다 (12-14 밤: 장면이 베이스까지 바꾸려면). 그 뒤로 고른 것은 그대로
   if (typeof S.bandScenes !== 'boolean') S.bandScenes = true;
   if (!['auto', 'pad'].includes(S.chordStyle)) S.chordStyle = 'auto'; // 코드 리듬 (12-14)
+  S.compPartner = !!S.compPartner; if (![1, 2].includes(S.compStage)) S.compStage = 1; // 컴핑 파트너 (12-24)
   if (!['auto', 'shell', 'full', 'triad'].includes(S.compFeel)) S.compFeel = 'auto'; // 느낌 (12-13 다음날)
   S.compBoxLo = clampNum(S.compBoxLo, 1, FB.MAX_FRET - 3, 5, true);
   S.voiceBan = Array.isArray(S.voiceBan) ? S.voiceBan.filter((k) => typeof k === 'string' && k.startsWith('shape:')) : []; // 처음 만든 '보이싱|종류|텐션' 열쇠는 너무 넓게 빼서 버림
@@ -346,6 +348,7 @@
   }
   // into: 다른 지판(설정의 미리 보기)에 그린다. over: 그동안만 바꿔 볼 설정 값 { tensionColor, guideRing }
   function renderBoard(k, { into = null, over = null } = {}) {
+    if (!song || isEmpty()) return; // 빈 곡이면 그릴 코드가 없다 (12-24: 빈 곡에서 [보이싱] · 컴핑 단추를 누르면 오류가 났다)
     const keep = {};
     if (over) Object.keys(over).forEach((x) => { keep[x] = S[x]; S[x] = over[x]; });
     const s = slotAt(k);
@@ -366,7 +369,7 @@
       const f = holdForm();
       if (f) item.boxes = item.boxes.concat([{ rows: f.rows, cut: f.cut, cls: 'hold' }]); // 폼의 테두리 (줄마다 이어 붙인 계단)
     }
-    if (S.compShow && S.voicings.length) { // 컴핑: 지금 코드의 보이싱 · 다음 코드의 보이싱 (보이스 리딩으로 고른 것)
+    if (S.compShow && compHas()) { // 컴핑: 지금 코드의 보이싱 · 다음 코드의 보이싱 (보이스 리딩으로 고른 것)
       const vp = compPath(s.cycle);
       const vn = compPath(n.cycle);
       if (vp) item.voice = { now: vp[s.i] ? vp[s.i].cand.cells : [], next: n.i !== s.i || n.cycle !== s.cycle ? (vn && vn[n.i] ? vn[n.i].cand.cells : []) : [] };
@@ -655,7 +658,7 @@
       return;
     }
     if (playing) { if (i < cycleLen()) seek(i); return; } // 재생 중에는 그 칸으로 건너뛰기
-    if (range) setRange(null, { quiet: true }); // 그냥 누르면 구간이 풀린다
+    if (range) setRange(null); // 그냥 누르면 구간이 풀린다
     if (isLine()) select(i); else renderStep(i);
     if (i < cycleLen()) previewChord(slotAt(i));
   });
@@ -928,7 +931,7 @@
    *  고른 구간이 지금 치는 마디보다 뒤면 그 마디는 앞 바퀴에서 들은 것이라 앞 바퀴를 붙잡는다 */
   let loopBase = null; // 구간을 고르기 전의 판 자리 (keepNow 꼴, 곡 전체)
   let loopHold = null; // 구간 반복이 되풀이하는 바퀴
-  function setRange(r, { quiet = false, restart = true } = {}) {
+  function setRange(r, { restart = true } = {}) {
     const was = !!rangeSpan();
     range = r && song.barsTotal ? r : null;
     const now = !!rangeSpan();
@@ -943,7 +946,7 @@
     markTimeline();
     renderLineTools();
     if (restart && playing) { const at = viewK; stop(); play({ countIn: false, from: rangeSpan() ? song.barSlots(rangeSpan()[0])[0] : at, keep: back }); }
-    syncLoopRow(); // 고른 범위는 알리지 않는다: 악보의 청록 칸과 패널의 [범위] 줄에 보인다 (12-24, 그래서 quiet는 이제 하는 일이 없다)
+    syncLoopRow(); // 고른 범위는 알리지 않는다: 악보의 청록 칸과 패널의 [범위] 줄에 보인다 (12-24)
   }
   /* 구간 연습 줄 (12-23 밤, 사용자와 같이 정함: "2,3번 필요없어 / 1번 4번 만들면 되겠다!" · 좋아요로 재료에 무게 주기는 "본질이 흐려질것같네! 그건 기각!" ·
    *    문장 보기(붙잡은 문장을 지판에 미리 깔기)는 만들어 보고 "어우 문장보기 뭐야 ㅋㅋㅋ" → "일단빼자").
@@ -1097,7 +1100,7 @@
   $('cmDelBar').addEventListener('click', () => {
     const sp = targetBars();
     if (!sp) return;
-    if (songAct(() => song.deleteBars(sp[0], sp[1]))) setRange(null, { quiet: true });
+    if (songAct(() => song.deleteBars(sp[0], sp[1]))) setRange(null);
   });
   function copyBars() {
     const sp = targetBars();
@@ -1112,7 +1115,7 @@
     const curBar = atEnd() ? song.barsTotal : song.posOf(sel).bar;
     const at = over ? (sp ? sp[0] : curBar) : (sp ? sp[1] + 1 : Math.min(song.barsTotal, curBar + 1));
     const n = song.clip.length;
-    if (songAct(() => (over ? song.pasteOver(at) : song.pasteInsert(at)))) setRange({ a: at, b: at + n - 1 }, { quiet: true }); // 붙인 마디가 범위로 잡혀 보인다
+    if (songAct(() => (over ? song.pasteOver(at) : song.pasteInsert(at)))) setRange({ a: at, b: at + n - 1 }); // 붙인 마디가 범위로 잡혀 보인다
   }
   $('cmCopy').addEventListener('click', copyBars);
   $('cmPaste').addEventListener('click', () => pasteBars(false));
@@ -1148,7 +1151,7 @@
     if (!isLine()) setMode('line');
     if (!song.reset('')) return;
     song.saved = false;
-    setRange(null, { quiet: true, restart: false });
+    setRange(null, { restart: false });
     afterSongEdit({ structural: true, select: 0, fromTop: true }); // 알리지 않는다: 악보가 비고, 패널의 [붙이기] 줄이 '빈 곡 · 근음을 누르면 코드가 붙어요'로 바뀐다
   }
   $('ltNew').addEventListener('click', () => newEmptySong());
@@ -1171,12 +1174,13 @@
     if (!r) { notice('저장하지 못했어요. 이 브라우저에서는 저장소를 쓸 수 없어요.', 0); return; }
     keepSong();
     renderProgBits();
+    syncSongNav(); // 둘째 곡을 저장하면 ⏮ ⏭ 가 켜지게 (12-24)
     notice(`‘${name}’ ${r.overwritten ? '저장했어요(덮어씀)' : '저장했어요'} · ${grooveText()}`, 3500);
   }
   $('saveBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); saveSong({ ask: e.shiftKey }); });
   // 불러오기: 지금 곡과 바꾼다. 되돌리기로 방금 곡으로 돌아가 비교할 수 있다
-  //  saved: 내 곡에 있는 곡인가 (링크로 받은 곡은 아니다: [저장]하면 이름을 묻는다) · quiet: 불러왔다는 안내를 따로 한다
-  function loadSongEntry(e, { saved = true, quiet = false } = {}) {
+  //  saved: 내 곡에 있는 곡인가 (링크로 받은 곡은 아니다: [저장]하면 이름을 묻는다)
+  function loadSongEntry(e, { saved = true } = {}) {
     const g = Song.fromJSON(e.data);
     if (!g) { ltStatus('이 곡을 읽지 못했어요.'); return false; }
     song._record();
@@ -1190,9 +1194,9 @@
     if (g.groove) applyGroove(g.groove);
     song.groove = grooveNow();
     song.select(0, 0);
-    setRange(null, { quiet: true, restart: false });
+    setRange(null, { restart: false });
     afterSongEdit({ structural: true, select: 0, fromTop: true });
-    return true; // 불러온 것은 알리지 않는다: 곡 제목 · 악보가 바뀐다 (12-24, 그래서 quiet는 이제 하는 일이 없다)
+    return true; // 불러온 것은 알리지 않는다: 곡 제목 · 악보가 바뀐다 (12-24)
   }
 
   // ---------- 링크로 보내기 · 받기 (share.js) ----------
@@ -1223,7 +1227,7 @@
     if (!d || !Song.fromJSON(d)) { notice('링크의 곡을 읽지 못했어요. 링크가 중간에 잘렸을 수 있어요.', 0); return; }
     if (playing || starting) stopNow();
     if (!isLine()) setMode('line');
-    if (!loadSongEntry({ name: String(d.name || ''), data: d }, { saved: false, quiet: true })) return;
+    if (!loadSongEntry({ name: String(d.name || ''), data: d }, { saved: false })) return;
     const msg = `링크로 받은 ‘${songName()}’을(를) 열었어요. 코드진행 편집의 [저장]을 누르면 이 기기의 내 곡에 남아요. 되돌리기로 앞 곡으로 돌아갈 수 있어요.`; // [저장]은 위쪽 막대가 아니라 편집 패널 맨 위 줄에 있다 (바로 위에서 패널을 열어 둔다)
     notice(msg, 0);
   }
@@ -1417,7 +1421,7 @@
     }
     if (lo != null && lo !== S.compBoxLo) { S.compBoxLo = lo; renderBoard(viewK); }
   }
-  function compBoxOn() { return S.compShow && S.voicings.length > 0 && S.compBox && !!song && !isEmpty(); } // 함수 선언: renderBoard가 먼저 부를 수 있다
+  function compBoxOn() { return S.compShow && compHas() && S.compBox && !!song && !isEmpty(); } // 함수 선언: renderBoard가 먼저 부를 수 있다
   const compHit = (e) => { if (!compBoxOn()) return null; const f = board.fretAt(e.clientX, e.clientY); return f != null && f >= S.compBoxLo && f <= S.compBoxLo + 3 ? f : null; };
   let holdDrag = null; // 띠를 끄는 중 { grab: 띠 안에서 잡은 자리(0~3), moved }
   const holdHit = (e) => { if (!holdOn() || !holdBox()) return null; const f = board.fretAt(e.clientX, e.clientY); return f != null && f >= S.jamHoldLo && f <= S.jamHoldLo + 3 ? f : null; };
@@ -1446,7 +1450,7 @@
   const holdDragEnd = () => { if (!holdDrag) return; const moved = holdDrag.moved; holdDrag = null; $('board').classList.remove('hold-dragging'); if (moved) save(); return moved; };
   /* 새로 생긴 단추 표시 (12-19): data-new="이름"이 붙은 것은 아직 안 눌러 봤으면 분홍 테두리. 그 안을 한 번 누르면 알아본 것으로 쳐서 원래 색 (기기마다 · 자동 저장 DB로 두 컴퓨터가 같이) */
   /* 지금 새것 (12-19, 사용자: "새로 만들면 이제 걔만 핑크고 전에꺼는 원래색으로 돌려놔줘야지"): 이 목록에 든 것만 분홍. 새 기능을 만들 때마다 목록을 그것으로 바꾼다 (그 전 것은 원래 색) */
-  const NEW_NOW = ['song-del', 'jam-dt']; // 12-24 곡 불러오기 창 아래 줄의 [이 곡 지우기] · 잼 파트너 줄의 [더블타임] (그 전 것 — [연주] · 스타일 단추 — 는 원래 색으로)
+  const NEW_NOW = ['song-del', 'jam-dt', 'comp-partner']; // 12-24 곡 불러오기 창 아래 줄의 [이 곡 지우기] · 잼 파트너 줄의 [더블타임] · 컴핑 줄의 [컴핑 파트너] · 단계 (그 전 것 — [연주] · 스타일 단추 — 는 원래 색으로)
   function markNew() { document.querySelectorAll('[data-new]').forEach((el) => el.classList.toggle('is-new', NEW_NOW.includes(el.dataset.new) && !S.seenNew.includes(el.dataset.new))); }
   document.addEventListener('click', (e) => {
     const el = e.target.closest && e.target.closest('[data-new]');
@@ -2007,6 +2011,11 @@
   const COMP_LOOP = 16;
   // 느낌 (12-13 다음날, 사용자: "간간히 쉘보이싱 느낌 풀코드느낌 이런 여러가지 느낌을 원할때가 있잖아 그건 구분해서 쓰는게 나을까" → "둘다 해보자"):
   //  자동 = 다 섞되 한 느낌을 오래 (voicing.js kindMove) · 쉘 · 풀코드(드롭2 · 드롭3) · 3화음(7도 코드에도). 그 느낌의 보이싱이 없으면 다 쓴다
+  /* 컴핑 파트너 (12-24, 사용자: "컴핑 파트너에서는 처음에는 잼파트너를 안쓰고 컴핑아이디어 얻는??? 같은 컴핑을 치고 들으면서 컴핑역량을 키우는역할이야" · docs/comping.md '컴핑 파트너'):
+   *  켜면 내 보이싱 대신 쉘 둘(643 · 543줄, voicing.js partnerShells)로 잇고 (리딩 · 박스 · 바퀴마다 이어 가기는 지금 그대로), 코드가 바뀔 때 한 번씩 길게 친다 (planCompBar).
+   *  단계: 1 쉘 · 2 탑노트(쉘 그대로 + 윗줄 한 음, voicing.js topLine). 쉘은 단계와 상관없이 같다 (compCache.shell: 앞 바퀴도 쉘만 보고 잇는다). 내 보이싱이 없어도 쓴다 */
+  function partnerOn() { return !!S.compPartner && !!VO; } // 함수 선언: renderBoard가 먼저 부를 수 있다
+  function compHas() { return S.voicings.length > 0 || partnerOn(); }
   const feelHas = (f) => S.voicings.some((v) => VO.FEEL_OF[v.kind] === f);
   function feelTpls() {
     if (S.compFeel === 'auto' || !feelHas(S.compFeel)) return S.voicings;
@@ -2024,7 +2033,7 @@
    *  컴핑 소리를 끄면 코드에 텐션이 안 나니까 안 그린다. 그림은 css '약속한 텐션' (보라, 자리를 밀지 않게 띄운 이름표) */
   function agreeMarks(n) { return playing && n ? agreeLabels(Math.floor(viewK / n)) : null; }
   function agreeLabels(cycle) {
-    if (!S.chords || !S.compSound || !S.voicings.length || !VO) return null;
+    if (!S.chords || !S.compSound || !S.voicings.length || !VO || partnerOn()) return null; // 컴핑 파트너는 쉘만 짚어서 약속한 텐션을 안 친다
     const ag = guideAgree(cycle);
     if (!ag) return null;
     const out = {};
@@ -2036,24 +2045,26 @@
     return out;
   }
   function compPath(cycle = 0, plain = false, pre = false) { // plain: 약속한 텐션 없이 (앞 바퀴 리딩용) · pre: 미리 계산 (거기서 또 미리 계산하지 않는다: 한 바퀴만 앞서)
-    if (!VO || !S.voicings.length || !song || !song.length) return null;
+    if (!VO || !compHas() || !song || !song.length) return null;
+    const partner = partnerOn();
     const c = mod(Math.floor(cycle), COMP_LOOP);
     const chords0 = compChords();
-    const base = JSON.stringify([compSeed, chords0.map((x) => (x ? x.symbol : '')), S.voicings, S.voiceOff, S.compAuto, S.compFeel, S.voiceBan, S.compBox ? S.compBoxLo : null]);
-    if (compCache.base !== base) compCache = { base, map: new Map(), dir: new Map(), ag: new Map() }; // 곡 · 보이싱 · 설정이 바뀌면 다 버린다
-    const ag = plain ? null : guideAgree(cycle);
+    const base = JSON.stringify([compSeed, chords0.map((x) => (x ? x.symbol : '')), S.voicings, S.voiceOff, S.compAuto, S.compFeel, S.voiceBan, S.compBox ? S.compBoxLo : null, partner ? S.compStage : 0]);
+    if (compCache.base !== base) compCache = { base, map: new Map(), dir: new Map(), ag: new Map(), shell: new Map() }; // 곡 · 보이싱 · 설정이 바뀌면 다 버린다
+    const ag = plain || partner ? null : guideAgree(cycle);
     const agKey = ag ? Math.floor(cycle) + '|' + JSON.stringify(ag) : null; // 약속이 있는 바퀴는 바퀴마다 따로 (16바퀴 되풀이와 섞지 않는다)
     if (ag && compCache.ag.has(agKey)) return compCache.ag.get(agKey);
     if (!ag && compCache.map.has(c)) return compCache.map.get(c);
     const chords = ag ? chords0.map((ch, i) => (ch && ag[i] && ag[i].q && ag[i].q !== ch.quality ? TT.theory.makeChord(ch.root, ag[i].q) : ch)) : chords0; // iv · I7: 그 칸만 코드를 바꿔 짚는다
     let prev = null;
-    let pp = null;
+    let pp = null, ppS = null;
     let dir = compSeed % 2 ? 1 : -1; // 탑노트 라인이 가는 쪽: 첫 바퀴는 씨앗대로
     let startTop = null; // 첫 바퀴의 출발 음역 (맨 위 음 E4 ~ E5 가운데 씨앗대로)
     if (c === 0) startTop = 60 + (Math.floor(compSeed / 2) % 13); // C4 ~ C5
     if (c > 0) {
       pp = compPath(c - 1, true);
-      const last = pp ? [...pp].reverse().find(Boolean) : null;
+      if (partner) ppS = compCache.shell.get(c - 1) || pp; else ppS = pp; // 컴핑 파트너: 앞 바퀴도 쉘만 보고 잇는다 (단계를 바꿔도 같은 쉘)
+      const last = ppS ? [...ppS].reverse().find(Boolean) : null;
       const top = last ? Math.max(...last.cand.cells.map((x) => x.midi)) : null;
       if (last && top >= 57 && top <= 75) prev = last; // 너무 낮거나 높게 흘렀으면 바퀴 경계에서 새로 잡는다
       // 방향 (12-13, 사용자: "누군가 상행하고있으면 나도 상행 한바퀴 돌아도 계속 상행 … 하행 눈치주면 하행하고"): 낮게 끝났으면 올라가고 높게 끝났으면 내려가고, 가운데면 반쯤은 하던 쪽 그대로
@@ -2062,32 +2073,45 @@
     }
     compCache.dir.set(c, dir);
     // 박스를 끈 채면: 첫 바퀴가 시작한 손 자리를 기준점으로 (거기서 멀어질수록 조금씩 비싸게). 첫 바퀴는 한 번 풀어 시작 자리를 얻고, 그 기준점으로 다시 푼다
-    const lopt = { triad7: S.compFeel === 'triad', mode: 'top', off: S.voiceOff, center: 5, prev, jitter: compSeed + c, dir, avoid: pp, startTop, tension: S.compAuto, plan: altPlan(c), ban: new Set(S.voiceBan), box: S.compBox ? S.compBoxLo : null, agree: ag ? chords0.map((_, i) => (ag[i] && ag[i].ten) || null) : null };
+    const tpls = partner ? VO.partnerShells() : feelTpls();
+    const lopt = partner ? { mode: 'top', center: 5, prev, jitter: compSeed + c, dir, avoid: ppS, startTop, tension: false, bare: true, box: S.compBox ? S.compBoxLo : null } : { triad7: S.compFeel === 'triad', mode: 'top', off: S.voiceOff, center: 5, prev, jitter: compSeed + c, dir, avoid: pp, startTop, tension: S.compAuto, plan: altPlan(c), ban: new Set(S.voiceBan), box: S.compBox ? S.compBoxLo : null, agree: ag ? chords0.map((_, i) => (ag[i] && ag[i].ten) || null) : null };
     if (!S.compBox) {
-      if (compCache.anchor == null) { const first = VO.lead(chords, feelTpls(), lopt).find(Boolean); compCache.anchor = first ? (first.cand.lo + first.cand.hi) / 2 : null; }
+      if (compCache.anchor == null) { const first = VO.lead(chords, tpls, lopt).find(Boolean); compCache.anchor = first ? (first.cand.lo + first.cand.hi) / 2 : null; }
       lopt.anchor = compCache.anchor;
     }
-    const path = VO.lead(chords, feelTpls(), lopt); // 리딩은 자동(맨 위 라인 + 손 덜 움직이기), 박스를 켜면 그 안에서 · avoid: 앞 바퀴와 같은 맨 위 음은 조금 비싸게
+    let path = VO.lead(chords, tpls, lopt);
+    if (partner) { // 쉘은 따로 남기고(다음 바퀴가 잇는 뼈대), 2단계면 그 위에 한 음
+      compCache.shell.set(c, path);
+      if (S.compStage >= 2) { const lt = pp ? [...pp].reverse().find((x) => x && x.cand.topAdd) : null; path = VO.topLine(path, chords, { jitter: compSeed + c, prevTop: lt ? lt.cand.top : null, avoid: pp ? pp.map((x) => (x && x.cand.topAdd ? x.cand.top : null)) : null, keys: chords.map((_, i) => song.localKey(i)) }); }
+    } // 리딩은 자동(맨 위 라인 + 손 덜 움직이기), 박스를 켜면 그 안에서 · avoid: 앞 바퀴와 같은 맨 위 음은 조금 비싸게
     if (ag) { compCache.ag.set(agKey, path); if (compCache.ag.size > 48) compCache.ag.delete(compCache.ag.keys().next().value); } else compCache.map.set(c, path);
     if (playing && !plain && !pre) { const nc = Math.floor(cycle) + 1; setTimeout(() => { if (playing) compPath(nc, false, true); }, 30); } // 다음 바퀴를 미리 (한 바퀴만)
     return path;
   }
   function syncComp() {
-    const has = S.voicings.length > 0;
+    const has = compHas(), partner = partnerOn();
+    $('compPartner').setAttribute('aria-pressed', String(!!S.compPartner));
+    $('compSt1').disabled = $('compSt2').disabled = !S.compPartner; // 단계는 컴핑 파트너를 켰을 때만 (못 쓰면 회색)
+    $('compSt1').setAttribute('aria-pressed', String(!!S.compPartner)); $('compSt2').setAttribute('aria-pressed', String(!!S.compPartner && S.compStage >= 2));
     // 보이싱이 없으면 못 쓰는 단추만 회색 (12-24): 전에는 줄에 .off를 붙여 통째로 흐렸다 — 줄 이름 · 눌러지는 [자동 텐션] · 보이싱을 만들러 가는 [보이싱] · 안내 글까지 (옛 지판 줄 규칙 .jam-dials.off가 이 줄에 걸려 있었다)
     ['compShow', 'compSound'].forEach((id) => { $(id).disabled = !has; $(id).setAttribute('aria-pressed', String(has && !!S[id])); });
     $('compBoxTog').disabled = !has;
-    $('compFeel').querySelectorAll('[data-feel]').forEach((b) => { b.disabled = !has || (b.dataset.feel !== 'auto' && !feelHas(b.dataset.feel)); b.setAttribute('aria-pressed', String(b.dataset.feel === S.compFeel)); }); // 그 느낌의 보이싱이 없으면 흐리게
+    $('compFeel').querySelectorAll('[data-feel]').forEach((b) => { b.disabled = !has || partner || (b.dataset.feel !== 'auto' && !feelHas(b.dataset.feel)); b.setAttribute('aria-pressed', String(b.dataset.feel === S.compFeel)); }); // 그 느낌의 보이싱이 없으면 흐리게
     $('compBoxTog').setAttribute('aria-pressed', String(!!S.compBox));
     const vp = has ? compPath(viewCycle()) : null;
     const miss = vp ? vp.filter((x) => !x).length : 0;
-    $('compNote').dataset.def = !has ? '[보이싱]에서 하나 이상 만들면 켤 수 있어요' : miss ? `${miss}칸은 쓸 보이싱이 없어요 (패드 소리로)` : `내 보이싱 ${S.voicings.length}개로`;
+    $('compNote').dataset.def = partner ? `${S.compStage >= 2 ? '쉘 + 윗줄에 한 음 (밝은 네모)' : '쉘: 근음 · 3도 · 7도'} · 코드가 바뀔 때 한 번씩${!S.chords ? ' · 코드 소리가 꺼져 있어요 (설정 EQ)' : !S.compSound ? ' · [반주를 보이싱으로]를 켜면 소리로도' : ''}` : !has ? '[보이싱]에서 하나 이상 만들면 켤 수 있어요' : miss ? `${miss}칸은 쓸 보이싱이 없어요 (패드 소리로)` : `내 보이싱 ${S.voicings.length}개로`;
     compNoteNow(song && song.length ? slotAt(viewK) : null);
+    $('compAuto').disabled = partner; // 컴핑 파트너는 단계가 음을 정한다
     $('compAuto').setAttribute('aria-pressed', String(!!S.compAuto)); // 보이싱이 없어도 누를 수 있다 (잼 파트너 · 지판의 얼터드는 보이싱 없이도)
   }
   // 자동 텐션 켜기 · 끄기 (12-13: 끔 ~ 많이 게이지였다가)
   $('compAuto').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.compAuto = !S.compAuto; save(); syncComp(); renderBoard(viewK); });
   // 이 모양 빼기: 지금 칸(치는 중이면 지금 울리는 칸)의 보이싱 모양을 뺀 목록에. 리딩이 곡 전체를 다시 고른다
+  // 컴핑 파트너 · 단계 (12-24). 켤 때 지판에 보이기 · 소리도 같이 켠다 (보고 들으며 따라 치는 것이라). 단계: [쉘]은 늘 켜져 있고 [탑노트]를 켜고 끈다
+  $('compPartner').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.compPartner = !S.compPartner; if (S.compPartner) { S.compShow = true; S.compSound = true; } save(); syncComp(); if (song && !isEmpty()) renderBoard(viewK); });
+  $('compSt1').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); if (S.compStage === 1) return; S.compStage = 1; save(); syncComp(); renderBoard(viewK); });
+  $('compSt2').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.compStage = S.compStage >= 2 ? 1 : 2; save(); syncComp(); renderBoard(viewK); });
   $('compShow').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.compShow = !S.compShow; save(); syncComp(); renderBoard(viewK); });
   $('compSound').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.compSound = !S.compSound; save(); syncComp(); });
   $('compFeel').addEventListener('click', (e) => { const b = e.target.closest('[data-feel]'); if (!b || b.disabled) return; if (e.detail) b.blur(); S.compFeel = b.dataset.feel; save(); syncComp(); renderBoard(viewK); });
@@ -2533,7 +2557,7 @@
     const was = playing || starting;
     if (was) stop();
     if (!back) songHist.push(song.name);
-    if (!loadSongEntry(entry, { quiet: true })) return;
+    if (!loadSongEntry(entry)) return;
     lastPlay = null;
     if (was) play({ countIn: false, fresh: true });
   }
@@ -2549,7 +2573,7 @@
     let name = null;
     while (songHist.length && !name) { const n = songHist.pop(); if (n !== song.name && list.some((x) => x.name === n)) name = n; }
     const i = list.findIndex((x) => x.name === song.name);
-    goSong(name ? list.find((x) => x.name === name) : list.length > 1 ? list[(i - 1 + list.length) % list.length] : null, true);
+    goSong(name ? list.find((x) => x.name === name) : list.length > 1 ? list[i < 0 ? list.length - 1 : (i - 1 + list.length) % list.length] : null, true); // 지금 곡이 내 곡에 없으면 마지막 곡 (12-24: 끝에서 둘째로 갔다)
   });
   $('shuffleBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.shuffle = !S.shuffle; save(); syncSongNav(); }); // 주머니는 그대로 (12-22)
   /* 다시 짜기 (12-23 밤: 위쪽 막대 단추 + 확인 창 → 곡 불러오기 창의 '지금 곡' 띠로. 창을 열고 누른 것이 확인): 창을 닫고 고른 스타일로 새 판을 곡 처음부터.
@@ -2600,7 +2624,7 @@
     const info = timeline.beats[g];
     const s = slotAt(cyc * cycleLen() + info.slot);
     const len = 3.5 * spb;
-    if (S.chords) { const vp = S.compSound && S.voicings.length ? compPath(s.cycle || 0, true) : null; const vc = vp && vp[s.i] ? vp[s.i].cand.cells : null; backing.chord(t, len, vc ? vc.map((c) => c.midi) : AU.padVoicing(s.chord), S.chordVol); }
+    if (S.chords) { const vp = S.compSound && compHas() ? compPath(s.cycle || 0, true) : null; const vc = vp && vp[s.i] ? vp[s.i].cand.cells : null; backing.chord(t, len, vc ? vc.map((c) => c.midi) : AU.padVoicing(s.chord), S.chordVol); }
     if (S.bass) backing.bass(t, len, AU.bassNotes(s.chord).root, S.bassVol);
     if (S.drums && drumPat) { DR.play(backing, 'crash', t, 0.95 * S.drumVolume); DR.play(backing, 'kick', t, 0.9 * S.drumVolume); }
     if (jamOn() && guideTail != null) {
@@ -2613,7 +2637,7 @@
    *  내 곡 목록의 다음 곡 (끝이면 처음으로). 곡이 하나뿐이거나 지금 곡이 목록에 없으면 같은 곡에서 새 판 (사용자: "32마디마다 기타리스트 A가 끝내고 B가 시작했다고 … 생뚱맞지도 않아") */
   function nextPan() {
     if (playing || starting || !jamOn()) return;
-    if (S.panAfter === 'next') { const nx = pickNext(); if (nx) { songHist.push(song.name); if (!loadSongEntry(nx, { quiet: true })) return; } } // 쉬는 사이에 [새 판 · 같은 판]을 눌렀으면 같은 곡 · 셔플이면 무작위 (12-21 밤)
+    if (S.panAfter === 'next') { const nx = pickNext(); if (nx) { songHist.push(song.name); if (!loadSongEntry(nx)) return; } } // 쉬는 사이에 [새 판 · 같은 판]을 눌렀으면 같은 곡 · 셔플이면 무작위 (12-21 밤)
     play({ countIn: false, fresh: true });
   }
   // 재생 b번째 박(0부터) → 시간표의 박 번호 g와 몇 번째로 도는 중인지
@@ -2691,6 +2715,10 @@
       prevAnticipated: compPrev.anticipated, prevEmpty: compPrev.empty, fillBar, landing, bassOn: !!S.bass, last: compPrev.name, bar: absBar,
       bpm: S.bpm,
     }, R);
+    if (partnerOn()) { // 컴핑 파트너 1 · 2단계 (12-24): 리듬 없이 코드가 바뀔 때 한 번씩 길게 — 손 모양에만 집중하게
+      plan.hits = segs.map((sg, li) => (sg.starts || sg.at === 0 ? { at: sg.at, len: sg.beats, v: 0.8, seg: li, next: false, up: false, arp: false, mute: false } : null)).filter(Boolean);
+      plan.anticipated = false; plan.empty = !plan.hits.length; plan.name = 'partner';
+    }
     if (onceEnd && segs.length) { // '한 번'의 마지막 마디: 마지막 코드는 그 머리에서 길게 한 번 치고 끝낸다 (band.md 4단계)
       const li = segs.length - 1;
       plan.hits = plan.hits.filter((h) => h.at < segs[li].at - 1e-6 && !h.next).concat([{ at: segs[li].at, len: 4 - segs[li].at + 1.5, v: 0.86, seg: li, next: false, up: false, arp: false, mute: false }]);
@@ -2702,9 +2730,9 @@
   // 칸의 컴핑 음: 반주를 보이싱으로면 컴핑 리딩의 모양, 아니면 패드 보이싱
   function compVoice(sl) {
     if (!sl) return null;
-    const vp = S.compSound && S.voicings.length ? compPath(sl.cycle || 0) : null;
+    const vp = S.compSound && compHas() ? compPath(sl.cycle || 0) : null;
     const vc = vp && vp[sl.i] ? vp[sl.i].cand.cells : null;
-    if (vc) return { midis: vc.map((c) => c.midi), w: vc.map((c) => (c.ten ? 0.7 : 1)) };
+    if (vc) return { midis: vc.map((c) => c.midi), w: vc.map((c) => (c.ten && !c.top ? 0.7 : 1)) }; // 컴핑 파트너가 얹은 맨 위 음은 텐션이어도 작게 하지 않는다 (그 음이 주인공)
     // 보이싱이 없으면 패드: 코드에 적힌 텐션(G7(♭9,♭13))은 C4 ~ B4에 얹는다 (조금 작게, 12-17 밤)
     const pad = AU.padVoicing(sl.chord);
     const ten = TH.tensionsOf(sl.chord.tail || '');
@@ -2821,7 +2849,7 @@
   }
   function guidePlacements(cyc) {
     if (holdClassic() && song) { // 클래식 운지 (12-23): 닻 없이 법칙대로, 바퀴마다 앞 바퀴 끝 손에서 이어서
-      const sigC = (c) => `${c}|classic|${guideCache.seed}|${guideCache.sig.length}|${S.bpm}`;
+      const sigC = (c) => `${c}|classic|${guideCache.seed}|${guideCache.dt ? 1 : 0}|${guideCache.sig}|${S.bpm}`;
       if (placeCache.has(sigC(cyc))) return placeCache.get(sigC(cyc));
       const plan = guidePlan(cyc);
       if (!plan) return null;
@@ -2837,7 +2865,7 @@
     if (!holdOn() || !song) return null;
     const anchor = holdAnchor();
     if (anchor == null) return null;
-    const sigOf = (c) => `${c}|${S.jamHold}|${S.jamHoldShape}|${S.jamHoldLo}|${song.key.pc}${song.key.mode}|${guideCache.seed}|${guideCache.sig.length}|${S.bpm}`;
+    const sigOf = (c) => `${c}|${S.jamHold}|${S.jamHoldShape}|${S.jamHoldLo}|${song.key.pc}${song.key.mode}|${guideCache.seed}|${guideCache.dt ? 1 : 0}|${guideCache.sig}|${S.bpm}`;
     const sig = sigOf(cyc);
     if (placeCache.has(sig)) return placeCache.get(sig);
     const plan = guidePlan(cyc);
@@ -2872,6 +2900,13 @@
      *  [연주]를 끈 판(plan.calm: 타겟음 · 접근음만)은 더블타임을 끈 것과 같은 느낌이어야 해서 곡의 박에서 비례로 — 곡의 8분 뒷박이 드럼의 스윙 뒷박에 앉는다 (스트레이트면 둘 다 제자리) */
     const posQ = (q, x) => (!q.dt ? pos(x, q.sx, q.wp) : plan.calm ? pos(x, false, true) : pos(x * 2, q.sx, q.wp) / 2);
     const items = notes.map((q) => ({ q, s: posQ(q, q.at), e: posQ(q, q.at + q.dur) })).sort((a, b) => a.s - b.s);
+    /* 곧은 16분 줄(sx) 바로 앞 음은 스윙으로 늦추지 않는다 (12-24 검토): 늦춘 8분 뒷박(0.64) · 셋잇단(0.67) 뒤에 줄의 a(0.75)가 붙어 40 ~ 66ms 간격이 됐다 (♩62 더블타임 · ♩100 스윙). 줄과 한 덩이로 정박의 반에서 */
+    items.forEach((it, i) => {
+      const nx = items[i + 1], u = it.q.dt ? 2 : 1;
+      if (plan.calm || !nx || it.q.sx || !nx.q.sx) return;
+      const x = it.q.at * u, y = nx.q.at * u, b0 = Math.floor(x + 1e-9), half = (b0 + 0.5) / u;
+      if (Math.floor(y + 1e-9) === b0 && x - b0 > 0.4 && y - x < 0.26 && it.s > half + 1e-6 && !(i && items[i - 1].s > half - 0.1 / u)) it.s = half;
+    });
     items.forEach((it, i) => { const nx = items[i + 1]; if (nx && (it.e > nx.s || Math.abs(it.q.at + it.q.dur - nx.q.at) < 1e-6)) it.e = nx.s; }); // 붙어 있던 음은 스윙 뒤에도 붙게
     items.forEach(({ q, s: ps, e: pe }) => {
       const at = t + ps * spb + (S.drumHuman ? (R() - 0.5) * 0.008 : 0);
@@ -2928,7 +2963,7 @@
     }
     if (info.beatInSlot === 0) {
       const dur = s.beats * spb;
-      const vp = S.compSound && S.voicings.length ? compPath(s.cycle || 0) : null; // 반주를 내 보이싱으로 (컴핑, 12-13)
+      const vp = S.compSound && compHas() ? compPath(s.cycle || 0) : null; // 반주를 내 보이싱으로 (컴핑, 12-13)
       const vc = vp && vp[s.i] ? vp[s.i].cand.cells : null;
       const vm = vc ? vc.map((c) => c.midi) : null;
       if (S.chords && (S.chordStyle === 'pad' || !COMP)) backing.chord(t, dur, vm || AU.padVoicing(s.chord), S.chordVol, vc ? vc.map((c) => (c.ten ? 0.7 : 1)) : null); // 텐션은 조금 작게 (12-13) · 코드 리듬이 '길게'일 때만 (12-14)
@@ -3100,7 +3135,10 @@
   document.addEventListener('keydown', (e) => {
     if ((PK && PK.isOpen) || (DE && DE.isOpen) || $('settingsDlg').open || $('panDlg').open) { // 창이 열려 있으면 창이 처리한다
       // 다만 초점이 단추 · 입력 칸이 아닌 창 자체에 있을 때(연 직후 · 창의 빈 곳을 누른 뒤)의 Space는 삼킨다: 그대로 두면 창 뒤의 화면이 한 쪽 내려간다 (12-24)
-      if (e.code === 'Space' && !(e.target.closest && e.target.closest('button, input, select, textarea, summary, a'))) e.preventDefault();
+      if (e.code === 'Space' && !(e.target.closest && e.target.closest('button, input, select, textarea, summary, a'))) {
+        e.preventDefault();
+        if (!e.repeat && ($('panDlg').open || $('settingsDlg').open)) togglePlay(); // 판 구성 · 설정(EQ)은 들으면서 보는 창이라 시작 · 정지가 된다 (12-24)
+      }
       return;
     }
     const t = e.target;
@@ -3147,7 +3185,7 @@
       }
       if (isLine()) { // 편집: 칸 옮기기. 마지막 칸에서 . 를 한 번 더 누르면 끝 자리('＋ 코드 붙이기')로 — 거기서 근음을 누르면 붙는다 (12-23 밤, 사용자: "끝에서 . 누르면 코드붙히기 누른것처럼 새로 붙힐 수 있게"). 치는 중에는 연주되는 칸을 따라가서 끝 자리 없음
         const last = playing ? n - 1 : n, at = Math.min(sel, last), to2 = e.shiftKey ? (back ? 0 : n - 1) : Math.max(0, Math.min(last, at + (back ? -1 : 1)));
-        if (range) setRange(null, { quiet: true });
+        if (range) setRange(null);
         select(to2); if (to2 < n) previewChord(slotAt(to2));
         return;
       }
@@ -3168,7 +3206,7 @@
       const last = isLine() ? n : n - 1; // 편집 중이면 끝 자리까지
       const cur = isLine() ? sel : mod(viewK, n);
       const to = e.key === 'Home' ? 0 : e.key === 'End' ? last : mod(cur + (e.key === 'ArrowRight' ? 1 : -1), last + 1);
-      if (isLine()) { if (range) setRange(null, { quiet: true }); select(to, { focus: !!(t.closest && t.closest('.tl-cell')) }); }
+      if (isLine()) { if (range) setRange(null); select(to, { focus: !!(t.closest && t.closest('.tl-cell')) }); }
       else renderStep(to);
       if (to < n) previewChord(slotAt(to));
     }

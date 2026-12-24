@@ -386,13 +386,13 @@
     return t + out * 30 + (!out && (f < lo || f > lo + 3) ? 2 : 0);
   }, 0);
   const spanOk = (cells) => { const fr = cells.filter((c) => c.fret > 0).map((c) => c.fret); return !fr.length || Math.max(...fr) - Math.min(...fr) <= SPAN; }; // 사용자: "5개 프렛을 넘어가는 모양이 있으면 자동으로 제외해줘 6개프렛부터는 절대절대 못쳐"
-  function lead(chords, tpls, { mode = 'near', off = null, center = 5, prev = null, tension = false, plan = null, ban = null, box = null, jitter = null, keep = 40, dir = -1, avoid = null, startTop = null, anchor = null, triad7 = false, agree = null } = {}) { // agree: 칸마다 잼 파트너와 약속한 텐션 (12-21, 적힌 텐션처럼 자동 텐션을 꺼도 넣는다) // triad7: 3화음 원형을 7도 코드에도 (느낌 '3화음') // anchor: 시작한 손 자리(프렛 가운데). 박스는 아니지만 거기서 멀어질수록 조금씩 비싸게 // startTop: 앞 바퀴 없이 시작할 때 맨 위 음을 이 둘레에서 (시작마다 다른 출발점) // avoid: 앞 바퀴의 길 (같은 칸에서 맨 위 음이 같으면 조금 비싸게: 바퀴마다 다른 라인) // jitter: 바퀴마다 다른 작은 흔들림의 씨앗 (비슷하게 좋은 길 가운데 바퀴마다 다른 쪽) · keep: 칸마다 남길 후보 수 // tension: 자동 텐션 켜기 (이유가 있을 때만: 라인이 매끄러워지는 자리 · plan의 얼터드) · plan: colorPlan // box: 손 박스의 검지 프렛 (가까이에서, 없으면 center 둘레) // tension: 0 끔(적힌 것만) · 1 가끔 · 2 자주 · 3 늘 · 4 많이 (12-13, 사용자: "끔이랑 적힌것만이랑은 같은거지 … auto 텐션이 끔인거지")
+  function lead(chords, tpls, { mode = 'near', off = null, center = 5, prev = null, tension = false, plan = null, ban = null, box = null, jitter = null, keep = 40, dir = -1, avoid = null, startTop = null, anchor = null, triad7 = false, agree = null, bare = false } = {}) { // bare: 적힌 텐션도 안 넣는다 (컴핑 파트너의 쉘: 1 · 3 · 7만) // agree: 칸마다 잼 파트너와 약속한 텐션 (12-21, 적힌 텐션처럼 자동 텐션을 꺼도 넣는다) // triad7: 3화음 원형을 7도 코드에도 (느낌 '3화음') // anchor: 시작한 손 자리(프렛 가운데). 박스는 아니지만 거기서 멀어질수록 조금씩 비싸게 // startTop: 앞 바퀴 없이 시작할 때 맨 위 음을 이 둘레에서 (시작마다 다른 출발점) // avoid: 앞 바퀴의 길 (같은 칸에서 맨 위 음이 같으면 조금 비싸게: 바퀴마다 다른 라인) // jitter: 바퀴마다 다른 작은 흔들림의 씨앗 (비슷하게 좋은 길 가운데 바퀴마다 다른 쪽) · keep: 칸마다 남길 후보 수 // tension: 자동 텐션 켜기 (이유가 있을 때만: 라인이 매끄러워지는 자리 · plan의 얼터드) · plan: colorPlan // box: 손 박스의 검지 프렛 (가까이에서, 없으면 center 둘레) // tension: 0 끔(적힌 것만) · 1 가끔 · 2 자주 · 3 늘 · 4 많이 (12-13, 사용자: "끔이랑 적힌것만이랑은 같은거지 … auto 텐션이 끔인거지")
     if (!chords.length || !tpls || !tpls.length) return chords.map(() => null);
     const opts = chords.map((ch, ci) => {
       if (!ch) return [];
       const o = [];
       const nx = chords[(ci + 1) % chords.length];
-      const written = writtenTensions(ch).concat((agree && agree[ci]) || []); // 악보에 적힌 텐션은 끔에서도 · 잼 파트너와 약속한 텐션도 (12-21)
+      const written = bare ? [] : writtenTensions(ch).concat((agree && agree[ci]) || []); // 악보에 적힌 텐션은 끔에서도 · 잼 파트너와 약속한 텐션도 (12-21)
       const alt = tension && plan && plan[ci] ? plan[ci] : null; // 이번 바퀴에 얼터드로 가기로 한 V7
       const auto = !tension ? [] : alt || tensionsFor(ch, nx); // 얼터드 칸에서는 9 · 13 대신 그 얼터드만 (잼 파트너와 부딪히지 않게)
       tpls.forEach((tpl) => {
@@ -619,5 +619,68 @@
     return out;
   }
 
-  TT.voicing = { lowMud, FEEL_OF, colorPlan, presets, fillMap, ARCH, boxCost, spanOk, banKey, invertMap, fingers, tensionShapes, tensionsFor, writtenTensions, MAP_STEPS, MAP_KEYS, KEY_SEMIS, keysFor, mapCell, mapName, optsFromCells, variants, isTension, GRID, gridChord, gridCells, GRID_CM7, GRID_EMPTY, gridKey, notesFor, notesFromCellsFor, rotate, SPAN, REF_DEG, TENSION, degOfRef, pcFor, labelFor, placements, autoName, notesFromCells, usable, lead, moveCost };
+  /* 컴핑 파트너 (12-24, docs/comping.md '컴핑 파트너'. 사용자: "잼 파트너의 단계처럼, / 컴핑 파트너의 단계를 만들어서 처음에 쉘보이싱으로 1 37 음만 짚어주다가 / 단계를 거듭하면서 막 다채로운 보이싱을 만들고 어쩌구 하는거지"):
+   *  1단계 [쉘] = 6번줄 근음(643줄 · 1 7 3) · 5번줄 근음(543줄 · 1 3 7) 쉘 둘만으로 lead가 잇는다 (partnerShells).
+   *  2단계 [탑노트] = 그 쉘은 그대로 두고 바로 윗줄(7화음이면 2번줄)에 한 음 (topLine). 뼈대(쉘)는 어느 단계에서나 같다 — 잼 파트너의 타겟음처럼.
+   *  얹는 음: 쉘의 손(프렛 네 칸) 안에서 잡히는 것 가운데 코드톤(쉘에 없는 5도 먼저) · 키 안의 텐션(tensionsFor: 9 · 13 · 11, 마이너로 풀리는 V7은 ♭9 · ♭13) · 악보에 적힌 텐션(가장 먼저).
+   *  줄로 고른다 (곡 전체 동적 계획): 맨 위 음이 반음 · 온음으로 움직이거나 머무는 길이 싸고, 쉘과 겹치는 음(근음 · 3 · 7도를 한 번 더)은 비싸다 → ii–V–I이면 9 → 13 → 9 (미 · 미 · 레).
+   *  opts: jitter(바퀴마다 다른 길) · prevTop(앞 바퀴 끝의 맨 위 음) · avoid(앞 바퀴의 같은 칸 맨 위 음들) · keys(칸마다 그 자리 키 { pc, mode }: 도미넌트가 아닌 코드는 키 밖 텐션을 뺀다 — iii의 9도) */
+  const partnerShells = () => presets().filter((p) => p.id === 'p00' || p.id === 'p20');
+  const KEY_PCS = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10] };
+  function topCands(o, chord, next, key) {
+    const open = OPEN(), cells = o.cand.cells, st = Math.min(...cells.map((c) => c.string)) - 1;
+    if (st < 1) return [];
+    const fr = cells.map((c) => c.fret).filter((f) => f > 0), lo = fr.length ? Math.min(...fr) : 0, hi = fr.length ? Math.max(...fr) : 0;
+    const have = new Set(cells.map((c) => mod(c.midi, 12))), topShell = Math.max(...cells.map((c) => c.midi));
+    const written = writtenTensions(chord), auto = tensionsFor(chord, next);
+    const dom = chord.tones.some((t) => mod(t.pc - chord.rootPc, 12) === 4) && chord.tones.some((t) => mod(t.pc - chord.rootPc, 12) === 10);
+    const inKey = (pc) => !key || dom || (KEY_PCS[key.mode === 'minor' ? 'minor' : 'major'] || KEY_PCS.major).includes(mod(pc - key.pc, 12));
+    const triad = chord.tones.length < 4, out = [];
+    for (let f = Math.max(1, hi - 3); f <= Math.min(MAXF(), (fr.length ? lo : 1) + 3); f++) {
+      if (fr.length && Math.max(hi, f) - Math.min(lo, f) > 3) continue;
+      const midi = open[st] + f, pc = mod(midi, 12), s = mod(pc - chord.rootPc, 12);
+      if (midi <= topShell) continue; // 얹는 음은 쉘보다 위
+      const tone = chord.tones.find((t) => t.pc === pc);
+      let label = null, node = 0, ten = false;
+      const w = written.find((t) => TENSION[t] === s), a = auto.find((t) => TENSION[t] === s);
+      if (tone) { // 코드톤: 쉘에 없는 음(5도)이 먼저, 겹치는 음은 비싸게
+        label = NAME_BY_SEMIS[s] === '6' && chord.quality === 'dim7' ? '°7' : NAME_BY_SEMIS[s];
+        node = !have.has(pc) ? (s !== 7 ? -0.8 : triad ? -0.3 : 0.5) : tone.role === 'root' ? 1.7 : 1.3; // ♭5 · ♯5는 그 코드의 색이라 싸게 · 3화음은 5도부터 (화음을 먼저 채운다)
+      } else if (w) { label = w; node = -1.5; ten = true; }
+      else if (a && inKey(pc)) { label = a; node = triad ? 2 : 0; ten = true; } // 3화음 곡은 5도가 손에 안 닿을 때만 텐션 (F가 F6로 바뀌면 곡의 색이 달라진다)
+      else continue;
+      const cell = { string: st, fret: f, deg: label, label, midi, ten, top: true };
+      if (fingers(cells.concat([cell])) > 4) continue;
+      out.push({ cell, node: node + 0.15 * (fr.length ? Math.max(hi, f) - Math.min(lo, f) : 0) });
+    }
+    return out;
+  }
+  function topLine(path, chords, { jitter = null, prevTop = null, avoid = null, keys = null } = {}) {
+    const n = path.length, opts = path.map((o, i) => (o && chords[i] ? topCands(o, chords[i], chords[(i + 1) % n], keys && keys[i]) : []));
+    const noise = (i, f) => { let h = (Math.imul((jitter | 0) + 31, 7919) ^ Math.imul(i + 1, 104729) ^ Math.imul(f + 3, 0x9E3779B1)) | 0; h ^= h >>> 13; h = Math.imul(h, 2246822519); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+    opts.forEach((list, i) => list.forEach((c) => { c.node += (jitter != null ? noise(i, c.cell.fret) * 0.5 : 0) + (avoid && avoid[i] === c.cell.midi ? 0.6 : 0); }));
+    const move = (a, b) => { const d = Math.abs(b - a); return d === 0 ? 0.4 : d <= 2 ? 0 : d <= 4 ? 1.5 : 1.5 + (d - 4) * 0.8; }; // 머물기 조금 · 반음 온음 걸음이 가장 싸고 · 뛰면 비싸게
+    const best = [], from = [];
+    let last = -1;
+    for (let i = 0; i < n; i++) {
+      best[i] = opts[i].map(() => Infinity); from[i] = opts[i].map(() => -1);
+      if (!opts[i].length) continue;
+      opts[i].forEach((c, j) => {
+        if (last < 0) { best[i][j] = c.node + (prevTop != null ? move(prevTop, c.cell.midi) : 0); return; }
+        opts[last].forEach((p, k) => { const v = best[last][k] + move(p.cell.midi, c.cell.midi) + c.node; if (v < best[i][j]) { best[i][j] = v; from[i][j] = k; } });
+      });
+      last = i;
+    }
+    const pick = path.map(() => null);
+    if (last >= 0) { let j = best[last].reduce((b, v, x) => (v < best[last][b] ? x : b), 0); for (let i = last; i >= 0 && j >= 0; ) { pick[i] = opts[i][j]; const k = from[i][j]; let pi = i - 1; while (pi >= 0 && !opts[pi].length) pi--; i = pi; j = k; } }
+    return path.map((o, i) => {
+      if (!o) return null;
+      const t = pick[i];
+      if (!t) return Object.assign({}, o, { shell: o });
+      const cells = o.cand.cells.concat([t.cell]), fr = cells.map((c) => c.fret).filter((f) => f > 0);
+      return { tpl: o.tpl, node: o.node, shell: o, cand: Object.assign({}, o.cand, { cells, lo: Math.min(...fr), hi: Math.max(...fr), top: t.cell.midi, topAdd: t.cell.label }, t.cell.ten ? { ten: t.cell.label, tenN: 1 } : {}) };
+    });
+  }
+
+  TT.voicing = { partnerShells, topLine, lowMud, FEEL_OF, colorPlan, presets, fillMap, ARCH, boxCost, spanOk, banKey, invertMap, fingers, tensionShapes, tensionsFor, writtenTensions, MAP_STEPS, MAP_KEYS, KEY_SEMIS, keysFor, mapCell, mapName, optsFromCells, variants, isTension, GRID, gridChord, gridCells, GRID_CM7, GRID_EMPTY, gridKey, notesFor, notesFromCellsFor, rotate, SPAN, REF_DEG, TENSION, degOfRef, pcFor, labelFor, placements, autoName, notesFromCells, usable, lead, moveCost };
 })(typeof window !== 'undefined' ? window : globalThis);
