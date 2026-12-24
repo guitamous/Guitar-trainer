@@ -841,6 +841,24 @@ button.is-new, .is-new button { color: #ffb3e8; }
 .voice-now.voice-top rect { fill: #fff3cf; stroke: #f1b545; } /* 컴핑 파트너 [탑노트]: 쉘 위에 얹은 한 음 (12-24) */
 .voice-next.voice-top rect { stroke: #f1b545; }
 .voice-next.voice-top text { fill: #f1d79a; }
+/* 위쪽 막대 둘째 줄: 키 단추 · 곡 제목 (12-25). 키는 다른 막대 단추와 같은 높이 한 줄 ('G 마이너'), 누르면 펼쳐지는 열두 키(.kb-item)는 예전 크기 그대로 */
+.tb-title { display: flex; align-items: center; gap: 12px; flex: 1 1 100%; order: 300; min-width: 0; }
+.tb-title .score-title { margin: 0; padding: 0; }
+.tb-title .score-title .st-name { font-size: clamp(18px, 1.8vw, 24px); }
+.tb-title .score-title { flex: 0 1 auto; min-width: 0; }
+.tb-title .score-title .st-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 구간 연습 줄이 둘째 줄 오른쪽에 (넓은 창, app.js placeLoop): 한 줄로 · 게이지는 조금 짧게 */
+.tb-title .loop-row { flex: 0 0 auto; flex-wrap: nowrap; margin: 0 0 0 auto; min-height: 0; }
+.tb-title .loop-row > .jd-row-title { min-width: 0; }
+.tb-title .loop-from input { width: 120px; }
+.tb-title .loop-off { margin-left: 4px; }
+.tb-title .st-keywrap { margin: 0; }
+.tb-title .st-keybox { flex-direction: row; gap: 6px; width: auto; min-width: 5.6em; height: 34px; padding: 0 10px; border-width: 1.5px; border-color: var(--line); border-radius: 8px; }
+.tb-title .st-keybox:hover { border-color: var(--muted); }
+.tb-title .st-keybox .kb-root { font-size: 18px; }
+.tb-title .st-keybox .kb-mode { margin-top: 0; font-size: 12px; }
+.comp-row .comp-hear { border-style: dashed; } /* 듣기 단추: 폼을 바꾸는 손잡이와 구별 (소리만 덜어 낸다) */
+.voice-dim { opacity: .28; } /* 듣기 [베이스만 | 탑만]: 소리 안 나는 음 (12-25) */
 .voice-line { fill: none; stroke: rgba(127, 209, 199, .55); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 
 .comp-row .comp-view { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
@@ -849,6 +867,13 @@ button.is-new, .is-new button { color: #ffb3e8; }
 
 /* 컴핑 줄 끝 글('내 보이싱 28개로' · '지금 G7(♭9) · …')은 단추 줄 아래 제 줄에 (12-13, 사용자: "이거 위치가 잘못됐어 얘때문에 버튼이 실룩씰룩 춤을춰"): 글 길이가 바뀌어도 단추가 안 밀리게, 높이는 늘 잡아 둔다 */
 #compRow #compNote { flex: 0 0 100%; order: 99; margin: -2px 0 0; min-height: 1.5em; line-height: 1.5; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 악보 · 지판 숨기기 (12-24 밤). 숨긴 동안 그것만 만지는 단추(inert)는 흐리게, 줄 이름은 그대로 */
+.hide-view { display: inline-flex; gap: 8px; margin-left: 12px; }
+.hide-view .btn { white-space: nowrap; }
+.hide-view .btn[aria-pressed="true"] { border-color: var(--ink); background: rgba(232, 239, 238, .14); }
+body.hide-score #timeline, body.hide-board .board-scroll, body.hide-board .board-foot { display: none; }
+.score-tools .seg-btns[inert], #jamDials[inert] > :not(.jd-row-title) { opacity: .38; }
 
 /* ---------- 코드마다 스케일 (12-17 밤, 편집 판. 같이 있던 타겟 도수 칩은 그 밤에 뺌) ---------- */
 .cm-scale { display: flex; flex-direction: column; gap: 6px; grid-column: 1 / -1; padding-top: 10px; border-top: 1px solid var(--line); } /* 근음 · 종류 아래 한 줄 전체 */

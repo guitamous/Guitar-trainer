@@ -44,6 +44,19 @@
           <output id="bpmOut" for="bpm"></output>
         </div>
       </div>
+      <!-- 둘째 줄: 키 단추 · 곡 제목 (12-25, 사용자: "맨위에 UI 두줄을 기본으로해서 일단 두번째 줄에 key랑 곡제목도 올려버리자" → 키 상자를 크기 그대로 올리자 "key 버튼은 올라오기엔 너무 무식해졌으니까 맞게 정리해줘" · 제목은 "네비쪽으로는 올라가는데 / 아예 맨위로 올라가야하는지 시작버튼위로 아니면 그 밑에있어도 괜찮은지": [시작]은 늘 왼쪽 맨 위라 제목은 그 아래 줄) -->
+      <div class="tb-title" id="tbKey">
+        <!-- 곡 제목 · 키 (12-13, 사용자: "테이크 맨왼쪽에 곡 제목을 넣어주고 키도 넣어줘") -->
+        <!-- 키 상자 (12-13, 사용자: "KEY는 그러면 맨 왼쪽에 네모낳게해서 C (큰글씨) major (작은글씨)") -->
+        <!-- 누르면 열두 키가 옆으로 쭉 펼쳐진다 (12-13, 사용자: "키는 눌렀을때 열두키중에 선택할 수 있게 … 쭉~ 늘어나게해서 키들을 다 나열 (단 다른애들 밀지마!!)"): 위에 겹쳐 뜨고 자리는 그대로 -->
+        <div class="st-keywrap">
+          <button type="button" class="st-keybox" id="stKeyBox" aria-haspopup="true" aria-expanded="false" title="곡의 키 (누르면 열두 키 가운데서 골라 곡을 옮겨요)"><span class="kb-root" id="kbRoot"></span><span class="kb-mode" id="kbMode"></span></button>
+          <div class="kb-list" id="kbList" role="group" aria-label="키 고르기" hidden></div>
+        </div>
+        <div class="score-title" id="scoreTitle">
+          <button type="button" class="st-name" id="stName" title="곡 이름 바꾸기 (곡 고르기는 위쪽 [곡 불러오기])"></button>
+        </div>
+      </div>
       <p class="notice" id="notice" role="status"></p>
     </header>
 
@@ -62,16 +75,6 @@
 
       <div class="work">
         <div class="score-tools">
-        <!-- 곡 제목 · 키 (12-13, 사용자: "테이크 맨왼쪽에 곡 제목을 넣어주고 키도 넣어줘") -->
-        <!-- 키 상자 (12-13, 사용자: "KEY는 그러면 맨 왼쪽에 네모낳게해서 C (큰글씨) major (작은글씨)") -->
-        <!-- 누르면 열두 키가 옆으로 쭉 펼쳐진다 (12-13, 사용자: "키는 눌렀을때 열두키중에 선택할 수 있게 … 쭉~ 늘어나게해서 키들을 다 나열 (단 다른애들 밀지마!!)"): 위에 겹쳐 뜨고 자리는 그대로 -->
-        <div class="st-keywrap">
-          <button type="button" class="st-keybox" id="stKeyBox" aria-haspopup="true" aria-expanded="false" title="곡의 키 (누르면 열두 키 가운데서 골라 곡을 옮겨요)"><span class="kb-root" id="kbRoot"></span><span class="kb-mode" id="kbMode"></span></button>
-          <div class="kb-list" id="kbList" role="group" aria-label="키 고르기" hidden></div>
-        </div>
-        <div class="score-title" id="scoreTitle">
-          <button type="button" class="st-name" id="stName" title="곡 이름 바꾸기 (곡 고르기는 위쪽 [곡 불러오기])"></button>
-        </div>
         <div class="seg-btns" id="scoreSeg" role="group" aria-label="악보 보기">
           <button type="button" data-rows="one" aria-pressed="true" title="지금 치는 줄(4마디)을 크게, 그다음 줄을 작게 보여요. 치는 대로 다음 줄로 넘어가요">두 줄</button>
           <button type="button" data-rows="all" aria-pressed="false" title="곡 전체를 여러 줄로 보여요 (고치거나 전체를 볼 때)">여러 줄</button>
@@ -80,7 +83,9 @@
         <div class="seg-btns" id="chordSeg" role="group" aria-label="코드 보기">
           <button type="button" data-view="chord" aria-pressed="true" title="코드 이름으로 (Dm7 G7 Cmaj7). 코드로 따라 칠 때">코드</button>
           <button type="button" data-view="degree" aria-pressed="false" title="키의 도수로 (ii7 V7 Imaj7). 키가 바뀌어도 진행이 한눈에: 솔로로 따라 칠 때">도수</button>
-        </div></div>
+        </div>
+        <!-- 악보 · 지판 숨기기 (12-24 밤, 사용자: "여기서 지판 숨기기 악보숨기기 버튼 만들어주고"): 눌러 두면 숨김 (기기마다). 코드진행 편집 중에는 악보가 꼭 있어야 해서 회색 -->
+        <span class="hide-view" data-new="hide-view"><button type="button" class="btn small" id="hideScore" aria-pressed="false" title="악보(코드 진행 줄)를 숨겨요. 한 번 더 누르면 다시 보여요">악보 숨기기</button><button type="button" class="btn small" id="hideBoard" aria-pressed="false" title="지판과 그 아래 범례를 숨겨요. 한 번 더 누르면 다시 보여요">지판 숨기기</button></span></div>
         <section class="timeline" id="timeline" aria-label="진행"></section>
         <!-- 구간 연습 줄 (12-23 밤, 사용자: "구간학습모드 나랑 열심히 만들고" → 넷 가운데 "2,3번 필요없어 / 1번 4번 만들면 되겠다!"): 구간(Shift로 마디 고르기)을 붙잡았을 때만 눌러진다. 안 붙잡았으면 회색 (자리는 늘 잡아 둠) -->
         <div class="loop-row off" id="loopRow">
@@ -172,18 +177,29 @@
           <span class="cm-sep" aria-hidden="true"></span>
           <!-- 손잡이 (12-24 저녁, 사용자: "자동 / 바레코드 or 쉘폼 / 오픈코드는 on off" · "베이스를 칠것인가 탑노트를 고려할것인가 이걸 따로 on off로 둬야할것같은데?" — 낮의 단계 [쉘] › [탑노트]를 바꿈) -->
           <span class="jd-group" role="group" aria-labelledby="cpShapeLab"><span class="jd-sub" id="cpShapeLab">모양</span>
-          <span class="seg-btns" id="compShape" role="group" aria-label="코드 모양" data-new="comp-handles">
+          <span class="seg-btns" id="compShape" role="group" aria-label="코드 모양">
             <button type="button" data-shape="auto" aria-pressed="true" title="자동: 바레와 쉘을 섞어 손이 덜 움직이는 쪽으로 (7도 코드는 쉘, 3화음은 바레가 먼저)">자동</button>
             <button type="button" data-shape="barre" aria-pressed="false" title="바레: 6번줄 근음 폼(G = 355433) · 5번줄 근음 폼(C = x35553). 7도 코드도 같은 자리의 바레로 (바레로 못 잡는 코드는 쉘로)">바레</button>
             <button type="button" data-shape="shell" aria-pressed="false" title="쉘: 근음 · 3도 · 7도 세 음 (6번줄 근음 · 5번줄 근음). 3화음은 근음 · 3도 · 5도">쉘</button>
+            <button type="button" data-shape="small" data-new="comp-small" aria-pressed="false" title="작게: 위쪽 줄의 작은 폼. 3화음은 붙은 세 줄(1 · 2 · 3번줄, 2 · 3 · 4번줄)의 자리바꿈, 7도 코드는 드롭2 네 줄. 근음은 안 책임져요 (오픈코드 · 베이스 손잡이는 회색). 자리바꿈은 손이 덜 움직이는 쪽으로, [탑 라인]을 켜면 맨 위 음이 이어지는 쪽으로 골라요">작게</button> <!-- 12-24 밤 -->
           </span>
           <button type="button" class="btn small" id="compOpen" data-new="comp-handles" aria-pressed="false" title="오픈코드: 켜면 오픈으로 잡을 수 있는 코드(C · G · D · A · E · Am · Em · Dm과 그 7도 코드들 …)는 오픈 코드로. 오픈 모양이 없는 코드는 옆에서 고른 모양으로">오픈코드</button>
           </span>
           <span class="cm-sep" aria-hidden="true"></span>
           <button type="button" class="btn small" id="compBass" data-new="comp-handles" aria-pressed="true" title="베이스: 켜면 맨 아래에 근음을 짚어요 (악보에 G/B처럼 적혀 있으면 그 음). 끄면 근음을 뺀 윗폼만 — 베이스가 따로 있거나 위쪽 줄끼리만 칠 때">베이스</button>
           <button type="button" class="btn small" id="compBassLine" data-new="comp-handles" aria-pressed="false" title="베이스 라인: 3화음에서 베이스가 반음 · 온음으로 이어지면 3도나 5도를 아래에 깔아요 (C → G/B → Am). 7도 코드는 근음 그대로. [베이스]를 켰을 때만">베이스 라인</button>
+          <button type="button" class="btn small comp-hear" id="compHearBass" data-new="comp-hear" aria-pressed="false" title="베이스만 듣기: 폼의 맨 아래 음만 소리 나요 (폼 · 박자는 그대로). 옆의 [탑만 듣기]도 켜면 맨 아래 · 맨 위 두 음만 나고 가운데 음이 빠져요. 지판에는 소리 나는 음만 진하게">베이스만 듣기</button>
           <span class="cm-sep" aria-hidden="true"></span>
-          <button type="button" class="btn small" id="compTop" data-new="comp-handles" aria-pressed="false" title="탑 라인: 손 자리는 그대로 두고 맨 위 음이 반음 · 온음으로 이어지게 골라요. 쉘에는 윗줄에 한 음을 얹고(밝은 네모: 9 · 13 같은 텐션이나 5도), 바레는 위쪽 줄을 덜 쳐요">탑 라인</button>
+          <button type="button" class="btn small" id="compTop" data-new="comp-handles" aria-pressed="false" title="탑 라인: 손 자리는 그대로 두고 맨 위 음이 반음 · 온음으로 이어지게 골라요. 쉘에는 윗줄에 한 음을 얹고(9 · 13 같은 텐션이나 5도), 바레는 위쪽 줄을 덜 치고, 작게는 자리바꿈을 골라요. 켜면 맨 위 음이 금색 네모로 보여요">탑 라인</button>
+          <button type="button" class="btn small" id="compTen" data-new="comp-ten" aria-pressed="false" title="자동 텐션: 탑 라인의 재료로 9 · 11 · 13도도 써요 — 코드톤으로는 맨 위 음이 이어지지 않는 자리에서만. 끄면 맨 위 음은 코드톤만 (악보에 적힌 텐션은 끄든 켜든 그대로). 쉘에만 먹고, [탑 라인]을 켰을 때만. 잼 파트너를 켜면 쉬어요 (솔로의 얼터드와 부딪히지 않게)">자동 텐션</button>
+          <button type="button" class="btn small comp-hear" id="compHearTop" data-new="comp-hear" aria-pressed="false" title="탑만 듣기: 폼의 맨 위 음만 소리 나요 (폼 · 박자는 그대로). [탑 라인]을 켰을 때와 껐을 때 줄이 어떻게 다른지 들어 봐요. [베이스만 듣기]도 켜면 두 음만 나요">탑만 듣기</button>
+          <span class="cm-sep" aria-hidden="true"></span>
+          <span class="jd-group" role="group" aria-labelledby="cpBeatLab"><span class="jd-sub" id="cpBeatLab">박자</span>
+          <span class="seg-btns" id="compBeat" role="group" aria-labelledby="cpBeatLab" data-new="comp-beat">
+            <button type="button" data-beat="once" aria-pressed="true" title="한 번: 코드가 바뀔 때 한 번씩 길게">한 번</button>
+            <button type="button" data-beat="feel" aria-pressed="false" title="느낌대로: 곡의 느낌(스윙 · 보사 · 8비트 …)대로 끊어 쳐요 — 늘 한꺼번에 누르고 긁지 않아요. 재즈 느낌에서는 가끔 다음 코드를 반 박 먼저 치고, 그때는 지판도 같이 먼저 넘어가요. 보사 느낌이면 엄지가 1 · 3박에 근음 · 5도를 따로 치고 위 음은 엇박에 얹혀요">느낌대로</button>
+            <button type="button" data-beat="boom" aria-pressed="false" title="붐칙: 1 · 3박에 베이스 한 음(붐), 2 · 4박에 위 음들을 짧게(칙). 컨트리 · 포크 · 옛 스윙의 기본 반주. 베이스는 근음, 같은 코드에서 또 치면 5도 (폼에 있을 때)">붐칙</button>
+          </span></span> <!-- 12-24 밤 [박자] 단추 → 12-25 묶음: 보사 엄지 · 붐칙 (스웰은 만들었다가 뺌) -->
           <span class="cm-sep" aria-hidden="true"></span>
           <button type="button" class="btn small" id="compBoxTog" aria-pressed="true" title="켜면 지판의 금색 점선 박스(네 프렛 · 좌우 한 프렛) 안에서만 잡아요. 박스를 끌어 자리를 옮겨요. 끄면 자리가 자유롭게 흘러가요">박스로 자리 잡기</button>
           <span class="so-hint" id="compNote"></span>

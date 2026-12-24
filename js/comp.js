@@ -215,7 +215,7 @@
       if (h.arp || frac(h.at) !== 0.5) return;
       const nextAt = h.at + 0.5;
       const si = segs.findIndex((s) => Math.abs(s.at - nextAt) < 1e-6 && s.starts);
-      const antP = F.ant * (SC && SC.antMul != null ? SC.antMul : 1); // 10차: 앞당김을 덜 (실제 코드가 바뀌는 자리의 18%, 앱 32%)
+      const antP = ctx.ant != null ? ctx.ant : F.ant * (SC && SC.antMul != null ? SC.antMul : 1); // ctx.ant: 부르는 쪽이 정한 앞당김 몫 (12-24 밤 컴핑 파트너 [박자]) // 10차: 앞당김을 덜 (실제 코드가 바뀌는 자리의 18%, 앱 32%)
       if (si > 0 && rng() < antP) { h.seg = si; h.ant = true; }
       else if (nextAt >= 4 - 1e-6 && ctx.nextChange && !ctx.fillBar && rng() < antP) { h.next = true; h.ant = true; h.seg = null; }
     });

@@ -338,13 +338,15 @@ const KC = { pc: 0, mode: 'major' };
 const PT = (txt, o = {}) => { const cs = txt.split(' ').map(ch); return { cs, r: V.partner(cs, Object.assign({ center: 4, keys: cs.map(() => KC) }, o)) }; };
 const frets = (x) => [6, 5, 4, 3, 2, 1].map((st) => { const c = x.cand.cells.find((q) => q.string === st); return c ? c.fret : 'x'; }).join('');
 const lowPc = (x) => ((x.cand.bass % 12) + 12) % 12;
-test('컴핑 파트너 — 모양: 쉘은 ii–V–I이 x535 → 3x34 → x324 · 바레는 6 · 5번줄 근음 폼 (G = 355433 · C = x35553 · G7 = 353433 · Cmaj7 = x35453) · 자동은 7도 코드에 쉘, 3화음에 바레 · 바레로 못 잡는 코드(m7♭5)는 쉘로', () => {
+test('컴핑 파트너 — 모양: 쉘은 ii–V–I이 x535 → 3x34 → x324 · 바레는 6 · 5번줄 근음 폼 (G = 355433 · C = x35553 · G7 = 353433 · Cmaj7 = x35453) · 자동은 7도 코드에 쉘, 3화음에 바레 · 바레 여섯 줄로 못 잡는 코드(m7♭5)는 네 음 폼으로', () => {
   eq(PT('Dm7 G7 Cmaj7', { shape: 'shell' }).r.map(frets), ['x535xx', '3x34xx', 'x324xx']);
   eq(PT('C G', { shape: 'barre' }).r.map(frets), ['x35553', '355433']);
   eq(PT('G7 Cmaj7', { shape: 'barre' }).r.map(frets), ['353433', 'x35453']);
   eq(PT('Dm7 G7 Cmaj7').r.map((x) => x.cand.fam), ['shell', 'shell', 'shell']);
   eq(PT('C G F').r.map((x) => x.cand.fam), ['barre', 'barre', 'barre']);
-  eq(PT('Bm7b5 E7', { shape: 'barre' }).r.map((x) => x.cand.fam), ['shell', 'barre']);
+  eq(PT('Bm7b5 E7', { shape: 'barre' }).r.map((x) => x.cand.fam), ['barre', 'barre']); // 12-25: m7♭5는 네 음 폼으로 (전에는 쉘로)
+  eq(PT('Dm7b5 G7', { shape: 'barre', center: 5 }).r.map(frets)[0], 'x5656x', 'm7♭5의 5번줄 근음 폼: 1 ♭5 ♭7 ♭3');
+  ok(PT('Bm7b5 E7', { shape: 'barre', center: 7 }).r[0].cand.cells.length === 4, 'm7♭5의 6번줄 근음 폼도 네 음');
   eq(PT('C F G', { shape: 'shell' }).r.map((x) => x.cand.cells.map((c) => c.label).join(' ')), ['1 3 5', '1 3 5', '1 3 5'], '3화음의 쉘은 근음 · 3도 · 5도');
 });
 test('컴핑 파트너 — 오픈코드: 켜면 사전에 있는 코드는 오픈으로 (C x32010 · G 320003 · Am x02210 · Dm7 xx0211), 없는 코드는 고른 모양으로 · 끄면 개방현을 안 쓴다', () => {
@@ -369,9 +371,12 @@ test('컴핑 파트너 — 베이스 라인: 3화음에서 베이스가 반음 �
   on.r.forEach((x, i) => { if (lowPc(x) === on.cs[i].rootPc) return; ok(on.cs[i].tones.some((t) => t.pc === lowPc(x)), '아래 음은 코드톤'); const pv = on.r[i - 1], nx = on.r[i + 1]; ok([pv, nx].some((y) => y && Math.abs(y.cand.bass - x.cand.bass) >= 1 && Math.abs(y.cand.bass - x.cand.bass) <= 2), on.cs[i].symbol + ': 이웃 베이스와 걸음'); });
   const j = PT('Dm7 G7 Cmaj7 A7', { bassLine: true }); j.r.forEach((x, i) => eq(lowPc(x), j.cs[i].rootPc, '7도 코드는 근음'));
 });
-test('컴핑 파트너 — 탑 라인: 손 자리는 그대로 · 쉘 ii–V–I은 9 → 13 → 9 (x5355x → 3x345x → x3243x) · 얹는 음은 코드톤이거나 키 안의 텐션 · 바레는 위쪽 줄을 덜 친다 · 베이스 주자가 없으면 근음을 안 뺀다', () => {
-  const p = PT('Dm7 G7 Cmaj7', { top: true });
-  eq(p.r.map(frets), ['x5355x', '3x345x', 'x3243x']); eq(p.r.map((x) => x.cand.topAdd), ['9', '13', '9']);
+test('컴핑 파트너 — 탑 라인: 손 자리는 그대로 · 쉘 ii–V–I 위에 한 음씩 (자동 텐션을 켜면 9 · 13이 섞인다) · 얹는 음은 코드톤이거나 키 안의 텐션 · 바레는 위쪽 줄을 덜 친다 · 베이스 주자가 없으면 근음을 안 뺀다', () => {
+  const p = PT('Dm7 G7 Cmaj7', { top: true, tension: true }); // 12-25: 텐션은 [자동 텐션]을 켰을 때만
+  eq(p.r.map((x) => x.base.cells.length), [3, 3, 3], '쉘 세 음 위에'); ok(p.r.every((x) => x.cand.cells.length === 4) && p.r.filter((x) => x.cand.ten).length >= 2, '윗줄에 한 음씩, 텐션이 섞인다 (9 · 13 — 코드톤으로 줄이 이어지면 코드톤) ' + p.r.map(frets).join(' ')); // 12-25 전형 라인(임시)부터: 13 자리는 5도가 될 수도
+  { const t = p.r.map((x) => x.cand.top); ok(Math.max(...t.slice(1).map((v, i) => Math.abs(v - t[i]))) <= 2, '맨 위 음은 걸음 안에서 ' + t.join(' ')); }
+  for (const txt of ['Dm7 G7 Cmaj7', 'Cm7 F7 Bbmaj7 Ebmaj7 Am7b5 D7 Gm6 Gm6', 'Cmaj7 Am7 Dm7 G7']) PT(txt, { top: true, shape: 'shell' }).r.forEach((x) => ok(!x.cand.ten, txt + ': 자동 텐션을 끄면 맨 위 음은 코드톤만'));
+  { const q = PT('Cm7 F7 Bbmaj7 Ebmaj7 Am7b5 D7 Gm6 Gm6', { top: true, tension: true, shape: 'shell' }).r.map((x) => x.cand.top), d = q.slice(1).map((t, i) => t - q[i]); ok(d.filter((x) => x === 0).length >= 3 && d.filter((x) => x < 0).length > d.filter((x) => x > 0).length, '전형 라인 (임시): 공통음은 붙잡고 움직일 때는 내려가는 쪽이 많다 ' + q.join(' ')); }
   const semi = { '9': 2, '11': 5, '13': 9, '♭9': 1, '♯9': 3, '♯11': 6, '♭13': 8 };
   for (const txt of ['Cmaj7 Am7 Dm7 G7 Em7 A7 Dm7 G7', 'Dm7b5 G7 Cm7 Cm7 Fm7 Bb7 Ebmaj7 G7(b9)', 'C G Am F', 'C G/B Am C/G F C/E Dm7 G7', 'Cdim7 F6 E7 Am6 D7sus4 G7 Cmaj7 C7']) for (const sh of ['auto', 'barre', 'shell']) for (const bass of [true, false]) for (const bp of [false, true]) for (const jitter of [1, 2]) {
     const o = { shape: sh, bass, jitter }, a = PT(txt, o), b = PT(txt, Object.assign({ top: true, bassPlayer: bp }, o));
@@ -410,6 +415,29 @@ test('컴핑 파트너 — 다 잡을 수 있는 모양 · 코드의 음만 · �
   const a = PT('Dm7 G7 Cmaj7 A7', { shape: 'shell' }), far = { mid: 11, fam: 'shell', bass: 55, top: 70 };
   const b = PT('Dm7 G7 Cmaj7 A7', { shape: 'shell', prev: far, center: 11 });
   ok(b.r[0].cand.mid > a.r[0].cand.mid + 3, '앞 바퀴가 높은 자리에서 끝났으면 그 곁에서 잇는다');
+});
+
+test('컴핑 파트너 [작게] — 위쪽 줄의 작은 폼: 3화음은 붙은 세 줄 · 7도 코드는 드롭2 네 줄 · 코드의 음만 · [탑 라인]을 켜면 맨 위 음이 걸음으로', () => {
+  for (const txt of ['C G Am F', 'Dm7 G7 Cmaj7 A7', 'Cm7 F7 Bbmaj7 Ebmaj7 Am7b5 D7 Gm6 Gm6', 'Am F C G/B Dm7 E7 Am Am/G']) {
+    const jump = { false: [], true: [] };
+    for (const top of [false, true]) {
+      const o = { shape: 'small', top, jitter: 3, center: 6 }, p = PT(txt, o);
+      p.r.forEach((x, i) => {
+        const c = p.cs[i], tag = txt + ' 탑 ' + top + ' ' + c.symbol, st = x.cand.cells.map((q) => q.string).sort((a2, b2) => a2 - b2);
+        eq(x.cand.fam, 'small', tag + ': 작은 폼');
+        eq(st.length, c.tones.length >= 4 ? 4 : 3, tag + ': 3화음 세 음 · 7도 코드 네 음');
+        ok(st[st.length - 1] <= 5 && st[st.length - 1] - st[0] === st.length - 1, tag + ': 위쪽의 붙은 줄 ' + frets(x));
+        const fr = x.cand.cells.map((q) => q.fret);
+        ok(V.fingers(x.cand.cells) <= 4 && Math.max(...fr) - Math.min(...fr) <= 3 && Math.min(...fr) > 0, tag + ': 잡을 수 있다 ' + frets(x));
+        eq(new Set(x.cand.cells.map((q) => ((q.midi % 12) + 12) % 12)).size, st.length, tag + ': 음이 안 겹친다');
+        x.cand.cells.forEach((q) => ok(c.tones.some((t) => t.pc === ((q.midi % 12) + 12) % 12), tag + ': 코드의 음 ' + frets(x)));
+        if (i) jump[top].push(Math.abs(x.cand.top - p.r[i - 1].cand.top));
+      });
+      eq(PT(txt, o).r.map(frets), p.r.map(frets), '같은 씨앗이면 같은 줄');
+    }
+    const avg = (a2) => a2.reduce((x, y) => x + y, 0) / a2.length;
+    ok(Math.max(...jump.true) <= 4 && avg(jump.true) <= avg(jump.false) + 1e-9, txt + ': 탑 라인을 켜면 맨 위 음이 덜 뛴다 (' + avg(jump.true).toFixed(1) + ' ↔ ' + avg(jump.false).toFixed(1) + ')');
+  }
 });
 
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
