@@ -272,7 +272,8 @@
     best.qa = { score: Math.round(q.score * 100) / 100, cut, tries, holes: q.holes.length, rep: q.rep, out7: Math.round(q.out7 * 100) / 100 };
     return best;
   }
-  function planCycle0(bars, { rng = Math.random, state = null, nextFirst = null, orn = false, ct = false, feel = 'swing', bpm = 0, learned = true, pass = false, ten = false, fill = false, two = false, pent = false, key = null, blue = false, mi = false, alt = false, pan = null, style = null, dt = false } = {}) {
+  function planCycle0(bars, { rng = Math.random, state = null, nextFirst = null, orn = false, ct = false, feel = 'swing', bpm = 0, learned = true, pass = false, ten = false, fill = false, two = false, pent = false, key = null, blue = false, mi = false, alt = false, pan = null, style = null, dt = false, flow = null } = {}) {
+    if (ct && learned && ctBook().ok && flow) return planChecked(bars, { rng, state, nextFirst, orn, feel, bpm, pass, ten, fill, two, pent, key, blue, mi, alt, pan, style, dt, flow }); // 판이 짠 흐름을 받아서 (12-25 '판이 늘 있게')
     if (ct && learned && ctBook().ok) return planChecked(bars, dt ? { rng, state, nextFirst, orn, feel, bpm, pass, ten, fill, two, pent, key, blue, mi, alt, pan, style, dt } : { rng, state, nextFirst, orn, feel, bpm, pass, ten, fill, two, pent, key, blue, mi, alt, pan, style }); // [코드톤] 4판: 실제 연주자의 코드톤을 빌려 친다 · [텐션] · [꾸밈] · [사이 음]은 그 위에 얹는 층
     if (ct) return planMotif(bars, { rng, state, nextFirst, orn, feel }); // 책이 없으면 3판: 코드톤 동기
     const S = sparse();
@@ -680,7 +681,7 @@
       f.last = { id: so.id, I: prevEnd };
     }
   }
-  function planLearned(bars, { rng = Math.random, state = null, nextFirst = null, orn = false, feel = 'swing', bpm = 0, pass = false, ten = false, fill = false, two = false, pent = false, key = null, blue = false, mi = false, alt = false, pan = null, style = null, runSc = true, walk = true, dt = false } = {}) { // dt: 더블타임 — bars는 이미 두 배로 편 엔진 마디 · bpm은 두 배 (위 planCycle · planDouble이 부른다) // runSc · walk: 시험 · 판 검수가 이 바퀴의 '빠른 줄을 스케일 걸음으로' · '닻 사이 스케일 걸음'만 뺄 때 false (12-23 밤) // pan: 판 { bars 판 길이(마디), at 이 바퀴가 판의 몇째 마디부터 } (12-21)
+  function planLearned(bars, { rng = Math.random, state = null, nextFirst = null, orn = false, feel = 'swing', bpm = 0, pass = false, ten = false, fill = false, two = false, pent = false, key = null, blue = false, mi = false, alt = false, pan = null, style = null, runSc = true, walk = true, dt = false, flow: flowIn = null } = {}) { // dt: 더블타임 — bars는 이미 두 배로 편 엔진 마디 · bpm은 두 배 (위 planCycle · planDouble이 부른다) // runSc · walk: 시험 · 판 검수가 이 바퀴의 '빠른 줄을 스케일 걸음으로' · '닻 사이 스케일 걸음'만 뺄 때 false (12-23 밤) // pan: 판 { bars 판 길이(마디), at 이 바퀴가 판의 몇째 마디부터 } (12-21)
     /* 단순한 곡은 팝 문장 책에서 (12-20, 사용자: "얘는 정돈이 좀 안되어 보이는데 교보재가 없어서 그런가?" → MusicXML 열 곡 → "해보자!"):
      *  곡의 키 밖 코드가 박의 SIMPLE_NONDIA 아래이고 3화음이 박의 절반 넘으면, 책이 있을 때 재즈 책 대신 팝 책 (팝 · 락 · 블루스 기타 솔로) */
     const keyMaj0 = key ? mod(key.pc + (key.mode === 'minor' ? 3 : 0), 12) : null;
@@ -723,7 +724,11 @@
     const srcCost = (c) => (SRC_PEN && srcTot >= 16 ? SRC_PEN * Math.max(0, (srcN.get(c.s) || 0) / Math.max(32, srcTot) - srcFree) : 0);
     const srcNote = (c) => { if (!c) return; srcN.set(c.s, (srcN.get(c.s) || 0) + 1); srcTot++; };
     delete st.regLevel; // 12-19 밤: 음역은 판의 세기로 (예전 네 마디 무작위 걸음)
-    const flowS = extendFlow(pan && pan.at === 0 ? panFlow(pan.bars, bpmS, rng, st.flow ? st.flow.last : null, pan.n || 1) : st.flow, NSB + 1, bpmS, rng); // 흐름: 이번 바퀴 마디마다 세기 (다음 바퀴 첫 마디까지) · 판 첫 바퀴면 판에 맞춘 줄거리부터 (12-21)
+    /* 판이 늘 있게 (12-25, docs/pan.md · 사용자: "우리가 판을짜잖아 그 판이 밴드마스터인거야"): 흐름(줄거리 · 구간 · 마디마다 세기)을 판이 짜서 넘겨주면(flowIn = 이번 바퀴 + 다음 바퀴 첫 마디, 곡의 마디) 그대로 쓴다 —
+     *  잼 파트너를 껐다 켜도, 다른 파트가 읽어도 같은 줄거리. 안 넘겨주면 예전대로 여기서 굴린다 (그 길은 주사위 하나 안 바뀐다) */
+    const padTo = (a, n) => { const o = a.slice(0, n); while (o.length < n) o.push(o.length ? o[o.length - 1] : 0); return o; };
+    const flowS = flowIn && flowIn.lv && flowIn.lv.length ? { lv: padTo(flowIn.lv, NSB + 1), role: padTo(flowIn.role, NSB + 1), story: padTo(flowIn.story, NSB + 1), last: flowIn.last || null }
+      : extendFlow(pan && pan.at === 0 ? panFlow(pan.bars, bpmS, rng, st.flow ? st.flow.last : null, pan.n || 1) : st.flow, NSB + 1, bpmS, rng); // 흐름: 이번 바퀴 마디마다 세기 (다음 바퀴 첫 마디까지) · 판 첫 바퀴면 판에 맞춘 줄거리부터 (12-21)
     /* 더블타임: 흐름은 곡의 마디 · 곡의 빠르기로 짓고(pan도 곡의 마디, state.flow도) 마디마다 둘로 편다 — 구간은 곡의 네 마디 단위 그대로고, 같은 주사위면 dt를 켜든 끄든 같은 줄거리다.
      *  엔진 마디로 지으면(두 배 빠른 64마디 곡처럼) 구간이 곡의 두 마디 단위가 되어 곡 형식(네 · 여덟 마디)과 어긋나고, 판 구성표(네 마디마다 구간)가 그 경계를 못 보여 준다 */
     const flow = dt ? { lv: flowS.lv.flatMap((x) => [x, x]), role: flowS.role.flatMap((x) => [x, x]), story: flowS.story.flatMap((x) => [x, x]), last: flowS.last } : flowS;

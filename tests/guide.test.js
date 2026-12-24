@@ -1686,5 +1686,29 @@ test('더블타임 — 키 밖 색은 곡의 빠르기로: 엔진이 ♩190을 �
   ok(short === 0, `짧은 색 ${short}개`);
 });
 
+test('판이 늘 있게 — 판이 준 흐름을 그대로 쓴다: 구간 · 세기가 넘겨준 것과 같다 · 같은 흐름이면 단계와 상관없이 같은 뼈대 · 더블타임에서도 곡의 마디로 · 안 넘겨주면 예전대로', () => {
+  const eq = (x, y, msg) => ok(JSON.stringify(x) === JSON.stringify(y), (msg || '') + ': ' + JSON.stringify(x).slice(0, 80) + ' ≠ ' + JSON.stringify(y).slice(0, 80));
+  G.setCalm(true); try {
+  const key = { pc: 0, mode: 'major' }, A8 = 'Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7', bars = withFn(barsOf('| ' + [A8, A8, A8, A8].join(' | ') + ' |'), key), nb = bars.length;
+  const F = G.panFlow(nb, 135, rngOf(77), null, 1), cut = (k) => F[k].slice(0, nb).concat([F[k][0]]), flow = { lv: cut('lv'), role: cut('role'), story: cut('story'), last: F.last };
+  eq(F.lv.length, nb, '판의 흐름은 판 길이만큼'); ok(new Set(F.role).size >= 2, '구간이 둘 넘게: ' + [...new Set(F.role)].join(' '));
+  const o = (extra) => Object.assign({ state: null, nextFirst: bars[0].cells[0].chord, bpm: 135, key, two: true, fill: true, ct: true, pan: { bars: nb, at: 0, n: 1 } }, extra);
+  const run = (seed, extra) => G.planCycle(bars, o(Object.assign({ rng: rngOf(seed) }, extra)));
+  for (const seed of [3, 4]) {
+    const full = run(seed, { orn: true, pass: true, ten: true, pent: true, flow }), calm = run(seed, { flow }), mid = run(seed, { orn: true, flow });
+    eq(full.flow.role, flow.role.slice(0, nb), '구간은 넘겨준 그대로'); eq(full.flow.story, flow.story.slice(0, nb), '줄거리도'); eq(full.flow.lv, flow.lv.slice(0, nb), '세기도');
+    eq(JSON.stringify(calm.state), JSON.stringify(full.state), '단계와 상관없이 같은 state'); eq(JSON.stringify(mid.state), JSON.stringify(full.state), '접근음 단계도');
+    const at = (r) => new Map(r.bars.flatMap((ns, b) => ns.map((q) => [b + ':' + q.at.toFixed(3), q.midi])));
+    const fa = at(full); let miss = 0; at(calm).forEach((m, k) => { if (fa.get(k) !== m) miss++; }); ok(miss === 0, '[코드톤]의 음이 [연주]에 그대로 (' + miss + ')');
+    const other = run(seed + 50, { orn: true, pass: true, ten: true, pent: true, flow }); eq(other.flow.role, full.flow.role, '줄을 다른 주사위로 지어도 줄거리는 판의 것');
+    const d = G.planCycle(bars, o({ rng: rngOf(seed), bpm: 90, orn: true, pass: true, ten: true, pent: true, dt: true, flow })); eq(d.bars.length, nb, '더블타임: 곡의 마디 수'); eq(d.flow.role, flow.role.slice(0, nb), '더블타임: 구간도 곡의 마디로 그대로');
+    const a1 = run(seed, { orn: true, pass: true }), a2 = run(seed, { orn: true, pass: true, flow: null }); eq(JSON.stringify(a1.bars), JSON.stringify(a2.bars), '안 넘겨주면 예전대로');
+  }
+  const dense = (r, role) => { let n = 0, k = 0; r.bars.forEach((ns, b) => { if (flow.role[b] === role) { n += ns.length; k++; } }); return k ? n / k : null; };
+  let pk = 0, cm = 0, np = 0, nc = 0; for (let seed = 10; seed < 30; seed++) { const F2 = G.panFlow(nb, 135, rngOf(seed * 7), null, 1), f2 = { lv: F2.lv.concat([F2.lv[0]]), role: F2.role.concat([F2.role[0]]), story: F2.story.concat([F2.story[0]]), last: F2.last }, r = run(seed, { orn: true, pass: true, flow: f2 }); r.bars.forEach((ns, b) => { if (f2.role[b] === 'peak') { pk += ns.length; np++; } else if (f2.role[b] === 'calm') { cm += ns.length; nc++; } }); }
+  ok(np > 20 && nc > 20 && pk / np > cm / nc + 0.5, `판의 꼭대기 구간이 잔잔 구간보다 빽빽하다 (${(pk / np).toFixed(1)} ↔ ${(cm / nc).toFixed(1)}음)`);
+  } finally { G.setCalm(false); }
+});
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);
