@@ -24,6 +24,7 @@
   // ---------- 설정 ----------
   const DEFAULTS = {
     mode: 'free', bpm: 90, volume: 0.8,
+    guideDt: true, // 잼 파트너 [더블타임] (12-24): 느린 곡(♩112까지)을 [연주]에서 16분으로 — 처음부터 켜 둠
     soloInst: 'guitar', chordInst: 'guitar', // 소리 (12-20 저녁 하나로 → 12-21 밤 솔로 · 코드 따로, 사용자: "기타 눌렀을떄 백킹음이랑 피아노 눌렀을떄 솔로음이랑 이거 두개의 조합을원해"): 'guitar' 지금 소리 · 'piano'
     chords: true, bass: true, click: true, countIn: false,
     jamHold: 'free', jamHoldLo: 5, // 손 자리 (12-12): 'free' 자유 · 'guide' 박스 · 'loose' 6줄 · 5줄 폼 · 'classic' 클래식 운지 (12-23), 박스의 검지 프렛 (네 프렛: lo ~ lo+3)
@@ -96,6 +97,7 @@
   if (!['degree', 'key', 'note'].includes(S.labelMode)) S.labelMode = DEFAULTS.labelMode;
   if (!['click', 'drums'].includes(S.rhythmKind)) S.rhythmKind = S.drums ? 'drums' : 'click';
   S.guideOn = !!S.guideOn; // 잼 파트너 (12-19, 가이드톤 친구에서 이름을 되돌림. 설정 이름은 그대로)
+  S.guideDt = S.guideDt !== false; // [더블타임] (12-24, 처음 켜짐): 느린 곡에서만 쓰인다 (dtWant)
   S.guideCt = !!S.guideCt; // 잼 파트너 1단계 [코드톤] (12-19, 처음 꺼짐)
   S.guidePass = !!S.guidePass && S.guideCt; // 3단계 [연주] (전 [사이 음], 12-19 · 12-23 밤 이름 · 뜻 바뀜)
   S.guideOrn = S.guideCt && (S.guidePass || !!S.guideOrn); // 2단계 [접근음] (전 [꾸밈]). 단계는 계단: 연주 ⊃ 접근음 ⊃ 코드톤 (12-23 밤) — 예전 설정도 여기서 계단에 맞춘다
@@ -1444,7 +1446,7 @@
   const holdDragEnd = () => { if (!holdDrag) return; const moved = holdDrag.moved; holdDrag = null; $('board').classList.remove('hold-dragging'); if (moved) save(); return moved; };
   /* 새로 생긴 단추 표시 (12-19): data-new="이름"이 붙은 것은 아직 안 눌러 봤으면 분홍 테두리. 그 안을 한 번 누르면 알아본 것으로 쳐서 원래 색 (기기마다 · 자동 저장 DB로 두 컴퓨터가 같이) */
   /* 지금 새것 (12-19, 사용자: "새로 만들면 이제 걔만 핑크고 전에꺼는 원래색으로 돌려놔줘야지"): 이 목록에 든 것만 분홍. 새 기능을 만들 때마다 목록을 그것으로 바꾼다 (그 전 것은 원래 색) */
-  const NEW_NOW = ['song-del']; // 12-24 곡 불러오기 창 아래 줄의 [이 곡 지우기] (그 전 것 — 잼 파트너 줄의 [연주] · 스타일 단추 — 는 원래 색으로)
+  const NEW_NOW = ['song-del', 'jam-dt']; // 12-24 곡 불러오기 창 아래 줄의 [이 곡 지우기] · 잼 파트너 줄의 [더블타임] (그 전 것 — [연주] · 스타일 단추 — 는 원래 색으로)
   function markNew() { document.querySelectorAll('[data-new]').forEach((el) => el.classList.toggle('is-new', NEW_NOW.includes(el.dataset.new) && !S.seenNew.includes(el.dataset.new))); }
   document.addEventListener('click', (e) => {
     const el = e.target.closest && e.target.closest('[data-new]');
@@ -1507,7 +1509,21 @@
     widest.setAttribute('aria-hidden', 'true');
     gb.replaceChildren(styleLab('jd-lab', STYLE_NAME[now || guess], !now), widest);
     gb.classList.toggle('is-dim', off);
+    syncDt();
   }
+  /* [더블타임] (12-24, 사용자가 고른 안: "단추로 켜고 끄기" · 기획 docs/guide.md '느린 곡은 실제의 절반만 친다 — 더블타임'):
+   *  느린 곡(빠르기 띠 DT_BAND 아래 = ♩112까지)에서 잼 파트너가 곡의 마디 하나를 두 마디로 펴서 두 배 빠르기로 짓고 반으로 접는다 (guide.js planCycle의 dt).
+   *  [코드톤] · [접근음]은 박마다 타겟음 하나 그대로, [연주]를 켜면 그 사이가 16분으로. 뼈대가 달라지는 일이라 판마다 정하고(guideCache.dt, 빠르기 띠처럼 판 안에서는 그대로)
+   *  단추를 누르면 같은 씨앗으로 줄을 새로 짓는다 (guideSig). 못 쓸 때([코드톤]이 꺼짐 · 빠른 곡)는 회색, 설정은 그대로 남는다 */
+  const DT_BAND = 8; // 빠르기 띠(round(♩ ÷ 15)) 7까지 = ♩112까지 더블타임, 띠 8(♩113 ~)부터는 지금처럼 8분. 엔진에 넘기는 빠르기(띠 × 15)로는 105까지
+  function dtWant(band) { return !!S.guideDt && band < DT_BAND; }
+  function syncDt() {
+    const b = $('guideDt');
+    const band = playing && guideCache.band != null ? guideCache.band : Math.round(S.bpm / 15); // 치는 중이면 지금 판의 띠 (판 안에서는 빠르기를 바꿔도 그대로)
+    b.setAttribute('aria-pressed', String(!!S.guideDt));
+    b.disabled = !S.guideOn || !S.guideCt || band >= DT_BAND;
+  }
+  $('guideDt').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.guideDt = !S.guideDt; save(); syncGuide(); });
   $('guideStyle').addEventListener('click', (e) => openPicker(e));
   $('jamStyle').addEventListener('click', (e) => {
     const b = e.target.closest('[data-style]');
@@ -2302,6 +2318,8 @@
     if (S.panAfter === 'same') { sched.loopOff = (sched.loopOff || 0) + sched.pan.cycles; return; } // 같은 판 (12-21 밤): 이 판의 바퀴들을 처음부터 다시 (잼 파트너 · 컴핑 · 밴드 장면이 같은 바퀴 번호를 본다)
     sched.pan.no = (sched.pan.no || 0) + 1;
     guideCache.band = Math.round(S.bpm / 15); // 새 판은 지금 빠르기의 솔로에서 (미리 지어 둔 바퀴는 그대로)
+    if (!!guideCache.dt !== dtWant(guideCache.band)) { guideCache.dt = dtWant(guideCache.band); guideCache.cycles.length = Math.min(guideCache.cycles.length, sched.pan.no * sched.pan.cycles); } // 빠르기가 더블타임 문턱을 넘었으면 새 판부터 (12-24, 스타일처럼 미리 지어 둔 새 판 바퀴는 다시)
+    syncDt();
     if (guideCache.style !== S.jamStyle) { guideCache.style = S.jamStyle; guideCache.cycles.length = Math.min(guideCache.cycles.length, sched.pan.no * sched.pan.cycles); } // 스타일을 바꿨으면 새 판부터 (미리 지어 둔 새 판 바퀴는 버리고 다시)
     if (jamOn() && TT.guide) panPrepare(sched.pan.no * sched.pan.cycles);
   }
@@ -2417,8 +2435,9 @@
     bandSt = null;
     compBar = null; compPrev = { anticipated: false, empty: false, name: null };
     if (!keep) { sceneMap = new Map(); sceneNow = null; }
-    if (!keep) guideCache = { sig: '', cycles: [], seed: Math.floor(Math.random() * 1e9), band: Math.round(S.bpm / 15), style: S.jamStyle }; // 칠 때마다 다른 줄 ([시작]으로 틀 때만, 건너뛰기는 그대로) · band: 이 판이 빌려 올 솔로의 빠르기 띠 (12-22: 판 안에서는 빠르기를 바꿔도 같은 라인)
+    if (!keep) guideCache = { sig: '', cycles: [], seed: Math.floor(Math.random() * 1e9), band: Math.round(S.bpm / 15), style: S.jamStyle, dt: dtWant(Math.round(S.bpm / 15)) }; // 칠 때마다 다른 줄 ([시작]으로 틀 때만, 건너뛰기는 그대로) · band: 이 판이 빌려 올 솔로의 빠르기 띠 (12-22: 판 안에서는 빠르기를 바꿔도 같은 라인)
     if (!keep && win.range) { loopHold = 0; loopBase = TT.guide && jamOn() ? { ws: 0, wl: timeline.perLoop, cg: 0, loopOff: 0, pan: { cycles: panCycles(barsPerCycle()), n: S.panLen || 1, no: 0, endG: panCycles(barsPerCycle()) * timeline.perLoop }, hold: null } : null; } // 구간에서 새 판: 그 판의 첫 바퀴를 되풀이, 풀면 그 판으로
+    syncDt(); // [더블타임] 단추: 지금 판의 빠르기 띠로
     guidePlaceLast = null;
     guideTail = null;
     clearTimeout(panNextTimer);
@@ -2450,6 +2469,7 @@
     backing.stopPreview();
     queue = [];
     board.jam(null); // 잼 파트너 고리
+    syncDt();
     holdBand();
     document.body.classList.remove('is-playing');
     $('playText').textContent = '시작';
@@ -2744,20 +2764,21 @@
   }
   function guideSig() { // 잼 파트너 줄을 다시 지어야 하는지 가르는 열쇠 (곡 · 층 · 키 · 느낌 · 빠르기 띠)
     const feel = drumPat && drumPat.feel === 'straight' ? 'straight' : 'swing';
-    return JSON.stringify(song.toJSON().bars) + '|' + S.guideOrn + '|' + S.guideCt + '|' + S.guidePass + '|' + S.guideVar + S.guideMi + S.guideAlt + '|' + song.key.pc + song.key.mode + '|' + feel; // 빠르기는 빼고 (12-22: 판마다 정한 띠, guideCache.band)
+    return JSON.stringify(song.toJSON().bars) + '|' + S.guideOrn + '|' + S.guideCt + '|' + S.guidePass + '|' + S.guideVar + S.guideMi + S.guideAlt + '|' + song.key.pc + song.key.mode + '|' + feel + '|' + (S.guideDt ? 'dt' : ''); // 빠르기는 빼고 (12-22: 판마다 정한 띠, guideCache.band)
   }
   function guidePlan(c) {
     if (!TT.guide || !song || !song.length) return null;
     const feel = drumPat && drumPat.feel === 'straight' ? 'straight' : 'swing'; // 곡의 느낌 (이 곡의 드럼 · 패턴): 스트레이트면 코드 바뀌는 자리에서 짓는 리듬 (12-19)
     const band = guideCache.band != null ? guideCache.band : Math.round(S.bpm / 15); // 빠르기 띠: [코드톤]이 빠르기가 비슷한 실제 솔로를 고른다. 판을 새로 짤 때 정하고 판 안에서는 그대로 (12-22, 사용자: 좋은 라인을 붙잡아 느리게 따라 쳐도 같은 라인)
     const sig = guideSig();
-    if (guideCache.sig !== sig) guideCache = { sig, cycles: [], seed: guideCache.seed, band: guideCache.band, style: guideCache.style };
+    if (guideCache.sig !== sig) guideCache = { sig, cycles: [], seed: guideCache.seed, band: guideCache.band, style: guideCache.style, dt: dtWant(band) }; // dt: [더블타임]을 누르면 같은 씨앗으로 새로 (12-24)
+    const dt = guideCache.dt != null ? guideCache.dt : dtWant(band); // 판을 새로 짤 때 정한다. 단계와 상관없이 같은 값 (뼈대가 달라지는 일이라 [연주]와 안 묶는다) · [코드톤]이 꺼졌으면 엔진이 무시
     const bars = guideBars();
     for (let cc = guideCache.cycles.length; cc <= c; cc++) {
       let seed = guideCache.seed + cc * 7919;
       const rng = () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let tt = Math.imul(seed ^ (seed >>> 15), 1 | seed); tt = (tt + Math.imul(tt ^ (tt >>> 7), 61 | tt)) ^ tt; return ((tt ^ (tt >>> 14)) >>> 0) / 4294967296; };
       const prev = cc > 0 ? guideCache.cycles[cc - 1].state : null;
-      guideCache.cycles.push(TT.guide.planCycle(bars, { rng, state: prev, nextFirst: bars[0].cells[0].chord, orn: S.guideOrn && S.guideCt, ct: S.guideCt, pass: S.guidePass && S.guideCt, ten: S.guidePass && S.guideCt, blue: S.guideVar && S.guideCt, mi: S.guideMi && S.guideCt, alt: S.guideAlt && S.guideCt, style: (guideCache.style != null ? guideCache.style : S.jamStyle) || null, /* 스타일은 판을 새로 짤 때 정한다 (12-23, 사용자: "치는중에 스타일칩을 바꾸면 그때 새로짜는거야? 그건 우리 새로짜기 정책에 안맞는데") */ fill: S.guideCt /* 필인은 늘 뼈대에 짓고 [연주]를 켰을 때만 들린다 (12-23 밤) */, pent: S.guidePass && S.guideCt, key: { pc: song.key.pc, mode: song.key.mode }, two: true, pan: sched && sched.pan ? { bars: sched.pan.cycles * bars.length, at: (cc % sched.pan.cycles) * bars.length, n: sched.pan.n || 1 } : null, /* 판 (12-21): 판 첫 바퀴에서 판 길이에 맞춘 줄거리 (한 곡 계속이면 판마다 새로) */ /* 펜타는 [사이 음] 안에 (12-20, 사용자: "사이음, 텐션, 펜타가 서로 같은계열이고 / 꾸밈은 논다이아토닉쓰는 꾸밈단계": 3화음 칸에서만) */ feel, /* 두 마디 묶음이 기본 (12-20 아침, 사용자: "두마디만이 아니라 섞어서 잘 치는거 얘기하는거지? 승인!": 맞는 자리가 없으면 한 마디씩) */ bpm: band * 15 }));
+      guideCache.cycles.push(TT.guide.planCycle(bars, { rng, state: prev, nextFirst: bars[0].cells[0].chord, orn: S.guideOrn && S.guideCt, ct: S.guideCt, pass: S.guidePass && S.guideCt, ten: S.guidePass && S.guideCt, blue: S.guideVar && S.guideCt, mi: S.guideMi && S.guideCt, alt: S.guideAlt && S.guideCt, style: (guideCache.style != null ? guideCache.style : S.jamStyle) || null, /* 스타일은 판을 새로 짤 때 정한다 (12-23, 사용자: "치는중에 스타일칩을 바꾸면 그때 새로짜는거야? 그건 우리 새로짜기 정책에 안맞는데") */ fill: S.guideCt /* 필인은 늘 뼈대에 짓고 [연주]를 켰을 때만 들린다 (12-23 밤) */, pent: S.guidePass && S.guideCt, key: { pc: song.key.pc, mode: song.key.mode }, two: true, pan: sched && sched.pan ? { bars: sched.pan.cycles * bars.length, at: (cc % sched.pan.cycles) * bars.length, n: sched.pan.n || 1 } : null, /* 판 (12-21): 판 첫 바퀴에서 판 길이에 맞춘 줄거리 (한 곡 계속이면 판마다 새로) */ /* 펜타는 [사이 음] 안에 (12-20, 사용자: "사이음, 텐션, 펜타가 서로 같은계열이고 / 꾸밈은 논다이아토닉쓰는 꾸밈단계": 3화음 칸에서만) */ feel, /* 두 마디 묶음이 기본 (12-20 아침, 사용자: "두마디만이 아니라 섞어서 잘 치는거 얘기하는거지? 승인!": 맞는 자리가 없으면 한 마디씩) */ bpm: band * 15, dt }));
     }
     return guideCache.cycles[c];
   }
@@ -2846,7 +2867,11 @@
     // sx: 16분 줄은 스윙으로 늦추지 않는다 · wp: 사이 음 16분은 늦춘 8분 뒷박에 맞춰 비례로 (앞 반 박 0 ~ 뒷박, 뒤 반 박 뒷박 ~ 1) (12-19)
     const pos = (x, sx, wp) => { const f = x - Math.floor(x), s8 = DR.subOffset(2, sw); if (sx) return x; if (wp) return Math.floor(x) + (f <= 0.5 ? (f / 0.5) * s8 : s8 + ((f - 0.5) / 0.5) * (1 - s8)); return Math.floor(x) + (Math.abs(f - 0.5) < 1e-6 ? s8 : f); };
     // 스윙을 입힌 뒤 시간 차례로 줄 세우고, 길이는 다음 음 앞에서 놓는다 (12-19: 실제 솔로를 빌려 오면 셋잇단 · 16분이 섞여 8분 뒷박만 늦추면 겹칠 수 있다)
-    const items = notes.map((q) => ({ q, s: pos(q.at, q.sx, q.wp), e: pos(q.at + q.dur, q.sx, q.wp) })).sort((a, b) => a.s - b.s);
+    /* 더블타임 음 (q.dt, 12-24): 자리 · 길이는 곡의 박이고 sx · wp의 뜻은 엔진 쪽 박(곡의 반 박)이라, 스윙은 엔진 쪽 박에서 입히고 반으로 접는다 —
+     *  곡의 16분 e · a가 늦춰지고 곡의 8분 뒷박(엔진의 정박)은 제자리: 드럼은 느린 4박 그대로인 위에서 솔로만 두 배로 가는 더블타임 느낌.
+     *  [연주]를 끈 판(plan.calm: 타겟음 · 접근음만)은 더블타임을 끈 것과 같은 느낌이어야 해서 곡의 박에서 비례로 — 곡의 8분 뒷박이 드럼의 스윙 뒷박에 앉는다 (스트레이트면 둘 다 제자리) */
+    const posQ = (q, x) => (!q.dt ? pos(x, q.sx, q.wp) : plan.calm ? pos(x, false, true) : pos(x * 2, q.sx, q.wp) / 2);
+    const items = notes.map((q) => ({ q, s: posQ(q, q.at), e: posQ(q, q.at + q.dur) })).sort((a, b) => a.s - b.s);
     items.forEach((it, i) => { const nx = items[i + 1]; if (nx && (it.e > nx.s || Math.abs(it.q.at + it.q.dur - nx.q.at) < 1e-6)) it.e = nx.s; }); // 붙어 있던 음은 스윙 뒤에도 붙게
     items.forEach(({ q, s: ps, e: pe }) => {
       const at = t + ps * spb + (S.drumHuman ? (R() - 0.5) * 0.008 : 0);

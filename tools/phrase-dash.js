@@ -3,6 +3,7 @@
  *   node tools/phrase-dash.js "G.setCalm(false)"    # 뼈대 전체 (닻 · 채운 길 · 꾸밈 줄 · 필인)
  *   OPTS='{"pass":true,"orn":true}' node tools/phrase-dash.js      # [연주]까지 (들리는 그대로)
  *   BINS=1 SEEDS=12 OPTS='{"pass":true,"orn":true}' node tools/phrase-dash.js "G.setTplLate(false)"   # 시작 높이 묶음마다 · 씨앗 열둘 · 다이얼을 바꿔서
+ *   BPM=80 OPTS='{"pass":true,"orn":true,"dt":true}' node tools/phrase-dash.js   # 모든 곡을 ♩80으로 · 더블타임을 켜서 (12-24: 느린 곡의 문장 숫자 — dt를 빼면 끈 것)
  * 첫 인자는 먼저 돌릴 JS (G = TT.guide의 시험용 다이얼). GUIDE= · MOTIF= 로 다른 guide.js · motifdata.js 사본과 견줄 수 있다.
  * 찍는 것: 문장 수 · 마디당 음 · 소리 나는 몫 · 문장 모양(꼭대기 자리 · 끝 아래 3분의 1 · 내려감 · 높게→낮게) · 멜로디(같은 음 · 앞앞 음으로) · 시작 높이 · 손 자리 · 동기 몫.
  * BINS=1이면 시작 높이(E4에서 7반음 넘게 아래 · 3 ~ 7 아래 · 가운데 · 3 ~ 7 위 · 7 넘게 위)마다 모양과 시간 곡선(문장을 여섯으로 나눈 자리에서 울리는 음, 첫 음 기준).
@@ -26,7 +27,8 @@ const P = []; let notes = 0, barsN = 0, snd = 0, tot = 0, same = 0, aba = 0, ste
 let mImm = 0, mFar = 0, ideasN = 0, mNotes = 0; const mLens = [];
 const MS = { ideas: 0, open: 0, imm: 0, far: 0, immOpen: 0 };
 const T0 = Date.now();
-for (const [text, bpm] of SONGS) {
+for (const [text, bpm0] of SONGS) {
+  const bpm = Number(process.env.BPM) || bpm0; // BPM=: 모든 곡을 이 빠르기로 (느린 곡 · 더블타임을 볼 때)
   const bars = withFn(barsOf(text), { pc: 0, mode: 'major' }), nb = bars.length, panC = Math.max(1, Math.round(32 / nb)), spb = 60 / bpm;
   for (let seed = 1; seed <= (Number(process.env.SEEDS) || 4); seed++) {
     let st = null; const f = [];

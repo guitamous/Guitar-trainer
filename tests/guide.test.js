@@ -1391,12 +1391,12 @@ test('문장 설계도 마무리 — 걸어서 내려온다 (실제 줄: 4반음
 /* 단계: [코드톤] › [접근음] › [연주] (12-23 밤, docs/guide.md '단계: 코드톤 → 접근음 → 연주'). 같은 주사위로 세 단계를 지어 견준다 (단계마다 상태를 따로 이어 가도 같아야 한다) */
 const STAGE_SONGS = [['| Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 | Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 |', 135, 'swing'], ['| F7 | Bb7 | F7 | Cm7 F7 | Bb7 | Bdim7 | F7 | D7 | Gm7 | C7 | F7 D7 | Gm7 C7 |', 120, 'swing'], ['| Dm7 | G7 | Cmaj7 | A7 |', 105, 'straight']];
 const STAGE_POP = [['| C | G | Am | F |', 110, 'straight'], ['| C | Am | F | G7 | C | Am | Dm7 | G7 |', 120, 'straight']]; // 단순한 곡 (3화음 · 키 하나): 12-23 밤부터 타겟음이 세 단계에서 같다
-const stageRun = (songs, cycles, each) => { // each(bars, [코드톤, 접근음, 연주, 뼈대 전체], { text, bpm, feel })
+const stageRun = (songs, cycles, each, extra = {}) => { // each(bars, [코드톤, 접근음, 연주, 뼈대 전체], { text, bpm, feel }) · extra: 모든 단계에 더 얹을 옵션 (더블타임 시험의 dt: true)
   try {
     for (const [text, bpm, feel] of songs) {
       const key = { pc: 0, mode: 'major' }, bars = withFn(barsOf(text), key), nb = bars.length; let st = [null, null, null];
       for (let cyc = 0; cyc < Math.ceil(cycles * 8 / nb); cyc++) {
-        const o = (k, more) => Object.assign({ rng: rngOf(cyc * 13 + text.length), state: st[k], nextFirst: bars[0].cells[0].chord, ct: true, fill: true, bpm, two: true, key, feel, pan: { bars: Math.max(32, nb), at: (cyc * nb) % Math.max(32, nb) } }, more);
+        const o = (k, more) => Object.assign({ rng: rngOf(cyc * 13 + text.length), state: st[k], nextFirst: bars[0].cells[0].chord, ct: true, fill: true, bpm, two: true, key, feel, pan: { bars: Math.max(32, nb), at: (cyc * nb) % Math.max(32, nb) } }, extra, more);
         G.setCalm(false); const sk = G.planCycle(bars, o(0, {}));
         G.setCalm(true); const rs = [G.planCycle(bars, o(0, {})), G.planCycle(bars, o(1, { orn: true })), G.planCycle(bars, o(2, { orn: true, pass: true, ten: true, pent: true }))];
         st = rs.map((r) => r.state);
@@ -1526,6 +1526,150 @@ test('단순한 곡에서도 타겟음은 세 단계가 같다 (12-23 밤, 사�
   });
   ok(T.ends > 60 && T.endsT / T.ends > 0.35, `[코드톤]의 문장 끝이 1도 ${T.endsT}/${T.ends}`);
   ok(T.home1 > 20 && T.core > 10, `뼈대에서 1도로 맺은 끝 ${T.home1} · [연주]가 솔라도레로 옮긴 사이 음 ${T.core} · 내려오기 ${T.cad}`);
+});
+
+/* 느린 곡 더블타임 (12-24, guide.js planCycle의 opts.dt · docs/guide.md '느린 곡은 실제의 절반만 친다 — 더블타임'. 고른 안 "단추로 켜고 끄기":
+ *  "[코드톤] · [접근음]은 지금처럼 박마다 타겟음 하나로 느리게 두고, [연주]를 켰을 때만 마디당 5.6 → 9 ~ 10음"). 엔진은 곡의 마디 하나를 엔진 마디 둘로 펴서 두 배 빠르기로 짓고 접어 돌려준다 */
+const barsOfB = (text) => text.split('|').map((x) => x.trim()).filter(Boolean).map((bar) => { const cs = bar.split(/\s+/); let at = 0; return { cells: cs.map((c) => { const [sym, bt] = c.split(':'); const beats = bt ? Number(bt) : 4 / cs.length; const cell = { chord: TH.parseChord(sym), start: at, beats }; at += beats; return cell; }) }; }); // 'Am7:2 Am7:1 C7:1'처럼 박을 적은 마디도
+const DT_A16 = '| Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 | Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 |', DT_BLUES = '| F7 | Bb7 | F7 | Cm7 F7 | Bb7 | Bdim7 | F7 | D7 | Gm7 | C7 | F7 D7 | Gm7 C7 |';
+const DT_SONGS = [[DT_A16, 62, 'swing'], [DT_BLUES, 80, 'swing'], ['| Dm7 | G7 | Cmaj7 | A7 |', 100, 'straight']];
+const DT_POP = [['| C | G | Am | F |', 72, 'straight'], ['| C | Am | F | G7 | C | Am | Dm7 | G7 |', 90, 'swing']];
+test('더블타임 — 꺼진 길은 그대로: dt가 없는 것 · dt: false는 같은 주사위로 같은 줄 · [코드톤] 4판 길이 아니면(가이드톤만 · 3판) dt를 줘도 같은 줄 · 꺼진 길에는 dt 표시가 없다 · dt를 켠 판과 끈 판 사이에서는 다음 바퀴로 넘기는 것을 안 받는다 (새로 시작)', () => {
+  const key = { pc: 0, mode: 'major' }, bars = withFn(barsOf('| Cmaj7 | Am7 | Dm7 | G7 | Em7 A7 | Dm7 G7 | Cmaj7 | A7 |'), key), J = (r) => JSON.stringify(r);
+  const base = (cyc, more) => Object.assign({ rng: rngOf(cyc * 7 + 3), nextFirst: bars[0].cells[0].chord, bpm: 80, key, feel: cyc % 2 ? 'straight' : 'swing', two: true, fill: true, pan: { bars: 32, at: (cyc * 8) % 32 } }, more);
+  for (const layer of [{ ct: true }, { ct: true, orn: true, pass: true, ten: true, pent: true, blue: true, mi: true, alt: true }]) {
+    let st = [null, null];
+    for (let cyc = 0; cyc < 4; cyc++) {
+      const a = G.planCycle(bars, base(cyc, Object.assign({ state: st[0] }, layer))), b = G.planCycle(bars, base(cyc, Object.assign({ state: st[1], dt: false }, layer)));
+      ok(J(a) === J(b), 'dt: false는 dt가 없는 것과 같다');
+      ok(!a.dt && !a.eng && a.state.dt === undefined && a.bars.every((ns) => ns.every((q) => q.dt === undefined)), '꺼진 길에는 dt 표시가 없다');
+      st = [a.state, b.state];
+    }
+  }
+  for (const layer of [{}, { orn: true }, { ct: true, learned: false }, { ct: true, learned: false, orn: true }]) { // 가이드톤만 · 책 없이 짓는 3판: dt를 무시한다
+    let st = [null, null];
+    for (let cyc = 0; cyc < 4; cyc++) {
+      const a = G.planCycle(bars, base(cyc, Object.assign({ state: st[0] }, layer))), b = G.planCycle(bars, base(cyc, Object.assign({ state: st[1], dt: true }, layer)));
+      ok(J(a) === J(b) && !b.dt, '[코드톤] 4판 길이 아니면 dt를 줘도 같은 줄');
+      st = [a.state, b.state];
+    }
+  }
+  const on = G.planCycle(bars, base(0, { ct: true, dt: true, state: null })), off = G.planCycle(bars, base(0, { ct: true, state: null }));
+  ok(on.dt === true && on.state.dt === true && J(on.bars) !== J(off.bars), '켠 판에는 dt 표시');
+  ok(J(G.planCycle(bars, base(1, { ct: true, state: on.state }))) === J(G.planCycle(bars, base(1, { ct: true, state: null }))), '끈 판은 켠 판이 넘긴 것을 안 받는다');
+  ok(J(G.planCycle(bars, base(1, { ct: true, dt: true, state: off.state }))) === J(G.planCycle(bars, base(1, { ct: true, dt: true, state: null }))), '켠 판은 끈 판이 넘긴 것을 안 받는다');
+  ok(J(G.planCycle(bars, base(1, { ct: true, dt: true, state: on.state }))) !== J(G.planCycle(bars, base(1, { ct: true, dt: true, state: null }))), '켠 판끼리는 이어받는다');
+});
+test('더블타임 — 접어서 곡의 마디로: 마디 수 그대로 · 음의 자리 0 ~ 4 (곡의 24분의 1박 칸 = 엔진의 12분의 1박) · 음마다 dt: 1 · 길이는 바퀴 끝을 안 넘는다 · 흐름 · plan · full · rhythms는 곡의 마디 기준 (엔진 쪽은 eng) · 구간은 곡의 네 마디 단위 · [코드톤]의 음은 그 자리 곡 코드의 코드톤 (칸이 3 · 1 · 2 · 1 · 1로 나뉜 마디 · 곡의 마디 한가운데에 놓인 엔진 마디 줄 · 앞당긴 음도) · [코드톤]은 안 겹친다 · 바퀴 끝 필인은 다음 바퀴 첫 박에 내려앉는다 · 같은 씨앗이면 같은 줄', () => {
+  const SONGS = [[DT_A16, 62, 'swing'], ['| Am7:2 Am7:1 C7:1 | Fmaj7:3 E7:1 | Am7:1 D7:1 Gmaj7:2 | Bm7b5:1 E7:1 Am7:1 A7:1 | Dm7 G7 | Cmaj7 A7 | Dm7:3 G7:1 | Cmaj7 |', 80, 'swing'], [DT_BLUES, 72, 'straight'], ['| Am7:2 Am7:1 C7:1 | Fmaj7:3 E7:1 | Am7:1 D7:1 Gmaj7:2 | Dm7:3 G7:1 |', 100, 'straight']];
+  const T = { notes: 0, sixteenth: 0, ant: 0, land: 0, bound: 0, cyc: 0 };
+  try {
+    for (const [text, bpm, feel] of SONGS) {
+      const key = { pc: 0, mode: 'major' }, bars = withFn(barsOfB(text), key), nb = bars.length; let st = [null, null], land = null;
+      for (let cyc = 0; cyc < 8; cyc++) {
+        const o = (k, more) => Object.assign({ rng: rngOf(cyc * 17 + text.length + bpm), state: st[k], nextFirst: bars[0].cells[0].chord, ct: true, fill: true, bpm, two: true, key, feel, dt: true, pan: { bars: Math.max(32, nb), at: (cyc * nb) % Math.max(32, nb) } }, more);
+        G.setCalm(true);
+        const r1 = G.planCycle(bars, o(0, {})), r3 = G.planCycle(bars, o(1, { orn: true, pass: true, ten: true, pent: true })), again = G.planCycle(bars, o(1, { orn: true, pass: true, ten: true, pent: true }));
+        T.cyc++;
+        ok(JSON.stringify(r3) === JSON.stringify(again), '같은 씨앗이면 같은 줄');
+        for (const r of [r1, r3]) {
+          ok(r.dt === true && r.state.dt === true, 'dt 표시');
+          ok(r.bars.length === nb && r.plan.length === nb && r.full.length === nb && r.rhythms.length === nb && r.flow.lv.length === nb && r.flow.role.length === nb && r.flow.story.length === nb, '곡의 마디 수 그대로');
+          ok(r.eng && r.eng.bars === 2 * nb && r.eng.bpm === 2 * bpm && r.eng.plan.length === 2 * nb && r.eng.full.length === 2 * nb, '엔진 쪽은 eng에 (마디 수 두 배 · 빠르기 두 배)');
+          ok(r.full.reduce((a, x) => a + x, 0) === r.eng.full.reduce((a, x) => a + x, 0), 'full은 엔진 마디 둘씩 더한 것');
+          r.flow.role.forEach((x, b) => { if (b && x !== r.flow.role[b - 1]) { T.bound++; ok((cyc * nb + b) % 4 === 0, '구간은 곡의 네 마디 단위 (' + b + ')'); } });
+          flat4(r).forEach((q) => {
+            ok(q.at >= -1e-9 && q.at < 4 - 1e-9, '자리 0 ~ 4 (' + q.at + ')');
+            ok(Math.abs(q.at * 24 - Math.round(q.at * 24)) < 1e-6, '곡의 24분의 1박 칸 (' + q.at + ')');
+            ok(q.dt === 1 && q.dur > 0.02 && q.s + q.dur <= nb * 4 + 0.76, '음마다 dt: 1 · 길이');
+          });
+        }
+        const f1 = flat4(r1), f3 = flat4(r3);
+        f1.forEach((q, i) => {
+          ok(chordAtNote4(bars, q, q.b).tones.some((t) => t.pc === pcOf(q.midi)), `[코드톤] ${q.s}의 ${q.midi}는 그 자리 곡 코드(${chordAtNote4(bars, q, q.b).symbol})의 코드톤${q.ant ? ' (앞당긴 음)' : ''}`);
+          const p = f1[i - 1]; if (p) ok(p.s + p.dur <= q.s + 1e-6, '앞 음은 다음 음 앞에서 놓는다');
+          const x = sameAt(f3, q); ok(x && x.midi === q.midi, '타겟음은 [연주]에도 같은 자리 · 같은 높이');
+        });
+        f3.forEach((q) => { T.notes++; const fr = q.at * 4 - Math.floor(q.at * 4 + 1e-9), odd = Math.round(q.at * 4) % 2 === 1; if (fr < 1e-6 && odd) T.sixteenth++; if (q.ant) T.ant++; });
+        if (land) { T.land++; ok(f3.length && f3[0].s < 1e-9, '앞 바퀴 끝 필인이 이 바퀴 첫 박에 내려앉는다'); }
+        land = r3.state.land || null;
+        ok(JSON.stringify(r1.state) === JSON.stringify(r3.state) && JSON.stringify(r1.flow) === JSON.stringify(r3.flow) && JSON.stringify(r1.plan) === JSON.stringify(r3.plan), '다음 바퀴로 넘기는 것 · 흐름 · 빌린 마디는 단계와 상관없이 같다');
+        st = [r1.state, r3.state];
+      }
+    }
+  } finally { G.setCalm(false); }
+  ok(T.sixteenth / T.notes > 0.25, '[연주]의 음 가운데 곡의 16분 자리 ' + (100 * T.sixteenth / T.notes).toFixed(0) + '%');
+  ok(T.bound >= 4, '구간 경계 ' + T.bound);
+});
+test('더블타임 — 단계 불변식은 그대로 · 타겟음은 곡의 박마다 하나: [코드톤]은 달리는 음 · 채움 없이 다 코드톤 · 곡의 8분 칸에만 (97% 넘게) · 곡의 8분보다 가까운 짝이 없다 · 한 박에 둘까지 · 마디당 1.5 ~ 3.2음 (dt를 끈 [코드톤]의 0.7 ~ 1.3배) · 타겟음은 [접근음] · [연주] · 뼈대 전체에도 같은 자리 · 같은 높이 · 다음 바퀴로 넘기는 것은 세 단계가 같다 · [접근음]은 타겟음 말고는 접근음뿐 (곡의 8분 칸 사이 · 마디당 0.3 ~ 1.4개) · 단순한 곡도', () => {
+  const T = { n1: 0, n3: 0, bars: 0, close: 0, pairs: 0, grid: 0, app: 0, cyc: 0 };
+  const each = (bars, [r1, r2, r3, sk]) => {
+    const j = JSON.stringify(r1.state);
+    ok(r1.dt && r2.dt && r3.dt && sk.dt, '세 단계 다 더블타임');
+    ok(j === JSON.stringify(r2.state) && j === JSON.stringify(r3.state) && j === JSON.stringify(sk.state), '다음 바퀴로 넘기는 것은 단계와 상관없이 같다');
+    const f1 = flat4(r1), f2 = flat4(r2), f3 = flat4(r3), fs = flat4(sk);
+    T.bars += bars.length; T.n1 += f1.length; T.n3 += f3.length; T.cyc++;
+    f1.forEach((q, i) => {
+      ok(!q.six && !q.seq3 && !q.fill && !q.orn && !q.pass && !q.ten && !q.walk && !q.srun && !q.res, '달리는 음 · 채움 없음');
+      ok(chordAtNote4(bars, q, q.b).tones.some((t) => t.pc === pcOf(q.midi)), '코드톤만');
+      [f2, f3, fs].forEach((f, k) => { const x = sameAt(f, q); ok(x && x.midi === q.midi, '타겟음은 ' + ['[접근음]', '[연주]', '뼈대 전체'][k] + '에도 같은 자리 · 같은 높이 (' + q.s + ')'); });
+      if (Math.abs(q.at * 2 - Math.round(q.at * 2)) < 1e-9) T.grid++;
+      const p = f1[i - 1];
+      if (p) { T.pairs++; ok(p.s + p.dur <= q.s + 1e-6, '앞 음은 다음 음 앞에서 놓는다'); if (q.s - p.s < 0.5 - 1e-6) T.close++; }
+    });
+    for (let k = 0; k < bars.length * 4; k++) ok(f1.filter((q) => q.s >= k - 1e-9 && q.s < k + 1 - 1e-9).length <= 2, '곡의 한 박에 타겟음 둘까지 (정박 + 다음 박을 당겨 친 것)');
+    ok(f2.filter((q) => !q.orn).length === f1.length, '[접근음]은 접근음 말고는 [코드톤]과 같은 음');
+    f2.forEach((q, i) => {
+      if (!q.orn) return;
+      T.app++;
+      ok(Math.abs(q.at * 2 - Math.round(q.at * 2)) > 1e-9, '접근음은 곡의 8분 칸 사이에');
+      let k = i + 1; while (f2[k] && f2[k].orn) k++;
+      ok(f2[k] && f2[k].s - q.s <= 0.5 * (k - i) + 1e-9 && k - i <= 2 && Math.abs(q.midi - f2[k].midi) <= 4, `타겟음 바로 앞 (접근음마다 곡의 반 박 안 · 둘까지 · 4반음 안): ${q.s} ${q.midi} → ${f2[k] && f2[k].s} ${f2[k] && f2[k].midi} (${k - i}음, ${q.ornKind})`);
+    });
+  };
+  stageRun(DT_SONGS, 14, each, { dt: true });
+  stageRun(DT_POP, 12, each, { dt: true });
+  const off = { n1: 0, bars: 0 };
+  stageRun(DT_SONGS.concat(DT_POP), 6, (bars, [r1]) => { off.bars += bars.length; off.n1 += flat4(r1).length; });
+  const per = T.n1 / T.bars, perOff = off.n1 / off.bars;
+  ok(per > 1.5 && per < 3.2, '[코드톤] 마디당 ' + per.toFixed(2) + '음');
+  ok(per / perOff > 0.7 && per / perOff < 1.3, `dt를 끈 [코드톤] ${perOff.toFixed(2)}음의 ${(per / perOff).toFixed(2)}배`);
+  ok(T.close / T.pairs < 0.002, '곡의 8분보다 가까운 짝 ' + T.close + '/' + T.pairs);
+  ok(T.grid / T.n1 > 0.97, '곡의 8분 칸 ' + (100 * T.grid / T.n1).toFixed(1) + '%');
+  ok(T.n1 / T.n3 < 0.4, '[연주]의 ' + (100 * T.n1 / T.n3).toFixed(0) + '%');
+  ok(T.app / T.bars > 0.3 && T.app / T.bars < 1.4, '접근음 마디당 ' + (T.app / T.bars).toFixed(2));
+});
+test('더블타임 — [연주]의 빽빽함: 느린 곡에서 마디당 음이 dt를 끈 것의 1.4배 넘게 (♩62에서 8.5음 넘게 · 실제 13.3 / ♩100에서 7.5음 넘게 · 실제 8.6) · 9음 넘는 마디가 40% 넘게 (끄면 25% 아래) · 빠르기가 먼 솔로에서 빌린 마디가 준다 (♩62: 끄면 절반 넘게 → 15% 아래) · 문장 길이는 곡의 빠르기대로 (끈 것의 0.75배 넘게 · 엔진 빠르기의 표로 찾으면 더 짧다) · 동기 변주가 숨을 메우지 않는다 (숨 안에 혼자 선 음이 변주를 그대로 둔 것보다 적다)', () => {
+  const key = { pc: 0, mode: 'major' }, A8 = 'Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7', B8 = 'Gm7 | C7 | Fmaj7 | Fmaj7 | Am7 | D7 | Dm7 | G7';
+  const bars = withFn(barsOf('| ' + [A8, A8, B8, A8].join(' | ') + ' |'), key), nb = bars.length, SO = G.ctBook().d.solos;
+  const med = (xs) => xs.slice().sort((x, y) => x - y)[xs.length >> 1];
+  const meas = (bpm, dt, pre) => {
+    if (pre) pre();
+    try {
+      let notes = 0, busy = 0, far = 0, picks = 0, lone = 0; const lens = [];
+      for (let seed = 1; seed <= 2; seed++) {
+        let st = null; const f = [];
+        for (let cyc = 0; cyc < 4; cyc++) {
+          const r = G.planCycle(bars, { rng: rngOf(seed * 100 + cyc), state: st, nextFirst: bars[0].cells[0].chord, ct: true, fill: true, bpm, two: true, key, orn: true, pass: true, ten: true, pent: true, dt, pan: { bars: 32, at: 0 } });
+          st = r.state;
+          (dt ? r.eng.plan : r.plan).forEach((p) => { if (!p) return; picks++; const x = SO[p.s].bpm / (dt ? 2 * bpm : bpm); if (!(x > 0.65 && x < 1.55)) far++; });
+          r.bars.forEach((ns, b) => { notes += ns.length; if (ns.length >= 9) busy++; ns.forEach((q) => f.push(Object.assign({ s: (cyc * nb + b) * 4 + q.at }, q))); });
+        }
+        f.sort((a, b) => a.s - b.s);
+        let cur = null; const ph = [];
+        f.forEach((q, i) => { const p = f[i - 1]; if (!cur || q.ps || (p && p.pe)) { cur = []; ph.push(cur); } cur.push(q); if (q.ps && q.pe) lone++; });
+        ph.forEach((p) => { if (p.length >= 2) lens.push((p[p.length - 1].s + p[p.length - 1].dur - p[0].s) * 60 / bpm); });
+      }
+      return { per: notes / (8 * nb), busy: busy / (8 * nb), far: far / picks, len: med(lens), lone: lone / notes };
+    } finally { G.setDt(true, true, true); }
+  };
+  const a62 = meas(62, false), d62 = meas(62, true), e62 = meas(62, true, () => G.setDt(false, true, true)), a100 = meas(100, false), d100 = meas(100, true), m100 = meas(100, true, () => G.setDt(true, true, false));
+  ok(d62.per > 8.5 && d62.per / a62.per > 1.4, `♩62 마디당 ${a62.per.toFixed(1)} → ${d62.per.toFixed(1)}음`);
+  ok(d100.per > 7.5 && d100.per / a100.per > 1.4, `♩100 마디당 ${a100.per.toFixed(1)} → ${d100.per.toFixed(1)}음`);
+  ok(d62.busy > 0.4 && d100.busy > 0.4 && a62.busy < 0.25 && a100.busy < 0.25, `9음 넘는 마디 ♩62 ${(100 * a62.busy).toFixed(0)} → ${(100 * d62.busy).toFixed(0)}% · ♩100 ${(100 * a100.busy).toFixed(0)} → ${(100 * d100.busy).toFixed(0)}%`);
+  ok(a62.far > 0.5 && d62.far < 0.15, `빠르기가 먼 솔로에서 빌린 마디 ♩62 ${(100 * a62.far).toFixed(0)} → ${(100 * d62.far).toFixed(0)}%`);
+  ok(d62.len > 0.75 * a62.len && d62.len > 1.15 * e62.len, `문장 길이 ♩62: 끔 ${a62.len.toFixed(1)}초 · 켬 ${d62.len.toFixed(1)}초 · 엔진 빠르기의 표로 ${e62.len.toFixed(1)}초`);
+  ok(d100.lone < m100.lone - 0.01 && d100.lone < 0.04, `숨 안에 혼자 선 음 ♩100: ${(100 * d100.lone).toFixed(1)}% (변주를 그대로 두면 ${(100 * m100.lone).toFixed(1)}%)`);
 });
 
 console.log(`\n${pass}개 통과, ${fail}개 실패`);

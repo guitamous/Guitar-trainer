@@ -37,6 +37,9 @@
  *    1 [코드톤](ct) = 타겟음만: 박마다 하나쯤의 닻 (느린 뼈대) · 2 [접근음](orn, 전 [꾸밈]) = 타겟음 바로 앞 자리에 접근음 ·
  *    3 [연주](pass, 전 [사이 음] + [필인]) = 타겟음 사이를 다 채운다: 연주자의 꼴대로 지나가는 음 · 이웃음 · 박 위 텐션, 남은 칸은 스케일 걸음(멀면 코드톤 길), 빠른 줄 · 필인은 스케일 꼴로.
  *    타겟음은 세 단계가 같은 자리 · 같은 높이 (단순한 곡에서 [연주]가 닻 일부를 솔라도레 · 1도로 옮기는 12-20의 규칙만 빼고). 판 검수의 다시 짓기도 뼈대만 본다
+ *  - 느린 곡 더블타임 (12-24, planCycle의 opts.dt · docs/guide.md '느린 곡은 실제의 절반만 친다 — 더블타임'. 고른 안 "단추로 켜고 끄기"): 곡의 마디 하나를 엔진 마디 둘로 펴서 두 배 빠르기로 짓고
+ *    음의 자리 · 길이를 반으로 접어 돌려준다 — 느린 곡에서 [연주]가 16분으로 채워진다 (마디당 5.6 → 9 ~ 11음, 빠르기가 맞는 솔로에서 빌린다). 타겟음은 곡의 박마다 하나 그대로 ([코드톤] · [접근음]은 느리게).
+ *    dt가 없으면 전과 한 글자도 다르지 않다 (planCycle 위 주석)
  */
 (function (root) {
   'use strict';
@@ -160,7 +163,65 @@
     }
     return bars;
   }
+  /* 느린 곡 더블타임 (12-24, docs/guide.md '느린 곡은 실제의 절반만 친다 — 더블타임'. 고른 안: "단추로 켜고 끄기" —
+   *    "[코드톤] · [접근음]은 지금처럼 박마다 타겟음 하나로 느리게 두고, [연주]를 켰을 때만 마디당 5.6 → 9 ~ 10음. … 끄면 느린 곡도 지금처럼 8분으로 쳐요"):
+   *  실제 연주자는 초마다 치는 음 수를 지켜서 느린 곡일수록 한 마디에 많이 친다 (마디당 음: ♩75 아래 13.3 · 75 ~ 95 9.5 · 95 ~ 115 8.6 · 115 ~ 150 6.8).
+   *  잼 파트너는 리듬을 8분 · 셋잇단 칸에 세워서 빠르기와 상관없이 5.6음 — ♩100에서 실제의 3분의 2, ♩62에서 절반도 안 되고, 책에 느린 솔로가 적어 빠른 곡의 마디를 빌려다 느리게 쳤다.
+   *  opts.dt가 참이면 **입구에서 펴고 접는다**: 곡의 마디 하나를 엔진 마디 둘로 펴서(칸의 박을 두 배, 마디 줄에서 가른다) 두 배 빠르기의 곡으로 평소처럼 짓고(planLearned),
+   *  셈여림까지 입힌 뒤 음의 자리 · 길이를 반으로 접어 곡의 마디로 돌려준다. ♩62 곡이면 엔진은 ♩124의 64마디 곡을 짓는다 — 8분 줄이 16분 줄이 된다.
+   *  - [코드톤] 4판 길(ct · learned · 책이 있음)에서만. 그 밖(가이드톤만 · 책이 없을 때의 3판)에서는 dt를 무시한다. 어느 빠르기 아래에서 켤지는 앱이 정한다 (엔진은 dt가 오면 그대로 한다)
+   *  - 돌려주는 것은 곡의 마디 기준 (앱이 dt를 몰라도 되게): bars(음의 at · dur는 곡의 박, 음마다 dt: 1) · rhythms · plan(마디마다 앞 절반이 빌린 마디) · full · flow · centers.
+   *    colors(칸 번호) · mstat · qa · calm은 그대로. 엔진 쪽 그대로인 것은 eng에 { bars 엔진 마디 수, bpm, plan, full, rhythms } (도구 · 시험용)
+   *  - state는 엔진 쪽 그대로 (다음 바퀴가 이어받는다, dt: true 표시). dt를 켠 판과 끈 판 사이에서는 state를 안 넘긴다 — 섞여 들어오면 버리고 새로 시작한다
+   *  - 스윙은 앱이 엔진 쪽 박에서 입힌다: 음에 dt: 1이 있으면 곡의 자리 x → 엔진 자리 2x에서 지금처럼(sx · wp의 뜻은 엔진 쪽 그대로) → 반으로
+   *  - 엔진은 '두 배 빠른 곡'으로서 스스로 맞다 (빠른 줄의 빠르기 한계 · 되살리기 · 빌릴 마디의 빠르기 · 숨 · 동기의 기억은 다 엔진 쪽 박 · 빠르기로 맞는 값).
+   *    곡 기준이어야 하는 것만 planLearned 안에서 손본다 (U = 2): 판의 흐름(곡의 마디로 짓고 편다) · 문장 길이 표를 찾는 빠르기 · 타겟음(곡의 박마다 하나) · 접근음 사이 ·
+   *    한 코드가 길게 이어지는 마디 수 · 필인 사이 · 코드가 바뀌는 자리(마디 줄에서 갈린 칸의 뒤쪽은 바뀌는 자리가 아니다) · 색의 앞뒤 한 마디 · 동기 변주가 숨으로 안 들어가게.
+   *    그대로 둔 것(엔진의 박 · 마디 · 빠르기): 빠른 줄 · 되살리기 · 필인 길이의 빠르기 문턱 · 길게 이어 가기(RUN_MAX) · 최근에 빌린 마디(USED_N) · 한 솔로의 몫 · 말할 자리의 틈 메우기(BRIDGE_*) ·
+   *    끝 음 끌기(END_HOLD · END_LEN) · 동기의 기억(박) · 색 토큰(박마다) · 색의 빠르기 문턱(190: 곡 ♩95 넘게는 [블루노트] · [모달 인터체인지]가 안 나온다) · 판 검수의 구멍 · 되풀이 · 셈여림의 박 */
+  let DT_PLAN = true, DT_GRID = true, DT_MOTIF = true; // 문장 길이 · 숨 표를 곡의 실제 빠르기로 찾기 (false면 엔진 빠르기) · 타겟음을 곡의 8분 칸에서만 (false면 가장 가까운 닻) · 동기 변주가 계획한 숨으로 안 들어가게 — 아래 planLearned, 시험 · 도구용 setDt
+  const doubleBars = (bars) => { // 곡의 마디 하나 → 엔진 마디 둘 (칸의 박 · 자리를 두 배로, 마디 줄에서 가른다. 갈린 칸의 뒤쪽은 dtCont: 같은 칸이 이어지는 것)
+    const out = [];
+    bars.forEach((bar) => {
+      const a = { cells: [] }, b = { cells: [] };
+      bar.cells.forEach((c) => {
+        const s = c.start * 2, e = s + c.beats * 2;
+        if (s < 4 - 1e-9) a.cells.push(Object.assign({}, c, { start: s, beats: Math.min(4, e) - s }));
+        if (e > 4 + 1e-9) b.cells.push(Object.assign({}, c, { start: Math.max(4, s) - 4, beats: e - Math.max(4, s) }, s < 4 - 1e-9 ? { dtCont: true } : {}));
+      });
+      if (!b.cells.length && a.cells.length) b.cells.push(Object.assign({}, a.cells[a.cells.length - 1], { start: 0, beats: 4, dtCont: true })); // 박이 모자란 마디: 마지막 코드를 이어서
+      out.push(a, b);
+    });
+    return out;
+  };
+  function planDouble(bars, opts) {
+    const eb2 = doubleBars(bars), r = planCycle0(eb2, Object.assign({}, opts, { dt: true, bpm: opts.bpm ? opts.bpm * 2 : opts.bpm })); // pan은 곡의 마디 그대로 넘긴다 (흐름은 곡의 마디로 짓는다)
+    addDynamics(r.bars, opts.feel || 'swing'); // 셈여림은 엔진 쪽 마디에서 (정박 · 셋잇단 안쪽 · 16분 a가 엔진의 박이다)
+    const n = bars.length, out = bars.map(() => []), conts = [];
+    eb2.forEach((bar, b) => bar.cells.forEach((c) => conts.push({ at: b * 4 + c.start, cont: !!c.dtCont })));
+    r.bars.forEach((ns, eb) => ns.forEach((q) => { // 접기: 엔진 마디 둘 → 곡의 마디 하나, 자리 · 길이는 반 (길이가 마디 줄 · 다음 음을 넘는 규칙은 엔진 그대로: 바퀴 끝에서만 끊는다)
+      if (q.ant) { const nx = conts.find((x) => x.at > eb * 4 + q.at + 1e-9); if (nx && nx.cont) q.ant = false; } // 앞당긴 음이 가리킨 '다음 칸'이 같은 칸의 뒤쪽(엔진 마디 줄)이면 곡에서는 앞당김이 아니다 — 그 자리 코드의 음
+      q.at = ((eb & 1) * 4 + q.at) / 2; q.dur /= 2; q.dt = 1; out[eb >> 1].push(q);
+    }));
+    const half = (a) => bars.map((_, k) => a[2 * k]);
+    r.state.dt = true;
+    r.eng = { bars: 2 * n, bpm: opts.bpm ? opts.bpm * 2 : 0, plan: r.plan, full: r.full, rhythms: r.rhythms };
+    r.bars = out;
+    r.rhythms = out.map((ns) => Array.from({ length: 8 }, (_, i) => (ns.some((q) => Math.round(q.at * 2) === i) ? 'x' : '.')).join(''));
+    r.plan = bars.map((_, k) => r.eng.plan[2 * k] || r.eng.plan[2 * k + 1] || null);
+    r.full = bars.map((_, k) => (r.eng.full[2 * k] || 0) + (r.eng.full[2 * k + 1] || 0));
+    if (r.flow) r.flow = { lv: half(r.flow.lv), role: half(r.flow.role), story: half(r.flow.story) }; // 흐름은 곡의 마디로 지어 폈으니 짝의 앞쪽이 곧 그 마디
+    if (r.centers) r.centers = r.centers.slice(0, Math.ceil(n / 4));
+    r.dt = true;
+    return r;
+  }
   function planCycle(bars, opts = {}) {
+    const dt = !!opts.dt && !!opts.ct && (opts.learned === undefined ? true : !!opts.learned) && ctBook().ok && bars.length > 0; // 더블타임은 [코드톤] 4판 길에서만 (위)
+    if (opts.dt || (opts.state && opts.state.dt)) { // dt를 켠 판과 끈 판의 state는 서로 안 넘긴다 · 엔진에는 dt를 여기서만 넘긴다
+      opts = Object.assign({}, opts, { dt: false });
+      if (opts.state && !!opts.state.dt !== dt) opts.state = null;
+    }
+    if (dt) return planDouble(bars, opts);
     const r = planCycle0(bars, opts);
     addDynamics(r.bars, opts.feel || 'swing');
     return r;
@@ -211,8 +272,8 @@
     best.qa = { score: Math.round(q.score * 100) / 100, cut, tries, holes: q.holes.length, rep: q.rep, out7: Math.round(q.out7 * 100) / 100 };
     return best;
   }
-  function planCycle0(bars, { rng = Math.random, state = null, nextFirst = null, orn = false, ct = false, feel = 'swing', bpm = 0, learned = true, pass = false, ten = false, fill = false, two = false, pent = false, key = null, blue = false, mi = false, alt = false, pan = null, style = null } = {}) {
-    if (ct && learned && ctBook().ok) return planChecked(bars, { rng, state, nextFirst, orn, feel, bpm, pass, ten, fill, two, pent, key, blue, mi, alt, pan, style }); // [코드톤] 4판: 실제 연주자의 코드톤을 빌려 친다 · [텐션] · [꾸밈] · [사이 음]은 그 위에 얹는 층
+  function planCycle0(bars, { rng = Math.random, state = null, nextFirst = null, orn = false, ct = false, feel = 'swing', bpm = 0, learned = true, pass = false, ten = false, fill = false, two = false, pent = false, key = null, blue = false, mi = false, alt = false, pan = null, style = null, dt = false } = {}) {
+    if (ct && learned && ctBook().ok) return planChecked(bars, dt ? { rng, state, nextFirst, orn, feel, bpm, pass, ten, fill, two, pent, key, blue, mi, alt, pan, style, dt } : { rng, state, nextFirst, orn, feel, bpm, pass, ten, fill, two, pent, key, blue, mi, alt, pan, style }); // [코드톤] 4판: 실제 연주자의 코드톤을 빌려 친다 · [텐션] · [꾸밈] · [사이 음]은 그 위에 얹는 층
     if (ct) return planMotif(bars, { rng, state, nextFirst, orn, feel }); // 책이 없으면 3판: 코드톤 동기
     const S = sparse();
     const st = Object.assign({ midi: null, chord: null, phrase: null, tie: false, shift: false, run: 0 }, state || {});
@@ -619,7 +680,7 @@
       f.last = { id: so.id, I: prevEnd };
     }
   }
-  function planLearned(bars, { rng = Math.random, state = null, nextFirst = null, orn = false, feel = 'swing', bpm = 0, pass = false, ten = false, fill = false, two = false, pent = false, key = null, blue = false, mi = false, alt = false, pan = null, style = null, runSc = true, walk = true } = {}) { // runSc · walk: 시험 · 판 검수가 이 바퀴의 '빠른 줄을 스케일 걸음으로' · '닻 사이 스케일 걸음'만 뺄 때 false (12-23 밤) // pan: 판 { bars 판 길이(마디), at 이 바퀴가 판의 몇째 마디부터 } (12-21)
+  function planLearned(bars, { rng = Math.random, state = null, nextFirst = null, orn = false, feel = 'swing', bpm = 0, pass = false, ten = false, fill = false, two = false, pent = false, key = null, blue = false, mi = false, alt = false, pan = null, style = null, runSc = true, walk = true, dt = false } = {}) { // dt: 더블타임 — bars는 이미 두 배로 편 엔진 마디 · bpm은 두 배 (위 planCycle · planDouble이 부른다) // runSc · walk: 시험 · 판 검수가 이 바퀴의 '빠른 줄을 스케일 걸음으로' · '닻 사이 스케일 걸음'만 뺄 때 false (12-23 밤) // pan: 판 { bars 판 길이(마디), at 이 바퀴가 판의 몇째 마디부터 } (12-21)
     /* 단순한 곡은 팝 문장 책에서 (12-20, 사용자: "얘는 정돈이 좀 안되어 보이는데 교보재가 없어서 그런가?" → MusicXML 열 곡 → "해보자!"):
      *  곡의 키 밖 코드가 박의 SIMPLE_NONDIA 아래이고 3화음이 박의 절반 넘으면, 책이 있을 때 재즈 책 대신 팝 책 (팝 · 락 · 블루스 기타 솔로) */
     const keyMaj0 = key ? mod(key.pc + (key.mode === 'minor' ? 3 : 0), 12) : null;
@@ -632,6 +693,10 @@
     const pb = sty === 'pop' ? popBook() : { ok: false };
     const book = pb.ok ? pb : ctBook();
     const st = Object.assign({ midi: null, chord: null, phrase: null, tie: false, shift: false, run: 0, src: null }, state || {});
+    /* 더블타임 (12-24, 위 planCycle): 엔진의 마디 둘 · 박 둘이 곡의 하나 (U = 2). 엔진은 '두 배 빠른 곡'으로서 스스로 맞으니 대부분은 그대로 두고, 곡 기준이어야 하는 것만 U로 본다 —
+     *  판의 흐름(NSB 곡의 마디 수 · bpmS 곡의 빠르기로 짓고 엔진 마디로 편다) · 문장 길이 표의 빠르기 · 한 코드가 이어지는 마디 수 · 필인 사이 · 코드가 바뀌는 자리(startsC) · 타겟음 · 접근음 사이 · 색의 앞뒤 한 마디.
+     *  dt가 아니면 U = 1이라 아래 식은 전과 한 글자도 다르지 않게 돈다 (주사위 차례까지) */
+    const U = dt ? 2 : 1, NSB = bars.length / U, bpmS = (bpm || 140) / U;
     /* 최근에 빌려 쓴 마디 (12-21 밤 판 검수, 사용자: "'간단 스트레이트' 시뮬좀 돌려봐 얼타고있는게 좀 많은가?" → 네 마디 곡에서 같은 솔로의 같은 세 마디(238번 솔로 0 ~ 2마디)를 열 바퀴에 다섯 번 같은 자리에 골랐다):
      *  마지막 USED_N마디 안에 쓴 실제 마디는 고를 때 마디마다 REP_PEN만큼 덜 (길게 이어 가기는 평균 밖에서 빼서 통째로 되풀이하는 묶음은 거의 안 고름) */
     const used = new Set(st.used || []), usedKey = (c) => c.s + ':' + c.b;
@@ -651,14 +716,17 @@
      *  변주가 잇따르는 길이(세 번 넘게 29 ↔ 16%)는 안 건드렸다 (받기 시작하는 몫만) */
     const staticBar = bars.map(() => false);
     { const n = bars.length, syms = bars.map((bar) => (bar.cells.every((c) => c.chord.symbol === bar.cells[0].chord.symbol) ? bar.cells[0].chord.symbol : null));
-      for (let b = 0; b < n; b++) { if (syms[b] == null) continue; let len = 1; for (let k = 1; k < n && syms[(b + k) % n] === syms[b]; k++) len++; if (len < n) for (let k = 1; k < n && syms[(b - k + n) % n] === syms[b]; k++) len++; if (len >= Math.min(STATIC_MIN, n)) staticBar[b] = true; } }
+      for (let b = 0; b < n; b++) { if (syms[b] == null) continue; let len = 1; for (let k = 1; k < n && syms[(b + k) % n] === syms[b]; k++) len++; if (len < n) for (let k = 1; k < n && syms[(b - k + n) % n] === syms[b]; k++) len++; if (len >= Math.min(STATIC_MIN * U, n)) staticBar[b] = true; } } // 더블타임: STATIC_MIN은 곡의 마디 수 (엔진 마디로는 두 배)
     const srcN = new Map(); let srcTot = 0;
     (st.used || []).forEach((k) => { const s2 = Number(String(k).slice(0, String(k).indexOf(':'))); srcN.set(s2, (srcN.get(s2) || 0) + 1); srcTot++; });
     const srcFree = Math.max(SRC_FREE, SRC_BOOK / Math.max(1, book.d.solos.length));
     const srcCost = (c) => (SRC_PEN && srcTot >= 16 ? SRC_PEN * Math.max(0, (srcN.get(c.s) || 0) / Math.max(32, srcTot) - srcFree) : 0);
     const srcNote = (c) => { if (!c) return; srcN.set(c.s, (srcN.get(c.s) || 0) + 1); srcTot++; };
     delete st.regLevel; // 12-19 밤: 음역은 판의 세기로 (예전 네 마디 무작위 걸음)
-    const flow = extendFlow(pan && pan.at === 0 ? panFlow(pan.bars, bpm || 140, rng, st.flow ? st.flow.last : null, pan.n || 1) : st.flow, bars.length + 1, bpm || 140, rng); // 흐름: 이번 바퀴 마디마다 세기 (다음 바퀴 첫 마디까지) · 판 첫 바퀴면 판에 맞춘 줄거리부터 (12-21)
+    const flowS = extendFlow(pan && pan.at === 0 ? panFlow(pan.bars, bpmS, rng, st.flow ? st.flow.last : null, pan.n || 1) : st.flow, NSB + 1, bpmS, rng); // 흐름: 이번 바퀴 마디마다 세기 (다음 바퀴 첫 마디까지) · 판 첫 바퀴면 판에 맞춘 줄거리부터 (12-21)
+    /* 더블타임: 흐름은 곡의 마디 · 곡의 빠르기로 짓고(pan도 곡의 마디, state.flow도) 마디마다 둘로 편다 — 구간은 곡의 네 마디 단위 그대로고, 같은 주사위면 dt를 켜든 끄든 같은 줄거리다.
+     *  엔진 마디로 지으면(두 배 빠른 64마디 곡처럼) 구간이 곡의 두 마디 단위가 되어 곡 형식(네 · 여덟 마디)과 어긋나고, 판 구성표(네 마디마다 구간)가 그 경계를 못 보여 준다 */
+    const flow = dt ? { lv: flowS.lv.flatMap((x) => [x, x]), role: flowS.role.flatMap((x) => [x, x]), story: flowS.story.flatMap((x) => [x, x]), last: flowS.last } : flowS;
     const lvAt = (b) => flow.lv[Math.max(0, Math.min(flow.lv.length - 1, b))], roleAt = (b) => flow.role[Math.max(0, Math.min(flow.role.length - 1, b))];
     /* 문장 설계도 1단계 — 숨 (12-22 오후, docs/guide.md '문장 설계도', 사용자: "1. 실제대로 / 2. 그대로두기 / 3. 기타쪽을 따라야지"):
      *  바퀴를 짓기 전에 '말하기 · 숨'을 먼저 정한다. 문장 길이 · 숨은 숨이 필요 없는 악기(기타 · 피아노 · 비브라폰)의 실제 짝(js/phrasedata.js timing, tools/phrase-plan.py)에서
@@ -691,7 +759,7 @@
       return t;
     };
     if (usePlan) {
-      const spb = 60 / (bpm || 140), lt = Math.log(bpm || 140);
+      const spb = 60 / (bpm || 140), lt = Math.log(dt && !DT_PLAN ? bpm || 140 : bpmS); // 더블타임: 문장 길이 · 숨(초)은 곡의 실제 빠르기의 것 (DT_PLAN) — 느린 곡의 문장은 초로 재면 느린 곡의 문장이다. 박으로 바꿀 때(spb)는 엔진의 박
       const W = PD.timing.map((x) => Math.exp(-((Math.log(x[0]) - lt) ** 2) / (2 * PLAN_SIG * PLAN_SIG))), sumW = W.reduce((a2, x) => a2 + x, 0);
       const draw = () => { let r = rng() * sumW; for (let i = 0; i < W.length; i++) { r -= W[i]; if (r <= 0) return PD.timing[i]; } return PD.timing[PD.timing.length - 1]; };
       const segs = [];
@@ -745,6 +813,7 @@
     const END = bars.length * 8;
     const starts = [];
     bars.forEach((bar, b) => bar.cells.forEach((c) => starts.push({ abs: b * 8 + Math.round(c.start * 2), at: b * 4 + c.start, cell: c })));
+    const startsC = dt ? starts.filter((x) => !x.cell.dtCont) : starts; // 곡의 칸이 시작하는 자리 (더블타임: 엔진 마디 줄에서 갈린 칸의 뒤쪽은 뺀다 — 거기는 코드가 바뀌는 자리가 아니다. 그 자리의 코드를 찾는 일은 starts 그대로)
     const chordAtBeat = (beat) => { let c = starts[0]; starts.forEach((x) => { if (x.at <= beat + 1e-9) c = x; }); return c; };
     const nextAfterBeat = (beat) => starts.find((x) => x.at > beat + 1e-9) || { at: bars.length * 4, cell: nextFirst ? { chord: nextFirst } : null };
     const kind = feel === 'straight' ? 'straight' : 'swing';
@@ -933,7 +1002,7 @@
     if (fill) {
       let lastF = st.lastFill == null ? -99 : st.lastFill;
       for (let b = 0; b < bars.length; b++) {
-        if (b - lastF < 5) continue;
+        if (b - lastF < 5 * U) continue; // 더블타임: 필인 사이는 곡의 마디로 (필인은 곡 형식의 일)
         const l0 = lvAt(b), l1 = lvAt(b + 1), r0 = roleAt(b), r1 = roleAt(b + 1), bound = r0 !== r1 || flow.story[b] !== flow.story[b + 1];
         let fk = null;
         if (bound && (l1 - l0 >= 0.35 || (r1 === 'peak' && r0 !== 'peak'))) fk = rng() < 0.85 ? 'up' : null;
@@ -1079,7 +1148,7 @@
       if (flat.length && brFrom(flat[flat.length - 1].beat) > NBT + 1e-9) bridge(flat[flat.length - 1].beat, NBT); // 다음 바퀴로 이어지는 말
       for (let i = 0; i < flat.length; i++) { const p = flat[i], q = flat[i + 1], bs = brFrom(p.beat); if ((!q || q.beat > bs) && bs < NBT + 4 && bs - p.beat > gapMax(p.beat) + 0.5 && !calmAt(p.beat)) bridge(p.beat, Math.min(bs, NBT) - 0.25); } // 문장 끝 음이 숨보다 한참 앞이면 숨 앞까지 이어 말한다
       if (adds.length) { flat.push(...adds); flat.sort((x, y) => x.beat - y.beat); adds.length = 0; }
-      for (let i = 0; i + 1 < flat.length; i++) { const p = flat[i], q = flat[i + 1]; if (q.beat - p.beat <= 1 + 1e-9 || brOverlap(p.beat, q.beat) > 1e-9) continue; starts.forEach((x) => { if (x.at >= p.beat + 0.5 - 1e-9 && x.at <= q.beat - 0.5 + 1e-9 && !calmAt(x.at)) add(x.at); }); } // 길게 끄는 사이 코드가 바뀌면 그 자리에서 새 코드톤 (기타는 바뀌는 자리를 친다)
+      for (let i = 0; i + 1 < flat.length; i++) { const p = flat[i], q = flat[i + 1]; if (q.beat - p.beat <= 1 + 1e-9 || brOverlap(p.beat, q.beat) > 1e-9) continue; startsC.forEach((x) => { if (x.at >= p.beat + 0.5 - 1e-9 && x.at <= q.beat - 0.5 + 1e-9 && !calmAt(x.at)) add(x.at); }); } // 길게 끄는 사이 코드가 바뀌면 그 자리에서 새 코드톤 (기타는 바뀌는 자리를 친다)
       if (adds.length) { flat.push(...adds); flat.sort((x, y) => x.beat - y.beat); adds.length = 0; }
       markPhrases(flat);
       flat.forEach((q) => { // 숨 뒤 첫 음이 늦으면(TALK_LATE박 넘게) 숨 끝 8분 칸에서 들어간다 (빌려 온 관악기 마디가 늦게 시작해도 숨은 계획대로 짧게)
@@ -1122,7 +1191,7 @@
       if (!off) continue;
       const at = n.beat - off;
       if (off === 0.25 && g.length === 2) beatGrid.set(pb, [0, 3, 6, 9]); // 8분 박에 16분 a가 들어오면 그 박은 16분 칸으로
-      const chg = starts.some((x) => Math.abs(x.at - n.beat) < 1e-9 && x.at > 0);
+      const chg = startsC.some((x) => Math.abs(x.at - n.beat) < 1e-9 && x.at > 0);
       if (chg) n.code += 4; // 앞당김: 다음 코드의 같은 도수
       n.beat = at; n.b = Math.floor(at / 4); n.tick = Math.round((at - n.b * 4) * 12); n.pushed = true;
     }
@@ -1435,7 +1504,10 @@
          *  원래 아이디어보다 길면 뒤 쉼으로 들어가고(뒤 아이디어 반 박 앞까지), 짧으면 원래 말의 나머지가 이어진다(아래 keep). 박 안 위상은 받은 아이디어대로 두고 시작은 원래 시작에 가장 가까운 박
          *  (앞 말과의 사이는 원래만큼 두고, 앞 변주와 겹치지 않게). 다 못 들어가면 가장 많이 들어가는 자리에서 4분의 3 넘게 · 음 셋 넘게일 때만. 앞만 받기(두세 음)는 원래 자리 안에서 (뒤는 원래 음) */
         const pvN = I.idx[0] > 0 ? played[I.idx[0] - 1] : null, minS = Math.max(pvN ? pvN.beat + Math.min(1, I.start - pvN.beat) : 0, busyTo + 0.5);
-        const endLim = op === 'head' ? Math.min(I.end - 0.25, orig[orig.length - 1].beat + 0.5) : Math.min(I.end - 0.5, NBEAT - 0.25);
+        const endLim0 = op === 'head' ? Math.min(I.end - 0.25, orig[orig.length - 1].beat + 0.5) : Math.min(I.end - 0.5, NBEAT - 0.25);
+        /* 더블타임 (DT_MOTIF): 변주가 그 아이디어 뒤의 계획한 숨으로 들어가지 않게 — 문장 길이 · 숨을 곡의 빠르기로 찾으면(DT_PLAN) 숨이 엔진의 박으로는 길어져서(♩100 곡: 0.58초 = 엔진 1.9박, 엔진 빠르기의 표로는 1.5박)
+         *  '원래 아이디어보다 길면 뒤 쉼으로' 들어간 변주 음이 숨을 메웠다: 들리는 문장(0.3초 넘게 쉬면 끊어) ♩100에서 5.3초 · 1분에 숨 8.5번 ↔ dt를 끈 같은 곡 3.9초 · 9.8번. 막으면 3.9초 · 9.5번 (♩62 · 80도 끈 것과 같다) */
+        const endLim = dt && DT_MOTIF && usePlan ? Math.min(endLim0, brFrom(orig[orig.length - 1].beat)) : endLim0;
         const sBase = Math.floor(I.start + 1e-9) + fr(ref.at); // 박 안 위상은 받은 아이디어 그대로 (8분 · 셋잇단 칸이 안 어긋나게), 시작은 박 단위로만 옮긴다
         let S = null, use = null;
         [sBase - 1, sBase, sBase + 1].filter((s1) => s1 >= minS - 1e-9 && s1 >= -1e-9 && (op !== 'head' || s1 >= I.start - 1e-9))
@@ -1635,16 +1707,30 @@
     { // 타겟음(rep): 어느 단계에서든 같은 음 — [연주]는 이 음들을 안 바꾸고 그 사이만 채운다
       const cand = played.filter((n) => !n.dev && (n.code < 8 || n.bridge || n.devTarget || n.landMidi != null || n.home || n.homeP)), keep = new Set();
       const got = new Array(NB + 1).fill(false);
-      for (let k = 0; k <= NB; k++) { // 정박의 닻, 없으면 앞 반 박에서 당겨 친 닻
-        let r = cand.find((n) => Math.abs(n.beat - k) < 1e-9);
-        if (!r) { const pre = cand.filter((n) => n.beat >= k - 0.5 - 1e-9 && n.beat < k - 1e-9 && !keep.has(n)); r = pre[pre.length - 1]; }
-        if (r) { keep.add(r); got[k] = true; }
+      /* 더블타임 (12-24): 타겟음은 **곡의 박마다 하나** — 엔진의 박 둘이 곡의 한 박이니 박 단위를 U(2)로 센다. 곡의 정박(짝수 엔진 박)의 닻 → 없으면 그 앞 곡의 반 박(엔진 한 박) 안에서 당겨 친 닻 →
+       *  그것도 없으면 뒤 곡의 반 박 안의 첫 닻 (다른 타겟음에 곡의 8분보다 가까이 붙으면 말고). 그래서 [코드톤] · [접근음]은 느린 곡에서 dt를 끈 것과 같은 빽빽함이고, [연주]를 켜면 그 사이가 16분으로 채워진다.
+       *  재 보고 한 걸음 더 (DT_GRID, 기본): 위대로 '가장 가까운 닻'을 고르면 타겟음의 39%가 곡의 16분 자리에 선다 (엔진에게는 8분 뒷박이지만 곡에서는 16분 엇박) — 정박 43 · 8분 뒷박 14 · 16분 39%.
+       *  "지금처럼"이 아니고, 느린 줄에서 16분 자리에 혼자 선 음은 절어 들린다 (12-23 밤 사용자: "엇박으로 튄다 … 절은느낌 … 자신없는 그루브"). 그래서 타겟음은 **곡의 8분 칸에서만** 고른다:
+       *  곡의 정박 → 그 앞 8분(엔진의 앞 박)에서 당겨 친 닻 → 뒤 8분의 닻. 16분 · 셋잇단 자리의 닻은 타겟음이 아니고 그 박은 앞 타겟음을 끈다 → 정박 61 · 8분 뒷박 38 · 16분 1% · 마디당 2.2음
+       *  (dt를 끈 같은 곡 57 · 38 · 0% · 2.4음). setDt(true, false)면 위의 '가장 가까운 닻' */
+      if (dt && DT_GRID) { // 더블타임: 곡의 8분 칸에서만 — 정박 → 앞 8분(당겨 친 닻) → 뒤 8분. 16분 · 셋잇단 자리의 닻은 타겟음이 아니다 (그 박은 앞 타겟음을 끈다)
+        const free = (x) => cand.find((n) => Math.abs(n.beat - x) < 1e-9 && !keep.has(n)), take = (k, r) => { keep.add(r); got[k] = true; };
+        for (let k = 0; k <= NB; k += U) { const r = free(k); if (r) take(k, r); }
+        for (let k = 0; k <= NB; k += U) { if (got[k]) continue; const r = free(k - 1); if (r) take(k, r); }
+        for (let k = 0; k < NB; k += U) { if (got[k]) continue; const r = free(k + 1); if (r) take(k, r); }
+      } else {
+        for (let k = 0; k <= NB; k += U) { // 정박의 닻, 없으면 앞 반 박에서 당겨 친 닻
+          let r = cand.find((n) => Math.abs(n.beat - k) < 1e-9);
+          if (!r) { const pre = cand.filter((n) => n.beat >= k - 0.5 * U - 1e-9 && n.beat < k - 1e-9 && !keep.has(n)); r = pre[pre.length - 1]; }
+          if (r) { keep.add(r); got[k] = true; }
+        }
+        for (let k = 0; k < NB; k += U) { // 그래도 빈 박: 뒤 반 박 안의 첫 닻 (다른 타겟음에 8분보다 가까이 붙으면 말고 — 느린 줄에 셋잇단 · 16분 짝이 생기지 않게)
+          if (got[k]) continue;
+          const r = cand.find((n) => n.beat > k + 1e-9 && n.beat <= k + 0.5 * U + 1e-9 && !keep.has(n));
+          if (r && ![...keep].some((x) => Math.abs(x.beat - r.beat) < 0.45 * U)) keep.add(r);
+        }
       }
-      for (let k = 0; k < NB; k++) { // 그래도 빈 박: 뒤 반 박 안의 첫 닻 (다른 타겟음에 8분보다 가까이 붙으면 말고 — 느린 줄에 셋잇단 · 16분 짝이 생기지 않게)
-        if (got[k]) continue;
-        const r = cand.find((n) => n.beat > k + 1e-9 && n.beat <= k + 0.5 + 1e-9 && !keep.has(n));
-        if (r && ![...keep].some((x) => Math.abs(x.beat - r.beat) < 0.45)) keep.add(r);
-      }
+      if (dt) played.forEach((h) => { if (h.home || h.homeP) keep.forEach((x) => { if (x !== h && !x.home && !x.homeP && Math.abs(x.beat - h.beat) < 0.45 * U) keep.delete(x); }); }); // 1도로 맺은 끝 음(늘 타겟음)에 곡의 8분보다 가까이 붙은 타겟음은 뺀다 (끝 음이 16분 자리에 있을 때)
       played.forEach((n) => { if (keep.has(n) || n.home || n.homeP) n.rep = true; }); // 1도로 맺은 문장 끝 음(단순한 곡)은 늘 타겟음
     }
     if (calm) { played.forEach((n) => { if (!n.rep) n.calmDrop = true; }); countBeats(); } // 훑는 박은 남는 음으로
@@ -1903,7 +1989,7 @@
         E.push({ ra, x, m });
       });
       E.forEach(({ ra, x, m }) => {
-        if (calm && played.some((n) => n.orn && !n.calmDrop && Math.abs(n.beat - x) < APP_GAP - 1e-9)) return; // 느린 뼈대에서는 접근음끼리 떨어뜨린다 ([연주]에는 그 자리도 있다)
+        if (calm && played.some((n) => n.orn && !n.calmDrop && Math.abs(n.beat - x) < APP_GAP * U - 1e-9)) return; // 느린 뼈대에서는 접근음끼리 떨어뜨린다 ([연주]에는 그 자리도 있다) · 더블타임: 곡의 박으로 (타겟음이 곡의 박마다 하나니까)
         const qi = played.findIndex((n) => n.beat > x - 0.2), B = played[qi], P = played[qi - 1];
         const ch = chordAtBeat(x), t = ch.cell.chord.tones.find((y) => y.pc === mod(m, 12));
         P.len = Math.min(P.len, x - P.beat);
@@ -1923,7 +2009,7 @@
         if (!B.rep || B.calmDrop || !X.calmDrop || B.phStart || X.phEnd || B.midi == null || !isCt(B) || onBeat(X.beat)) continue; // 접근음은 박 사이에서 (정박에 놓이면 기대는 음처럼 세게 들린다)
         const gap = B.beat - X.beat;
         if (gap > 0.5 + 1e-9 || gap < 0.24) continue;
-        if (played.some((n) => n.orn && !n.calmDrop && Math.abs(n.beat - X.beat) < APP_GAP - 1e-9)) continue; // 접근음끼리는 APP_GAP박 넘게 (타겟음마다 붙으면 음계처럼 들린다)
+        if (played.some((n) => n.orn && !n.calmDrop && Math.abs(n.beat - X.beat) < APP_GAP * U - 1e-9)) continue; // 접근음끼리는 APP_GAP박 넘게 (타겟음마다 붙으면 음계처럼 들린다) · 더블타임: 곡의 박으로
         if (rO(keyOf(X.beat), 41) >= Math.max(0.15, Math.min(APP_MAX, APP_A + APP_B * lvB(B.beat)))) continue;
         let q = i - 2, cross = !!X.phStart; while (q >= 0 && played[q].calmDrop) { if (played[q].phStart) cross = true; q--; }
         const P = q >= 0 && !cross && near1(played[q].beat, X.beat) ? played[q] : null; // 앞 타겟음 (한 박 안 · 같은 문장)
@@ -2271,7 +2357,7 @@
       const deg = (m) => mod(m - T, 12), rootDeg = (x) => mod(x.chord.rootPc - T, 12);
       const isMaj = (x) => x.chord.tones.length === 3 && x.chord.tones.some((t) => mod(t.pc - x.chord.rootPc, 12) === 4);
       const diaCell = (c) => c.chord.tones.every((t) => KEYSC.includes(t.pc));
-      const regionDia = (beat) => starts.every((x) => x.at >= beat + 4 || x.at + x.cell.beats <= beat - 4 || diaCell(x.cell)); // 앞뒤 한 마디 안의 코드가 다 키 안
+      const regionDia = (beat) => starts.every((x) => x.at >= beat + 4 * U || x.at + x.cell.beats <= beat - 4 * U || diaCell(x.cell)); // 앞뒤 한 마디 안의 코드가 다 키 안 (더블타임: 곡의 한 마디)
       const bluesy = beatsOf((c) => famOf(c.chord) === 'd' && [0, 5, 7].includes(mod(c.chord.rootPc - T, 12))) > BLUES_MIN;
       const okTriad = (x) => x.chord.tones.length === 3 && regionDia(x.beat), okBlue = (x) => okTriad(x) || (bluesy && famOf(x.chord) === 'd' && [0, 5, 7].includes(rootDeg(x)));
       const free = (x) => x && !x.dev && !x.devTarget && !x.fillN && !x.six && !x.tri3 && !x.pseq && !x.vari;
@@ -2327,7 +2413,7 @@
      *   같은 음 잇따름 · 앞 음에서 5도 넘는 뜀은 안 만든다. 돌아오기(i의 첫 음을 반음 · 온음으로 코드톤)는 그대로. 리듬 · 닻 자리는 그대로, 끄면 원래 음 */
     if (alt) {
       const ALAB = { 1: '♭9', 3: '♯9', 6: '♭5', 8: '♭13' }, COLOR = [1, 3, 6, 8];
-      const S2 = starts.filter((x, k) => k === 0 || x.at > starts[k - 1].at + 1e-9);
+      const S2 = startsC.filter((x, k) => k === 0 || x.at > startsC[k - 1].at + 1e-9); // 더블타임: 곡의 칸마다 (갈린 칸은 하나로 — 칸 하나 = 색 토큰 하나)
       for (let k = 0; k < S2.length; k++) {
         const c = S2[k].cell, ch = c.chord, nxC = k + 1 < S2.length ? S2[k + 1].cell.chord : nextFirst;
         if (famOf(ch) !== 'd' || !nxC || mod(nxC.rootPc - ch.rootPc, 12) !== 5 || famOf(nxC) !== 'm') continue; // 마이너로 풀리는 도미넌트만
@@ -2409,7 +2495,7 @@
     if (lastCt) { st.midi = ctLast; st.chord = ctChord; st.tail = ctTail; }
     else if (st.tail != null) st.tail += bars.length * 4;
     st.tie = false;
-    st.flow = { lv: flow.lv.slice(bars.length), role: flow.role.slice(bars.length), story: flow.story.slice(bars.length), last: flow.last }; // 판은 다음 바퀴로 이어서
+    st.flow = { lv: flowS.lv.slice(NSB), role: flowS.role.slice(NSB), story: flowS.story.slice(NSB), last: flowS.last }; // 판은 다음 바퀴로 이어서 (더블타임: 곡의 마디로 지은 것 그대로)
     delete st.tok; // 양념 토큰은 걷어냄 (12-23 밤)
     { let bk = st.ctok == null ? COL_CAP : st.ctok; for (let t = 0; t < NB; t++) bk = Math.min(COL_CAP, bk + refC[t]) - (spentC.get(t) || 0); st.ctok = Math.round(bk * 100) / 100; } // 색 토큰은 쓴 만큼 줄여서 넘긴다 (색 층만 달라지고 코드톤 줄 · 다른 양념은 그대로)
     if (phCarry && phCross) phCarry.tpl = phCross.tpl; // 늦게 뽑은 곡선이면 그것으로
@@ -2426,5 +2512,5 @@
     const share = (f) => bars.reduce((a, bar) => a + bar.cells.reduce((x, c) => x + (f(c) ? c.beats : 0), 0), 0) / Math.max(1, bars.length * 4);
     return share((c) => !c.chord.tones.every((t) => KS.includes(t.pc))) < SIMPLE_NONDIA && share((c) => c.chord.tones.length === 3) > 0.5 ? 'pop' : 'jazz';
   }
-  TT.guide = { styleGuess, LO, HI, sparse, planCycle, panFlow, judgeCycle, setTplLate: (on) => { TPL_LATE = on !== false; }, setStatic: (f, min) => { STATIC_F = f == null ? 1.5 : f; STATIC_MIN = min == null ? 32 : min; }, setSrc: (pen, free) => { SRC_PEN = pen == null ? 40 : pen; SRC_FREE = free == null ? 0.3 : free; }, setQa: (n) => { QA_REROLL = n; }, setCol: (a, b) => { COL_A = a; COL_B = b; }, setMotifK: (a, b) => { MOTIF_K = [a, b]; }, setImmF: (a) => { IMM_F = a; }, setIdeaW: (w) => { IDEA_W = w; }, setSeam: (k, tol) => { SEAM_K = k; SEAM_TOL = tol; }, setEnd: (on, low = END_LOW, stay = END_STAY) => { END_ON = !!on; END_LOW = low; END_STAY = stay; }, setDev: (on, open = DEV_OPEN, close = DEV_CLOSE, chain = DEV_CHAIN, dir = DEV_DIR, scale = DEV_SCALE) => { DEV_PH = !!on; DEV_OPEN = open; DEV_CLOSE = close; DEV_CHAIN = chain; DEV_DIR = dir; DEV_SCALE = scale; }, setCurve: (w, fcv = FILL_CV, fp = FILL_PRED, ck = CONT_K, on = true) => { CURVE_W = w; FILL_CV = fcv; FILL_PRED = fp; CONT_K = ck; CURVE_ON = !!on; }, setTplH: (on, sig = TPL_SIG, win = TPL_WIN) => { TPL_H = !!on; TPL_SIG = sig; TPL_WIN = win; }, setWalk: (up) => { WALK_UP = up; }, setCalm: (on) => { CALM_ON = !!on; }, setSix16: (on) => { SIX16 = !!on; }, setRes: (p, t0 = RES_T0, t1 = RES_T1, mx = RES_MAX) => { RES_P = p; RES_T0 = t0; RES_T1 = t1; RES_MAX = mx; }, setPop: (skel, rep2 = CORE_REP, move = CORE_MOVE) => { HOME_SKEL = !!skel; CORE_REP = !!rep2; CORE_MOVE = move; }, setApp: (a, b = APP_B, mx = APP_MAX) => { APP_A = a; APP_B = b; APP_MAX = mx; }, setWalkAll: (on, onb = WALK_ONB) => { WALK_ALL = !!on; WALK_ONB = onb; }, setRunSc: (p, skip = RUN_SKIP, onb = RUN_ONBEAT, ent = RUN_ENT, lad = RUN_LAD, turn = RUN_TURN, seq = RUN_SEQ) => { RUN_SC_P = p; RUN_SKIP = skip; RUN_ONBEAT = onb; RUN_ENT = ent; RUN_LAD = lad; RUN_TURN = turn; RUN_SEQ = seq; }, setPlan: (on, sil = PLAN_SIL, br = PLAN_BR, bmax = BRIDGE_MAX, bcalm = BRIDGE_CALM, late = TALK_LATE) => { PLAN_ON = !!on; PLAN_SIL = sil; PLAN_BR = br; BRIDGE_MAX = bmax; BRIDGE_CALM = bcalm; TALK_LATE = late; }, setHand: (e, up, dn, same) => { HAND_END = e; HAND_CEN_UP = up; HAND_CEN_DN = dn; SAME_P = same; }, candidates, famOf, funcOf, ctBook, popBook, setStyleW: (n) => { STYLE_W = n; }, setFlowK: (n) => { FLOW_K = n; }, setFlowTol: (n) => { FLOW_TOL = n; }, setRun: (m, l, br, kp, ri = RUN_IN) => { RUN_MAX = m; RUN_LEN = l; RUN_BREATH = br; RUN_KEEP = kp; RUN_IN = ri; }, extendFlow, FLOW_ROLES, FLOW_STORIES };
+  TT.guide = { styleGuess, LO, HI, sparse, planCycle, panFlow, judgeCycle, setDt: (plan = true, grid = true, motif = true) => { DT_PLAN = plan !== false; DT_GRID = grid !== false; DT_MOTIF = motif !== false; }, setTplLate: (on) => { TPL_LATE = on !== false; }, setStatic: (f, min) => { STATIC_F = f == null ? 1.5 : f; STATIC_MIN = min == null ? 32 : min; }, setSrc: (pen, free) => { SRC_PEN = pen == null ? 40 : pen; SRC_FREE = free == null ? 0.3 : free; }, setQa: (n) => { QA_REROLL = n; }, setCol: (a, b) => { COL_A = a; COL_B = b; }, setMotifK: (a, b) => { MOTIF_K = [a, b]; }, setImmF: (a) => { IMM_F = a; }, setIdeaW: (w) => { IDEA_W = w; }, setSeam: (k, tol) => { SEAM_K = k; SEAM_TOL = tol; }, setEnd: (on, low = END_LOW, stay = END_STAY) => { END_ON = !!on; END_LOW = low; END_STAY = stay; }, setDev: (on, open = DEV_OPEN, close = DEV_CLOSE, chain = DEV_CHAIN, dir = DEV_DIR, scale = DEV_SCALE) => { DEV_PH = !!on; DEV_OPEN = open; DEV_CLOSE = close; DEV_CHAIN = chain; DEV_DIR = dir; DEV_SCALE = scale; }, setCurve: (w, fcv = FILL_CV, fp = FILL_PRED, ck = CONT_K, on = true) => { CURVE_W = w; FILL_CV = fcv; FILL_PRED = fp; CONT_K = ck; CURVE_ON = !!on; }, setTplH: (on, sig = TPL_SIG, win = TPL_WIN) => { TPL_H = !!on; TPL_SIG = sig; TPL_WIN = win; }, setWalk: (up) => { WALK_UP = up; }, setCalm: (on) => { CALM_ON = !!on; }, setSix16: (on) => { SIX16 = !!on; }, setRes: (p, t0 = RES_T0, t1 = RES_T1, mx = RES_MAX) => { RES_P = p; RES_T0 = t0; RES_T1 = t1; RES_MAX = mx; }, setPop: (skel, rep2 = CORE_REP, move = CORE_MOVE) => { HOME_SKEL = !!skel; CORE_REP = !!rep2; CORE_MOVE = move; }, setApp: (a, b = APP_B, mx = APP_MAX, gap = APP_GAP) => { APP_A = a; APP_B = b; APP_MAX = mx; APP_GAP = gap; }, setWalkAll: (on, onb = WALK_ONB) => { WALK_ALL = !!on; WALK_ONB = onb; }, setRunSc: (p, skip = RUN_SKIP, onb = RUN_ONBEAT, ent = RUN_ENT, lad = RUN_LAD, turn = RUN_TURN, seq = RUN_SEQ) => { RUN_SC_P = p; RUN_SKIP = skip; RUN_ONBEAT = onb; RUN_ENT = ent; RUN_LAD = lad; RUN_TURN = turn; RUN_SEQ = seq; }, setPlan: (on, sil = PLAN_SIL, br = PLAN_BR, bmax = BRIDGE_MAX, bcalm = BRIDGE_CALM, late = TALK_LATE) => { PLAN_ON = !!on; PLAN_SIL = sil; PLAN_BR = br; BRIDGE_MAX = bmax; BRIDGE_CALM = bcalm; TALK_LATE = late; }, setHand: (e, up, dn, same) => { HAND_END = e; HAND_CEN_UP = up; HAND_CEN_DN = dn; SAME_P = same; }, candidates, famOf, funcOf, ctBook, popBook, setStyleW: (n) => { STYLE_W = n; }, setFlowK: (n) => { FLOW_K = n; }, setFlowTol: (n) => { FLOW_TOL = n; }, setRun: (m, l, br, kp, ri = RUN_IN) => { RUN_MAX = m; RUN_LEN = l; RUN_BREATH = br; RUN_KEEP = kp; RUN_IN = ri; }, extendFlow, FLOW_ROLES, FLOW_STORIES };
 })(typeof window !== 'undefined' ? window : globalThis);

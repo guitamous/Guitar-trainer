@@ -1011,6 +1011,7 @@ body.is-line .board-scroll, body.is-line .board-foot, body.is-line #jamDials, bo
 .tl-empty > span { padding: 2px 10px; background: var(--petrol); } /* 글 밑으로 지나가는 마디 세로줄을 가린다 */
 body.is-line .timeline { max-height: none; overflow: visible; } /* 지판이 접혀서 자리가 넉넉하다: 악보를 다 펼친다 */
 @media (max-width: 760px) { .guide-row .cm-sep { display: none; } } /* 폰: 잼 파트너 줄의 묶음 세로줄이 줄 끝에 혼자 걸리지 않게 */
+@media (min-width: 761px) and (max-width: 1100px) { .guide-row { column-gap: 8px; } .guide-row .jd-group { column-gap: 10px; } } /* 좁은 창(1024): [더블타임] 단추가 들어오며 [판]이 둘째 줄로 넘어가던 것 — 이 폭에서만 사이를 조금 좁혀 한 줄 그대로 (12-24) */
 /* ---------- 곡 불러오기 창의 '지금 곡' 띠 (12-23 밤): 스타일 · 다시 짜기 ---------- */
 .pk-now { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); grid-template-areas: "song hint" "ctl ctl"; align-items: center; gap: 6px 20px; padding: 14px 18px; border-top: 1px solid var(--line); background: linear-gradient(180deg, rgba(241, 181, 69, .07), rgba(241, 181, 69, .02)); }
 /* 두 줄 (12-24): 이름 줄 · 단추 줄. 한 줄일 때는 단추 묶음(719px)이 폭을 먼저 가져가 곡 이름 칸이 67px('Autu…') — 창이 800px이면 0px였다.
