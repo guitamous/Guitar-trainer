@@ -374,13 +374,14 @@ body.panel-open .stage { padding-right: 448px; } /* 코드진행 편집 패널 �
 }
 .tl-cell:hover { background: rgba(232, 239, 238, .06); }
 .tl-sym .cs { font-size: 22px; }
-/* 솔로와 같이 바꿔 치는 코드 (모달 인터체인지, 12-25 낮 · 사용자: "보라색으로 바꾼거로 표시하고 기존거를 흐리게 표시할까"):
- * 바뀐 코드(.tl-subc)가 적힌 코드의 자리에 같은 글꼴 · 크기로 보라, 적힌 코드는 작게 · 흐리게 그 위로. 자리를 밀지 않는다 (적힌 코드는 제자리에서 옮겨 그리기만, 바뀐 코드는 띄움) */
-.tl-cell.agree { border-color: rgba(200, 170, 255, .6); }
+/* 컴핑이 적힌 코드와 다르게 치는 칸 (12-25 낮: 모달 인터체인지로 바꾼 코드 · 얹은 텐션 — 사용자: "보라색으로 바꾼거로 표시하고 기존거를 흐리게" → "반대로 칩으로는 원래꺼를 작게 표시해주고 보라색 글씨고 코드를 크게 변형해줘"):
+ * 바뀐 코드(.tl-subc)가 적힌 코드의 자리에 같은 글꼴 · 크기로 보라, 적힌 코드는 칸 오른쪽 아래에 작은 칩으로. 자리를 밀지 않는다 (적힌 코드는 자리만 지키고 안 보이게, 바뀐 코드 · 칩은 띄움) */
+.tl-cell.agree { position: relative; } /* 칸 테두리는 안 그린다 (사용자: "테두리는 아니야!") */
 .tl-cell.agree .tl-sym { position: relative; }
-.tl-cell.agree .tl-sym > .cs { display: inline-block; opacity: .32; transform: translateY(-92%) scale(.46); transform-origin: left bottom; }
+.tl-cell.agree .tl-sym > .cs { visibility: hidden; }
 .tl-subc { position: absolute; left: 0; bottom: 0; pointer-events: none; }
-.tl-cell.agree .tl-sym .tl-subc .cs { color: #d9c2ff; text-shadow: 0 0 12px rgba(200, 168, 255, .5); }
+.tl-cell.agree .tl-sym .tl-subc .cs { color: #d9c2ff; } /* 빛나게 하지 않는다 — 색만 (사용자: "네온도 아니야! 색만!") */
+.tl-cell.agree::after { content: attr(data-orig); position: absolute; right: 8px; bottom: 6px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font: 700 11.5px/1.3 var(--ui); white-space: nowrap; pointer-events: none; }
 .tl-cell.b1 { padding-left: 4px; padding-right: 4px; }
 .tl-cell.b1 .tl-sym .cs { font-size: 17px; }
 

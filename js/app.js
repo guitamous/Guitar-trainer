@@ -460,15 +460,15 @@
       el.classList.toggle('range-end', on && b === sp[1]);
     });
     syncPanAfter();
-    const ag = agreeMarks(n); // 솔로와 같이 바꿔 치는 코드 (모달 인터체인지): 치는 중 지금 바퀴에서만
+    const ag = agreeMarks(n); // 컴핑이 적힌 코드와 다르게 치는 칸 (모달 인터체인지로 바꾼 코드 · 얹은 텐션): 치는 중 지금 바퀴에서만
     $('timeline').querySelectorAll('.tl-cell').forEach((el) => {
       const i = Number(el.dataset.i);
       const a = ag && ag[i];
       if (a || el.classList.contains('agree')) { // 바뀐 코드를 적힌 코드 자리에 보라로 얹는다 (적힌 코드는 작게 · 흐리게 위로)
         const sym = el.querySelector('.tl-sym'); let sc = sym && sym.querySelector('.tl-subc');
         el.classList.toggle('agree', !!a);
-        if (a && sym) { if (!sc) { sc = document.createElement('span'); sc.className = 'tl-subc'; sym.appendChild(sc); } if (el.dataset.ag !== a.t) { sc.innerHTML = a.html; el.dataset.ag = a.t; } }
-        else { if (sc) sc.remove(); if (el.dataset.ag != null) delete el.dataset.ag; }
+        if (a && sym) { if (!sc) { sc = document.createElement('span'); sc.className = 'tl-subc'; sym.appendChild(sc); } if (el.dataset.ag !== a.t) { sc.innerHTML = a.html; el.dataset.ag = a.t; el.dataset.orig = a.orig; } }
+        else { if (sc) sc.remove(); if (el.dataset.ag != null) { delete el.dataset.ag; delete el.dataset.orig; } }
       }
       el.classList.toggle('is-now', n > 0 && i === now && !(isLine() && !playing && atEnd()));
       el.classList.toggle('is-next', n > 1 && i === mod(now + 1, n) && !(isLine() && !playing));
@@ -1746,11 +1746,29 @@
     Object.keys(p.colors).forEach((i) => { const a = p.colors[i], v = Number(i) < song.length ? song.view(Number(i)) : null; if (a && a.q && v && v.chord && a.q !== v.chord.quality) (out = out || {})[i] = TH.makeChord(v.chord.root, a.q); });
     return out;
   }
-  function agreeMarks(n) { // 악보에 그릴 것: 치는 중 지금 바퀴에서 바뀐 코드 → { 칸: { t 이름 (도수 보기면 'iv' · 'I7'), html } }
+  /* 악보에 그릴 것 (12-25 낮): 치는 중 지금 바퀴에서 컴핑이 적힌 코드와 다르게 치는 칸 → { 칸: { t 바뀐 이름, html 바뀐 코드, orig 적힌 이름 } }.
+   *  ① 모달 인터체인지로 바꾼 코드 (miSubs) ② 컴핑이 얹은 텐션 — 사용자: "자동텐션 작동될때나 어째든 텐션들어가야할때 악보에 표기되는거 못봤어" → 작은 ＋9 칩으로 띄우자
+   *  "반대로 칩으로는 원래꺼를 작게 표시해주고 보라색 글씨고 코드를 크게 변형해줘": 텐션을 품은 코드 이름(F7 + 9 → F9 · Cmaj7 + 9 → Cmaj9 · G7 + ♭9 → G7(♭9))을 제자리에 크게 보라로, 적힌 코드는 작은 칩으로.
+   *  코드 이름에 이미 적힌 텐션은 뺀다 (악보에 없는데 소리 나는 것만). 바퀴마다 다르다 */
+  const TEN_NAME = { '7|9': '9', '7|13': '13', '7|9,13': '13', 'maj7|9': 'maj9', 'maj7|13': 'maj13', 'maj7|9,13': 'maj13', 'm7|9': 'm9', 'm7|11': 'm11', 'm7|9,11': 'm11', '6|9': '6/9', 'm6|9': 'm6/9' };
+  function withTensions(ch, ts) { // 코드에 텐션을 붙인 이름 (흔한 것은 줄여서, 나머지는 괄호로)
+    const order = ['♭9', '9', '♯9', '11', '♯11', '♭13', '13'], list = ts.slice().sort((a, b) => order.indexOf(a) - order.indexOf(b)), short = TEN_NAME[ch.quality + '|' + list.join(',')];
+    const sfx = ch.suffix || '';
+    const tail = short && sfx === (TH.makeChord(ch.root, ch.quality).suffix || '') ? short : /\)$/.test(sfx) ? sfx.slice(0, -1) + ',' + list.join(',') + ')' : sfx + '(' + list.join(',') + ')';
+    try { return TH.makeChord(ch.root, ch.quality, { tail, bass: ch.bass }); } catch (e) { return ch; }
+  }
+  function agreeMarks(n) {
     if (!playing || !n || !partnerOn() || !S.chords) return null;
-    const sub = miSubs(Math.floor(viewK / n)); if (!sub) return null;
-    const out = {};
-    Object.keys(sub).forEach((i) => { const ch = sub[i]; out[i] = { t: S.chordView === 'degree' && song ? TH.romanOf(ch, degKey(song.key)) || TH.pretty(ch.symbol) : TH.pretty(ch.symbol), html: symHTML({ chord: ch }) }; }); // 악보의 코드와 같은 글꼴 · 크기로 그린다
+    const cyc = Math.floor(viewK / n), sub = miSubs(cyc), vp = compPath(cyc);
+    const name = (ch) => (S.chordView === 'degree' && song ? TH.romanOf(ch, degKey(song.key)) || TH.pretty(ch.symbol) : TH.pretty(ch.symbol));
+    let out = null;
+    for (let i = 0; i < song.length; i++) {
+      const orig = song.view(i).chord, base = (sub && sub[i]) || orig, p = vp && vp[i];
+      const wr = VO.writtenTensions ? VO.writtenTensions(base) : [], ts = p && p.cand && p.cand.cells ? [...new Set(p.cand.cells.filter((c) => c.ten && c.label && !wr.includes(c.label)).map((c) => c.label))] : [];
+      if (base === orig && !ts.length) continue;
+      const ch = ts.length ? withTensions(base, ts) : base;
+      (out = out || {})[i] = { t: name(ch), html: symHTML({ chord: ch }), orig: name(orig) };
+    }
     return out;
   }
   function compPath(cycle = 0, pre = false) { // pre: 미리 계산 (거기서 또 미리 계산하지 않는다: 한 바퀴만 앞서)
