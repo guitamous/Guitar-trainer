@@ -75,6 +75,8 @@
 
       <div class="work">
         <div class="score-tools">
+        <!-- 지금 주문 (12-25 낮, 사용자: "두줄 여러줄 있는 맨 왼쪽에 작게 브리핑좀 해줘 / 어떤어떤게 켜진 주문서로 나온곡인지 알고싶어서 / 주저리주저리 말고 뭐 켜져있는지만 보이면 좋을듯"): 주문서에서 켜 둔 것만 작은 칩으로. 자리는 늘 잡아 둠 -->
+        <div class="order-brief" id="orderBrief" aria-label="지금 주문" title="주문서에서 켜 둔 것 (위쪽 [곡 불러오기] 창에서 바꿔요). 흐린 묶음은 그 파트가 꺼져 있어요"></div>
         <div class="seg-btns" id="scoreSeg" role="group" aria-label="악보 보기">
           <button type="button" data-rows="one" aria-pressed="true" title="지금 치는 줄(4마디)을 크게, 그다음 줄을 작게 보여요. 치는 대로 다음 줄로 넘어가요">두 줄</button>
           <button type="button" data-rows="all" aria-pressed="false" title="곡 전체를 여러 줄로 보여요 (고치거나 전체를 볼 때)">여러 줄</button>
@@ -414,7 +416,7 @@
                 <button type="button" class="btn small guide-btn" id="guideAlt" data-new="guide-alt" aria-pressed="false" title="얼터드: 마이너로 풀리는 도미넌트 7(마이너 251의 V7 → i, 세컨더리 V7 → ii · iii · vi도)에서 넷에 셋쯤, 그 마디 음의 3분의 1쯤을 얼터드(♭9 · ♯9 · ♭5 · ♭13)로 바꾸고 다음 코드톤으로 반음 · 온음 풀어요. 3도 · ♭7은 그대로. 메이저로 풀리는 도미넌트에서는 안 써요. [코드톤]을 켰을 때만.">얼터드</button>
               </div>
               <div class="od-line"><span class="od-lab">느린 곡</span>
-                <button type="button" class="btn small guide-btn" id="guideDt" data-new="jam-dt" aria-pressed="true" title="더블타임: 켜 두면 [연주]에서 실제 연주자처럼 16분으로 잘게 쳐요 (♩127까지의 곡. 그보다 빠른 곡은 켜 둬도 평소대로 쳐요 — 껐다 켰다 할 필요 없어요). [코드톤] · [접근음]은 박마다 타겟음 하나 그대로. 끄면 느린 곡도 8분으로">더블타임</button> <!-- 12-24, 사용자가 고른 안: "단추로 켜고 끄기" (느린 곡은 실제 연주자가 한 마디에 9 ~ 13음, 잼 파트너는 5.6음이던 것) -->
+                <button type="button" class="btn small guide-btn" id="guideDt" data-new="jam-dt" aria-pressed="true" title="더블타임: 켜 두면 판을 짤 때 어디서 16분으로 잘게 칠지를 골라요 — 스트레이트 곡은 솔로가 한두 마디씩 잘게 치다 돌아오고, 스윙 곡은 드물게 밴드 전체가 한 덩어리를 두 배로 달려요 (♩127까지의 곡. 그보다 빠른 곡은 켜 둬도 평소대로). [코드톤] · [접근음]은 박마다 타겟음 하나 그대로. 끄면 느린 곡도 8분으로">더블타임</button> <!-- 12-24, 사용자가 고른 안: "단추로 켜고 끄기" (느린 곡은 실제 연주자가 한 마디에 9 ~ 13음, 잼 파트너는 5.6음이던 것) -->
               </div>
             </section>
             <section class="od-sec od-comp" aria-labelledby="odCompH">
@@ -434,7 +436,7 @@
               </div>
               <div class="od-line"><span class="od-lab">위</span>
                 <button type="button" class="btn small" id="compTop" data-new="comp-handles" aria-pressed="false" title="탑 라인: 손 자리는 그대로 두고 맨 위 음이 반음 · 온음으로 이어지게 골라요. 쉘에는 윗줄에 한 음을 얹고(9 · 13 같은 텐션이나 5도), 바레는 위쪽 줄을 덜 치고, 작게는 자리바꿈을 골라요. 켜면 맨 위 음이 금색 네모로 보여요">탑 라인</button>
-                <button type="button" class="btn small" id="compTen" data-new="comp-ten" aria-pressed="false" title="자동 텐션: 탑 라인의 재료로 9 · 11 · 13도도 써요 — 코드톤으로는 맨 위 음이 이어지지 않는 자리에서만. 끄면 맨 위 음은 코드톤만 (악보에 적힌 텐션은 끄든 켜든 그대로). 쉘에만 먹고, [탑 라인]을 켰을 때만. 잼 파트너를 켜면 쉬어요 (솔로의 얼터드와 부딪히지 않게)">자동 텐션</button>
+                <button type="button" class="btn small" id="compTen" data-new="comp-ten" aria-pressed="false" title="자동 텐션: 탑 라인의 재료로 9 · 11 · 13도도 써요 — 코드톤으로는 맨 위 음이 이어지지 않는 자리에서만. 끄면 맨 위 음은 코드톤만 (악보에 적힌 텐션은 끄든 켜든 그대로). 쉘에만 먹고, [탑 라인]을 켰을 때만. 판이 얼터드로 연 칸에서는 ♭9 · ♯9 · ♭13을 얹어요">자동 텐션</button>
               </div>
               <div class="od-line"><span class="od-lab" id="cpBeatLab">박자</span>
                 <span class="seg-btns od-auto" id="compBeat" role="group" aria-labelledby="cpBeatLab">

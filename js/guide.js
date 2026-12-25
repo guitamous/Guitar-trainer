@@ -215,7 +215,63 @@
     r.dt = true;
     return r;
   }
-  function planCycle(bars, opts = {}) {
+  /* 한 바퀴 안에서 몇 마디만 더블타임 (12-25 낮, 사용자: "특정 마디 연주를 솔로로도 더블타임 잠깐 갔다올 수 있는거야?" → "1번 2번 다 만들어보자 / 실제 연주자와 같으면 진행하는거고"):
+   *  실제 솔로는 더블타임에 한두 마디씩 들어갔다 나온다 (이어지는 길이의 가운데 2마디 · 넷 넘게 16 ~ 33%). 엔진은 바퀴를 통째로 펴서 짓기 때문에(planDouble) 섞어 짓지 못한다 —
+   *  그래서 같은 바퀴를 두 번 짓는다: 평소 줄(N)과 더블타임 줄(D). opts.dtBars(곡의 마디마다 true · false)가 고른 마디는 D에서, 나머지는 N에서 가져와 잇는다.
+   *  - 이음매: 줄이 바뀌는 마디 줄을 넘어 울리는 음은 줄 앞에서 끊는다. 고른 토막의 처음 · 끝은 한 마디 안에서 옮겨 본다 — 앞 줄이 성긴 마디(숨) 뒤에서 들어가고, 더블타임 줄이 성긴 마디 뒤에서 나오게
+   *    (뼈대 전체의 음 수 full로 본다: 단계와 상관없이 같은 자리에서 잇게).
+   *  - state는 둘을 묶어서 넘긴다 { mix, n, d }: 다음 바퀴의 평소 줄은 n에서, 더블타임 줄은 d에서 이어받는다. 이번 바퀴에 안 지은 쪽은 null (새로 시작 — 전부터 더블타임 바퀴와 아닌 바퀴 사이는 그랬다).
+   *  - 전부 true면 planDouble 그대로, 전부 false면 평소 그대로 (state만 묶음). dtBars를 안 주면 예전 길 (opts.dt) */
+  function planMixed(bars, opts) {
+    const can = !!opts.ct && (opts.learned === undefined ? true : !!opts.learned) && ctBook().ok && bars.length > 0, n = bars.length;
+    let want = bars.map((_, b) => can && !!opts.dtBars[b]);
+    const st0 = opts.state, st = st0 && st0.mix ? st0 : { mix: true, n: st0 && !st0.dt ? st0 : null, d: st0 && st0.dt ? st0 : null };
+    const base = Object.assign({}, opts, { dtBars: null });
+    if (!want.some(Boolean)) { const r = planCycleOne(bars, Object.assign({}, base, { dt: false, state: st.n })); r.state = { mix: true, n: r.state, d: null }; return r; }
+    if (want.every(Boolean)) { const r = planCycleOne(bars, Object.assign({}, base, { dt: true, state: st.d })); r.state = { mix: true, n: null, d: r.state }; return r; }
+    const rng0 = opts.rng || Math.random, first = rng0(); let used = false, sd = (Math.floor(first * 4294967296) ^ 0x9E3779B9) | 0; // 더블타임 줄은 제 주사위로 (평소 줄이 주사위를 몇 번 굴렸든 같은 줄) — 씨앗은 첫 주사위를 엿봐서
+    const rngN = () => (used ? rng0() : ((used = true), first)); // 평소 줄은 엿본 것부터 그대로 받는다: 토막 밖은 dtBars를 안 준 줄과 같은 줄
+    const rngD = () => { sd = (sd + 0x6D2B79F5) | 0; let t = Math.imul(sd ^ (sd >>> 15), 1 | sd); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const N = planCycleOne(bars, Object.assign({}, base, { dt: false, state: st.n, rng: rngN })), D = planCycleOne(bars, Object.assign({}, base, { dt: true, state: st.d, rng: rngD }));
+    const fN = N.full || N.bars.map((x) => x.length), fD = D.full || D.bars.map((x) => x.length);
+    /* 토막의 처음 · 끝을 한 마디 안에서 옮겨 보고, 토막을 한 옥타브 올리거나 내려 본다 — 줄이 바뀌는 자리의 음정(앞 줄의 마지막 타겟음 ↔ 뒤 줄의 첫 타겟음)이 가장 작게.
+     *  타겟음(tg)으로만 본다: 단계와 상관없이 같은 자리 · 같은 옥타브에서 잇게. 앞 줄이 숨을 쉰 뒤(앞 마디가 성김)면 뛰어도 된다 (새 문장) */
+    const tgs = (X, b) => (b >= 0 && b < n ? X.bars[b].filter((q) => q.tg && q.midi != null) : []);
+    const lastT = (X, b) => { for (let k = b; k >= Math.max(0, b - 1); k--) { const t = tgs(X, k); if (t.length) return t[t.length - 1].midi; } return null; };
+    const firstT = (X, b) => { for (let k = b; k <= Math.min(n - 1, b + 1); k++) { const t = tgs(X, k); if (t.length) return t[0].midi; } return null; };
+    const runs = []; for (let b = 0; b < n; b++) if (want[b] && (b === 0 || !want[b - 1])) { let e = b; while (e < n && want[e]) e++; runs.push([b, e, 0]); }
+    want = bars.map(() => false);
+    runs.forEach(([a, e], k) => {
+      const lo = k ? runs[k - 1][1] + 1 : 0, hi = k + 1 < runs.length ? runs[k + 1][0] - 1 : n;
+      let best = null;
+      for (const a2 of a > 0 ? [a, a - 1, a + 1] : [a]) for (const e2 of e < n ? [e, e + 1, e - 1] : [e]) {
+        if (a2 < lo || e2 > hi || e2 - a2 < 1 || a2 < 0 || e2 > n || (a2 === 0) !== (a === 0) || (e2 === n) !== (e === n)) continue;
+        const inT = []; for (let b = a2; b < e2; b++) tgs(D, b).forEach((q) => inT.push(q.midi));
+        for (const sh of [0, 12, -12]) {
+          if (sh && inT.length && (Math.max(...inT) + sh > HI + 5 || Math.min(...inT) + sh < LO - 5)) continue;
+          const p0 = a2 > 0 ? lastT(N, a2 - 1) : null, d0 = firstT(D, a2), d1 = lastT(D, e2 - 1), n1 = e2 < n ? firstT(N, e2) : null;
+          const inC = p0 != null && d0 != null ? Math.abs(d0 + sh - p0) * (a2 > 0 && fN[a2 - 1] <= 2 ? 0.4 : 1) : 0, outC = d1 != null && n1 != null ? Math.abs(n1 - d1 - sh) * (fD[e2 - 1] <= 3 ? 0.4 : 1) : 0;
+          const cost = inC + outC + 0.6 * (Math.abs(a2 - a) + Math.abs(e2 - e)) + (sh ? 1.5 : 0);
+          if (!best || cost < best.cost - 1e-9) best = { a2, e2, sh, cost };
+        }
+      }
+      if (!best) best = { a2: a, e2: e, sh: 0 };
+      for (let b = best.a2; b < best.e2; b++) want[b] = true;
+      runs[k] = [best.a2, best.e2, best.sh];
+    });
+    const shOf = bars.map(() => 0); runs.forEach(([a, e, sh]) => { for (let b = a; b < e; b++) shOf[b] = sh; });
+    const out = bars.map((_, b) => (want[b] ? D : N).bars[b].map((q) => Object.assign({}, q, want[b] && shOf[b] && q.midi != null ? { midi: q.midi + shOf[b] } : {})));
+    for (let b = 0; b + 1 < n; b++) if (want[b] !== want[b + 1]) out[b].forEach((q) => { if (q.at + q.dur > 4 - 1e-9) q.dur = Math.max(0.1, 4 - q.at - (q.at < 3.5 ? 0.08 : 0)); }); // 이음매: 마디 줄을 넘는 음은 줄 앞에서 끊는다
+    const r = Object.assign({}, N, { bars: out, state: { mix: true, n: N.state, d: D.state }, mixed: runs, dt: false });
+    if (N.colors || D.colors) { const slotBar = new Map(); bars.forEach((B, b) => B.cells.forEach((c) => { if (c.slot != null) slotBar.set(String(c.slot), b); })); r.colors = {}; [[N, false], [D, true]].forEach(([x, isD]) => Object.keys(x.colors || {}).forEach((sl) => { const b = slotBar.get(String(sl)); if (b != null && want[b] === isD) r.colors[sl] = x.colors[sl]; })); }
+    r.rhythms = out.map((ns, b) => (want[b] ? D : N).rhythms ? (want[b] ? D : N).rhythms[b] : '');
+    r.full = bars.map((_, b) => (want[b] ? fD : fN)[b]);
+    r.plan = bars.map((_, b) => ((want[b] ? D : N).plan || [])[b] || null);
+    return r;
+  }
+  function planCycle(bars, opts = {}) { return opts.dtBars ? planMixed(bars, opts) : planCycleOne(bars, opts); }
+  function planCycleOne(bars, opts = {}) {
+    if (opts.state && opts.state.mix) opts = Object.assign({}, opts, { state: opts.dt ? opts.state.d : opts.state.n }); // 묶은 state가 예전 길로 들어오면 그쪽 것만
     const dt = !!opts.dt && !!opts.ct && (opts.learned === undefined ? true : !!opts.learned) && ctBook().ok && bars.length > 0; // 더블타임은 [코드톤] 4판 길에서만 (위)
     if (opts.dt || (opts.state && opts.state.dt)) { // dt를 켠 판과 끈 판의 state는 서로 안 넘긴다 · 엔진에는 dt를 여기서만 넘긴다
       opts = Object.assign({}, opts, { dt: false });
@@ -697,6 +753,41 @@
     if (n >= 12) { const secs = formOf(bars); for (let c = 0; c < cycles; c++) secs.forEach((x) => { starts.push(c * n + x.at); for (let k = 0; k < x.len; k++) { sk.push(k); sl.push(x.len); lab.push(x.label); cho.push(x.at + k === n - 1 && c * n + n < total); } }); }
     else { const L = 8 % n === 0 ? 8 : n; for (let i = 0; i < total; i++) { const a = Math.floor(i / L) * L, len = Math.min(L, total - a); if (i === a) starts.push(a); sk.push(i - a); sl.push(len); lab.push('A'); cho.push(false); } }
     return { sk, sl, cho, lab, starts, chorus: n >= 12 ? n : total };
+  }
+  /* 판이 더블타임을 고른다 (12-25 낮, 사용자: "더블타임 켜놨다고 100% 들어가는게 아니라 지금 색처럼 켜놓으면 판 짤때 선택해서 사용하는거로 하자"
+   *    → "곡 분위기 전환해서 다같이 더블타임을 한 코러스로 갈 수 있고 / 특정 마디 연주를 솔로로도 더블타임 잠깐 갔다올 수 있는거야?" → "1번 2번 다 만들어보자 / 실제 연주자와 같으면 진행하는거고"):
+   *  실제 솔로는 늘 잘게 치지 않고 8분 느낌과 더블타임을 오간다 — 더블타임 마디(9음 넘게)의 몫이 ♩75 아래 71% · ♩75 ~ 95 51% · ♩95 ~ 115 42% · ♩115 ~ 150 31%,
+   *  이어지는 길이는 가운데 2마디(넷 넘게 16 ~ 33%), 솔로의 처음 · 끝은 덜하고 가운데(고조된 데)에서 가장 많다 (guide.md '느린 곡은 실제의 절반만 친다').
+   *  두 가지가 있고, 곡의 느낌이 어느 쪽을 쓸지 가른다 (같은 날 사용자가 듣고: "간단스트레이트가 … 더블타임솔로만 나올때 하는연주랑 섞어서 하면 좀 더 리드미컬해졌어 / 그런데 스윙노래에서는 섞어서 하면
+   *    극한의 따단 따단 붙어가는 스윙이 섞여서 난잡하게 됐어 / 근데 다 같이 더블타임으로가면 곡전환의 느낌이 나서 그건 좋고" · "간단스트레이트에서는 또 다같이 더블타임으로가면 노래 두배로 틀은 웃긴노래가 됐어"):
+   *   ① 솔로만 잠깐 (bars) — **스트레이트 곡에서만.** 밴드는 그대로, 솔로가 몇 마디 잘게 치다 돌아온다. 마디의 DT_BARS만큼을 토막(길이 DT_LEN)으로, 세기가 높은 마디에 더 자주 (실제 솔로의 몫 · 길이에 맞춘 값).
+   *   ② 다 같이 (all) — **스윙 곡에서만.** 밴드 전체가 한 덩어리(적어도 16마디: 곡이 그보다 짧으면 바퀴를 묶어서)를 더블타임으로 — 곡이 바뀐 것 같은 분위기 전환.
+   *      드물게 (DT_ALL: 안 나오는 판이 더 많게) · 판에 많아야 한 번 · 판의 첫 덩어리는 늘 평소대로 · 자리는 세기와 상관없이 아무 덩어리 (사용자: "가장 고조된쪽에서보다는 아예 갑자기 튈때가 맞는것같아
+   *      고조된거랑 분위기전환이랑은 달라 / 희귀하게 나오는건 좋은것같아 … 확률을 많이 낮춰서 안나올때가 더 많은식으로"). 판이 덩어리 둘이 안 되면 안 나온다.
+   *  lv = 판 전체의 마디마다 세기 · feel = 'straight' | 'swing' → { all: 바퀴마다, bars: 판의 마디마다 } */
+  const DT_BARS = [[75, 0.88], [95, 0.6], [115, 0.46], [999, 0.26]], DT_LEN = [[1, 0.3], [2, 0.35], [3, 0.12], [4, 0.1], [6, 0.08], [8, 0.05]]; let DT_ALL = 0.3, DT_K = 1;
+  function panDouble(lv, { cycles = 1, bars = 0, bpm = 120, rng = Math.random, feel = 'swing', first = true, prevAll = false } = {}) { // first: 재생의 첫 판인가 · prevAll: 앞 판이 다 같이 더블타임으로 끝났나 (덩어리가 하나뿐인 판 — 32마디 곡 한 코러스 — 은 판째로 고른다)
+    const nb = bars || Math.max(1, Math.round(lv.length / Math.max(1, cycles))), total = nb * cycles, at = (T) => (T.find((x) => bpm <= x[0]) || T[T.length - 1])[1];
+    const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0), L = (b) => lv[Math.min(lv.length - 1, b)] || 0, m0 = mean(lv), all = Array(cycles).fill(false), out = Array(total).fill(false);
+    if (feel !== 'straight') { // 스윙: 다 같이 한 덩어리만
+      const g = nb >= 12 ? 1 : Math.max(1, Math.ceil(16 / nb)), blocks = Math.floor(cycles / g), u = rng(), v = rng(); // 덩어리: 12마디 넘는 곡은 한 코러스, 짧게 도는 곡은 16마디가 되게 바퀴를 묶어서 · 주사위는 늘 둘 (안 나와도 같은 차례)
+      if (blocks < 2) { if (!first && !prevAll && u < DT_ALL) for (let c = 0; c < cycles; c++) { all[c] = true; for (let b = c * nb; b < c * nb + nb; b++) out[b] = true; } return { all, bars: out }; } // 덩어리가 하나뿐인 판: 첫 판이 아니고 앞 판이 평소였으면 판째로
+      if (blocks >= 2 && u < DT_ALL) { const k = 1 + Math.min(blocks - 2, Math.floor(v * (blocks - 1))), c0 = k * g, c1 = k === blocks - 1 ? cycles : c0 + g; for (let c = c0; c < c1; c++) { all[c] = true; for (let b = c * nb; b < c * nb + nb; b++) out[b] = true; } }
+      return { all, bars: out };
+    }
+    const free = (b) => b >= 0 && b < total && !out[b], target = Math.round(Math.min(0.95, at(DT_BARS) * DT_K) * total); // 스트레이트: 솔로만 잠깐
+    let got = 0;
+    for (let tries = 0; tries < 400 && got < target; tries++) {
+      let r = rng(), len = 1; for (const [n, p] of DT_LEN) { len = n; r -= p; if (r <= 0) break; }
+      len = Math.min(len, target - got);
+      const w = []; let sum = 0;
+      for (let b = 0; b + len <= total; b++) { let ok = true; for (let k = 0; ok && k < len; k++) ok = free(b + k); /* 토막끼리 붙어도 된다 (붙으면 더 긴 더블타임이 된다: 느린 곡은 넷 넘게 이어지는 것이 셋에 하나) */ const v = ok ? Math.exp(1.6 * (mean(Array.from({ length: len }, (_, k) => L(b + k))) - m0)) : 0; w.push(v); sum += v; }
+      const u = rng() * sum; if (!(sum > 0)) continue;
+      let acc = 0, pick = -1; for (let b = 0; b < w.length; b++) { acc += w[b]; if (w[b] > 0 && u <= acc) { pick = b; break; } }
+      if (pick < 0) continue;
+      for (let k = 0; k < len; k++) out[pick + k] = true; got += len;
+    }
+    return { all, bars: out };
   }
   function panFlow(total, bpm, rng, last, n = 1, form = null) { // n: 줄거리를 몇 개 이어서 (12-22 판 길이 2배 · 4배: 기본 길이마다 하나, 앞 줄거리 끝에서 이어서)
     const f = { lv: [], role: [], story: [], last: last || null };
@@ -2589,7 +2680,7 @@
       byB.forEach((m) => { if (m.has(0) && m.has(3) && m.has(6) && m.has(9)) { const i = m.get(3), p0 = played[m.get(0)]; drop.add(i); p0.len = Math.max(p0.len, played[m.get(6)].beat - p0.beat); } });
       if (drop.size) { const keep = played.filter((n, i) => !drop.has(i)); played.length = 0; played.push(...keep); }
     } // 떠다니는 소수 오차를 다듬는다 (12-21 밤: 동기 굴리기 뒤 -1.8e-14박에 놓인 음이 앞 마디 끝으로 셌다)
-    played.forEach((n) => { out[n.b].push(Object.assign({ at: n.beat - n.b * 4, dur: n.len, midi: n.midi, degree: n.degree, ant: n.ant, scale: null, src: pick[n.b] ? pick[n.b].s : null }, n.alt ? { alt: true } : n.altRes ? { altRes: true } : n.vari ? { vari: true, variKind: n.variKind } : n.cad ? { cad: true } : n.orn ? { orn: true, ornKind: n.ornKind } : n.pass ? { pass: true, passKind: n.passKind } : n.pent ? { pent: true, pentKind: n.pentKind } : n.walk ? { walk: true } : n.home ? { home: true } : n.core ? { core: true } : n.ten ? { ten: true } : n.code < 8 ? {} : { ct: true }, n.six ? { six: true, sx: true } : {}, n.tri3 ? { seq3: true } : {}, n.pseq ? { pentSeq: true } : {}, n.fillN ? Object.assign({ fill: n.fillN }, n.sxf ? { sx: true } : {}) : {}, n.motif ? { motif: n.motif, motifTyp: n.motifTyp, motifVar: n.mvar } : {}, n.phStart ? { ps: true } : {}, n.phEnd ? { pe: true } : {}, n.endTo ? { endTo: true } : {}, n.devPh ? { devPh: n.devPh } : {}, n.srun ? { srun: true } : {}, n.res ? { res: true } : {}, n.wp ? { wp: true } : {})); }); // ps · pe: 문장 설계도의 문장 첫 음 · 끝 음 · motifVar: 같은 변주의 음끼리 같은 값 · endTo: 문장 끝 음 고르기가 바꾼 음
+    played.forEach((n) => { out[n.b].push(Object.assign({ at: n.beat - n.b * 4, dur: n.len, midi: n.midi, degree: n.degree, ant: n.ant, scale: null, src: pick[n.b] ? pick[n.b].s : null }, n.alt ? { alt: true } : n.altRes ? { altRes: true } : n.vari ? { vari: true, variKind: n.variKind } : n.cad ? { cad: true } : n.orn ? { orn: true, ornKind: n.ornKind } : n.pass ? { pass: true, passKind: n.passKind } : n.pent ? { pent: true, pentKind: n.pentKind } : n.walk ? { walk: true } : n.home ? { home: true } : n.core ? { core: true } : n.ten ? { ten: true } : n.code < 8 ? {} : { ct: true }, n.six ? { six: true, sx: true } : {}, n.tri3 ? { seq3: true } : {}, n.pseq ? { pentSeq: true } : {}, n.fillN ? Object.assign({ fill: n.fillN }, n.sxf ? { sx: true } : {}) : {}, n.motif ? { motif: n.motif, motifTyp: n.motifTyp, motifVar: n.mvar } : {}, n.phStart ? { ps: true } : {}, n.phEnd ? { pe: true } : {}, n.endTo ? { endTo: true } : {}, n.devPh ? { devPh: n.devPh } : {}, n.srun ? { srun: true } : {}, n.res ? { res: true } : {}, n.wp ? { wp: true } : {}, n.rep ? { tg: true } : {})); }); // ps · pe: 문장 설계도의 문장 첫 음 · 끝 음 · motifVar: 같은 변주의 음끼리 같은 값 · endTo: 문장 끝 음 고르기가 바꾼 음
     out.forEach((ns) => ns.sort((a, b2) => a.at - b2.at));
     if (lastCt) { st.midi = ctLast; st.chord = ctChord; st.tail = ctTail; }
     else if (st.tail != null) st.tail += bars.length * 4;
@@ -2611,5 +2702,5 @@
     const share = (f) => bars.reduce((a, bar) => a + bar.cells.reduce((x, c) => x + (f(c) ? c.beats : 0), 0), 0) / Math.max(1, bars.length * 4);
     return share((c) => !c.chord.tones.every((t) => KS.includes(t.pc))) < SIMPLE_NONDIA && share((c) => c.chord.tones.length === 3) > 0.5 ? 'pop' : 'jazz';
   }
-  TT.guide = { styleGuess, LO, HI, sparse, planCycle, panFlow, panForm, formOf, setForm: (up, turn, snap) => { FORM_UP = up == null ? 0.35 : up; FORM_TURN = turn == null ? 0.1 : turn; FORM_SNAP = snap == null ? 0.5 : snap; }, panColors, setPanCol: (k, p, w) => { PAN_COL_K = k == null ? 2 : k; PAN_VAR_P = p == null ? 0.9 : p; PAN_MI_W = w == null ? 0.65 : w; }, judgeCycle, setDt: (plan = true, grid = true, motif = true) => { DT_PLAN = plan !== false; DT_GRID = grid !== false; DT_MOTIF = motif !== false; }, setTplLate: (on) => { TPL_LATE = on !== false; }, setStatic: (f, min) => { STATIC_F = f == null ? 1.5 : f; STATIC_MIN = min == null ? 32 : min; }, setSrc: (pen, free) => { SRC_PEN = pen == null ? 40 : pen; SRC_FREE = free == null ? 0.3 : free; }, setQa: (n) => { QA_REROLL = n; }, setCol: (a, b) => { COL_A = a; COL_B = b; }, setMotifK: (a, b) => { MOTIF_K = [a, b]; }, setImmF: (a) => { IMM_F = a; }, setIdeaW: (w) => { IDEA_W = w; }, setSeam: (k, tol) => { SEAM_K = k; SEAM_TOL = tol; }, setEnd: (on, low = END_LOW, stay = END_STAY) => { END_ON = !!on; END_LOW = low; END_STAY = stay; }, setDev: (on, open = DEV_OPEN, close = DEV_CLOSE, chain = DEV_CHAIN, dir = DEV_DIR, scale = DEV_SCALE) => { DEV_PH = !!on; DEV_OPEN = open; DEV_CLOSE = close; DEV_CHAIN = chain; DEV_DIR = dir; DEV_SCALE = scale; }, setCurve: (w, fcv = FILL_CV, fp = FILL_PRED, ck = CONT_K, on = true) => { CURVE_W = w; FILL_CV = fcv; FILL_PRED = fp; CONT_K = ck; CURVE_ON = !!on; }, setTplH: (on, sig = TPL_SIG, win = TPL_WIN) => { TPL_H = !!on; TPL_SIG = sig; TPL_WIN = win; }, setWalk: (up) => { WALK_UP = up; }, setCalm: (on) => { CALM_ON = !!on; }, setSix16: (on) => { SIX16 = !!on; }, setRes: (p, t0 = RES_T0, t1 = RES_T1, mx = RES_MAX) => { RES_P = p; RES_T0 = t0; RES_T1 = t1; RES_MAX = mx; }, setPop: (skel, rep2 = CORE_REP, move = CORE_MOVE) => { HOME_SKEL = !!skel; CORE_REP = !!rep2; CORE_MOVE = move; }, setApp: (a, b = APP_B, mx = APP_MAX, gap = APP_GAP) => { APP_A = a; APP_B = b; APP_MAX = mx; APP_GAP = gap; }, setWalkAll: (on, onb = WALK_ONB) => { WALK_ALL = !!on; WALK_ONB = onb; }, setRunSc: (p, skip = RUN_SKIP, onb = RUN_ONBEAT, ent = RUN_ENT, lad = RUN_LAD, turn = RUN_TURN, seq = RUN_SEQ) => { RUN_SC_P = p; RUN_SKIP = skip; RUN_ONBEAT = onb; RUN_ENT = ent; RUN_LAD = lad; RUN_TURN = turn; RUN_SEQ = seq; }, setPlan: (on, sil = PLAN_SIL, br = PLAN_BR, bmax = BRIDGE_MAX, bcalm = BRIDGE_CALM, late = TALK_LATE) => { PLAN_ON = !!on; PLAN_SIL = sil; PLAN_BR = br; BRIDGE_MAX = bmax; BRIDGE_CALM = bcalm; TALK_LATE = late; }, setHand: (e, up, dn, same) => { HAND_END = e; HAND_CEN_UP = up; HAND_CEN_DN = dn; SAME_P = same; }, candidates, famOf, funcOf, ctBook, popBook, setStyleW: (n) => { STYLE_W = n; }, setFlowK: (n) => { FLOW_K = n; }, setFlowTol: (n) => { FLOW_TOL = n; }, setRun: (m, l, br, kp, ri = RUN_IN) => { RUN_MAX = m; RUN_LEN = l; RUN_BREATH = br; RUN_KEEP = kp; RUN_IN = ri; }, extendFlow, FLOW_ROLES, FLOW_STORIES };
+  TT.guide = { styleGuess, LO, HI, sparse, planCycle, panFlow, panDouble, setDouble: (k, pAll) => { DT_K = k == null ? 1 : k; DT_ALL = pAll == null ? 0.3 : pAll; }, panForm, formOf, setForm: (up, turn, snap) => { FORM_UP = up == null ? 0.35 : up; FORM_TURN = turn == null ? 0.1 : turn; FORM_SNAP = snap == null ? 0.5 : snap; }, panColors, setPanCol: (k, p, w) => { PAN_COL_K = k == null ? 2 : k; PAN_VAR_P = p == null ? 0.9 : p; PAN_MI_W = w == null ? 0.65 : w; }, judgeCycle, setDt: (plan = true, grid = true, motif = true) => { DT_PLAN = plan !== false; DT_GRID = grid !== false; DT_MOTIF = motif !== false; }, setTplLate: (on) => { TPL_LATE = on !== false; }, setStatic: (f, min) => { STATIC_F = f == null ? 1.5 : f; STATIC_MIN = min == null ? 32 : min; }, setSrc: (pen, free) => { SRC_PEN = pen == null ? 40 : pen; SRC_FREE = free == null ? 0.3 : free; }, setQa: (n) => { QA_REROLL = n; }, setCol: (a, b) => { COL_A = a; COL_B = b; }, setMotifK: (a, b) => { MOTIF_K = [a, b]; }, setImmF: (a) => { IMM_F = a; }, setIdeaW: (w) => { IDEA_W = w; }, setSeam: (k, tol) => { SEAM_K = k; SEAM_TOL = tol; }, setEnd: (on, low = END_LOW, stay = END_STAY) => { END_ON = !!on; END_LOW = low; END_STAY = stay; }, setDev: (on, open = DEV_OPEN, close = DEV_CLOSE, chain = DEV_CHAIN, dir = DEV_DIR, scale = DEV_SCALE) => { DEV_PH = !!on; DEV_OPEN = open; DEV_CLOSE = close; DEV_CHAIN = chain; DEV_DIR = dir; DEV_SCALE = scale; }, setCurve: (w, fcv = FILL_CV, fp = FILL_PRED, ck = CONT_K, on = true) => { CURVE_W = w; FILL_CV = fcv; FILL_PRED = fp; CONT_K = ck; CURVE_ON = !!on; }, setTplH: (on, sig = TPL_SIG, win = TPL_WIN) => { TPL_H = !!on; TPL_SIG = sig; TPL_WIN = win; }, setWalk: (up) => { WALK_UP = up; }, setCalm: (on) => { CALM_ON = !!on; }, setSix16: (on) => { SIX16 = !!on; }, setRes: (p, t0 = RES_T0, t1 = RES_T1, mx = RES_MAX) => { RES_P = p; RES_T0 = t0; RES_T1 = t1; RES_MAX = mx; }, setPop: (skel, rep2 = CORE_REP, move = CORE_MOVE) => { HOME_SKEL = !!skel; CORE_REP = !!rep2; CORE_MOVE = move; }, setApp: (a, b = APP_B, mx = APP_MAX, gap = APP_GAP) => { APP_A = a; APP_B = b; APP_MAX = mx; APP_GAP = gap; }, setWalkAll: (on, onb = WALK_ONB) => { WALK_ALL = !!on; WALK_ONB = onb; }, setRunSc: (p, skip = RUN_SKIP, onb = RUN_ONBEAT, ent = RUN_ENT, lad = RUN_LAD, turn = RUN_TURN, seq = RUN_SEQ) => { RUN_SC_P = p; RUN_SKIP = skip; RUN_ONBEAT = onb; RUN_ENT = ent; RUN_LAD = lad; RUN_TURN = turn; RUN_SEQ = seq; }, setPlan: (on, sil = PLAN_SIL, br = PLAN_BR, bmax = BRIDGE_MAX, bcalm = BRIDGE_CALM, late = TALK_LATE) => { PLAN_ON = !!on; PLAN_SIL = sil; PLAN_BR = br; BRIDGE_MAX = bmax; BRIDGE_CALM = bcalm; TALK_LATE = late; }, setHand: (e, up, dn, same) => { HAND_END = e; HAND_CEN_UP = up; HAND_CEN_DN = dn; SAME_P = same; }, candidates, famOf, funcOf, ctBook, popBook, setStyleW: (n) => { STYLE_W = n; }, setFlowK: (n) => { FLOW_K = n; }, setFlowTol: (n) => { FLOW_TOL = n; }, setRun: (m, l, br, kp, ri = RUN_IN) => { RUN_MAX = m; RUN_LEN = l; RUN_BREATH = br; RUN_KEEP = kp; RUN_IN = ri; }, extendFlow, FLOW_ROLES, FLOW_STORIES };
 })(typeof window !== 'undefined' ? window : globalThis);

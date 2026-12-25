@@ -440,5 +440,25 @@ test('컴핑 파트너 [작게] — 위쪽 줄의 작은 폼: 3화음은 붙은 
   }
 });
 
+test('컴핑 파트너: 판이 얼터드로 연 칸 (alt) — 맨 위에 5도를 얹지 않고 · [자동 텐션]이면 ♭9 · ♯9 · ♭13을 얹는다 · 안 연 칸과 alt를 안 넘긴 길은 그대로', () => {
+  const txt = 'Dm7b5 G7 Cm7 Cm7 Fm7 Bb7 Ebmaj7 G7', cs = txt.split(' ').map(ch), KM = { pc: 0, mode: 'minor' }, keys = cs.map(() => KM);
+  const alt = cs.map((c, i) => i === 1 || i === 7); // G7 두 칸
+  let five0 = 0, five1 = 0, altTen = 0, n = 0;
+  for (let j = 1; j <= 24; j++) {
+    const o = { top: true, shape: 'shell', bass: true, center: 3 + (j % 6), jitter: j, keys };
+    const a0 = V.partner(cs, Object.assign({ tension: true }, o)), a1 = V.partner(cs, Object.assign({ tension: true, alt }, o)), b1 = V.partner(cs, Object.assign({ tension: false, alt }, o)), none = V.partner(cs, Object.assign({ tension: true, alt: cs.map(() => false) }, o));
+    eq(JSON.stringify(none.map((p) => p.cand.cells)), JSON.stringify(a0.map((p) => p.cand.cells)), '아무 칸도 안 열면 예전과 같다');
+    [1, 7].forEach((i) => {
+      n++;
+      const top = (p) => p.cand.cells.reduce((m, c) => (c.midi > m.midi ? c : m)), deg = (c) => ((c.midi - cs[i].rootPc) % 12 + 12) % 12;
+      if (deg(top(a0[i])) === 7) five0++;
+      if (deg(top(a1[i])) === 7 || deg(top(b1[i])) === 7) five1++;
+      const t1 = top(a1[i]); if (t1.ten) { altTen++; ok(['♭9', '♯9', '♭13'].includes(t1.label), '열린 칸의 텐션은 얼터드: ' + t1.label); }
+      ok(!b1[i].cand.cells.some((c) => c.ten), '자동 텐션을 끄면 열린 칸에도 텐션 없음');
+    });
+  }
+  ok(five1 === 0, `열린 칸에는 맨 위 5도가 없다 (${five1})`); ok(altTen > n * 0.5, `[자동 텐션]이면 열린 칸의 절반 넘게 얼터드 텐션 (${altTen}/${n})`);
+});
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 if (fail) process.exit(1);

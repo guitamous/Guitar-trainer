@@ -707,12 +707,14 @@
     return pick;
   };
   // 쉘 위에 얹을 한 음의 후보 (바로 윗줄 · 손 안): 코드톤(쉘에 없는 5도 먼저) · 적힌 텐션(가장 먼저) · 키 안의 텐션
-  function topAdds(cells, chord, next, key, tension) {
+  /* altOn (12-25 낮, docs/pan.md '4. 컴핑과 판'): 판이 이 칸을 얼터드로 열었다 — 솔로가 ♭9 · ♯9 · ♭5 · ♭13을 치는 칸. 맨 위에 5도를 얹지 않고(솔로의 ♭13 · ♭5와 반음으로 부딪히는 건 텐션이 아니라 5도였다: 재 봄),
+   *  [자동 텐션]을 켰으면 ♭9 · ♯9 · ♭13을 코드톤보다 먼저 얹는다 (판이 정한 색을 컴핑도 같이) */
+  function topAdds(cells, chord, next, key, tension, altOn = false) {
     const open = OPEN(), st = Math.min(...cells.map((c) => c.string)) - 1;
     if (st < 1) return [];
     const fr = cells.map((c) => c.fret).filter((f) => f > 0), lo = fr.length ? Math.min(...fr) : 0, hi = fr.length ? Math.max(...fr) : 0;
     const have = new Set(cells.map((c) => mod(c.midi, 12))), topShell = Math.max(...cells.map((c) => c.midi));
-    const written = writtenTensions(chord), auto = tensionsFor(chord, next);
+    const written = writtenTensions(chord), auto = altOn ? ['♭9', '♯9', '♭13'] : tensionsFor(chord, next);
     const dom = chord.tones.some((t) => mod(t.pc - chord.rootPc, 12) === 4) && chord.tones.some((t) => mod(t.pc - chord.rootPc, 12) === 10);
     const inKey = (pc) => !key || dom || (KEY_PCS[key.mode === 'minor' ? 'minor' : 'major'] || KEY_PCS.major).includes(mod(pc - key.pc, 12));
     const triad = chord.tones.length < 4, out = [];
@@ -723,9 +725,10 @@
       const tone = chord.tones.find((t) => t.pc === pc);
       let label = null, node = 0, ten = false;
       const w = written.find((t) => TENSION[t] === s), a = auto.find((t) => TENSION[t] === s);
+      if (tone && altOn && s === 7 && !have.has(pc)) continue;
       if (tone) { label = NAME_BY_SEMIS[s] === '6' && chord.quality === 'dim7' ? '°7' : NAME_BY_SEMIS[s]; node = !have.has(pc) ? (s !== 7 ? -0.8 : triad ? -0.3 : 0.5) : tone.role === 'root' ? 1.7 : 1.3; } // ♭5 · ♯5는 그 코드의 색이라 싸게 · 겹치는 음은 비싸게
       else if (w) { label = w; node = -1.5; ten = true; }
-      else if (tension && a && inKey(pc)) { label = a; node = triad ? 2 : TOP_LINE.ten; ten = true; } // [자동 텐션]을 켰을 때만 · 코드톤보다 조금 비싸게: 코드톤으로는 줄이 끊기는 자리에서만 // 3화음 곡은 5도가 손에 안 닿을 때만 텐션 (F가 F6로 바뀌면 곡의 색이 달라진다)
+      else if (tension && a && (altOn || inKey(pc))) { label = a; node = altOn ? -0.3 : triad ? 2 : TOP_LINE.ten; ten = true; } // [자동 텐션]을 켰을 때만 · 코드톤보다 조금 비싸게: 코드톤으로는 줄이 끊기는 자리에서만 // 3화음 곡은 5도가 손에 안 닿을 때만 텐션 (F가 F6로 바뀌면 곡의 색이 달라진다)
       else continue;
       const c = { string: st, fret: f, deg: label, label, midi, ten, top: true };
       if (fingers(cells.concat([c])) > 4) continue;
@@ -737,7 +740,7 @@
    *  교본식 버릇 셋 — ① 공통음은 붙잡는다 (머무는 값 0) ② 움직일 때는 내려가는 걸음이 먼저 (가이드톤 줄: 7도 → 다음 코드의 3도) ③ 구간이 새로 시작하면 다시 위에서 (위로 뛰는 값 0).
    *  ten = 자동 텐션이 코드톤보다 비싼 만큼 (사용자: "막 너무 라인을 위한텐션말고 라인과 진행이 어우러지면 그때 텐션 섞어서") */
   const TOP_LINE = { stay: 0, down: 0.1, up: 0.45, leap: 1.5, far: 0.8, ten: 0.6 };
-  function partner(chords, { tension = false, phrase = null, shape = 'auto', open = false, bass = true, bassLine = false, top = false, bassPlayer = false, box = null, center = 5, jitter = null, prev = null, prevTop = null, avoid = null, keys = null } = {}) {
+  function partner(chords, { tension = false, phrase = null, shape = 'auto', open = false, bass = true, bassLine = false, top = false, bassPlayer = false, box = null, center = 5, jitter = null, prev = null, prevTop = null, avoid = null, keys = null, alt = null } = {}) { // alt: 칸마다 판이 얼터드로 열었나 (topAdds)
     const n = chords.length, auto = shape !== 'barre' && shape !== 'shell' && shape !== 'small';
     const tmove = (a, b) => { const up = b.top - a.top, d = Math.abs(up); if (phrase && b.i != null && phrase[b.i] && up > 0) return 0; return d === 0 ? TOP_LINE.stay : d <= 2 ? (up < 0 ? TOP_LINE.down : TOP_LINE.up) : d <= 4 ? TOP_LINE.leap : TOP_LINE.leap + (d - 4) * TOP_LINE.far; }; // 맨 위 음 (TOP_LINE)
     const o = { shape: auto ? 'auto' : shape, open, bass, bassLine: bass && bassLine };
@@ -771,7 +774,7 @@
     const tops = base.map((c, i) => {
       if (!c) return [];
       const ch = chords[i], nx = chords[(i + 1) % n], key = keys && keys[i], list = [];
-      const withAdd = (cells, extra, more, skip) => topAdds(cells, ch, nx, key, tension).forEach((t) => { if (skip && skip(t)) return; const all = cells.concat([t.cell]), s2 = ptShape(c.fam, c.form, all); if (s2) list.push(Object.assign({}, c, s2, { node: t.node + extra, topAdd: t.cell.label }, t.cell.ten ? { ten: t.cell.label, tenN: 1 } : {}, more || {})); });
+      const withAdd = (cells, extra, more, skip) => topAdds(cells, ch, nx, key, tension, !!(alt && alt[i])).forEach((t) => { if (skip && skip(t)) return; const all = cells.concat([t.cell]), s2 = ptShape(c.fam, c.form, all); if (s2) list.push(Object.assign({}, c, s2, { node: t.node + extra, topAdd: t.cell.label }, t.cell.ten ? { ten: t.cell.label, tenN: 1 } : {}, more || {})); });
       if (c.fam === 'small') list.push(Object.assign({}, c, { node: 0 })); // 작게는 손 자리를 고를 때 이미 맨 위 음을 봤다
       else if (c.fam === 'shell') {
         withAdd(c.cells, 0);

@@ -1803,5 +1803,52 @@ test('판이 곡을 읽는 법 — 형식: AABA · 블루스 · 짧은 루프의
   } finally { G.setCalm(false); }
 });
 
+test('판이 더블타임을 고른다 — 곡의 느낌으로 가른다: 스트레이트는 솔로만 잠깐(마디 토막 · 느릴수록 많이 · 고조된 데에 더) · 스윙은 다 같이만 (드물게 · 한 덩어리 · 첫 덩어리는 늘 평소 · 판에 한 번) · 같은 씨앗이면 같은 답', () => {
+  const eq = (x, y, msg) => ok(JSON.stringify(x) === JSON.stringify(y), (msg || '') + ': ' + JSON.stringify(x).slice(0, 80) + ' ≠ ' + JSON.stringify(y).slice(0, 80));
+  const share = (bpm) => { let on = 0, n = 0; for (let s = 1; s <= 300; s++) { const F = G.panFlow(64, bpm, rngOf(s * 7), null, 2), d = G.panDouble(F.lv, { cycles: 2, bars: 32, bpm, rng: rngOf(s * 13), feel: 'straight' }); eq([d.all.length, d.bars.length], [2, 64], '바퀴마다 · 마디마다'); ok(!d.all.some(Boolean), '스트레이트는 다 같이 안 간다'); d.bars.forEach((x) => { n++; if (x) on++; }); } return on / n; };
+  const slow = share(62), mid = share(100), fast = share(125);
+  ok(slow > mid + 0.15 && mid > fast + 0.08, `스트레이트: 느릴수록 많이 (♩62 ${(100 * slow).toFixed(0)}% · ♩100 ${(100 * mid).toFixed(0)}% · ♩125 ${(100 * fast).toFixed(0)}%)`);
+  let hi = 0, lo = 0; for (let s = 1; s <= 300; s++) { const lv = Array(32).fill(-0.5).concat(Array(32).fill(0.8)), d = G.panDouble(lv, { cycles: 2, bars: 32, bpm: 125, rng: rngOf(s * 3), feel: 'straight' }); lo += d.bars.slice(0, 32).filter(Boolean).length; hi += d.bars.slice(32).filter(Boolean).length; }
+  ok(hi > lo * 1.5, `스트레이트: 고조된 데에 더 (${hi} ↔ ${lo}마디)`);
+  for (const [nb, cyc, len] of [[32, 4, 32], [4, 8, 16], [12, 3, 12], [8, 6, 16]]) { // 스윙: 다 같이만
+    let pans = 0; const where = {};
+    for (let s = 1; s <= 400; s++) {
+      const lv = Array(nb * cyc).fill(0).map((_, i) => (i < nb ? 0.9 : -0.5)), d = G.panDouble(lv, { cycles: cyc, bars: nb, bpm: 110, rng: rngOf(s * 11), feel: 'swing' });
+      const on = d.all.map((x, c) => (x ? c : -1)).filter((c) => c >= 0);
+      d.bars.forEach((x, b) => eq(x, d.all[Math.floor(b / nb)], '스윙: 솔로만 잠깐은 없다 (다 같이인 바퀴의 마디만)'));
+      if (!on.length) continue;
+      pans++; ok(on[0] * nb >= len, '판의 첫 덩어리는 평소대로'); ok(on.every((c, k) => k === 0 || c === on[k - 1] + 1), '한 덩어리 (이어진 바퀴들)'); ok(on.length * nb >= Math.min(len, 12) && on.length * nb <= len + nb, '덩어리 길이: ' + on.length * nb); where[on[0]] = (where[on[0]] || 0) + 1;
+      eq(d, G.panDouble(lv, { cycles: cyc, bars: nb, bpm: 110, rng: rngOf(s * 11), feel: 'swing' }), '같은 씨앗이면 같은 답');
+    }
+    ok(pans > 400 * 0.15 && pans < 400 * 0.45, `스윙 ${nb}마디 × ${cyc}: 드물게 — 안 나오는 판이 더 많다 (${pans}/400)`); ok(Object.keys(where).length >= (nb * cyc >= 3 * len ? 2 : 1), '자리는 세기와 상관없이 여러 덩어리에: ' + JSON.stringify(where));
+  }
+  let a0 = 0, a1 = 0, a2 = 0; for (let s = 1; s <= 400; s++) { const o = { cycles: 1, bars: 32, bpm: 110, feel: 'swing' }; if (G.panDouble(Array(32).fill(0), Object.assign({ rng: rngOf(s) }, o)).all[0]) a0++; if (G.panDouble(Array(32).fill(0), Object.assign({ rng: rngOf(s), first: false }, o)).all[0]) a1++; if (G.panDouble(Array(32).fill(0), Object.assign({ rng: rngOf(s), first: false, prevAll: true }, o)).all[0]) a2++; }
+  ok(a0 === 0 && a2 === 0 && a1 > 60 && a1 < 180, `덩어리가 하나뿐인 판(32마디 한 코러스): 첫 판 · 앞 판이 더블타임이었으면 안 가고, 아니면 드물게 판째로 (${a0} · ${a1} · ${a2})`);
+});
+
+test('한 바퀴 안에서 몇 마디만 더블타임 (dtBars) — 고른 마디 둘레만 잘게 · 그 밖은 평소 줄 그대로 · 단계와 상관없이 같은 자리에서 잇고 타겟음이 같다 · 음이 마디 안 · 전부 끄면 예전과 같다 · 다음 바퀴로 둘 다 이어진다', () => {
+  const eq = (x, y, msg) => ok(JSON.stringify(x) === JSON.stringify(y), (msg || '') + ': ' + JSON.stringify(x).slice(0, 90) + ' ≠ ' + JSON.stringify(y).slice(0, 90));
+  const key = { pc: 0, mode: 'major' }, A8 = 'Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7', bars = withFn(barsOf('| ' + [A8, A8, A8, A8].join(' | ') + ' |'), key), nb = bars.length;
+  bars.forEach((B, b) => B.cells.forEach((c, i) => { c.slot = b; }));
+  const want = bars.map((_, b) => (b >= 8 && b < 11) || (b >= 20 && b < 22));
+  G.setCalm(true); try {
+  for (const seed of [2, 3, 4]) {
+    const o = (extra) => Object.assign({ rng: rngOf(seed), state: null, nextFirst: bars[0].cells[0].chord, bpm: 100, key, two: true, fill: true, ct: true, orn: true, pass: true, ten: true, pent: true }, extra);
+    const mix = G.planCycle(bars, o({ dtBars: want })), plain = G.planCycle(bars, o({})), off = G.planCycle(bars, o({ dtBars: bars.map(() => false) })), calm = G.planCycle(bars, o({ dtBars: want, orn: false, pass: false, ten: false, pent: false }));
+    const strip = (r) => JSON.stringify(r.bars);
+    eq(strip(off), strip(plain), '전부 끄면 예전과 같은 줄'); ok(off.state.mix && off.state.n, '묶은 state');
+    ok(mix.mixed && mix.mixed.length === 2, '토막 둘: ' + JSON.stringify(mix.mixed));
+    const isD = bars.map(() => false); mix.mixed.forEach(([a, e]) => { ok(Math.abs(a - (a < 15 ? 8 : 20)) <= 1 && e - a >= 1, '고른 마디 둘레 (한 마디 안에서 옮김): ' + a + ' ~ ' + e); for (let b = a; b < e; b++) isD[b] = true; });
+    mix.bars.forEach((ns, b) => { ns.forEach((q) => { ok(!!q.dt === isD[b], `더블타임 음은 고른 토막에만 (마디 ${b})`); ok(q.at >= -1e-9 && q.at < 4, '자리가 마디 안'); }); if (!isD[b] && (b === nb - 1 || !isD[b + 1]) && (b === 0 || !isD[b - 1])) eq(JSON.stringify(ns), JSON.stringify(plain.bars[b]), `토막 밖 마디 ${b}는 평소 줄 그대로`); });
+    for (let b = 0; b + 1 < nb; b++) if (isD[b] !== isD[b + 1]) mix.bars[b].forEach((q) => ok(q.at + q.dur <= 4 + 1e-9, '이음매를 넘어 울리지 않는다'));
+    eq(calm.mixed, mix.mixed, '단계와 상관없이 같은 자리 · 같은 옥타브에서 잇는다'); eq(JSON.stringify(calm.state), JSON.stringify(mix.state), '단계와 상관없이 같은 state');
+    const tg = (r) => r.bars.map((ns) => ns.filter((q) => q.tg).map((q) => q.at.toFixed(3) + ':' + q.midi).join(' '));
+    const fa = new Map(mix.bars.flatMap((ns, b) => ns.map((q) => [b + ':' + q.at.toFixed(3), q.midi]))); let miss = 0, n = 0; calm.bars.forEach((ns, b) => ns.forEach((q) => { n++; if (fa.get(b + ':' + q.at.toFixed(3)) !== q.midi) miss++; })); ok(miss <= n * 0.03, `[코드톤]의 음이 [연주]에 그대로 (${miss}/${n})`);
+    const next = G.planCycle(bars, o({ rng: rngOf(seed + 100), state: mix.state, dtBars: want })); ok(next.state.mix && next.state.n && next.state.d, '다음 바퀴로 평소 줄 · 더블타임 줄이 둘 다 이어진다'); ok(next.bars.length === nb, '다음 바퀴');
+    const allD = G.planCycle(bars, o({ dtBars: bars.map(() => true) })), dbl = G.planCycle(bars, o({ dt: true })); eq(strip(allD), strip(dbl), '전부 켜면 바퀴 통째 더블타임과 같다');
+  }
+  } finally { G.setCalm(false); }
+});
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

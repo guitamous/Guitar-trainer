@@ -374,6 +374,13 @@ body.panel-open .stage { padding-right: 448px; } /* 코드진행 편집 패널 �
 }
 .tl-cell:hover { background: rgba(232, 239, 238, .06); }
 .tl-sym .cs { font-size: 22px; }
+/* 솔로와 같이 바꿔 치는 코드 (모달 인터체인지, 12-25 낮 · 사용자: "보라색으로 바꾼거로 표시하고 기존거를 흐리게 표시할까"):
+ * 바뀐 코드(.tl-subc)가 적힌 코드의 자리에 같은 글꼴 · 크기로 보라, 적힌 코드는 작게 · 흐리게 그 위로. 자리를 밀지 않는다 (적힌 코드는 제자리에서 옮겨 그리기만, 바뀐 코드는 띄움) */
+.tl-cell.agree { border-color: rgba(200, 170, 255, .6); }
+.tl-cell.agree .tl-sym { position: relative; }
+.tl-cell.agree .tl-sym > .cs { display: inline-block; opacity: .32; transform: translateY(-92%) scale(.46); transform-origin: left bottom; }
+.tl-subc { position: absolute; left: 0; bottom: 0; pointer-events: none; }
+.tl-cell.agree .tl-sym .tl-subc .cs { color: #d9c2ff; text-shadow: 0 0 12px rgba(200, 168, 255, .5); }
 .tl-cell.b1 { padding-left: 4px; padding-right: 4px; }
 .tl-cell.b1 .tl-sym .cs { font-size: 17px; }
 
@@ -690,6 +697,16 @@ tr.used .dm-inst { color: var(--ink); font-weight: 600; }
 
 /* ---------- 악보를 위로 · 한 줄 보기 · 마디 안 박 게이지 (12-09 밤) ---------- */
 .score-tools { display: flex; justify-content: flex-end; align-items: flex-end; margin: 0 0 8px; }
+/* 지금 주문 (12-25 낮): 악보 위 줄 맨 왼쪽에 작게 — 주문서에서 켜 둔 것만. 묶음 이름(판 · 솔로 · 컴핑) + 작은 칩, 파트가 꺼져 있으면 그 묶음은 흐리게. 비어도 자리는 그대로 */
+.order-brief { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; min-height: 30px; margin-right: auto; padding-right: 12px; font-size: 11.5px; line-height: 1.2; }
+.ob-g { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px 4px; }
+.ob-g > b { color: var(--muted); font-size: 10.5px; font-weight: 700; margin-right: 2px; }
+.ob-c { padding: 2px 7px; border: 1px solid rgba(200, 168, 255, .45); border-radius: 999px; color: #e2d4ff; background: rgba(185, 156, 255, .1); white-space: nowrap; }
+.ob-none { color: var(--muted); }
+.ob-c { transition: background .12s, color .12s, box-shadow .12s; }
+.ob-c.ob-lit { background: #c8a8ff; border-color: #e2d4ff; color: #1d1236; box-shadow: 0 0 10px rgba(200, 168, 255, .9); } /* 불: 그 주문이 실제로 쓰이는 순간 */
+@media (prefers-reduced-motion: reduce) { .ob-c { transition: none; } }
+.ob-off { opacity: .38; }
 .stage.score-top .work { margin-bottom: 14px; }
 .timeline.one-row { max-height: none; overflow: visible; }
 .timeline.one-row .tl-bar.off-row { display: none; }
