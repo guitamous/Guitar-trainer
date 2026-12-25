@@ -1710,5 +1710,98 @@ test('판이 늘 있게 — 판이 준 흐름을 그대로 쓴다: 구간 · 세
   } finally { G.setCalm(false); }
 });
 
+test('판이 색까지 — 판이 연 칸에서만 색이 난다: 얼터드는 마이너로 풀리는 도미넌트에만 · 블루노트 · 모달 인터체인지는 3화음 칸에만 · 빈 계획이면 색 없음 · 같은 씨앗이면 같은 색 · 고조될수록 더 열림 · 안 넘겨주면 예전대로', () => {
+  const eq = (x, y, msg) => ok(JSON.stringify(x) === JSON.stringify(y), (msg || '') + ': ' + JSON.stringify(x).slice(0, 80) + ' ≠ ' + JSON.stringify(y).slice(0, 80));
+  const slotted = (bars) => { let k = 0; bars.forEach((b) => b.cells.forEach((c) => { c.slot = k++; })); return bars; };
+  const SONGS = [
+    ['| Dm7b5 | G7 | Cm7 | Cm7 | Fm7 | Bb7 | Ebmaj7 | G7 |', { pc: 0, mode: 'minor' }, 130, 'swing'],
+    ['| C | G | Am | F |', { pc: 0, mode: 'major' }, 100, 'straight'],
+    ['| C7 | F7 | C7 | C7 | F7 | F7 | C7 | C7 | G7 | F7 | C7 | G7 |', { pc: 0, mode: 'major' }, 110, 'swing'],
+  ];
+  let altN = 0, blueN = 0, miN = 0, lowOpen = 0, highOpen = 0;
+  for (const [text, key, bpm, feel] of SONGS) {
+    const bars = slotted(withFn(barsOf(text), key)), nb = bars.length, cyc = Math.max(1, Math.round(16 / nb)), flat = bars.flatMap((B, b) => B.cells.map((c) => ({ c, t: b * 4 + c.start })));
+    eq(G.panColors(bars, { key, lv: [], cycles: cyc, rng: rngOf(1), bpm }).map((x) => Object.keys(x).length), Array(cyc).fill(0), '색을 안 주문하면 빈 계획');
+    for (const seed of [2, 3, 4, 5]) {
+      const F = G.panFlow(nb * cyc, bpm, rngOf(seed * 31), null, 1), po = { key, lv: F.lv, cycles: cyc, blue: true, mi: true, alt: true, bpm, nextFirst: bars[0].cells[0].chord };
+      const plan = G.panColors(bars, Object.assign({ rng: rngOf(seed * 97) }, po));
+      eq(plan, G.panColors(bars, Object.assign({ rng: rngOf(seed * 97) }, po)), '같은 씨앗이면 같은 색'); eq(plan.length, cyc, '바퀴마다 하나');
+      plan.forEach((cp) => Object.keys(cp).forEach((sl) => { // 열린 칸은 그 색이 될 수 있는 칸
+        const i = flat.findIndex((x) => x.c.slot === +sl), c = flat[i].c, nx = (flat[i + 1] || flat[0]).c.chord, k = cp[sl];
+        if (k === 'alt') ok(G.famOf(c.chord) === 'd' && modN(nx.rootPc - c.chord.rootPc, 12) === 5 && G.famOf(nx) === 'm', '얼터드는 마이너로 풀리는 도미넌트에만: ' + c.chord.symbol + ' → ' + nx.symbol);
+        else if (k === 'mi') ok(c.chord.tones.length === 3 && [0, 5].includes(modN(c.chord.rootPc - key.pc, 12)), '모달 인터체인지는 I · IV 3화음에만: ' + c.chord.symbol);
+        else ok(k === 'blue' && (c.chord.tones.length === 3 || G.famOf(c.chord) === 'd'), '블루노트는 3화음 칸(블루스 결이면 도미넌트)에만: ' + c.chord.symbol);
+      }));
+      let state = null, stateOff = null, stateCalm = null;
+      for (let c = 0; c < cyc; c++) {
+        const cut = (k) => F[k].slice(c * nb, c * nb + nb).concat([F[k][(c * nb + nb) % F[k].length]]), flow = { lv: cut('lv'), role: cut('role'), story: cut('story'), last: F.last };
+        const o = (extra) => Object.assign({ rng: rngOf(seed * 1000 + c), nextFirst: bars[0].cells[0].chord, bpm, key, feel, two: true, fill: true, ct: true, orn: true, pass: true, ten: true, pent: true, blue: true, mi: true, alt: true, pan: { bars: nb * cyc, at: c * nb, n: 1 }, flow }, extra);
+        const r = G.planCycle(bars, o({ state, colorPlan: plan[c] })), cp = plan[c];
+        r.bars.forEach((ns, b) => ns.forEach((q) => {
+          const k = q.alt ? 'alt' : q.vari ? (q.variKind === 'b3' || q.variKind === 'b5' ? 'blue' : 'mi') : null; if (!k) return;
+          if (k === 'alt') altN++; else if (k === 'blue') blueN++; else miN++;
+          const t = b * 4 + q.at, here = flat.reduce((a, x) => (x.t <= t + 1e-9 ? x : a), flat[0]), nxt = flat.find((x) => x.t > t + 1e-9 && x.t <= t + 0.76) || (t + 0.76 >= nb * 4 ? flat[flat.length - 1] : null); // 당겨 친 음은 다음 칸의 것 (바퀴 끝에서는 엔진이 마지막 칸으로 봄)
+          ok(cp[here.c.slot] === k || (nxt && cp[nxt.c.slot] === k), `판이 안 연 칸에 ${k} (${text.slice(0, 18)} 씨앗 ${seed} 바퀴 ${c} 마디 ${b} ${q.at})`);
+        }));
+        const none = G.planCycle(bars, o({ state, colorPlan: {} })); ok(!none.bars.some((ns) => ns.some((q) => q.alt || q.vari)), '빈 계획이면 색 단추를 켜도 색 없음');
+        const off = G.planCycle(bars, o({ state: stateOff, blue: false, mi: false, alt: false, colorPlan: plan[c] })); ok(!off.bars.some((ns) => ns.some((q) => q.alt || q.vari)), '색 단추를 끄면 판이 열어 놨어도 안 침');
+        const calm = G.planCycle(bars, o({ state: stateCalm, orn: false, pass: false, ten: false, pent: false, colorPlan: plan[c] }));
+        const strip = (st) => { const x = Object.assign({}, st); delete x.ctok; return JSON.stringify(x); };
+        eq(strip(calm.state), strip(r.state), '단계와 상관없이 같은 뼈대'); eq(strip(off.state), strip(r.state), '색을 켜고 꺼도 다음 바퀴로 넘기는 것은 같다');
+        state = r.state; stateOff = off.state; stateCalm = calm.state;
+      }
+      const a1 = G.planCycle(bars, { rng: rngOf(seed), state: null, nextFirst: bars[0].cells[0].chord, bpm, key, feel, two: true, fill: true, ct: true, orn: true, pass: true, blue: true, mi: true, alt: true }), a2 = G.planCycle(bars, { rng: rngOf(seed), state: null, nextFirst: bars[0].cells[0].chord, bpm, key, feel, two: true, fill: true, ct: true, orn: true, pass: true, blue: true, mi: true, alt: true, colorPlan: null });
+      eq(JSON.stringify(a1.bars), JSON.stringify(a2.bars), '안 넘겨주면 예전대로');
+    }
+    if (text.includes('| C | G')) for (let seed = 1; seed <= 20; seed++) { // 세기가 낮은 판 ↔ 높은 판: 고조될수록 색이 더 열린다
+      const n = (lv) => G.panColors(bars, { key, lv: Array(nb * 8).fill(lv), cycles: 8, blue: true, mi: true, rng: rngOf(seed * 13), bpm }).reduce((a, x) => a + Object.keys(x).length, 0);
+      lowOpen += n(-0.5); highOpen += n(1);
+    }
+  }
+  ok(altN > 10 && blueN > 3, `색이 실제로 난다 (얼터드 ${altN} · 블루노트 ${blueN} · 모달 ${miN})`);
+  ok(highOpen > lowOpen * 1.2, `고조된 판이 색을 더 연다 (${highOpen} ↔ ${lowOpen}칸)`);
+});
+
+test('판이 곡을 읽는 법 — 형식: AABA · 블루스 · 짧은 루프의 구간을 짐작 · 판의 줄거리에 구간 자리가 실려 간다 · 줄거리의 경계가 구간 줄에 더 자주 · 형식을 받으면 코러스 끝 · 고조되는 경계 앞 필인이 준다 · 단계와 상관없이 같은 뼈대 · 안 넘겨주면 예전대로', () => {
+  const eq = (x, y, msg) => ok(JSON.stringify(x) === JSON.stringify(y), (msg || '') + ': ' + JSON.stringify(x).slice(0, 90) + ' ≠ ' + JSON.stringify(y).slice(0, 90));
+  const A = '| Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 | G7 |', A2 = '| Cmaj7 | Am7 | Dm7 | G7 | Em7 | A7 | Dm7 G7 | Cmaj7 |', B = '| Gm7 | C7 | Fmaj7 | Fmaj7 | Am7 | D7 | Dm7 | G7 |';
+  const lab = (t) => G.formOf(barsOf(t)).map((x) => x.label + x.len).join(' ');
+  eq(lab(A + A2 + B + A), 'A8 A8 B8 A8', 'AABA (끝 두 마디가 달라도 같은 구간)'); eq(lab(A + B), 'A8 B8', 'AB');
+  eq(lab('| F7 | Bb7 | F7 | F7 | Bb7 | Bb7 | F7 | D7 | Gm7 | C7 | F7 | C7 |'), 'A12', '12마디는 한 구간'); eq(lab('| C | G | Am | F |'), 'A4', '짧은 루프는 통째로');
+  eq(lab(A + B + '| C | F | G | C |'), 'A8 B8 C4', '남는 네 마디는 마지막 구간'); eq(lab(A + A + '| C | G |'), 'A8 B10', '넷이 안 되게 남으면 앞 구간에 붙임');
+  const key = { pc: 0, mode: 'major' }, bars = withFn(barsOf(A + A2 + B + A), key), nb = bars.length;
+  const pf = G.panForm(bars, 2); eq(pf.starts, [0, 8, 16, 24, 32, 40, 48, 56], '판의 구간 줄'); eq(pf.cho.map((x, i) => (x ? i : -1)).filter((i) => i >= 0), [31], '코러스 줄은 바퀴 사이에만 (판 끝은 아님)'); eq([pf.sk[0], pf.sk[7], pf.sk[8], pf.sl[20]], [0, 7, 0, 8], '구간 안 자리');
+  const loop = G.panForm(barsOf('| C | G | Am | F |'), 8); eq(loop.starts, [0, 8, 16, 24], '네 마디 루프는 여덟 마디가 한 구간'); ok(!loop.cho.some(Boolean), '짧은 루프에는 코러스 줄이 없다');
+  let on = 0, off = 0, n1 = 0, n0 = 0;
+  for (let seed = 1; seed <= 200; seed++) { // 줄거리의 경계: 형식을 주면 구간 줄(8의 배수)에 더 자주
+    const cutsOf = (F) => { const c = []; for (let i = 1; i < F.role.length; i++) if (F.role[i] !== F.role[i - 1]) c.push(i); return c; };
+    const F1 = G.panFlow(32, 135, rngOf(seed * 7), null, 1, G.panForm(bars, 1)); G.setForm(null, null, 0); const F0 = G.panFlow(32, 135, rngOf(seed * 7), null, 1, G.panForm(bars, 1)); G.setForm(); // 경계 옮기기를 끈 것과 견준다
+    eq(F1.lv.length, 32, '판 길이'); eq(F1.sk.length, 32, '구간 자리가 줄거리에 실려 간다'); ok(G.panFlow(32, 135, rngOf(seed * 7), null, 1).sk === undefined, '형식을 안 주면 안 실림');
+    cutsOf(F1).forEach((c) => { n1++; if (c % 8 === 0) on++; ok(c % 4 === 0, '경계는 네 마디 줄에: ' + c); }); cutsOf(F0).forEach((c) => { n0++; if (c % 8 === 0) off++; });
+  }
+  ok(on / n1 > off / n0 + 0.08, `줄거리의 경계가 구간 줄에 더 자주 (${(100 * on / n1).toFixed(0)}% ↔ ${(100 * off / n0).toFixed(0)}%)`);
+  G.setCalm(true); try {
+  let fillF = 0, fill0 = 0, endF = 0, end0 = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const form = G.panForm(bars, 2), F = G.panFlow(64, 135, rngOf(seed * 31), null, 2, form);
+    const sl = (c, withForm) => { const cut = (k) => F[k].slice(c * nb, c * nb + nb).concat([F[k][(c * nb + nb) % F[k].length]]); const f = { lv: cut('lv'), role: cut('role'), story: cut('story'), last: F.last }; if (withForm) { f.sk = cut('sk'); f.sl = cut('sl'); f.cho = cut('cho'); } return f; };
+    let st = null, st0 = null, stC = null;
+    for (let c = 0; c < 2; c++) {
+      const o = (extra) => Object.assign({ rng: rngOf(seed * 1000 + c), nextFirst: bars[0].cells[0].chord, bpm: 135, key, two: true, fill: true, ct: true, orn: true, pass: true, ten: true, pent: true, pan: { bars: 64, at: c * nb, n: 2 } }, extra);
+      const r = G.planCycle(bars, o({ state: st, flow: sl(c, true) })), r0 = G.planCycle(bars, o({ state: st0, flow: sl(c, false) })), calm = G.planCycle(bars, o({ state: stC, flow: sl(c, true), orn: false, pass: false, ten: false, pent: false }));
+      eq(JSON.stringify(calm.state), JSON.stringify(r.state), '형식을 받아도 단계와 상관없이 같은 뼈대');
+      const fa = new Map(r.bars.flatMap((ns, b) => ns.map((q) => [b + ':' + q.at.toFixed(3), q.midi]))); let miss = 0; calm.bars.forEach((ns, b) => ns.forEach((q) => { if (fa.get(b + ':' + q.at.toFixed(3)) !== q.midi) miss++; })); ok(miss === 0, '[코드톤]의 음이 [연주]에 그대로 (' + miss + ')');
+      const fills = (x) => x.bars.reduce((a, ns) => a + (ns.some((q) => q.fill) ? 1 : 0), 0); fillF += fills(r); fill0 += fills(r0);
+      endF += r.bars[nb - 1].length; end0 += r0.bars[nb - 1].length;
+      st = r.state; st0 = r0.state; stC = calm.state;
+    }
+  }
+  ok(fillF < fill0, `형식을 받으면 필인이 준다 (${fillF} ↔ ${fill0}마디)`);
+  const a1 = G.planCycle(bars, { rng: rngOf(5), state: null, nextFirst: bars[0].cells[0].chord, bpm: 135, key, two: true, fill: true, ct: true, orn: true, pass: true }), F = G.panFlow(32, 135, rngOf(9), null, 1), fl = { lv: F.lv.concat([F.lv[0]]), role: F.role.concat([F.role[0]]), story: F.story.concat([F.story[0]]), last: F.last };
+  const b1 = G.planCycle(bars, { rng: rngOf(5), state: null, nextFirst: bars[0].cells[0].chord, bpm: 135, key, two: true, fill: true, ct: true, orn: true, pass: true, flow: fl }), b2 = G.planCycle(bars, { rng: rngOf(5), state: null, nextFirst: bars[0].cells[0].chord, bpm: 135, key, two: true, fill: true, ct: true, orn: true, pass: true, flow: Object.assign({ sk: null, sl: null, cho: null }, fl) });
+  eq(JSON.stringify(b1.bars), JSON.stringify(b2.bars), '형식이 비어 있으면 예전대로'); ok(a1.bars.length === nb, '흐름 없이도 그대로 돈다');
+  } finally { G.setCalm(false); }
+});
+
 console.log(`\n${pass}개 통과, ${fail}개 실패`);
 process.exit(fail ? 1 : 0);

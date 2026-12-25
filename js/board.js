@@ -63,7 +63,6 @@
     });
     for (let f = 1; f <= FB.MAX_FRET; f++) p.push(`<text class="fret-num" x="${r1(xOf(f))}" y="${BOARD_BOTTOM + 23}">${f}</text>`);
     p.push(`<g class="handz" aria-hidden="true"><rect x="-6" y="${BOARD_TOP - 7}" width="${r1(CELL * 4 + 12)}" height="${BOARD_BOTTOM - BOARD_TOP + 14}" rx="12"/></g>`); // 손 자리 띠 (점들 밑)
-    p.push(`<g class="compz" aria-hidden="true"><rect x="-4" y="${BOARD_TOP - 5}" width="${r1(CELL * 4 + 8)}" height="${BOARD_BOTTOM - BOARD_TOP + 10}" rx="10"/></g>`); // 컴핑 손 박스 (12-13: 끌어 옮김, 점들 밑)
     p.push('<g class="dyn"></g><g class="jam" aria-hidden="true"></g>');
     return p.join('');
   }
@@ -99,7 +98,6 @@
       this.dyn = svg.querySelector('.dyn');
       this.jamLayer = svg.querySelector('.jam');
       this.handLayer = svg.querySelector('.handz');
-      this.compLayer = svg.querySelector('.compz');
     }
 
     /* 그리는 순서: 모양 상자 → 점(스케일) → 다음 코드 타겟 고리 → 보이싱
@@ -158,15 +156,6 @@
       } else g.style.transform = t;
       g.classList.toggle('on', state === 'on');
       g.classList.toggle('rest', state === 'rest');
-    }
-
-    /* 컴핑 손 박스 (12-13, 사용자: "박스 드래그해서 이 위치에서 가까이 잡고싶은거 잡고 … 손은 최대한안움직이는거야"): lo 검지 프렛부터 네 프렛. null이면 숨긴다 */
-    compHand(lo) {
-      const g = this.compLayer;
-      if (lo == null) { g.classList.remove('on'); return; }
-      const t = `translate(${r1(xWire(Math.max(1, lo) - 1))}px, 0px)`;
-      if (!g.classList.contains('on')) { g.style.transition = 'none'; g.style.transform = t; void g.getBoundingClientRect(); g.style.transition = ''; } else g.style.transform = t;
-      g.classList.add('on');
     }
 
     // 화면 좌표 → 지판 자리. 줄 사이 한가운데보다 멀거나 지판 밖이면 null

@@ -29,8 +29,7 @@
     chords: true, bass: true, click: true, countIn: false,
     jamHold: 'free', jamHoldLo: 5, // 손 자리 (12-12): 'free' 자유 · 'guide' 박스 · 'loose' 6줄 · 5줄 폼 · 'classic' 클래식 운지 (12-23), 박스의 검지 프렛 (네 프렛: lo ~ lo+3)
     voicePreset: 0, voicings: [], voiceOff: {}, voiceBan: [], // 예전 컴핑의 내 보이싱 자료 (12-13 ~ 12-24). 화면 · 쓰는 코드는 12-24에 지웠고 자료만 그대로 둔다 (되살리면 다시 보이게, 지우기 전 모습은 커밋 6fce687)
-    compPartner: false, compShape: 'auto', compOpen: false, compBass: true, compBassLine: false, compTop: false, compTen: false, /* compTen: [자동 텐션] (12-25) 탑 라인의 재료로만 · 쉘에만 */ compBeat: 'once', /* 박자 (12-25): 'once' 코드마다 한 번 · 'feel' 곡의 느낌대로 · 'boom' 붐칙 */ compHearBass: false, compHearTop: false, // 듣기 (12-25): 맨 아래 음만 · 맨 위 음만 (둘 다 켜면 두 음만, 가운데가 빠진다) // compRhythm: [박자] (12-24 밤) 끄면 코드마다 한 번 · 켜면 곡의 느낌대로 // 컴핑 파트너 (12-24): 켜면 코드를 짚어 준다 · 손잡이 — 모양 'auto' | 'barre' | 'shell' · 오픈코드 · 베이스(맨 아래 음을 책임지나) · 베이스 라인 · 탑 라인 (docs/comping.md '손잡이')
-    compBox: true, compBoxLo: 5, // compBox: 박스로 자리 잡기 · compBoxLo: 그 박스의 검지 프렛 (네 프렛, 12-13)
+    compPartner: false, compShape: 'auto', compOpen: false, compBass: true, compBassLine: false, compTop: false, compTen: false, /* compTen: [자동 텐션] (12-25) 탑 라인의 재료로만 · 쉘에만 */ compOnBoard: true, /* 지판에 컴핑 폼 보이기 (12-25) */ compBeat: 'once', /* 박자 (12-25): 'once' 코드마다 한 번 · 'feel' 곡의 느낌대로 · 'boom' 붐칙 */ compHearBass: false, compHearTop: false, // 듣기 (12-25): 맨 아래 음만 · 맨 위 음만 (둘 다 켜면 두 음만, 가운데가 빠진다) // compRhythm: [박자] (12-24 밤) 끄면 코드마다 한 번 · 켜면 곡의 느낌대로 // 컴핑 파트너 (12-24): 켜면 코드를 짚어 준다 · 손잡이 — 모양 'auto' | 'barre' | 'shell' · 오픈코드 · 베이스(맨 아래 음을 책임지나) · 베이스 라인 · 탑 라인 (docs/comping.md '손잡이')
     chordView: 'chord', // 악보의 코드 보기 (12-12 밤): 'chord' 코드 이름 · 'degree' 키의 도수 (ii7 V7 Imaj7)
     jamHoldShape: '1-1', // 손 자리 모양 (12-12 밤): 'box' 네 프렛 박스(끌어 옮김) · '1-1' 6줄 폼 · '1-2' 5줄 폼 (곡의 키를 따라 저절로)
     scaleView: 'scale', targetSet: ['3', '7'], targetMode: 'guide', tensionColor: true, guideRing: true, rhythmKind: 'click', labelMode: 'note', showNext: true, scoreRows: 'one', panelOpen: true,
@@ -69,15 +68,13 @@
   if (!['free', 'line'].includes(S.mode)) S.mode = DEFAULTS.mode;
   if (S.mode === 'line' && !S.panelOpen) S.mode = 'free'; // 패널이 닫혀 있으면 프리 (모드 = 코드진행 편집 패널을 열었는가)
   if (S.jamHold !== 'free' && S.jamHold !== 'classic') S.jamHold = S.jamHoldShape === 'box' ? 'guide' : 'loose'; // 손 자리: 자유 · 박스(기준) · 6줄 · 5줄 폼(느슨) · 클래식
-  if (S.compLead != null) { S.compBox = true; delete S.compLead; } // 리딩을 자동 하나로 (12-13): 박스는 켜고 시작 (사용자: "어차피 같은자리에서 리딩연습을 하는게 좋겠다")
-  S.compBox = S.compBox !== false;
+  delete S.compLead; delete S.compBox; delete S.compBoxLo; // 컴핑의 [박스로 자리 잡기]는 12-25 낮에 지움 (사용자: "이건 연습파트너를 만들어서 이런 오밀조밀 연습을 하는게 맞다 … 컴핑 파트너는 아예 이 버튼을 삭제하자")
   if (!S.bassAutoV1) { S.bassStyle = 'auto'; S.bassAutoV1 = true; } // 베이스를 '드럼 따라'로 한 번 옮긴다 (12-14 밤: 장면이 베이스까지 바꾸려면). 그 뒤로 고른 것은 그대로
   if (typeof S.bandScenes !== 'boolean') S.bandScenes = true;
   S.compPartner = !!S.compPartner; // 컴핑 파트너 (12-24)
   if (S.compStage != null) { if (Number(S.compStage) >= 2) S.compTop = true; delete S.compStage; } // 같은 날 낮의 단계 [쉘] › [탑노트] → 손잡이
   if (!['auto', 'barre', 'shell', 'small'].includes(S.compShape)) S.compShape = 'auto';
-  S.compOpen = !!S.compOpen; S.compBass = S.compBass !== false; S.compBassLine = !!S.compBassLine; S.compTop = !!S.compTop; S.compTen = !!S.compTen; if (S.compRhythm != null) { if (S.compRhythm) S.compBeat = 'feel'; delete S.compRhythm; } if (!['once', 'feel', 'boom'].includes(S.compBeat)) S.compBeat = 'once'; S.compHearBass = !!S.compHearBass; S.compHearTop = !!S.compHearTop; delete S.compHear;
-  S.compBoxLo = clampNum(S.compBoxLo, 1, FB.MAX_FRET - 3, 5, true);
+  S.compOpen = !!S.compOpen; S.compBass = S.compBass !== false; S.compBassLine = !!S.compBassLine; S.compTop = !!S.compTop; S.compTen = !!S.compTen; S.compOnBoard = S.compOnBoard !== false; if (S.compRhythm != null) { if (S.compRhythm) S.compBeat = 'feel'; delete S.compRhythm; } if (!['auto', 'once', 'feel', 'boom'].includes(S.compBeat)) S.compBeat = 'once'; S.compHearBass = !!S.compHearBass; S.compHearTop = !!S.compHearTop; delete S.compHear;
   S.bpm = clampNum(S.bpm, 40, 240, DEFAULTS.bpm, true);
   S.volume = clampNum(S.volume, 0, 1, DEFAULTS.volume);
   if (!['off', 'scale', 'penta', 'chord', 'guide'].includes(S.scaleView)) S.scaleView = DEFAULTS.scaleView; // 4음(four)은 12-21 밤 지움
@@ -356,7 +353,7 @@
       const f = holdForm();
       if (f) item.boxes = item.boxes.concat([{ rows: f.rows, cut: f.cut, cls: 'hold' }]); // 폼의 테두리 (줄마다 이어 붙인 계단)
     }
-    if (partnerOn()) { // 컴핑 파트너: 지금 코드의 모양 · 다음 코드의 모양 (보이스 리딩으로 고른 것)
+    if (partnerOn() && S.compOnBoard) { // 컴핑 파트너: 지금 코드의 모양 · 다음 코드의 모양 (보이스 리딩으로 고른 것) · [지판에 보이기]를 껐으면 소리만 (12-25)
       const vp = compPath(s.cycle);
       const vn = compPath(n.cycle);
       // [탑 라인]을 켰으면 맨 위 음은 늘 금색 (12-25, 사용자: "탑라인 금색표시는 추가로 붙힌애한테만 나오는거야? / 다 표시해주는건 어때?"): 얹은 음이든 폼에 원래 있던 음이든 — 이어지는 줄이 눈에 보이게. 그림만 (소리 · 폼은 그대로)
@@ -366,7 +363,6 @@
     }
     if (into) { if (over) Object.assign(S, keep); into.render(item); return; } // 설정의 미리 보기: 그리기만
     board.render(item);
-    board.compHand(compBoxOn() ? S.compBoxLo : null); // 가까이의 손 박스 (끌어 옮김)
     compNoteNow(s, sc);
     if (setBoardOpen()) setBoardShow(); // 지판 설정 탭이 열려 있으면 미리 보기도
     board.setSoon(false);
@@ -757,13 +753,20 @@
     const e = SONGS.list().find((x) => x.name === song.name);
     return e ? `song:${e.id}` : null;
   }
+  /* 곡 불러오기 + 주문서 한 창 (12-25, 사용자: "곡 불러오기에 주문서가 붙어있어야하는데 두 모달을 잘 합쳐줄래?"): 위쪽 [곡 불러오기]가 이 창을 연다 (잼 파트너 줄의 [주문서] 단추는 같은 날 없앰: "굿 주문서 버튼 없애버리고").
+   *  열면 음악이 멈춘다 (주문서의 약속: "주문서를 열면(모달이열리는쪽) 음악이 멈추고 곡이 처음부터 다시 시작되는거야").
+   *  목록에서 고른 곡이 주문서 머리에 뜬다 (orderSel). [이 곡 불러오기] = 곡만 바꾸고 닫기 (전처럼), [이대로 짜기] = 고른 곡을 불러와 새 판을 처음부터 */
+  let orderSel = null, styleTouched = false; // 목록에서 고른 곡 · 이 창을 연 뒤 스타일 칩을 만졌나 (다른 곡을 불러와 짤 때 그 곡에 저장된 스타일 대신 방금 고른 것을 쓰려고)
   function openPicker(e) {
     const opener = e && e.currentTarget;
     const keyboard = byKeyboard(e);
     if (opener && !keyboard) opener.blur();
-    if (TT._styleReady) syncStyle(); // '지금 곡' 띠 (12-23 밤)
+    if (playing || starting) stop();
+    orderSel = null; styleTouched = false;
+    if (TT._styleReady) { syncStyle(); syncComp(); renderPanTable(); }
     PK.open({
       at: pickSelNow(),
+      onSelect: (p) => { orderSel = p; if (TT._styleReady) syncStyle(); },
       /* 곡을 지웠다 (12-24, 창 아래 줄 [이 곡 지우기]): 지금 띄워 둔 곡이면 화면의 곡 · 치는 판은 그대로 두고 '저장 안 한 곡'으로만 ([저장]이 이름을 다시 묻는다).
        *  셔플 주머니에서도 뺀다 (같은 이름으로 다시 저장하면 새 곡으로 쳐서 이번 바퀴에 들어가게). 앞뒤 곡 기록(songHist)은 꺼낼 때 목록에 없는 이름을 건너뛰니 그대로.
        *  곡이 하나만 남으면 ⏮ ⏭ 가 회색이 되게 다시 맞춘다 */
@@ -1391,46 +1394,25 @@
     const [hold, shape] = HAND_SET[b.dataset.hand];
     S.jamHold = hold;
     if (shape) S.jamHoldShape = shape;
-    compBoxToHand(); // 컴핑 박스도 그 손 자리로 붙인다
     save();
     syncDials();
   });
-  /* 손 자리를 바꾸면 컴핑 박스도 그 자리로 (12-13, 사용자: "6줄폼 5줄폼 있잖아 걔량 박스로 자리잡기 초기 세팅값이랑 붙혀줄 수 있어? 그니까 일단 줄 폼을 바꾸면 박스도 해당 위치로 일단 붙히는거야"):
-   *  6줄 · 5줄 폼이면 폼이 시작하는 도(6번줄 · 5번줄) 한 프렛 아래부터 네 프렛, 잼 파트너 박스면 그 박스 자리. 그다음은 끌어서 옮기면 된다 (붙이는 건 바꿀 때 한 번) */
-  function compBoxToHand() {
-    if (!holdOn() || !song) return;
-    let lo = null;
-    if (S.jamHoldShape === 'box') lo = S.jamHoldLo;
-    else {
-      const f = FM.formOf({ mode: S.jamHold, shape: S.jamHoldShape }, song.key);
-      if (!f || !f.rows || !f.rows.length) return;
-      const s0 = S.jamHoldShape === '1-2' ? 5 : 6; // 폼이 시작하는 줄의 도(f.T) 자리에 검지 다음 손가락이 오게: 6줄 폼 C면 6번줄 8프렛 → 7 ~ 10프렛
-      const root = f.T - FB.midiAt(s0, 0);
-      lo = Math.max(1, Math.min(FB.MAX_FRET - 3, root - 1));
-    }
-    if (lo != null && lo !== S.compBoxLo) { S.compBoxLo = lo; renderBoard(viewK); }
-  }
-  function compBoxOn() { return partnerOn() && S.compBox && !!song && !isEmpty(); } // 함수 선언: renderBoard가 먼저 부를 수 있다
-  const compHit = (e) => { if (!compBoxOn()) return null; const f = board.fretAt(e.clientX, e.clientY); return f != null && f >= S.compBoxLo && f <= S.compBoxLo + 3 ? f : null; };
   let holdDrag = null; // 띠를 끄는 중 { grab: 띠 안에서 잡은 자리(0~3), moved }
   const holdHit = (e) => { if (!holdOn() || !holdBox()) return null; const f = board.fretAt(e.clientX, e.clientY); return f != null && f >= S.jamHoldLo && f <= S.jamHoldLo + 3 ? f : null; };
   $('board').addEventListener('pointerdown', (e) => {
     if (e.button > 0) return;
-    let f = holdHit(e);
-    let comp = false;
-    if (f == null) { f = compHit(e); comp = f != null; } // 잼 파트너 박스가 먼저, 아니면 컴핑 손 박스
+    const f = holdHit(e);
     if (f == null) return;
-    holdDrag = { grab: f - (comp ? S.compBoxLo : S.jamHoldLo), moved: false, comp };
+    holdDrag = { grab: f - S.jamHoldLo, moved: false };
     try { $('board').setPointerCapture(e.pointerId); } catch (err) { /* 잡지 못해도 끌 수는 있다 */ }
     $('board').classList.add('hold-dragging');
     e.preventDefault();
   });
   $('board').addEventListener('pointermove', (e) => {
-    if (!holdDrag) { $('board').classList.toggle('hold-grab', holdHit(e) != null || compHit(e) != null); return; }
+    if (!holdDrag) { $('board').classList.toggle('hold-grab', holdHit(e) != null); return; }
     const f = board.fretAt(e.clientX, e.clientY, true);
     if (f == null) return;
     const lo = Math.max(1, Math.min(FB.MAX_FRET - 3, f - holdDrag.grab));
-    if (holdDrag.comp) { if (lo === S.compBoxLo) return; S.compBoxLo = lo; holdDrag.moved = true; renderBoard(viewK); return; } // 컴핑: 리딩이 박스 자리로 다시 고른다
     if (lo === S.jamHoldLo) return;
     S.jamHoldLo = lo;
     holdDrag.moved = true;
@@ -1439,7 +1421,7 @@
   const holdDragEnd = () => { if (!holdDrag) return; const moved = holdDrag.moved; holdDrag = null; $('board').classList.remove('hold-dragging'); if (moved) save(); return moved; };
   /* 새로 생긴 단추 표시 (12-19): data-new="이름"이 붙은 것은 아직 안 눌러 봤으면 분홍 테두리. 그 안을 한 번 누르면 알아본 것으로 쳐서 원래 색 (기기마다 · 자동 저장 DB로 두 컴퓨터가 같이) */
   /* 지금 새것 (12-19, 사용자: "새로 만들면 이제 걔만 핑크고 전에꺼는 원래색으로 돌려놔줘야지"): 이 목록에 든 것만 분홍. 새 기능을 만들 때마다 목록을 그것으로 바꾼다 (그 전 것은 원래 색) */
-  const NEW_NOW = ['hide-view', 'comp-small', 'comp-hear', 'comp-beat', 'comp-ten']; // 12-24 밤 악보 위 [악보 숨기기] · [지판 숨기기] (그 전 것 — [이 곡 지우기] · [더블타임] · 컴핑 파트너 — 는 원래 색으로)
+  const NEW_NOW = ['beat-auto']; // 12-25 낮 박자 [자동] (그 전 것 — [주문서] · 컴핑 [폼 보이기] — 는 원래 색으로) // // 12-24 밤 악보 위 [악보 숨기기] · [지판 숨기기] (그 전 것 — [이 곡 지우기] · [더블타임] · 컴핑 파트너 — 는 원래 색으로)
   function markNew() { document.querySelectorAll('[data-new]').forEach((el) => el.classList.toggle('is-new', NEW_NOW.includes(el.dataset.new) && !S.seenNew.includes(el.dataset.new))); }
   document.addEventListener('click', (e) => {
     const el = e.target.closest && e.target.closest('[data-new]');
@@ -1451,7 +1433,7 @@
   markNew();
   /* 판 구성표 (12-21, 사용자: "곡 구성이 괜찮은지 나왔으면좋겠어"): 이번 판(재생을 시작할 때 통째로 지은 것)을 네 마디마다 — 구간(세기) · 앞 아이디어를 받는 자리 · 끝맺음 */
   const PAN_ROLE = { breath: '숨 고르기', calm: '잔잔', mid: '조금', build: '쌓기', peak: '꼭대기', down: '내려놓기' };
-  const PAN_STORY = { arch: '산', build: '쌓아 올리기', hot: '처음부터 뜨겁게', waves: '파도', rebuild: '숨 고르고 다시', calm: '잔잔하게', terrace: '계단', plateau: '꼭대기에서 버티기' };
+  const PAN_STORY = { arch: '산', build: '쌓아 올리기', hot: '처음부터 뜨겁게', waves: '파도', rebuild: '숨 고르고 다시', calm: '잔잔하게', terrace: '계단', plateau: '꼭대기에서 버티기', hill: '일찍 오르고 풀기' };
   const PAN_OP = { rhythm: '리듬 그대로', contour: '윤곽 그대로', head: '앞만', bend: '휜 모양', transpose: '옮기기', fit: '같은 도수', repeat: '그대로' };
   function renderPanTable() {
     const out = $('panTable');
@@ -1474,10 +1456,10 @@
     rows.push(S.panAfter === 'same' ? `<tr><td>${total + 1}마디 첫 박</td><td>같은 판</td><td></td><td>멈추지 않고 이 판을 처음부터 똑같이 다시 (같은 판 반복)</td><td></td></tr>` : S.panAfter === 'stay' ? `<tr><td>${total + 1}마디 첫 박</td><td>다음 판</td><td></td><td>멈추지 않고 같은 곡에서 다음 연주자가 새 판으로 이어받아요 (새 판 반복)</td><td></td></tr>` : `<tr><td>${total + 1}마디 첫 박</td><td>끝</td><td></td><td>밴드가 마지막 코드 · 잼 파트너는 그 코드의 1도(가끔 5 · 3도)로 맺어요 → 다음 곡</td><td></td></tr>`);
     out.innerHTML = `<table class="pt-grid pan-tbl"><thead><tr><th>자리</th><th>구간</th><th>음</th><th>앞 아이디어 받기</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
   }
-  $('panBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); renderPanTable(); showDialog($('panDlg')); });
+  /* 주문서 (12-25): 열면 음악이 멈춘다 (사용자: "주문서를 열면(모달이열리는쪽) 음악이 멈추고 곡이 처음부터 다시 시작되는거야"). [이대로 짜기](#pkReroll)가 판을 새로 짜서 곡 처음부터.
+   *  ×로 그냥 닫으면 멈춘 채 — [시작]은 치던 판을 이어서 (실수로 열었을 때 판을 잃지 않게) */
   $('panLen').addEventListener('click', (e) => { const b = e.target.closest('button[data-len]'); if (!b || b.disabled) return; if (e.detail) b.blur(); S.panLen = Number(b.dataset.len); save(); syncPanAfter(); renderTimeline(); }); // 판 길이 (12-22): 다음 판부터 (치는 판은 그대로)
-  $('panAfter').addEventListener('click', (e) => { const b = e.target.closest('button[data-after]'); if (!b || b.disabled) return; if (e.detail) b.blur(); S.panAfter = b.dataset.after; save(); syncPanAfter(); if ($('panDlg').open) renderPanTable(); }); // [다음 곡 | 새 판 | 같은 판] (12-21, 같은 판은 12-21 밤): 치는 중에 바꾸면 이번 판 끝에서부터
-  $('pnClose').addEventListener('click', () => $('panDlg').close());
+  $('panAfter').addEventListener('click', (e) => { const b = e.target.closest('button[data-after]'); if (!b || b.disabled) return; if (e.detail) b.blur(); S.panAfter = b.dataset.after; save(); syncPanAfter(); if (PK && PK.isOpen) renderPanTable(); }); // [다음 곡 | 새 판 | 같은 판] (12-21, 같은 판은 12-21 밤): 치는 중에 바꾸면 이번 판 끝에서부터
   /* [텐션]은 [사이 음]에 합침 (12-20 오후, 사용자: "사이음이 일단 직관적이니까 좋다. 합쳐주고"): [사이 음]이 텐션 층도 켠다 (따로 켜는 [텐션]은 12-21 밤 휴지통과 같이 지움) */
   /* 스타일 칩 [재즈 | 모던 | 팝] (12-23, docs/guide.md '스타일 나누기'): 빌려 오는 재료만 갈아 끼운다. 안 골랐으면 곡을 보고 짐작한 쪽이 눌려 보인다 (흐린 테두리).
    *  고르면 곡에 저장 (그루브). 치는 중에 바꿔도 지금 판은 그대로 — 새 판([다시 짜기] · [새 판]의 다음 판 · 곡 바꾸기)부터. [코드톤]을 켰을 때만 */
@@ -1487,48 +1469,45 @@
     $('jamStyle').querySelectorAll('[data-style]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.style === S.jamStyle)));
     $('pkAutoIs').textContent = STYLE_NAME[guess]; // 자동이면 이 곡은 무엇으로
     const empty = !song || isEmpty();
-    $('pkNowName').textContent = empty ? '빈 곡' : songName();
-    $('pkNowMeta').textContent = empty ? '' : `${barsPerCycle()}마디 · ${S.bpm} BPM`;
-    $('pkReroll').disabled = empty;
+    const other = PK && PK.isOpen && orderSel && `song:${orderSel.id}` !== pickSelNow() ? orderSel : null; // 목록에서 지금 곡이 아닌 곡을 골라 두었다: [이대로 짜기]가 그 곡을 불러와서 짠다
+    $('pkNowName').textContent = other ? other.name : empty ? '빈 곡' : songName();
+    $('pkNowMeta').textContent = other ? '불러와서 짜요' : empty ? '' : `${barsPerCycle()}마디 · ${S.bpm} BPM`;
+    if (other) $('pkAutoIs').textContent = ''; // 자동이 무엇이 될지는 불러와야 안다
+    $('pkReroll').disabled = empty && !other;
     const off = !S.guideOn || !S.guideCt, held = playing && guideCache.style != null && guideCache.style !== S.jamStyle;
-    $('pkNowHint').textContent = off ? '스타일은 [잼 파트너] · [코드톤]을 켰을 때 쓰여요.' : held ? '지금 치는 판은 그대로예요. [다시 짜기]를 누르거나 다음 판부터 바뀌어요.' : '';
-    $('jamStyle').querySelectorAll('[data-style]').forEach((b) => { b.disabled = off; }); // 못 쓰는 동안은 회색 (12-24): 전에는 글만 나오고 칩은 밝아서, 같은 띠의 판 길이 칩(회색)과 달랐다. 색 단추([블루노트] …)와 같은 조건
-    // 잼 파트너 줄의 스타일 단추 (12-23 밤): 지금 판의 스타일을 보여 주고, 누르면 이 창이 열린다. 치는 중이면 지금 판이 쓰는 것 (바꿔 둔 건 다음 판부터)
-    const now = playing && guideCache.style != null ? guideCache.style : S.jamStyle, gb = $('guideStyle');
-    /* 단추 폭은 가장 긴 글에 맞춰 둔다 (12-24): '재즈 자동' ↔ '팝'으로 바뀔 때 폭이 44 ~ 71px로 바뀌어 옆 세로줄과 [판]이 밀렸다.
-     *  보이는 글(.jd-lab) 밑에 높이 0인 안 보이는 가장 긴 글(.jd-size = 가장 긴 이름 + 자동)을 깔아 그 폭이 단추 폭이 된다 (CSS .jd-style) */
-    const styleLab = (cls, name, auto) => { const el = document.createElement('span'); el.className = cls; el.textContent = name; if (auto) { const t = document.createElement('span'); t.className = 'jd-auto'; t.textContent = '자동'; el.appendChild(t); } return el; };
-    const widest = styleLab('jd-size', Object.values(STYLE_NAME).reduce((a, b) => (b.length > a.length ? b : a)), true);
-    widest.setAttribute('aria-hidden', 'true');
-    gb.replaceChildren(styleLab('jd-lab', STYLE_NAME[now || guess], !now), widest);
-    gb.classList.toggle('is-dim', off);
+    $('pkNowHint').textContent = held ? '바꾼 주문은 [이대로 짜기]를 누르거나 다음 판부터 반영돼요.' : '';
+    $('odSoloState').textContent = !S.guideOn ? '꺼져 있어요 — 지판 아래 [잼 파트너]' : !S.guideCt ? '[코드톤]을 켜야 스타일 · 색이 쓰여요' : ''; // 주문은 꺼져 있어도 미리 해 둘 수 있다 (12-25: 주문서의 단추는 파트를 껐다고 회색이 되지 않는다)
+    $('jamStyle').querySelectorAll('[data-style]').forEach((b) => { b.disabled = false; }); // 못 쓰는 동안은 회색 (12-24): 전에는 글만 나오고 칩은 밝아서, 같은 띠의 판 길이 칩(회색)과 달랐다. 색 단추([블루노트] …)와 같은 조건
+    // 잼 파트너 줄의 스타일 단추(12-23 밤 #guideStyle)는 12-25에 없앰: 스타일은 주문서 안에서 고른다
     syncDt();
   }
   /* [더블타임] (12-24, 사용자가 고른 안: "단추로 켜고 끄기" · 기획 docs/guide.md '느린 곡은 실제의 절반만 친다 — 더블타임'):
    *  느린 곡(빠르기 띠 DT_BAND 아래 = ♩112까지)에서 잼 파트너가 곡의 마디 하나를 두 마디로 펴서 두 배 빠르기로 짓고 반으로 접는다 (guide.js planCycle의 dt).
    *  [코드톤] · [접근음]은 박마다 타겟음 하나 그대로, [연주]를 켜면 그 사이가 16분으로. 뼈대가 달라지는 일이라 판마다 정하고(guideCache.dt, 빠르기 띠처럼 판 안에서는 그대로)
    *  단추를 누르면 같은 씨앗으로 줄을 새로 짓는다 (guideSig). 못 쓸 때([코드톤]이 꺼짐 · 빠른 곡)는 회색, 설정은 그대로 남는다 */
-  const DT_BAND = 8; // 빠르기 띠(round(♩ ÷ 15)) 7까지 = ♩112까지 더블타임, 띠 8(♩113 ~)부터는 지금처럼 8분. 엔진에 넘기는 빠르기(띠 × 15)로는 105까지
+  /* 문턱은 단추에서 없앰 (12-25, 사용자: "그냥 더블타임의 문턱을 없애주고 어차피 그 이상으로는 안나오니까 냅둬 굳이 껏다켰다 안하게"): 단추는 빠르기와 상관없이 늘 눌러지고 켜 둔 채로 둔다.
+   *  안에서는 16분이 실제로 나오는 데까지만 쓴다 — 빠르기 띠(round(♩ ÷ 15)) 8까지 = ♩127까지. 그 위는 엔진이 두 배 빠르기(♩270부터)에서 8분 칸에만 음을 놓아서 켜도 16분이 1%뿐이고
+   *  셋잇단 · 빠른 줄만 빠져 줄이 밋밋해지니(잰 것: ♩140 마디당 5.7 → 5.9음) 켜 둬도 평소 줄 그대로 친다. 12-24에는 띠 7(♩112)까지였다 */
+  const DT_BAND = 9;
   function dtWant(band) { return !!S.guideDt && band < DT_BAND; }
   function syncDt() {
     const b = $('guideDt');
     const band = playing && guideCache.band != null ? guideCache.band : Math.round(S.bpm / 15); // 치는 중이면 지금 판의 띠 (판 안에서는 빠르기를 바꿔도 그대로)
     b.setAttribute('aria-pressed', String(!!S.guideDt));
-    b.disabled = !S.guideOn || !S.guideCt || band >= DT_BAND;
+    b.disabled = false; // 늘 눌러진다 (12-25: 빠른 곡이라고 회색이 되지 않는다 — 켜 둔 채로 두는 단추)
   }
   $('guideDt').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.guideDt = !S.guideDt; save(); syncGuide(); });
-  $('guideStyle').addEventListener('click', (e) => openPicker(e));
   $('jamStyle').addEventListener('click', (e) => {
     const b = e.target.closest('[data-style]');
     if (!b || b.disabled || b.dataset.style === S.jamStyle) return;
     if (e.detail) b.blur();
-    S.jamStyle = b.dataset.style;
+    S.jamStyle = b.dataset.style; styleTouched = true;
     save(); syncStyle(); grooveTouched();
   });
   TT._styleReady = true;
   /* 단계 (12-23 밤): [코드톤] › [접근음] › [연주]는 계단 — 위 단계를 켜면 아래 단계도 켜지고, 아래 단계를 끄면 위 단계도 꺼진다.
    *  (12-19에 "층마다 따로 켜고 끄기 (사다리 아님)"로 정했던 것을 사용자가 뒤집음: "뒤집는거 맞아. 단계쪽이 좋다고 동의한다!!!") 색은 지금처럼 따로, [코드톤]을 켰을 때만 */
-  const syncGuide = () => { syncStyle(); $('guideBtn').setAttribute('aria-pressed', String(!!S.guideOn)); { const st = $('soloTog'); if (st) { st.setAttribute('aria-pressed', String(!!S.guideOn)); st.closest('.mix').classList.toggle('is-off', !S.guideOn); } } [['guideCt', 'guideCt'], ['guidePass', 'guidePass'], ['guideOrn', 'guideOrn'], ['guideVar', 'guideVar'], ['guideMi', 'guideMi'], ['guideAlt', 'guideAlt']].forEach(([id, k]) => { $(id).setAttribute('aria-pressed', String(!!S[k])); $(id).disabled = !S.guideOn; }); $('guideVar').disabled = $('guideMi').disabled = $('guideAlt').disabled = !S.guideOn || !S.guideCt; syncPanAfter(); }; // 색은 코드톤 줄에 얹는 것이라 [코드톤]을 켰을 때만 (단계 단추는 위 단계를 누르면 아래도 켜지니 늘 누를 수 있다)
+  const syncGuide = () => { syncStyle(); $('guideBtn').setAttribute('aria-pressed', String(!!S.guideOn)); { const st = $('soloTog'); if (st) { st.setAttribute('aria-pressed', String(!!S.guideOn)); st.closest('.mix').classList.toggle('is-off', !S.guideOn); } } [['guideCt', 'guideCt'], ['guidePass', 'guidePass'], ['guideOrn', 'guideOrn'], ['guideVar', 'guideVar'], ['guideMi', 'guideMi'], ['guideAlt', 'guideAlt']].forEach(([id, k]) => { $(id).setAttribute('aria-pressed', String(!!S[k])); $(id).disabled = !S.guideOn; }); $('guideVar').disabled = $('guideMi').disabled = $('guideAlt').disabled = false; syncPanAfter(); }; // 12-25: 색은 주문서 안 — 잼 파트너 · [코드톤]을 껐어도 미리 정해 둘 수 있다 (들리는 건 [코드톤]을 켰을 때) // 색은 코드톤 줄에 얹는 것이라 [코드톤]을 켰을 때만 (단계 단추는 위 단계를 누르면 아래도 켜지니 늘 누를 수 있다)
   $('guideBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.guideOn = !S.guideOn; if (!S.guideOn) board.jam(null); save(); syncGuide(); compBar = null; syncComp(); if (song && !isEmpty()) renderBoard(viewK); }); // 컴핑의 [자동 텐션]은 잼 파트너를 켜면 쉰다
   const setStep = (n) => { S.guideCt = n >= 1; S.guideOrn = n >= 2; S.guidePass = n >= 3; save(); syncGuide(); }; // 0 가이드톤만 · 1 코드톤 · 2 접근음 · 3 연주
   $('guideCt').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); setStep(S.guideCt ? 0 : 1); }); // 1단계: 타겟음 (끄면 다 꺼짐)
@@ -1698,6 +1677,10 @@
   if (window.ResizeObserver) new ResizeObserver(topbarH).observe(document.querySelector('.topbar'));
   topbarH();
 
+  /* 박자 [자동] (12-25 낮, 사용자: "박자에는 자동을 선택할 수 있게 해줘야겠네"): 곡의 느낌을 보고 — 발라드는 한 번씩 길게 · 투필은 붐칙 · 그 밖은 느낌대로. 판이 구간마다 고르게 되면 여기가 그 자리 (pan.md) */
+  const BEAT_AUTO = { ballad: 'once', two: 'boom' }, BEAT_NAME = { once: '한 번', feel: '느낌대로', boom: '붐칙' };
+  function beatAuto() { let f = ''; try { f = songFeel(); } catch (e) { /* 처음 그릴 때는 느낌을 아직 모른다 */ } return BEAT_AUTO[f] || 'feel'; }
+  function beatNow() { return S.compBeat === 'auto' ? beatAuto() : S.compBeat; }
   const songFeel = () => COMP.feelOf(drumPat); // 곡의 느낌 (스윙 · 투필 · 셔플 · 발라드 · 보사 · 8비트 팝 · 펑크): 편집 패널 '곡' 칸의 느낌. 드럼도 이걸 따른다
   function compChords() { const out = []; for (let i = 0; i < song.length; i++) out.push(song.view(i).chord); return out; }
   function viewCycle() { return song && song.length ? Math.floor(viewK / Math.max(1, cycleLen())) : 0; } // 보는 칸이 몇째 바퀴인가 (곡이 아직 없으면 0)
@@ -1718,7 +1701,7 @@
     if (!partnerOn() || !song || !song.length) return null;
     const c = mod(Math.floor(cycle), COMP_LOOP);
     const chords = compChords();
-    const base = JSON.stringify([compSeed, chords.map((x) => (x ? x.symbol : '')), song.key.pc, song.key.mode, S.compBox ? S.compBoxLo : null, S.compShape, S.compOpen, S.compBass, S.compBassLine, S.compTop, compTenOn(), !!S.bass]);
+    const base = JSON.stringify([compSeed, chords.map((x) => (x ? x.symbol : '')), song.key.pc, song.key.mode, S.compShape, S.compOpen, S.compBass, S.compBassLine, S.compTop, compTenOn(), !!S.bass]);
     if (compCache.base !== base) compCache = { base, map: new Map() }; // 곡 · 박스 · 손잡이가 바뀌면 다 버린다 (손 자리는 같은 씨앗이라 [탑 라인]을 켜고 꺼도 같다)
     if (compCache.map.has(c)) return compCache.map.get(c);
     const pp = c > 0 ? compPath(c - 1, true) : null; // 앞 바퀴의 마지막 모양에서 이어 간다
@@ -1726,7 +1709,7 @@
     const path = VO.partner(chords, {
       tension: compTenOn(), phrase: chords.map((_, i) => { const b = song.posOf(i).bar; return b % 8 === 0 && (i === 0 || song.posOf(i - 1).bar !== b); }), // 여덟 마디마다 구간이 새로 시작한다 (탑 라인이 다시 위에서)
       shape: S.compShape, open: S.compOpen, bass: S.compBass, bassLine: S.compBassLine, top: S.compTop, bassPlayer: !!S.bass, // bassPlayer: EQ의 베이스가 켜져 있나 (라인은 안 보고 있는지만: 사용자 "있다고 치거나 없다고 치거나")
-      box: S.compBox ? S.compBoxLo : null, center: 3 + (compSeed % 6), jitter: compSeed + c, // 박스를 끄면 [시작]마다 다른 자리 둘레에서 (3 ~ 8프렛)
+      center: 3 + (compSeed % 6), jitter: compSeed + c, // [시작]마다 다른 자리 둘레에서 (3 ~ 8프렛). 박스로 자리 잡기는 12-25 낮에 지움 (엔진의 box는 그대로 — 연습 파트너의 재료)
       prev: last ? last.base : null, prevTop: last && S.compTop ? last.cand.top : null, avoid: pp && S.compTop ? pp.map((x) => (x ? x.cand.top : null)) : null, keys: chords.map((_, i) => song.localKey(i)),
     });
     compCache.map.set(c, path);
@@ -1736,13 +1719,16 @@
   function syncComp() {
     const on = partnerOn();
     $('compPartner').setAttribute('aria-pressed', String(on));
-    $('compShape').querySelectorAll('[data-shape]').forEach((b) => { b.disabled = !on; b.setAttribute('aria-pressed', String(b.dataset.shape === S.compShape)); }); // 손잡이는 컴핑 파트너를 켰을 때만 (못 쓰면 회색)
-    [['compOpen', 'compOpen'], ['compBass', 'compBass'], ['compBassLine', 'compBassLine'], ['compTop', 'compTop'], ['compTen', 'compTen'], ['compHearBass', 'compHearBass'], ['compHearTop', 'compHearTop'], ['compBoxTog', 'compBox']].forEach(([id, k]) => { $(id).disabled = !on; $(id).setAttribute('aria-pressed', String(!!S[k])); });
-    $('compBeat').querySelectorAll('[data-beat]').forEach((b) => { b.disabled = !on; b.setAttribute('aria-pressed', String(b.dataset.beat === S.compBeat)); });
-    if (!S.compTop || S.guideOn || !(S.compShape === 'auto' || S.compShape === 'shell')) $('compTen').disabled = true; // 자동 텐션: 탑 라인을 켰을 때 · 쉘에만 · 잼 파트너를 켜면 쉰다 (회색, 고른 값은 그대로)
+    $('compShape').querySelectorAll('[data-shape]').forEach((b) => { b.disabled = false; b.setAttribute('aria-pressed', String(b.dataset.shape === S.compShape)); }); // 12-25 주문서: 손잡이는 컴핑 파트너를 껐어도 미리 정해 둘 수 있다 (서로 기대는 것만 회색)
+    $('odCompState').textContent = on ? '' : '꺼져 있어요 — 지판 아래 [컴핑 파트너]';
+    $('compOnBoard').setAttribute('aria-pressed', String(!!S.compOnBoard)); $('compOnBoard').disabled = !on;
+    [['compOpen', 'compOpen'], ['compBass', 'compBass'], ['compBassLine', 'compBassLine'], ['compTop', 'compTop'], ['compTen', 'compTen'], ['compHearBass', 'compHearBass'], ['compHearTop', 'compHearTop']].forEach(([id, k]) => { $(id).disabled = !on && id.startsWith('compHear'); $(id).setAttribute('aria-pressed', String(!!S[k])); }); // 듣기는 치는 중의 단추라 꺼져 있으면 회색
+    $('compBeat').querySelectorAll('[data-beat]').forEach((b) => { b.disabled = false; b.setAttribute('aria-pressed', String(b.dataset.beat === S.compBeat)); });
+    $('cpBeatIs').textContent = BEAT_NAME[beatAuto()]; // 자동이면 이 곡은 무엇으로
+    if (!S.compTop || !(S.compShape === 'auto' || S.compShape === 'shell')) $('compTen').disabled = true; // 자동 텐션: 탑 라인을 켰을 때 · 쉘에만 (회색, 고른 값은 그대로). 잼 파트너를 켜면 쉬는 것은 그대로 (compTenOn) — 주문서 안이라 회색 대신 컴핑 줄 끝 글로 알린다
     if (!S.compBass) $('compBassLine').disabled = true; // 베이스 라인은 베이스를 켰을 때만
     if (S.compShape === 'small') ['compOpen', 'compBass', 'compBassLine'].forEach((id) => { $(id).disabled = true; }); // 작게: 위쪽 줄의 작은 폼이라 오픈 · 베이스 손잡이는 안 먹는다 (회색, 고른 값은 그대로)
-    $('compNote').dataset.def = !on ? '켜면 코드를 짚어 줘요 (끄면 코드 소리 없이 드럼 · 베이스만)' : ({ feel: (() => { try { return songFeel(); } catch (e) { return ''; } })() === 'bossa' ? '보사: 엄지가 근음 · 5도를, 위 음은 엇박에' : '곡의 느낌대로 쳐요 (재즈 느낌에서는 가끔 반 박 먼저)', boom: '붐칙: 1 · 3박에 베이스, 2 · 4박에 위 음' }[S.compBeat] || '코드가 바뀔 때 한 번씩') + (S.compHearBass && S.compHearTop ? ' · 맨 아래 · 맨 위 두 음만 들려요' : S.compHearBass ? ' · 맨 아래 음만 들려요' : S.compHearTop ? ' · 맨 위 음만 들려요' : '') + (!S.chords ? ' · 코드 소리가 꺼져 있어요 (설정 EQ)' : '') + (S.compBass && S.compTop && S.bass ? ' · 베이스(EQ)가 켜져 있어 손이 모자란 텐션에서는 근음을 빼요' : '') + (S.compTen && S.compTop && S.guideOn ? ' · 잼 파트너가 켜져 있어 자동 텐션은 쉬어요' : '');
+    $('compNote').dataset.def = !on ? '켜면 코드를 짚어 줘요 (끄면 코드 소리 없이 드럼 · 베이스만)' : ({ feel: (() => { try { return songFeel(); } catch (e) { return ''; } })() === 'bossa' ? '보사: 엄지가 근음 · 5도를, 위 음은 엇박에' : '곡의 느낌대로 쳐요 (재즈 느낌에서는 가끔 반 박 먼저)', boom: '붐칙: 1 · 3박에 베이스, 2 · 4박에 위 음' }[beatNow()] || '코드가 바뀔 때 한 번씩') + (S.compHearBass && S.compHearTop ? ' · 맨 아래 · 맨 위 두 음만 들려요' : S.compHearBass ? ' · 맨 아래 음만 들려요' : S.compHearTop ? ' · 맨 위 음만 들려요' : '') + (!S.chords ? ' · 코드 소리가 꺼져 있어요 (설정 EQ)' : '') + (S.compBass && S.compTop && S.bass ? ' · 베이스(EQ)가 켜져 있어 손이 모자란 텐션에서는 근음을 빼요' : '') + (S.compTen && S.compTop && S.guideOn ? ' · 잼 파트너가 켜져 있어 자동 텐션은 쉬어요' : '');
     compNoteNow(song && song.length ? slotAt(viewK) : null);
   }
   // 컴핑 파트너 · 손잡이 (12-24)
@@ -1751,7 +1737,7 @@
   $('compShape').addEventListener('click', (e) => { const b = e.target.closest('[data-shape]'); if (!b || b.disabled || b.dataset.shape === S.compShape) return; if (e.detail) b.blur(); S.compShape = b.dataset.shape; compTouched(); });
   [['compOpen', 'compOpen'], ['compBass', 'compBass'], ['compBassLine', 'compBassLine'], ['compTop', 'compTop'], ['compTen', 'compTen'], ['compHearBass', 'compHearBass'], ['compHearTop', 'compHearTop']].forEach(([id, k]) => $(id).addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S[k] = !S[k]; compTouched(); }));
   $('compBeat').addEventListener('click', (e) => { const b = e.target.closest('[data-beat]'); if (!b || b.disabled || b.dataset.beat === S.compBeat) return; if (e.detail) b.blur(); S.compBeat = b.dataset.beat; compTouched(); });
-  $('compBoxTog').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.compBox = !S.compBox; save(); syncComp(); renderBoard(viewK); });
+  $('compOnBoard').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); S.compOnBoard = !S.compOnBoard; save(); syncComp(); if (song && !isEmpty()) renderBoard(viewK); }); // 지판에 보이기 (12-25, 사용자: "지판에서 컴핑보이고 끄기도 만들어줘야해"): 그림만, 소리 · 폼은 그대로
   syncComp();
   $('panelClose').addEventListener('click', () => setPanel(false));
   $('panelBtn').addEventListener('click', (e) => { if (e.detail) e.currentTarget.blur(); setPanel(!isLine()); });
@@ -1951,7 +1937,8 @@
       let x = (panBook.seed ^ Math.imul(no + 1, 0x9E3779B1)) | 0;
       const rng = () => { x = (x + 0x6D2B79F5) | 0; let t = Math.imul(x ^ (x >>> 15), 1 | x); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
       const prev = no > 0 ? panFlowOf(no - 1, pan) : null; // 앞 판이 끝난 자리에서 이어서 (높게 끝났으면 대개 내려놓고 새로)
-      panBook.flows.set(key, TT.guide.panFlow(total, (guideCache.band != null ? guideCache.band : Math.round(S.bpm / 15)) * 15, rng, prev ? prev.last : null, pan.n || 1));
+      const gb = guideBars(), form = TT.guide.panForm && gb.length * pan.cycles === total ? TT.guide.panForm(gb, pan.cycles) : null; // 판이 곡의 형식을 읽는다 (12-25 '판이 곡을 읽는 법': 구간 · 코러스 줄 → 줄거리의 경계 · 필인)
+      panBook.flows.set(key, TT.guide.panFlow(total, (guideCache.band != null ? guideCache.band : Math.round(S.bpm / 15)) * 15, rng, prev ? prev.last : null, pan.n || 1, form));
       if (panBook.flows.size > 24) panBook.flows.delete(panBook.flows.keys().next().value);
     }
     return panBook.flows.get(key);
@@ -1959,8 +1946,32 @@
   function panFlowSlice(cc, bars) { // 바퀴 cc(재생 처음부터 센 번호)의 흐름: 그 바퀴의 마디들 + 다음 바퀴 첫 마디 (엔진이 구간 경계를 보려고)
     const pan = sched && sched.pan; if (!pan) return null;
     const no = Math.floor(cc / pan.cycles), at = (cc % pan.cycles) * bars, F = panFlowOf(no, pan); if (!F) return null;
-    const cut = (k) => { const a = F[k].slice(at, at + bars + 1); if (a.length <= bars) { const N = panFlowOf(no + 1, pan); a.push(N && N[k].length ? N[k][0] : a[a.length - 1]); } return a; };
-    return { lv: cut('lv'), role: cut('role'), story: cut('story'), last: F.last };
+    const cut = (k) => { const a = F[k].slice(at, at + bars + 1); if (a.length <= bars) { const N = panFlowOf(no + 1, pan); a.push(N && N[k] && N[k].length ? N[k][0] : a[a.length - 1]); } return a; };
+    const o = { lv: cut('lv'), role: cut('role'), story: cut('story'), last: F.last };
+    if (F.sk) { o.sk = cut('sk'); o.sl = cut('sl'); o.cho = cut('cho'); } // 곡의 형식 (구간 안 몇째 마디 · 구간 길이 · 뒤가 코러스 줄)
+    return o;
+  }
+  /* 판이 색까지 짠다 (12-25, docs/pan.md '3. 판이 색까지' · 사용자: "색은 사실 어쩌면 전형적인 곡 패턴이 확률적으로 나오는거지. 판이짜는거야" → "판이 색까지 짜기는 바로 시작해줘"):
+   *  판을 짤 때 칸마다 어떤 색이 열려 있는지를 판의 씨앗으로 먼저 정하고(TT.guide.panColors), 잼 파트너는 열린 칸에서만 그 색을 쓴다 (guidePlan의 colorPlan). 전에는 잼 파트너가 줄을 지으며 제 주사위로 정했다.
+   *  주문서의 색 단추가 주문이다 — 잼 파트너를 껐거나 [코드톤]이 꺼져 있어도 판에는 색이 짜여 있다 (칠 사람이 없을 뿐). 컴핑은 아직 안 읽는다 (다음 걸음) */
+  function panColorsOf(no, pan = sched && sched.pan) { // 판 no의 색: 바퀴마다 { 칸 번호: 'alt' | 'blue' | 'mi' }
+    if (!TT.guide || !TT.guide.panColors || !pan || !sched || no < 0 || !song || !song.length) return null;
+    const F = panFlowOf(no, pan); if (!F) return null;
+    const bars = guideBars(), band = guideCache.band != null ? guideCache.band : Math.round(S.bpm / 15);
+    const key = 'c' + no + ':' + pan.cycles + ':' + (pan.n || 1) + ':' + band + ':' + (S.guideVar ? 1 : 0) + (S.guideMi ? 1 : 0) + (S.guideAlt ? 1 : 0) + ':' + song.key.pc + song.key.mode + ':' + JSON.stringify(song.toJSON().bars);
+    if (!panBook.colors) panBook.colors = new Map();
+    if (!panBook.colors.has(key)) {
+      let x = (panBook.seed ^ Math.imul(no + 1, 0x85EBCA6B) ^ 0x5bd1e995) | 0; // 줄거리와 다른 주사위 (같은 판이면 늘 같은 색)
+      const rng = () => { x = (x + 0x6D2B79F5) | 0; let t = Math.imul(x ^ (x >>> 15), 1 | x); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+      panBook.colors.set(key, TT.guide.panColors(bars, { key: { pc: song.key.pc, mode: song.key.mode }, lv: F.lv, cycles: pan.cycles, blue: !!S.guideVar, mi: !!S.guideMi, alt: !!S.guideAlt, rng, bpm: band * 15, nextFirst: bars[0].cells[0].chord }));
+      if (panBook.colors.size > 24) panBook.colors.delete(panBook.colors.keys().next().value);
+    }
+    return panBook.colors.get(key);
+  }
+  function panColorSlice(cc) { // 바퀴 cc(재생 처음부터 센 번호)에서 열린 색. 판이 없으면 null (그때는 잼 파트너가 예전대로 제 주사위로)
+    const pan = sched && sched.pan; if (!pan) return null;
+    const C = panColorsOf(Math.floor(cc / pan.cycles), pan);
+    return C ? C[cc % pan.cycles] || {} : null;
   }
   function panBase(bars) { return bars === 12 ? 2 : bars < 16 ? Math.max(1, Math.round(32 / bars)) : 1; }
   function panCycles(bars) { return panBase(bars) * (S.panLen || 1); } // 판 길이 [기본 | 2배 | 4배] (12-22): 2배 · 4배면 연주자가 곡을 두 · 네 번 도는 동안 줄거리를 이어서 (잼 파트너는 기본 길이마다 줄거리 하나) // 함수 선언: 악보 그리기(앞쪽)에서도 부른다
@@ -1987,7 +1998,7 @@
       const best = TT.fingering.recommendBox(ms, S.jamHoldLo); // 음을 거의 다(97% 넘게) 담는 자리들 가운데 지판 가운데(7프렛 둘레) · 지금 박스에 가까운 쪽 (fingering.js로 옮김, 12-23)
       if (best != null) { S.jamHoldShape = 'box'; S.jamHoldLo = best; panShown.box = best; moved = true; }
     }
-    const ui = () => { if (moved) { save(); syncDials(); } if ($('panDlg').open) renderPanTable(); };
+    const ui = () => { if (moved) { save(); syncDials(); } if (PK && PK.isOpen) renderPanTable(); };
     if (c0) setTimeout(ui, 0); else ui();
   }
   // 한 곡 계속: 판 끝에서 멈추지 않고 같은 곡의 다음 판 (잼 파트너는 판 첫 바퀴에서 새 줄거리: guidePlan의 pan)
@@ -2231,7 +2242,12 @@
    *  소리를 켜는 건 누르는 동작 안에서 해야 브라우저가 막지 않는다 */
   $('pkReroll').addEventListener('click', (e) => {
     if (e.detail) e.currentTarget.blur();
-    $('pkClose').click();
+    const pickP = PK.selected ? PK.selected() : null, style = S.jamStyle, keepStyle = styleTouched; // 목록에서 고른 곡
+    PK.close();
+    if (pickP && `song:${pickP.id}` !== pickSelNow()) { // 다른 곡을 골라 두었으면 그 곡을 불러와서 (그 곡에 저장된 스타일이 오지만, 방금 이 창에서 스타일을 골랐으면 고른 것으로)
+      const x = SONGS.get(pickP.id); if (x) loadSongEntry(x);
+      if (keepStyle && S.jamStyle !== style) { S.jamStyle = style; save(); syncStyle(); grooveTouched(); }
+    }
     if (isEmpty()) return;
     if (playing || starting) stop();
     lastPlay = null;
@@ -2357,12 +2373,12 @@
     const onceEnd = sched.once && segs.length && mod(lastK, cycleLen()) === sched.win.last;
     const segAt = (j) => segs.findIndex((sg) => sg.at <= j && sg.at + sg.beats > j);
     const thumb = (j, len, v) => { const li = segAt(j), alt = j >= 2 && segAt(j - 2) === li && segs[li].at !== j; return { at: j, len, v, seg: li, next: false, up: false, arp: false, mute: false, part: alt ? 'alt' : 'bass' }; }; // 엄지: 그 코드의 첫 베이스는 맨 아래 음, 같은 코드에서 두 박 뒤에 또 치면 5도 (폼에 있으면)
-    if (S.compBeat === 'boom') { /* 붐칙 (12-25, 사용자: "붐칙은 뭐야 그것도 해봐"): 1 · 3박에 베이스 한 음, 2 · 4박에 위 음들을 짧게. 코드가 2 · 4박에서 바뀌면 그 박은 베이스 */
+    if (beatNow() === 'boom') { /* 붐칙 (12-25, 사용자: "붐칙은 뭐야 그것도 해봐"): 1 · 3박에 베이스 한 음, 2 · 4박에 위 음들을 짧게. 코드가 2 · 4박에서 바뀌면 그 박은 베이스 */
       const hits = [];
       for (let j = 0; j < 4; j++) { const li = segAt(j); if (li < 0) continue; if (j % 2 === 0 || segs[li].at === j) hits.push(thumb(j, 0.92, 0.82)); else hits.push({ at: j, len: 0.5, v: 0.7, seg: li, next: false, up: false, arp: false, mute: false, part: 'upper' }); }
       return { bar: absBar, plan: { hits }, segs, next: null, feel: songFeel() };
     }
-    if (S.compBeat === 'feel') { /* [박자] (12-24 밤, 사용자: "일단 후보1 시작해보자" → "그래! 시작"): 곡의 느낌대로 — comp.js의 리듬 조각(12-14)을 다시 쓴다.
+    if (beatNow() === 'feel') { /* [박자] (12-24 밤, 사용자: "일단 후보1 시작해보자" → "그래! 시작"): 곡의 느낌대로 — comp.js의 리듬 조각(12-14)을 다시 쓴다.
        *  늘 한꺼번에 누른다 (사용자: "긁거나 이런건 말고"): 업 · 펼치기는 보통 누르기로, 뮤트 스크래치는 짧고 작게.
        *  앞당김(다음 코드를 반 박 먼저)은 재즈 느낌에서만 가끔 — 리얼북은 코드를 정박에 적고 당기는 건 연주자의 해석, 팝은 당길 거면 악보에 당겨 적는다 (사용자: "보통은 실제 악보에서부터 당겨서 표기되긴하는데").
        *  COMP_ANT는 코드가 바뀌는 자리의 18%쯤이 당겨지게 맞춘 값 (실제 스윙 컴핑 18%, comp.js 10차) */
@@ -2468,7 +2484,7 @@
       let seed = guideCache.seed + cc * 7919;
       const rng = () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let tt = Math.imul(seed ^ (seed >>> 15), 1 | seed); tt = (tt + Math.imul(tt ^ (tt >>> 7), 61 | tt)) ^ tt; return ((tt ^ (tt >>> 14)) >>> 0) / 4294967296; };
       const prev = cc > 0 ? guideCache.cycles[cc - 1].state : null;
-      guideCache.cycles.push(TT.guide.planCycle(bars, { rng, state: prev, nextFirst: bars[0].cells[0].chord, orn: S.guideOrn && S.guideCt, ct: S.guideCt, pass: S.guidePass && S.guideCt, ten: S.guidePass && S.guideCt, blue: S.guideVar && S.guideCt, mi: S.guideMi && S.guideCt, alt: S.guideAlt && S.guideCt, style: (guideCache.style != null ? guideCache.style : S.jamStyle) || null, /* 스타일은 판을 새로 짤 때 정한다 (12-23, 사용자: "치는중에 스타일칩을 바꾸면 그때 새로짜는거야? 그건 우리 새로짜기 정책에 안맞는데") */ fill: S.guideCt /* 필인은 늘 뼈대에 짓고 [연주]를 켰을 때만 들린다 (12-23 밤) */, pent: S.guidePass && S.guideCt, key: { pc: song.key.pc, mode: song.key.mode }, two: true, pan: sched && sched.pan ? { bars: sched.pan.cycles * bars.length, at: (cc % sched.pan.cycles) * bars.length, n: sched.pan.n || 1 } : null, /* 판 (12-21): 판 첫 바퀴에서 판 길이에 맞춘 줄거리 (한 곡 계속이면 판마다 새로) */ flow: panFlowSlice(cc, bars.length), /* 줄거리는 판이 짜서 넘긴다 (12-25) */ /* 펜타는 [사이 음] 안에 (12-20, 사용자: "사이음, 텐션, 펜타가 서로 같은계열이고 / 꾸밈은 논다이아토닉쓰는 꾸밈단계": 3화음 칸에서만) */ feel, /* 두 마디 묶음이 기본 (12-20 아침, 사용자: "두마디만이 아니라 섞어서 잘 치는거 얘기하는거지? 승인!": 맞는 자리가 없으면 한 마디씩) */ bpm: band * 15, dt }));
+      guideCache.cycles.push(TT.guide.planCycle(bars, { rng, state: prev, nextFirst: bars[0].cells[0].chord, orn: S.guideOrn && S.guideCt, ct: S.guideCt, pass: S.guidePass && S.guideCt, ten: S.guidePass && S.guideCt, blue: S.guideVar && S.guideCt, mi: S.guideMi && S.guideCt, alt: S.guideAlt && S.guideCt, style: (guideCache.style != null ? guideCache.style : S.jamStyle) || null, /* 스타일은 판을 새로 짤 때 정한다 (12-23, 사용자: "치는중에 스타일칩을 바꾸면 그때 새로짜는거야? 그건 우리 새로짜기 정책에 안맞는데") */ fill: S.guideCt /* 필인은 늘 뼈대에 짓고 [연주]를 켰을 때만 들린다 (12-23 밤) */, pent: S.guidePass && S.guideCt, key: { pc: song.key.pc, mode: song.key.mode }, two: true, pan: sched && sched.pan ? { bars: sched.pan.cycles * bars.length, at: (cc % sched.pan.cycles) * bars.length, n: sched.pan.n || 1 } : null, /* 판 (12-21): 판 첫 바퀴에서 판 길이에 맞춘 줄거리 (한 곡 계속이면 판마다 새로) */ flow: panFlowSlice(cc, bars.length), /* 줄거리는 판이 짜서 넘긴다 (12-25) */ colorPlan: panColorSlice(cc), /* 색도 판이 짜서 넘긴다 (12-25) */ /* 펜타는 [사이 음] 안에 (12-20, 사용자: "사이음, 텐션, 펜타가 서로 같은계열이고 / 꾸밈은 논다이아토닉쓰는 꾸밈단계": 3화음 칸에서만) */ feel, /* 두 마디 묶음이 기본 (12-20 아침, 사용자: "두마디만이 아니라 섞어서 잘 치는거 얘기하는거지? 승인!": 맞는 자리가 없으면 한 마디씩) */ bpm: band * 15, dt }));
     }
     return guideCache.cycles[c];
   }
@@ -2791,11 +2807,11 @@
 
   // ---------- 키보드 ----------
   document.addEventListener('keydown', (e) => {
-    if ((PK && PK.isOpen) || (DE && DE.isOpen) || $('settingsDlg').open || $('panDlg').open) { // 창이 열려 있으면 창이 처리한다
+    if ((PK && PK.isOpen) || (DE && DE.isOpen) || $('settingsDlg').open) { // 창이 열려 있으면 창이 처리한다 (주문서는 곡 불러오기 창 안, 12-25)
       // 다만 초점이 단추 · 입력 칸이 아닌 창 자체에 있을 때(연 직후 · 창의 빈 곳을 누른 뒤)의 Space는 삼킨다: 그대로 두면 창 뒤의 화면이 한 쪽 내려간다 (12-24)
       if (e.code === 'Space' && !(e.target.closest && e.target.closest('button, input, select, textarea, summary, a'))) {
         e.preventDefault();
-        if (!e.repeat && ($('panDlg').open || $('settingsDlg').open)) togglePlay(); // 판 구성 · 설정(EQ)은 들으면서 보는 창이라 시작 · 정지가 된다 (12-24)
+        if (!e.repeat && $('settingsDlg').open) togglePlay(); // 설정(EQ)은 들으면서 보는 창이라 시작 · 정지가 된다 (12-24). 주문서는 멈춰 두는 창이라 안 된다 (12-25)
       }
       return;
     }
@@ -2904,5 +2920,5 @@
   }
   TT._loopReady = true;
   syncLoopRow();
-  window.TT.app = { get S() { return S; }, get sched() { return sched; }, get song() { return song; }, get range() { return range; }, get viewK() { return viewK; }, get sel() { return sel; }, get playing() { return playing; }, compPath: (c) => compPath(c), guidePlan: (c) => guidePlan(c), guidePlacements: (c) => guidePlacements(c), placePath: (n, a, i, spb) => placePath(n, a, i, spb), panEvents: () => panEvents(), midiBytes: (e) => midiBytes(e) }; // compPath · guidePlan: 헤드리스 확인용 (12-21)
+  window.TT.app = { get S() { return S; }, get sched() { return sched; }, get song() { return song; }, get range() { return range; }, get viewK() { return viewK; }, get sel() { return sel; }, get playing() { return playing; }, compPath: (c) => compPath(c), guidePlan: (c) => guidePlan(c), guidePlacements: (c) => guidePlacements(c), placePath: (n, a, i, spb) => placePath(n, a, i, spb), panEvents: () => panEvents(), midiBytes: (e) => midiBytes(e), panColorsOf: (no) => panColorsOf(no) }; // compPath · guidePlan: 헤드리스 확인용 (12-21)
 })();

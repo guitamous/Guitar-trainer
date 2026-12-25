@@ -4,7 +4,8 @@
  *  - 목록은 코드진행 편집 패널에서 [저장]한 곡. 찾기 칸에 적으면 이름 · 코드로 찾는다
  *  - 목록에서 한 번 누르면 고르기. [이 곡 불러오기] 또는 Enter · 두 번 누르기로 바꾼다
  *  - 아래 줄 'N / M' 옆 [이 곡 지우기]: 고른 곡을 내 곡에서 지운다 (물어보고). 12-24: 가려 둔 오른쪽 미리 보기(마디 차트) 안에만 있어서 못 지우던 것을 옮기고, 미리 보기는 코드째 지움
- *  - ProgPicker.open({ at, onUse(prog), onNew(), onDeleteSong(entry), onClose })
+ *  - 12-25: 주문서와 한 창 (사용자: "곡 불러오기에 주문서가 붙어있어야하는데 두 모달을 잘 합쳐줄래?") — 왼쪽이 이 목록, 오른쪽이 주문서(app.js). 고른 곡이 바뀌면 onSelect(prog)로 알려서 주문서 머리의 곡 이름이 따라간다
+ *  - ProgPicker.open({ at, onUse(prog), onSelect(prog | null), onNew(), onDeleteSong(entry), onClose }) · selected() · close()
  *    at: 처음 고를 칸('song:<id>'). prog = { source: 'song', id, name, text, key }
  *  - 열 때 초점은 지금 곡 줄. 목록에서 글자를 치면 찾기 칸으로 가서 바로 찾는다 (12-04)
  */
@@ -60,6 +61,7 @@
   // 아래 줄: 고른 곡이 몇째인지 · [이 곡 지우기] · [이 곡 불러오기]. 고른 곡이 없으면(빈 목록 · 찾는 곡 없음) 두 단추는 회색 — 숨기지 않는다
   function renderFoot(it) {
     $('pkUse').disabled = $('pkDel').disabled = !it;
+    if (opts.onSelect) opts.onSelect(it ? progOf(it) : null); // 주문서 쪽이 '어느 곡의 주문인지'를 따라가게 (12-25)
     $('pkSummary').textContent = it ? `${items.findIndex((x) => x.sel === it.sel) + 1} / ${items.length}` : '';
   }
   function select(sel, focus) {
@@ -82,7 +84,6 @@
     selId = opts.at || null;
     nowSel = opts.at || null;
     $('pkSearch').value = '';
-    $('pkTitle').textContent = '곡 불러오기';
     renderList();
     dlg.showModal();
     const el = $('pkList').querySelector('.pk-item.is-sel') || $('pkSearch');
@@ -174,5 +175,5 @@
   }, true);
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
 
-  TT.ProgPicker = { open, get isOpen() { return dlg.open; } };
+  TT.ProgPicker = { open, close, selected: () => { const it = items.find((x) => x.sel === selId); return it ? progOf(it) : null; }, get isOpen() { return dlg.open; } };
 })(typeof window !== 'undefined' ? window : globalThis);
